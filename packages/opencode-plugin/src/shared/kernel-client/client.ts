@@ -96,6 +96,8 @@ export interface DecisionSpecInput {
     source_id: string;
     source_revision: number;
     sensitivity?: Sensitivity;
+    /** Whether the route's principal alone reads the row. The daemon refuses it on a route that names none; a successor carries what its predecessor did. */
+    principal_only?: boolean;
 }
 
 /** A repository file at a git object id: the `evidence_ref` a dispute may cite. The daemon validates both fields. */
@@ -802,7 +804,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }

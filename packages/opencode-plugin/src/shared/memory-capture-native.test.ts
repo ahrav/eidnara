@@ -755,6 +755,58 @@ describe("memory capture drain", () => {
         expect(told).toEqual(["/project 1798000000000 custom/model", "provider_unavailable"]);
     });
 
+    /** The method, the member and the failure of each call that a drain made. */
+    const sent = (method: string, body: unknown) => {
+        const { unattended, error, output } = body as Record<string, unknown>;
+        return [method.replace("memory.capture.", ""), unattended, error ?? output];
+    };
+
+    // Rejects a member that the scope fixes ahead of the drain, and one that a submission leaves out.
+    it("says with each call whether nobody sees its answer, also with an output and with a failure", async () => {
+        const calls: unknown[] = [];
+        const heard: unknown[] = [];
+        let isUnattended = true;
+        const outputs: (string | undefined)[] = ["[]", undefined];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ method, body }) => {
+                    calls.push(sent(method, body));
+                    if (method === "memory.capture.next") return work;
+                    const { error } = body as { error?: unknown };
+                    if (error === undefined) return { state: "processed", given_up: 1 };
+                    return { state: "pending", given_up: 2 };
+                },
+            },
+            async (asked) => {
+                const text = outputs.shift();
+                if (text === undefined) {
+                    // A terminal comes while the model is asked.
+                    isUnattended = false;
+                    throw new NativeCaptureError("model_failed");
+                }
+                return { model: asked.model, text };
+            },
+            {
+                onSettled: () => undefined,
+                onFailed: () => undefined,
+                onGivenUp: (_scope, count, _unopened, _elsewhere, wasUnattended) =>
+                    heard.push([count, wasUnattended]),
+            },
+        );
+        drain.schedule({ ...scope, isUnattended: () => isUnattended });
+        await drain.settle();
+        expect(calls).toStrictEqual([
+            ["next", true, undefined],
+            ["submit", true, "[]"],
+            ["next", true, undefined],
+            ["submit", undefined, "model_failed"],
+        ]);
+        expect(heard).toEqual([
+            [1, true],
+            [2, false],
+        ]);
+    });
+
     it("reports what was given up also where the answer comes behind a close, and nothing else then", async () => {
         const told: string[] = [];
         const next = Promise.withResolvers<unknown>();
@@ -763,7 +815,7 @@ describe("memory capture drain", () => {
             {
                 call: async ({ method, body }) => {
                     if (method === "memory.capture.next") return await next.promise;
-                    submitted.push((body as { error?: unknown }).error);
+                    submitted.push(sent(method, body));
                     return { state: "pending", given_up: 1 };
                 },
             },
@@ -775,8 +827,9 @@ describe("memory capture drain", () => {
                 onSettled: (_scope, result) => told.push(result),
                 onFailed: () => told.push("failed"),
                 onUnread: () => told.push("waits"),
-                onGivenUp: (_scope, count, unopened, elsewhere) => {
-                    told.push(`${count} given up, ${unopened} unopened, ${elsewhere} elsewhere`);
+                onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
+                    const where = `${unopened} unopened, ${elsewhere} elsewhere`;
+                    told.push(`${count} given up, ${where}${isUnattended ? ", unattended" : ""}`);
                     throw new Error("the context has ended");
                 },
             },
@@ -787,9 +840,10 @@ describe("memory capture drain", () => {
         await closed;
         expect(told).toEqual([
             "4 given up, 1 unopened, 2 elsewhere",
-            "1 given up, 0 unopened, 0 elsewhere",
+            "1 given up, 0 unopened, 0 elsewhere, unattended",
         ]);
-        expect(submitted).toEqual(["cancelled"]);
+        // The screen is gone, or goes ahead of the answer, so the daemon keeps the number for the next one.
+        expect(submitted).toEqual([["submit", true, "cancelled"]]);
     });
 
     it("tells what was given up alone, and what waits by a later pass", async () => {

@@ -86,6 +86,7 @@ pub mod message_cleanup;
 pub mod metered_decode;
 mod named_files;
 pub mod packing;
+pub mod panic_words;
 mod parallel_map;
 mod plain_address;
 pub mod process_memory;
@@ -272,6 +273,8 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
+    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Background work never takes it.
+    pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
     /// The binding freezes the fallback history budget in tokens at bind.
@@ -283,6 +286,13 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
+        self.kernel_project
+            .clone()
+            .read_by(self.principal.as_deref())
+    }
+
     /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
@@ -1740,8 +1750,8 @@ impl TransformPageCoordinator {
             .min()
     }
 
-    /// A retained response is replayable only while the session has no live attempt; a
-    /// collector for the same id means the sender is resubmitting pages, which must re-apply.
+    /// A retained response is replayable only while the session has no live attempt. The page handler looks it up and
+    /// stages under one guard, so no page of a retained id opens a collector there.
     fn completed(&self, session_id: &str, transform_id: &str) -> Option<&CompletedTransformPage> {
         self.sessions
             .get(session_id)
@@ -3082,6 +3092,8 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    /// The last sample of the capture queue, which `health()` serves; see [`memory_capture::CaptureQueueSampler`].
+    capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
@@ -3160,6 +3172,8 @@ pub struct HandlerCore {
     reduction_injection: Mutex<HashMap<String, Vec<ReductionDecision>>>,
     #[cfg(test)]
     after_transform_commit: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    before_transform_page_stage: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Stands in for the Kernel's answer to the next serve write, between the fold's Memory Store commit and the write:
     /// `Some(None)` is a Kernel that is not Ready, and `Some(Some(error))` is a commit that returned `error`.
     #[cfg(test)]
@@ -4341,6 +4355,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -4412,6 +4427,8 @@ impl Handler {
             #[cfg(test)]
             after_transform_commit: Mutex::new(None),
             #[cfg(test)]
+            before_transform_page_stage: Mutex::new(None),
+            #[cfg(test)]
             use_outcome_fault: Mutex::new(None),
             #[cfg(test)]
             use_outcome_delete_fault: Mutex::new(None),
@@ -4468,6 +4485,14 @@ impl HandlerCore {
             gate: Arc::clone(&self.spawn_gate),
             cancel: self.cancel.clone(),
             tasks: self.tasks.clone(),
+        }
+    }
+
+    fn capture_queue_sampler(&self) -> memory_capture::CaptureQueueSampler {
+        memory_capture::CaptureQueueSampler {
+            native: Arc::clone(&self.native_capture),
+            health: Arc::clone(&self.capture_queue),
+            admission: self.admission(),
         }
     }
 
@@ -4530,6 +4555,7 @@ impl HandlerCore {
         let cancel = self.cancel.clone();
         let store_slot = Arc::clone(&self.store);
         let memory_reviewer_status = Arc::clone(&self.memory_reviewer_status);
+        let capture_queue_sampler = self.capture_queue_sampler();
         let verifier_counters = Arc::clone(&self.verifier_counters);
         let source_capture = Arc::clone(&self.source_capture);
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
@@ -4575,9 +4601,12 @@ impl HandlerCore {
                 let opened =
                     Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
                         .await;
-                // The MemoryReviewer sampler and cleanup start as soon as the store is installed; the Kernel joins its passes only while it is ready.
+                // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
+                    if kernel.background_sampler_enabled() {
+                        task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
+                    }
                     task_admission.spawn(memory_reviewer::lifecycle::run(
                         Arc::clone(&memory_reviewer_status),
                         store,
@@ -4983,6 +5012,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -5076,6 +5106,7 @@ impl Handler {
             test_client: Mutex::new(HashMap::new()),
             reduction_injection: Mutex::new(HashMap::new()),
             after_transform_commit: Mutex::new(None),
+            before_transform_page_stage: Mutex::new(None),
             use_outcome_fault: Mutex::new(None),
             use_outcome_delete_fault: Mutex::new(None),
             between_transform_and_prepare: Mutex::new(None),
@@ -5150,6 +5181,7 @@ impl HandlerCore {
                 project_root: identity.project_root,
                 harness: identity.harness,
                 session: identity.session,
+                principal: identity.principal,
                 model_key: None,
                 config,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
@@ -6571,7 +6603,7 @@ impl HandlerCore {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
-                &binding.kernel_project,
+                &binding.reader(),
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
@@ -6580,7 +6612,8 @@ impl HandlerCore {
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
-    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out.
+    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, and by the project
+    /// alone: the prompt goes to a background model, and its summary is no record of one principal.
     fn project_facts_read(
         &self,
         binding: &SessionBinding,
@@ -7093,9 +7126,11 @@ impl HandlerCore {
                 boundary,
                 // `project_memory` was read under `binding.config`; the gate must come from the same config or a reload between bind and fire pairs `memory_enabled: true` with no read.
                 memory_enabled: binding.config.memory_enabled,
-                project_memory: project_memory.cloned().or_else(|| {
-                    self.project_facts_read(binding, &binding.config, &parsed.session_id)
-                }),
+                project_memory: (project_memory.filter(|_| binding.principal.is_none()))
+                    .cloned()
+                    .or_else(|| {
+                        self.project_facts_read(binding, &binding.config, &parsed.session_id)
+                    }),
                 auto_promote: cfg.auto_promote,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
@@ -7524,7 +7559,10 @@ impl HandlerCore {
             Ok(Err(join_err)) => Err(history_summarizer::HistorySummarizerDriveError::Producer(
                 HistorySummarizerProducerError::RunFailed {
                     run_id: String::new(),
-                    detail: format!("inline firing task panicked: {join_err}"),
+                    detail: format!(
+                        "inline firing task ended early: {}",
+                        panic_words::how_it_ended(&join_err)
+                    ),
                     classification: None,
                     class_field_present: false,
                 },
@@ -7656,7 +7694,10 @@ impl HandlerCore {
             }
             Ok(Err(error)) => Err(WrapupFiringError::Retryable(
                 RetryableWrapupReason::SnapshotUnavailable,
-                format!("history_summarizer task failed: {error}"),
+                format!(
+                    "history_summarizer task failed: {}",
+                    panic_words::how_it_ended(&error)
+                ),
             )),
             Err(_) if Instant::now() >= deadline => Err(WrapupFiringError::Retryable(
                 RetryableWrapupReason::BudgetExhausted,
@@ -11052,8 +11093,8 @@ impl HandlerCore {
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned
-        // snapshot. With `memory_auto_inject` false, a history_summarizer firing
-        // reads its own snapshot for its prompt.
+        // snapshot. With `memory_auto_inject` false, or on a route that names a
+        // principal, a history_summarizer firing reads its own snapshot for its prompt.
         let project_memory = binding
             .config
             .memory_auto_inject
@@ -11152,7 +11193,9 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
+            memory_reader: binding.reader().principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
             cache_ttl_provenance: resolved_cache_ttl.provenance,
@@ -11237,7 +11280,7 @@ impl HandlerCore {
         let injected = fault.flatten();
         let kernel = Arc::clone(&self.kernel);
         let lifecycle = Arc::clone(&self.use_outcome_lifecycle);
-        let project = env.binding.kernel_project.clone();
+        let project = env.binding.reader();
         let harness = env.binding.harness.clone();
         let session_id = env.parsed.session_id.clone();
         let is_subagent = env.parsed.is_subagent;
@@ -12686,8 +12729,11 @@ impl HandlerCore {
         for (session_id, staged_pages) in evicted {
             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
         }
-        {
-            let transforms = self.transform_pages.lock().expect("transform page mutex");
+        let queued_at_ms = now_ms().max(0) as u64;
+        // One guard holds the look-up and the staging: the first call can end between two, and its retry would then be
+        // staged as a new attempt although the response is retained.
+        let staged = {
+            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
                 let attempt = (channel, generation, page_total);
                 if (completed.route, completed.generation, completed.page_total) != attempt {
@@ -12709,10 +12755,17 @@ impl HandlerCore {
                     "completed transform page content changed",
                 );
             }
-        }
-        let queued_at_ms = now_ms().max(0) as u64;
-        let staged = {
-            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
+            // A test holds a page here, between the look-up and the staging.
+            #[cfg(test)]
+            let hook = self
+                .before_transform_page_stage
+                .lock()
+                .expect("interleave hook mutex")
+                .take();
+            #[cfg(test)]
+            if let Some(hook) = hook {
+                hook();
+            }
             transforms.stage(
                 &binding.session,
                 channel,
@@ -15208,6 +15261,12 @@ impl CompositeComponent for Handler {
             self.source_capture
                 .report(self.cancel.is_cancelled(), now_ms()),
         );
+        // The sampler task alone reads the queue from the store, and a closed store has no queue.
+        if self.store().is_some()
+            && let Some(queue) = self.capture_queue.reported()
+        {
+            metrics.insert("memory_capture".to_owned(), queue);
+        }
         metrics.insert(
             "contradiction_candidates".to_owned(),
             self.contradiction_candidates.report(),
@@ -15566,6 +15625,7 @@ pub mod kernel_route_fixtures {
             project_root: project_root.to_path_buf(),
             harness: harness.to_owned(),
             session: session.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
@@ -15573,6 +15633,16 @@ pub mod kernel_route_fixtures {
             credential_fingerprints: std::collections::BTreeMap::new(),
             provider_addresses: Default::default(),
         }
+    }
+
+    /// Moves the row of the decision `object_id` under `scope_id` by hand. No writer of this build lays a chain across
+    /// two scopes, since the kernel takes no successor under another scope than its predecessor's; a store of an
+    /// earlier build can hold one, and a lookup must still read it.
+    #[cfg(feature = "test-support")]
+    pub fn place_decision_under(store: &KernelStore, object_id: &str, scope_id: &str) {
+        let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+        let place = "UPDATE decisions SET scope_id=?1 WHERE object_id=?2";
+        assert_eq!(db.execute(place, [scope_id, object_id]).unwrap(), 1);
     }
 
     /// Lowercase hex SHA-256 of `bytes`.
@@ -16040,9 +16110,21 @@ impl HandlerCore {
         self.kernel.sample(now_ms, &CancellationToken::new()).await;
     }
 
-    /// Disabling the background sampler lets tests control published snapshots.
+    /// Samples the capture queue instead of waiting for the sampler, again where a loaded host's read outlasts its bound.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn sample_capture_queue_for_test(&self) {
+        let store = self.store().expect("an open store");
+        for _ in 0..30 {
+            if self.capture_queue_sampler().sample(&store).await {
+                return;
+            }
+        }
+        panic!("no read of the capture queue left a sample");
+    }
+
+    /// Disabling the background samplers of the kernel and of the capture queue lets tests control published snapshots.
     #[cfg(feature = "test-support")]
-    pub fn disable_kernel_sampler_for_test(&self) {
+    pub fn disable_background_samplers_for_test(&self) {
         self.kernel.disable_background_sampler();
     }
 
@@ -18042,7 +18124,7 @@ fn transform_page_content_digest(request: &Value) -> String {
 /// Digest of a final page's scalar envelope: every field the sender's array digest excludes,
 /// minus the page envelope itself. A replay must match this as well as the array digest, so a
 /// retry that keeps the arrays but changes `render_config`, `model_key`, or another scalar
-/// re-applies instead of receiving the previous attempt's output.
+/// is refused `digest_mismatch` instead of receiving the previous attempt's output.
 fn transform_page_scalar_digest(request: &Value) -> String {
     let Some(object) = request.as_object() else {
         return sha256_hex(b"{}");
@@ -23402,6 +23484,7 @@ mod tests {
             kernel_project: kernel_routes::ProjectBinding::new(Path::new(root)),
             harness: harness.to_string(),
             session: session.to_string(),
+            principal: None,
             model_key: None,
             config: default_test_config(),
             history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
@@ -28875,6 +28958,11 @@ mod tests {
             .lock()
             .unwrap()
             .expire_ready_for_test();
+        // The lease stands until the next claim, and holds nothing.
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        let counted = [&queue["leased"], &queue["retrying"]];
+        assert_eq!(counted, [&json!(0), &json!(1)], "{queue}");
         // By the time a 180 s lease has lapsed, the issued dispatch's retry
         // deadline (at most 128 s) has passed too; the clock does not run here.
         store
@@ -29107,6 +29195,11 @@ mod tests {
                 claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
                 () = begun.notified() => {}
             }
+            // The lease that the held claim displaced can stand again, so its batch still counts as leased.
+            handler.sample_capture_queue_for_test().await;
+            let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+            let counted = [&queue["leased"], &queue["retrying"]];
+            assert_eq!(counted, [&json!(1), &json!(0)], "{case}: {queue}");
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
@@ -29132,6 +29225,51 @@ mod tests {
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
         }
+    }
+
+    /// Holds the store's one connection until the sender is dropped or sends.
+    pub(crate) fn hold_connection(
+        store: &Arc<MemoryStore>,
+    ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let (release, released) = std::sync::mpsc::channel();
+        let (enter, entered) = std::sync::mpsc::channel();
+        let store = Arc::clone(store);
+        let holder = std::thread::spawn(move || {
+            store
+                .with_conn_for_test(|_| {
+                    enter.send(()).unwrap();
+                    let _ = released.recv();
+                    Ok(())
+                })
+                .unwrap();
+        });
+        entered.recv().unwrap();
+        (release, holder)
+    }
+
+    /// The report of the capture queue comes from the last sample. One that read the store would wait here for its
+    /// connection, which a thread holds until the report is there. A closed store has no queue.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn health_tells_the_capture_queue_while_the_connection_is_held() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let handler = Arc::new(handler);
+        let queue = async || {
+            let handler = Arc::clone(&handler);
+            let report = tokio::spawn(async move { handler.health().await.metrics.unwrap() });
+            let metrics = tokio::time::timeout(Duration::from_secs(30), report).await;
+            metrics.expect("health waits for no store").unwrap()["memory_capture"].clone()
+        };
+        assert_eq!(queue().await, Value::Null, "no sample was taken");
+        handler.sample_capture_queue_for_test().await;
+
+        let (release, holder) = hold_connection(&store);
+        assert_eq!(queue().await["waiting"], 0);
+        release.send(()).unwrap();
+        holder.join().unwrap();
+
+        *handler.store.lock().unwrap() = None;
+        assert_eq!(queue().await, Value::Null);
     }
 
     /// A lease goes to the next claim only where the route that made it is gone and its batch is still out. The end of
@@ -31477,36 +31615,46 @@ mod tests {
     }
 
     /// The harness whose model fails a message for the last time reads in the answer to that
-    /// failure that the message was given up, and in no later answer.
+    /// failure that the message was given up, and in no later answer. One that nobody sees leaves the number to the
+    /// next one that somebody does.
     #[tokio::test]
     async fn the_answer_to_a_last_failure_says_that_the_message_was_given_up() {
-        let state = Arc::new(ProducerState::default());
-        let (handler, store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
-        source_before_its_last_failure(&handler, &store, &project).await;
-        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
-        let work = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
-        assert_eq!(work["state"], "work", "{work}");
-        assert_eq!(work.get("given_up"), None);
-        let submit = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
-        let answer = tool_body(
-            handler
-                .handle_native_capture_submit(test_route(7), &submit)
-                .await,
-        );
-        assert_eq!(answer, json!({"state":"pending","given_up":1}));
-        let drained = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
-        assert_eq!(drained["state"], "ready", "{drained}");
-        assert_eq!(drained.get("given_up"), None);
+        for is_unattended in [false, true] {
+            let state = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+            source_before_its_last_failure(&handler, &store, &project).await;
+            let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(work["state"], "work", "{work}");
+            assert_eq!(work.get("given_up"), None);
+            let mut submit = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+            if is_unattended {
+                submit["unattended"] = json!(true);
+            }
+            let answer = tool_body(
+                handler
+                    .handle_native_capture_submit(test_route(7), &submit)
+                    .await,
+            );
+            assert_eq!(answer, json!({"state":"pending","given_up":1}));
+            handler.sample_capture_queue_for_test().await;
+            let metrics = handler.health().await.metrics.unwrap();
+            assert_eq!(metrics["memory_capture"]["given_up"], 1, "{metrics}");
+            let drained = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(drained["state"], "ready", "{drained}");
+            let left = is_unattended.then(|| json!(1));
+            assert_eq!(drained.get("given_up"), left.as_ref());
+        }
     }
 
     /// What was given up ahead of a request for work stands in its answer. A request that is
@@ -31527,13 +31675,24 @@ mod tests {
             .handle_native_capture_next(test_route(7), &next(json!(1)))
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { .. }));
-        let answer = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next(json!("custom-native/model")))
-                .await,
-        );
-        assert_eq!(answer["state"], "ready", "{answer}");
-        assert_eq!(answer["given_up"], 1);
+        // A log is told of it as well, once, and the user's terminal behind it still is.
+        let of = |answer: Value| (answer["state"].clone(), answer.get("given_up").cloned());
+        for (is_unattended, told) in [
+            (true, Some(1)),
+            (true, None),
+            (false, Some(1)),
+            (false, None),
+        ] {
+            let mut next = next(json!("custom-native/model"));
+            next["unattended"] = json!(is_unattended);
+            let answer = handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await;
+            assert_eq!(
+                of(tool_body(answer)),
+                (json!("ready"), told.map(|told| json!(told)))
+            );
+        }
     }
 
     #[tokio::test]
@@ -33010,6 +33169,213 @@ mod tests {
                 "transform page content digest did not match the supplied digest"
             )
         );
+    }
+
+    /// A retry that is held between its look-up and its staging while the first call applies runs no second pass.
+    /// It is refused `in_progress` there; behind the first call's end the completing route is answered the first
+    /// call's bytes, and another route is refused.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice()
+    {
+        use blocking_unit_tests::{BlockingGate, watchdog};
+        let whole = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": opencode_native_window(&[
+                ck("m1", 1, "first prompt"),
+                ck("m2", 2, "second prompt"),
+            ]),
+        });
+        for (cuts, retry_channel) in [(&[][..], 7), (&[1][..], 7), (&[][..], 8)] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            handler.bind_route(test_route(8), binding(project.to_str().unwrap(), "ses"));
+            let handler = Arc::new(handler);
+            let mut series = native_page_series(&whole, cuts);
+            let last = series.pop().unwrap();
+            for page in &series {
+                let staged = handler
+                    .dispatch_value_for_test(test_route(7), page.clone())
+                    .await;
+                assert!(matches!(staged, PreparedOutcome::Response(_)), "{staged:?}");
+            }
+            let send = |channel, page: &Value| {
+                let (handler, page) = (Arc::clone(&handler), page.clone());
+                tokio::spawn(async move {
+                    match handler
+                        .dispatch_value_for_test(test_route(channel), page)
+                        .await
+                    {
+                        PreparedOutcome::Response(bytes) => {
+                            Ok(String::from_utf8(bytes.to_vec()).unwrap())
+                        }
+                        refused => Err(error_frame(refused).0),
+                    }
+                })
+            };
+            // A pass's receipt is written by its after-pass job.
+            let passes = || async {
+                watchdog(handler.after_pass_jobs.settled()).await;
+                let trace = store.load_pass_trace("ses").unwrap().unwrap();
+                trace.receive_count
+            };
+            let revision = |body: &str| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                body["output_revision"].as_str().unwrap().to_string()
+            };
+
+            let (mut applying, hook) = BlockingGate::new();
+            *handler.after_transform_commit.lock().unwrap() = Some(hook);
+            let first = send(7, &last);
+            applying.wait_entered().await;
+            let (mut staging, hook) = BlockingGate::new();
+            *handler.before_transform_page_stage.lock().unwrap() =
+                Some(Box::new(move || tokio::task::block_in_place(hook)));
+            let retry = send(retry_channel, &last);
+            staging.wait_entered().await;
+            // Both calls are held: the first in its apply, the retry between its look-up and its staging. Where the
+            // retry has the coordinator's mutex there, the first call's `finish_apply` needs it, so the retry is
+            // released first. Where the mutex is free, the look-up and the staging are apart: the first call is
+            // released first and ends between them.
+            let retry_has_mutex = handler.transform_pages.try_lock().is_err();
+            let (first, held_retry) = if retry_has_mutex {
+                drop(staging);
+                let held_retry = watchdog(retry).await.unwrap();
+                drop(applying);
+                (watchdog(first).await.unwrap().unwrap(), held_retry)
+            } else {
+                drop(applying);
+                let first = watchdog(first).await.unwrap().unwrap();
+                drop(staging);
+                (first, watchdog(retry).await.unwrap())
+            };
+            let behind_both = passes().await;
+            let later_retry = watchdog(send(retry_channel, &last)).await.unwrap();
+
+            let describe = |answer: Result<String, String>| match answer {
+                Ok(body) if body == first => "the first call's bytes".to_string(),
+                Ok(body) => format!("another output_revision, {}", revision(&body)),
+                Err(code) => code,
+            };
+            let (held_retry, later_retry) = (describe(held_retry), describe(later_retry));
+            let case = (held_retry.as_str(), behind_both, later_retry.as_str());
+            println!(
+                "(pages, retry route) = ({}, {retry_channel}): (the held retry's answer, passes behind both calls, the later retry's answer) = {case:?}; the held retry had the coordinator's mutex: {retry_has_mutex}; first output_revision {}",
+                cuts.len() + 1,
+                revision(&first)
+            );
+            let expected_later = match retry_channel {
+                7 => "the first call's bytes",
+                _ => "authority_transform_page_attempt_mismatch",
+            };
+            // The held retry must be staged while the first call applies. Where the mutex was free it is decided
+            // behind the first call's end, as the later retry is; that shows nothing of the time between the look-up
+            // and the staging, so the assertion fails.
+            let expected_held = "authority_transform_page_in_progress";
+            assert_eq!(case, (expected_held, 1, expected_later));
+
+            // An earlier page or other content under the same identity is refused, and the completing route still replays.
+            let mut scalar = last.clone();
+            scalar["render_config"] = json!("cfg1");
+            let mut window = last.clone();
+            window["native_messages"] = json!([]);
+            window["transform_page_digest"] = json!(transform_page_content_digest(&window));
+            for page in series.into_iter().chain([scalar, window]) {
+                assert_eq!(
+                    watchdog(send(7, &page)).await.unwrap(),
+                    Err("authority_transform_page_digest_mismatch".to_string())
+                );
+            }
+            assert_eq!(watchdog(send(7, &last)).await.unwrap(), Ok(first));
+            assert_eq!(passes().await, behind_both);
+        }
+    }
+
+    /// A route names one principal while it is bound, so an answer that is retained for its own route alone reaches its own
+    /// reader alone. A route of the same session that names another principal, or none, is told nothing of what it holds.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_completed_page_attempt_is_replayed_to_its_own_reader_alone() {
+        let (handler, _store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        let session = binding(project.to_str().unwrap(), "ses");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let text = "Keep the public contract.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &session.kernel_project, text);
+        for (channel, principal) in [(8, "alice"), (9, "alice"), (10, "bob")] {
+            let mut bound = session.clone();
+            bound.principal = Some(principal.to_owned());
+            handler.bind_route(test_route(channel), bound);
+        }
+        let request = transform_request(vec![ck("m1", 1, "hello")], 0, 200_000);
+        let mut page = serde_json::to_value(request).unwrap();
+        page["method"] = json!("transform");
+        for (field, value) in [
+            ("transform_page_id", json!("one-page")),
+            ("transform_generation", json!(1)),
+            ("transform_page_index", json!(0)),
+            ("transform_page_total", json!(1)),
+            ("transform_page_complete", json!(true)),
+        ] {
+            page[field] = value;
+        }
+        page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+        let send = async |channel: u16| {
+            let sent = handler.dispatch_value_for_test(test_route(channel), page.clone());
+            match sent.await {
+                PreparedOutcome::Response(bytes) => Ok(String::from_utf8(bytes.to_vec()).unwrap()),
+                refused => Err(error_frame(refused).0),
+            }
+        };
+        let first = send(8).await.unwrap();
+        assert_eq!(first.matches(text).count(), 2);
+        for channel in [7, 9, 10] {
+            let refused = send(channel).await.unwrap_err();
+            assert_eq!(refused, "authority_transform_page_attempt_mismatch");
+        }
+        assert_eq!(send(8).await, Ok(first));
+    }
+
+    /// A session's frozen m0 follows the route's own reader: where alice's was frozen and the first pass on a route that
+    /// names nobody reverts the window of a switched session, which defers, that pass serves no line of her memory.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deferred_pass_on_another_readers_route_serves_none_of_the_frozen_memory() {
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        let mut hers = binding(project.to_str().unwrap(), "ses");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let text = "Keep the public contract.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &hers.kernel_project, text);
+        hers.principal = Some("alice".to_owned());
+        handler.bind_route(test_route(8), hers);
+        let segments = [
+            transform::tests::comp(0, 1, 1, "a", "S0"),
+            transform::tests::comp(1, 2, 2, "t2", "S1"),
+        ];
+        store.replace_history_segments("ses", &segments).unwrap();
+        let full = vec![ck("a", 1, "raw"), ck("t2", 2, "two"), ck("t3", 3, "tail")];
+        let reverted = || vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        let request = |live| transform_request(live, 0, 200_000);
+        let pass = async |channel: u16, request: TransformRequest| {
+            let request = serde_json::to_value(request).unwrap();
+            let served = call_transform_request_on_channel(&handler, channel, request).await;
+            let lines = served["messages"].to_string().matches(text).count();
+            (served["action"].as_str().unwrap().to_owned(), lines)
+        };
+        let switched = transform::tests::switched(request(reverted()));
+        assert_eq!(pass(8, request(full)).await, ("HARD".to_owned(), 2));
+        assert_eq!(pass(7, switched).await, ("SOFT+".to_owned(), 0));
+        assert_eq!(pass(7, request(reverted())).await, ("HARD".to_owned(), 1));
     }
 
     /// Only the completing route can replay the retained response.
@@ -48822,6 +49188,45 @@ mod tests {
         );
     }
 
+    /// The summarizer is background work: on a route that names a principal its prompt holds the project's memory and
+    /// none that the principal alone reads, whether the pass delivers memory or not, and for a wrapup too. The pass
+    /// that delivers memory serves the principal both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_history_summarizer_prompt_on_a_principals_route_holds_the_projects_memory_alone() {
+        for (wrapup, memory_auto_inject) in [(false, true), (false, false), (true, true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let mut hers = binding(project.to_str().unwrap(), "ses");
+            let text = "Keep the public contract.";
+            kernel_routes::project::tests::lay_shared_and_hers(&kernel, &hers.kernel_project, text);
+            (hers.principal, hers.config) = (Some("alice".to_owned()), default_test_config());
+            hers.config.memory_auto_inject = memory_auto_inject;
+            handler.bind_route(test_route(7), hers);
+            if wrapup {
+                cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+                let request =
+                    json!({"method": "session.wrapup", "session_id": "ses", "command_id": "w"});
+                handler.dispatch_value(test_route(7), request).await;
+            } else {
+                let response = call_transform(&handler, big_messages()).await;
+                assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+                let served = serde_json::to_string(&response["messages"]).unwrap();
+                assert_eq!(
+                    served.matches(text).count(),
+                    2 * usize::from(memory_auto_inject)
+                );
+            }
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let case = (wrapup, memory_auto_inject);
+            assert!(prompt.contains("object-shared"), "{case:?} {prompt}");
+            assert!(!prompt.contains("object-hers"), "{case:?} {prompt}");
+            assert_eq!(prompt.matches(text).count(), 1, "{case:?} {prompt}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_withheld_history_summarizer_memory_read_is_recorded_and_differs_from_an_empty_block()
     {
@@ -50471,6 +50876,37 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// The words of a panic can be a user's. The harness shows the answer's summary, so that says only how the task ended.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_firing_panics_answers_without_the_words_of_the_panic() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.on_start.lock().unwrap() = Some(Box::new(|| {
+            let typed = ["the", "typed", "words"].join(" ");
+            panic!("cut inside of {typed}");
+        }));
+        let (handler, _store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+
+        let response = tool_body(
+            handler
+                .dispatch_value(
+                    test_route(7),
+                    json!({
+                        "method": "session.wrapup",
+                        "session_id": "ses",
+                        "keep": 5,
+                        "command_id": "firing-panics"
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(response["disposition"], json!("retryable"), "{response}");
+        assert_eq!(response["reason"], json!("snapshot_unavailable"));
+        assert!(!response.to_string().contains("typed"), "{response}");
+        assert!(response.to_string().contains("it panicked"), "{response}");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -52988,7 +53424,9 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
+                memory_reader: None,
                 smart_drops: false,
+                folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
                 model_key: None,

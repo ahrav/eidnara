@@ -4,10 +4,11 @@ use std::{cell::Cell, fs};
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionEventPayload,
-    DecisionEventSpec, DecisionPayload, DecisionSpec, DependentObservationQuery, DomainSpec,
-    EventKind, KernelError, KernelStore, ObservationDependencySpec, ObservationPayload,
-    ObservationSpec, ProviderEgress, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionAttribution,
+    DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
+    DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
+    ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
+    RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -1235,6 +1236,89 @@ fn a_secret_bearing_selector_cannot_reach_another_decision() {
     );
 }
 
+/// A decision's attribution is stored as two named members behind its text and read by those names alone. A payload that
+/// stores the two texts as a list, which the decision's reader takes, names nobody; one that the decision's reader
+/// refuses is refused here too. A name that holds a secret is refused, not masked.
+#[test]
+fn an_attribution_is_stored_and_read_by_its_named_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    seed_domain(&store);
+    let named = DecisionAttribution {
+        author: Some("alice".to_string()),
+        applies_to: Some("bob".to_string()),
+    };
+    let write = |key: &str, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'd'), |envelope| {
+            envelope.insert_attributed_decision(decision(1), attribution)?;
+            Ok(String::new())
+        })
+    };
+    let secret = DecisionAttribution {
+        author: Some(SECRET.to_string()),
+        applies_to: None,
+    };
+    assert!(matches!(
+        write("secret", secret),
+        Err(KernelError::InvalidInput)
+    ));
+    write("named", named.clone()).unwrap();
+    let db = Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+    let stored: String = db
+        .query_row(
+            "SELECT CAST(decision_payload AS TEXT) FROM decisions",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let text =
+        r#"{"summary":"decision 1","rationale":"because 1","author":"alice","applies_to":"bob"}"#;
+    assert_eq!(stored, text);
+    let ids = ["decision-object-1".to_string()];
+    let tip = store.tip().unwrap();
+    let read = || {
+        let attributed = store.decision_attributions_as_of_for_test(&ids, tip);
+        let decided = store.decisions_for_objects_as_of(&ids, tip);
+        (
+            attributed.map(|mut rows| rows.remove(0).1),
+            decided.map(|mut rows| rows.remove(0).payload.summary),
+        )
+    };
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (named, "decision 1".to_string())
+    );
+    let rewrite = |payload: &str| {
+        db.execute(
+            "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
+            [payload],
+        )
+        .unwrap();
+    };
+    rewrite(r#"["decision 1","because 1"]"#);
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (DecisionAttribution::default(), "decision 1".to_string())
+    );
+    for refused in [
+        r#"["decision 1","because 1","alice"]"#,
+        r#"{"author":"alice"}"#,
+    ] {
+        rewrite(refused);
+        let (attributed, summary) = read();
+        assert!(
+            matches!(attributed, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {attributed:?}"
+        );
+        assert!(
+            matches!(summary, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {summary:?}"
+        );
+    }
+}
+
 #[test]
 fn corrections_reject_cross_domain_replacements() {
     let directory = tempfile::tempdir().unwrap();
@@ -1291,6 +1375,40 @@ fn corrections_reject_cross_domain_replacements() {
         ),
         0
     );
+}
+
+/// An observation's successor stands under its predecessor's scope object, as a decision's does: another scope and none
+/// are refused, and the same one is taken.
+#[test]
+fn an_observations_successor_stands_under_its_predecessors_scope() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let under = |index: i64, scope_id: Option<&str>| ObservationSpec {
+        scope_id: scope_id.map(str::to_string),
+        source_id: "observation".to_string(),
+        ..observation(index, "decision-object-1")
+    };
+    let seeded = store.commit(intent("seed", '2'), |envelope| {
+        envelope.insert_scope(branch_scope("left"))?;
+        envelope.insert_scope(branch_scope("right"))?;
+        envelope.insert_decision(decision(1))?;
+        envelope.insert_observation(under(1, Some("left")))?;
+        Ok(String::new())
+    });
+    seeded.unwrap();
+    for (key, scope_id, refused) in [
+        ("other", Some("right"), true),
+        ("none", None, true),
+        ("same", Some("left"), false),
+    ] {
+        let corrected = store.commit(intent(key, '3'), |envelope| {
+            envelope.correct_observation("observation-object-1", under(2, scope_id))?;
+            Ok(String::new())
+        });
+        let expected = refused.then_some(KernelError::InvalidInput);
+        assert_eq!(corrected.err(), expected, "{key}");
+    }
 }
 
 fn subject_request(object_id: &str, kind: EventKind) -> AdmissionRequest {
@@ -2777,6 +2895,37 @@ fn an_accepted_evidence_check_costs_the_same_however_long_the_citation_history()
         long <= short + short / 4,
         "a check over 200 retired and foreign citers took {long} SQLite steps; over 1, {short}"
     );
+}
+
+/// The check of an anchor ends at its first accepted citer, whatever number of rows names the anchor behind it.
+#[test]
+fn an_accepted_anchor_check_costs_the_same_however_many_rows_name_it() {
+    let steps = |citers: i64| {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        seed_domain(&store);
+        let laid = store.commit(intent("citers", 'c'), |envelope| {
+            envelope.insert_scope(branch_scope("scope-own"))?;
+            for index in 0..citers {
+                let mut spec = decision(index);
+                spec.scope_id = Some("scope-own".to_string());
+                envelope.insert_decision(spec)?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+        let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF; UPDATE decisions SET anchor_id='a'")
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.sqlite_steps_for_test(|envelope| envelope.anchor_named_in("a", |_| Ok(true)))
+        });
+        let (_, (steps, named)) = read.unwrap();
+        assert!(named);
+        steps
+    };
+    assert_eq!(steps(1), steps(200));
 }
 
 /// The envelope read answers as the reader-side read does at the committed tip the envelope

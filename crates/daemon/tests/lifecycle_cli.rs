@@ -949,6 +949,7 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
                 project_root: project,
                 harness: "opencode".to_owned(),
                 session: "module-status".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
@@ -6066,6 +6067,35 @@ fn kill_and_wait(pid: i32) {
     }
 }
 
+/// The answer to the first Find of a daemon that has just started, which builds the scanner's rules for the first text
+/// that it serves. A host at its load can hold the daemon for the five seconds that a Find waits at the most. The
+/// answer names the gap `deadline` then, or is `unavailable` with no page read, and the Find is asked again under an id
+/// of its own. Each other answer is returned with the id of its try, for the caller to judge.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn first_find(
+    session: &mut support::gateway_process::GatewayProcess,
+    request_id: &str,
+    handle: &str,
+    query: &str,
+) -> (String, Value) {
+    let mut late = Vec::new();
+    while late.len() < 3 {
+        let request_id = format!("{request_id}-{}", late.len() + 1);
+        let asked = Instant::now();
+        let answer = session.exchange(&support::gateway_process::find(&request_id, handle, query));
+        let took = asked.elapsed();
+        let source = &answer["sources"][0];
+        let is_late = source["gap"] == "deadline"
+            || (source["outcome"] == "unavailable" && took >= Duration::from_secs(5));
+        if !is_late {
+            eprintln!("a Find was answered after {took:?}: {answer}");
+            return (request_id, answer);
+        }
+        late.push((took, answer));
+    }
+    panic!("each Find took as long as its deadline: {late:?}");
+}
+
 /// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
 /// gateway bound, the second time while the new daemon inspects its context store.
 ///
@@ -6200,10 +6230,8 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     wait_for_storage(&data, root.path()).await;
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
-    assert_eq!(
-        session.exchange(&find("f-3", &handle, "lantern stair")),
-        found("f-3")
-    );
+    let (request_id, answer) = first_find(&mut session, "f-3", &handle, "lantern stair");
+    assert_eq!(answer, found(&request_id));
     let content = session.exchange(&read("r-1", &handle, &key, revision));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], summary);

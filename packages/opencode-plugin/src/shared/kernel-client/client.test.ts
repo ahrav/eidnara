@@ -619,6 +619,20 @@ describe("KernelClient transport mapping", () => {
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
     });
 
+    test("a row carries the mark of one principal's record as the caller gave it, and none where it gave none", async () => {
+        const reply = commitReply(3, false, "mem_a");
+        const transport = new FakeTransport().queue(readReply(2, "mem_a"), reply, reply, reply);
+        const kernel = client(transport);
+        await kernel.read({ surface: "auto_inject" });
+        const marked: DecisionSpecInput = { ...spec, principal_only: true };
+        await kernel.create(marked, intent);
+        await kernel.revise("mem_a", marked, intent);
+        await kernel.create(spec, intent);
+        const sent = transport.bodies("kernel.commit").map((body) => body.operations);
+        expect(sent).toMatchObject([[{ spec: marked }], [{ spec: marked }], [{ spec }]]);
+        expect(JSON.stringify(sent[2])).not.toContain("principal_only");
+    });
+
     test("a read whose row says that it is hidden or secret gives no token of any of its rows", async () => {
         const hidden = { ...row("mem_b", 5), visibility: "hidden", labeled: false };
         const { object, ...rest } = row("mem_b", 5);
@@ -1207,9 +1221,19 @@ describe("KernelClient mutations", () => {
     });
 
     test("a truncated one-object refresh with no row is an internal error, not a retraction", async () => {
+        // The words for that state send the reader to the plugin's log.
+        const lines: unknown[] = [];
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, line) => {
+            lines.push(line);
+        });
         const transport = new FakeTransport().queue({ ...readReply(3), truncated: true });
-        const result = await client(transport).archive("o1", intent);
+        const result = await client(transport)
+            .archive("o1", intent)
+            .finally(() => warn.mockRestore());
         expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        expect(lines).toEqual([
+            "memory kernel.read failed as invalid:internal: one object alone did not fit an answer",
+        ]);
         expect(transport.bodies("kernel.read")).toHaveLength(1);
         expect(transport.bodies("kernel.commit")).toHaveLength(0);
     });

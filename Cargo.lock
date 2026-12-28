@@ -3842,6 +3842,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "napi-derive-backend",
  "rustix",
  "serde",
  "serde_json",

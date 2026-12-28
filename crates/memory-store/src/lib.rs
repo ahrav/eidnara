@@ -2511,6 +2511,10 @@ pub struct ModuleMeta {
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The `entity` term of the principal whose read the last HARD composed m0 from; `None` where the route named none,
+    /// as in all metadata written before the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_memory_reader: Option<String>,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -8347,6 +8351,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_unread: Mutex<()>,
     /// The captured messages given up that no answer has named yet.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// What left the capture queue, and what it refused, since the store opened.
+    pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8815,6 +8821,7 @@ impl MemoryStore {
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
+            memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9633,7 +9640,7 @@ impl MemoryStore {
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
-        self.with_note_conn_fenced(project_path, |tx| {
+        let (deleted, pending_sources) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -9657,7 +9664,8 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
+            let pending_sources =
+                crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -9703,8 +9711,11 @@ impl MemoryStore {
                     });
                 }
             }
-            Ok(deleted)
-        })
+            Ok((deleted, pending_sources))
+        })?;
+        self.memory_capture_since_open
+            .ended_with_session(pending_sources);
+        Ok(deleted)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which

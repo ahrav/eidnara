@@ -61,6 +61,25 @@ pub fn foldable_transform(revision: &str) -> Value {
     })
 }
 
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+pub fn whole_answer(work: &Value) -> String {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions}).to_string()
+}
+
 pub struct StartOptions {
     pub data: Option<tempfile::TempDir>,
     pub project_config: Option<Value>,
@@ -160,7 +179,7 @@ impl KernelDaemon {
         if let Some(bound) = options.open_load_bound {
             handler = handler.with_open_load_bound_for_test(bound);
         }
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         if !options.claim_sources {
             handler.pause_claim_sources_for_test();
         }
@@ -204,6 +223,7 @@ impl KernelDaemon {
             project_root: project.clone(),
             harness: options.harness,
             session: SESSION.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: options.consumer_capabilities,

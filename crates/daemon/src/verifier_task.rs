@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::panic_words::how_it_ended;
 use kernel::KernelStore;
 use kernel::applicability::EvalBudget;
 use tokio_util::sync::CancellationToken;
@@ -134,7 +135,9 @@ pub async fn run(
                             interval = IDLE_INTERVAL;
                         }
                     }
-                    Err(error) => reportln!("daemon: verifier pass failed: {error}"),
+                    Err(error) => {
+                        reportln!("daemon: verifier pass failed: {}", how_it_ended(&error));
+                    }
                 },
             }
         }
@@ -160,6 +163,7 @@ mod tests {
             kernel_project: crate::kernel_routes::ProjectBinding::new(root),
             harness: "daemon-test".to_owned(),
             session: "session".to_owned(),
+            principal: None,
             model_key: None,
             config: crate::config::DaemonConfig::default(),
             history_budget_tokens: crate::memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
