@@ -89,6 +89,8 @@ export interface RustModeModuleClient {
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
      */
     hasSessionRoute?(sessionId: string): boolean;
+    /** Lets no later call ask for a managed start of the daemon. */
+    endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
