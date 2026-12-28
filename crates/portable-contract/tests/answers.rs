@@ -974,7 +974,10 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
 }
 
 /// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as an
-/// absent one, a broken `applies_to` would say that the record applies to the whole workspace.
+/// absent one, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no step of
+/// the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null`, number or
+/// list for a name or for the provenance either: one that took its default for an optional member would read each as
+/// absent.
 #[test]
 fn a_provenance_with_a_name_of_no_value_does_not_decode() {
     let longest = "n".repeat(256);
@@ -988,19 +991,33 @@ fn a_provenance_with_a_name_of_no_value_does_not_decode() {
             (r#"["alice"]"#.to_owned(), false),
         ] {
             let members = format!(r#""scope":"workspace","{name}":{value}"#);
-            let found = found_with(&format!(r#","provenance":{{{members}}}"#));
-            let found = decode_answer::<FindAnswer>(found.as_bytes());
-            let read = decode_answer::<ReadAnswer>(content_with(&members).as_bytes());
+            let lines = (
+                found_with(&format!(r#","provenance":{{{members}}}"#)),
+                content_with(&members),
+            );
+            let found = decode_answer::<FindAnswer>(lines.0.as_bytes());
+            let read = decode_answer::<ReadAnswer>(lines.1.as_bytes());
             assert_eq!(
                 (found.is_some(), read.is_some()),
                 (decodes, decodes),
                 "{members}"
             );
+            let derived = (
+                serde_json::from_str::<FindAnswer>(&lines.0).ok(),
+                serde_json::from_str::<ReadAnswer>(&lines.1).ok(),
+            );
+            if decodes {
+                assert_eq!(derived, (found, read), "{members}");
+            } else if !value.starts_with('"') {
+                assert_eq!(derived, (None, None), "{members}");
+            }
         }
     }
     for provenance in ["null", "7", "[]", "{}", r#"{"author":"alice"}"#] {
         let line = found_with(&format!(r#","provenance":{provenance}"#));
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        let derived = serde_json::from_str::<FindAnswer>(&line).ok();
+        assert_eq!(derived, None, "{line}");
     }
 }
 
