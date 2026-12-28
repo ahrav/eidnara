@@ -317,6 +317,19 @@ impl HistorySummarizerProducerError {
         ))
     }
 
+    /// A request of `bytes` that was not sent, since the host takes none of more than [`MAX_SEND_BODY_BYTES`].
+    pub(crate) fn over_host_bound(bytes: usize) -> Self {
+        Self::Call(HistorySummarizerCallFailure {
+            outcome: HistorySummarizerSendOutcome::NotSent,
+            ..HistorySummarizerCallFailure::tagged(
+                OVER_HOST_BOUND_CODE,
+                format!("the request takes {bytes} bytes, over the host's {MAX_SEND_BODY_BYTES}"),
+                ErrorClass::ContextOverflow,
+                None,
+            )
+        })
+    }
+
     pub fn aborted(message: impl Into<String>) -> Self {
         Self::Call(HistorySummarizerCallFailure::untagged(
             HistorySummarizerSendOutcome::Terminal,
@@ -1075,19 +1088,8 @@ impl HistorySummarizerProducer {
         // A piece is measured in tokens, and one of ruled lines or of tables can hold 25 bytes in each. The host
         // refuses such a request for every model alike, so a shorter piece is needed.
         if frozen.len() > MAX_SEND_BODY_BYTES {
-            return Err(HistorySummarizerProducerError::Call(
-                HistorySummarizerCallFailure {
-                    outcome: HistorySummarizerSendOutcome::NotSent,
-                    ..HistorySummarizerCallFailure::tagged(
-                        OVER_HOST_BOUND_CODE,
-                        format!(
-                            "the request takes {} bytes, over the host's {MAX_SEND_BODY_BYTES}",
-                            frozen.len()
-                        ),
-                        ErrorClass::ContextOverflow,
-                        None,
-                    )
-                },
+            return Err(HistorySummarizerProducerError::over_host_bound(
+                frozen.len(),
             ));
         }
         let frozen_identity = self.semantic_identity()?;

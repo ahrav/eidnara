@@ -408,30 +408,38 @@ mod tests {
         state.record_fire(FiringTrigger::default(), at, None);
     }
 
-    /// A row of an earlier release has no such mark, and an earlier release reads a row that has one.
+    /// The marks stand beside the cause and only where they are true, and a row of an earlier release, which has none, reads
+    /// as one without them.
     #[test]
-    fn a_failures_marks_stand_only_where_they_are_true_and_hinder_no_other_release() {
-        #[derive(Deserialize)]
-        struct Earlier {
-            model: String,
-            cause: ModelFailureCause,
+    fn a_failures_marks_stand_beside_its_cause_and_only_where_they_are_true() {
+        let unusable = ModelFailure::new("openai/a", ModelFailureCause::UnusableAnswer);
+        let long = ModelFailure::new("openai/a", ModelFailureCause::TooLong);
+        for (failure, stored) in [
+            (
+                unusable.clone(),
+                r#"{"model":"openai/a","cause":"unusable_answer"}"#,
+            ),
+            (
+                ModelFailure {
+                    content_filter: true,
+                    ..unusable
+                },
+                r#"{"model":"openai/a","cause":"unusable_answer","content_filter":true}"#,
+            ),
+            (
+                ModelFailure {
+                    over_host_bound: true,
+                    ..long
+                },
+                r#"{"model":"openai/a","cause":"too_long","over_host_bound":true}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&failure).unwrap(), stored);
+            assert_eq!(
+                serde_json::from_str::<ModelFailure>(stored).unwrap(),
+                failure
+            );
         }
-        let cause = ModelFailureCause::UnusableAnswer;
-        let without = r#"{"model":"openai/a","cause":"unusable_answer"}"#;
-        let failure = ModelFailure::new("openai/a", cause);
-        assert_eq!(serde_json::to_string(&failure).unwrap(), without);
-        assert_eq!(
-            serde_json::from_str::<ModelFailure>(without).unwrap(),
-            failure
-        );
-        let marked = ModelFailure {
-            content_filter: true,
-            ..failure
-        };
-        let with = serde_json::to_string(&marked).unwrap();
-        assert!(with.contains(r#""content_filter":true"#), "{with}");
-        let read: Earlier = serde_json::from_str(&with).unwrap();
-        assert_eq!((read.model.as_str(), read.cause), ("openai/a", cause));
     }
 
     #[test]

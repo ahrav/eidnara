@@ -73,6 +73,7 @@ const FIRST_MODEL =
     "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
     "does not step in.";
 const TRIES_AGAIN = "Eidnara tries again by itself";
+const TRIES_SHORTER = `${TRIES_AGAIN}, with a shorter part where it can`;
 const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
     "The next request can start it again, and after three such tries in a row one goes on.";
@@ -161,8 +162,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     },
     too_long: {
         short: (model) => `the request was too long for ${model}`,
-        fact: (model) => `The part of the history to summarize was longer than ${model} takes.`,
-        step: () => `Choose a model that takes more with ${SETUP}`,
+        fact: (model) =>
+            `The part of the history to summarize was longer than ${model} takes, or than the 512 KiB that Eidnara sends in one request.`,
+        step: () => `${TRIES_SHORTER}. If this stays, choose a model that takes more with ${SETUP}`,
         otherModel: false,
     },
     unusable_answer: {
@@ -175,7 +177,6 @@ const WORDS: Readonly<Record<string, Words>> = {
     unknown: UNKNOWN_CAUSE,
 };
 
-const TRIES_SHORTER = `${TRIES_AGAIN}, with a shorter part where it can`;
 const FILTERED: Words = {
     short: (model) => `the content filter of ${model} stopped it`,
     fact: (model) =>
@@ -493,13 +494,20 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
         text: words.step(host, variable),
         restart: words.restart === true,
     }));
-    // One step can begin with the whole of another.
-    const said = steps.filter(
-        ({ text }, index) =>
-            !steps.some((other, at) =>
-                other.text === text ? at < index : other.text.startsWith(text),
-            ),
-    );
+    // That Eidnara tries again is said once: by the first step that goes on behind it, and in the longer form if one has it.
+    const opening = (text: string) =>
+        [TRIES_SHORTER, TRIES_AGAIN].find((words) => text.startsWith(words)) ?? "";
+    const openings = steps.map(({ text }) => opening(text));
+    const again = openings.includes(TRIES_SHORTER) ? TRIES_SHORTER : TRIES_AGAIN;
+    const goesOn = steps.findIndex(({ text }, at) => openings[at] !== "" && text !== openings[at]);
+    const teller = goesOn < 0 ? openings.findIndex((words) => words !== "") : goesOn;
+    const said = steps
+        .map((step, at) => {
+            const rest = step.text.slice(openings[at]?.length);
+            if (openings[at] === "") return step;
+            return { ...step, text: at === teller ? again + rest : rest.replace(/^\. /, "") };
+        })
+        .filter(({ text }, at, all) => text !== "" && all.findIndex((s) => s.text === text) === at);
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
     if (failures.some(({ words }) => words.otherModel === "first"))

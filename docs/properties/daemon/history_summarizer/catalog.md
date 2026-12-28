@@ -803,8 +803,10 @@ fourth failure at least (`crates/daemon/src/history_summarizer.rs#count_on_chunk
 since the same bytes would meet them again: an answer that the provider's content
 filter ended, by a word that is known for one in Pi or OpenCode, and a request over
 the host's bound in bytes, which goes to no model. The first of these in a firing
-counts at once, also where the firing falls back, and then nothing else of the
-firing does (`crates/daemon/src/history_summarizer.rs#counts_once`). Otherwise only the
+counts at once, also where the firing falls back
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). The models behind
+it are asked without a `retry_key`, so nothing else of the firing counts, also
+where a restart comes between. Otherwise only the
 firing's final error counts: a rejection or provider failure that falls back to
 the next model in the chain (`history_summarizer.rs:2018-2023`, `:2055-2060`)
 and then publishes clears the count instead. The host classes harness setup

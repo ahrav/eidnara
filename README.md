@@ -141,7 +141,9 @@ sessions, and a long session keeps working inside its context window.
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
   later tries take in less where they can, and what stands behind the note goes to the summarizer next. A try that
   fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
-  another reason than its length.
+  another reason than its length. Two count for more than one: a try that the provider's content filter ended, and a
+  part over the 512 KiB that Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
+  so the next one takes in less at once, and the note can come behind five.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request

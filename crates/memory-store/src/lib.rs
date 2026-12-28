@@ -1125,7 +1125,7 @@ pub struct HistorySummarizerDurableState {
     /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
-    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started; no fault of it is counted.
+    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started, and in one that asks a further model once a model ahead of it has counted; no fault of it is counted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_key: Option<HistorySummarizerRetryKey>,
     #[serde(default)]

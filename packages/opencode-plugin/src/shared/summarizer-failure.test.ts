@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
 import { NO_KEY, NOT_TOLD, OTHER_LIBRARY } from "./moved-address";
@@ -286,6 +287,19 @@ describe("summarizerNotice", () => {
         expect(notice?.short).toBe("Last summary failed: one part of the session is over 512 KiB");
     });
 
+    // Rejects a doctor that sends the user to a larger model alone: it has the cause and not which of the two bounds it was.
+    it("names both bounds where a part was too long and the doctor alone is asked", () => {
+        const chain = ["openai/gpt-6"];
+        const model_chain_digest = createHash("sha256").update(JSON.stringify(chain)).digest("hex");
+        const models = [{ position: 1, cause: "too_long" }];
+        const shown = summarizerDoctorText({ pi: { model_chain_digest, models } }, "Pi", chain);
+        expect(shown).toBe(
+            "The last try to summarize a session of Pi failed. The part of the history to summarize was longer than " +
+                "`openai/gpt-6` takes, or than the 512 KiB that Eidnara sends in one request. Eidnara tries again by " +
+                "itself, with a shorter part where it can. If this stays, choose a model that takes more with `eidnara setup`.",
+        );
+    });
+
     it("says each sentence once, whatever the causes and their order", () => {
         const count = (shown: string | undefined, sentence: string) =>
             (shown ?? "").split(sentence).length - 1;
@@ -298,6 +312,8 @@ describe("summarizerNotice", () => {
             ["unavailable", "credential_refused", "aws_credentials"],
             ["unavailable", "provider_unsupported"],
             ["too_long", "refused"],
+            ["too_long", "aws_credentials"],
+            ["harness_unavailable", "too_long", "unavailable"],
         ]) {
             const failures = pair.map((cause, at): [string, string] => [models[at] ?? "", cause]);
             const shown = text("Pi", ...failures);
@@ -309,10 +325,17 @@ describe("summarizerNotice", () => {
                 expect(count(shown, sentence), `${pair}: ${sentence}`).toBeLessThanOrEqual(1);
             }
             if (pair.includes("aws_credentials"))
-                expect(shown).toContain(
-                    "tries again by itself. If this stays, correct the profile or the proxy setting",
-                );
+                expect(shown).toContain("If this stays, correct the profile or the proxy setting");
         }
+        const filtered = { model: "openai/a", cause: "unusable_answer", content_filter: true };
+        const profile = { model: "amazon-bedrock/b", cause: "aws_credentials" };
+        for (const model_failures of [
+            [filtered, profile],
+            [profile, filtered],
+        ])
+            expect(summarizerNotice({ model_failures }, "Pi")?.text).toContain(
+                "Eidnara tries again by itself, with a shorter part where it can. If this stays, correct the profile",
+            );
         const keys = text(
             "Pi",
             ["openai/a", "credential_missing"],
