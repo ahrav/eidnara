@@ -360,7 +360,7 @@ fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
             r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{{"source":"memory","operations":["find"{operations},"read"]}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
         )
     };
-    let (known, later) = (bound(""), bound(&r#","erase","summarize""#.repeat(1000)));
+    let (known, later) = (bound(""), bound(&r#","erase","infer""#.repeat(1000)));
     let (plain, plain_bytes) = asked(|| decode_answer::<BindAnswer>(known.as_bytes()));
     let (longer, longer_bytes) = asked(|| decode_answer::<BindAnswer>(later.as_bytes()));
     assert!(plain.is_some());

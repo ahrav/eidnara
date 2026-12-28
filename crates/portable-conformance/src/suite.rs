@@ -15,7 +15,8 @@ use portable_contract::{
     HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version, decode_request,
+    Refusal, Retention, Scope, Unsupported, WriteBody, WriteForm, WriteOutcome, choose_version,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -23,7 +24,8 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
     MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    WriteCall, WriteExpect, load_cases, may_name, of_contract, one_report, source_name,
+    WriteCall, WriteExpect, holds_alike, load_cases, may_name, of_contract, one_report,
+    source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -52,8 +54,8 @@ pub struct Report {
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
-    /// needs either, Find on `CAUTIONED_SOURCE` where it states a caution or hides a memory and `write` on `memory` where
-    /// a binding allows its `write`, else the first that its Finds and then its
+    /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
+    /// where it states a caution or hides a memory and `write` on `memory` where a binding allows its `write`, else the first that its Finds and then its
     /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
@@ -572,11 +574,16 @@ impl Run<'_> {
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
-                BindExpect::Bound { version, retention },
+                BindExpect::Bound {
+                    version,
+                    retention,
+                    unsupported: stated,
+                },
                 BindBody::Bound {
                     version: bound,
                     handle,
                     capabilities,
+                    unsupported,
                     scope,
                 },
             ) => {
@@ -667,6 +674,16 @@ impl Run<'_> {
                         ));
                     }
                 }
+                let unlisted = |entry: &&Unsupported| {
+                    let (source, operation) = (MEMORY_SOURCE.into(), entry.operation);
+                    !offered.contains(&Needed { source, operation })
+                };
+                if let Some(entry) = unsupported.iter().find(unlisted) {
+                    return Err(format!(
+                        "the binding's `unsupported` names {:?}, which the capability of `memory` does not list",
+                        entry.operation
+                    ));
+                }
                 let mut taking = HashSet::new();
                 for capability in capabilities.iter().filter(|c| c.candidates) {
                     let find = Needed {
@@ -704,6 +721,11 @@ impl Run<'_> {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
                     return Ok(first);
+                }
+                if !holds_alike(&unsupported, stated) {
+                    return Err(format!(
+                        "expected the binding's `unsupported` to hold {stated:?}, it holds {unsupported:?}"
+                    ));
                 }
                 // Behind the needs, since a case that the build does not serve is no failure.
                 for (source, expected) in retention {

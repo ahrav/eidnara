@@ -5,11 +5,11 @@ use portable_contract::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer, EndBody,
     EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Operation,
     Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Request, Retention, Scope, SourceReport, WriteAnswer, WriteBody, WriteOutcome, choose_version,
-    decode_answer,
+    Request, Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
+    WriteBody, WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn round_trip<T: Serialize + Answer + std::fmt::Debug>(line: &str) -> T {
     let answer: T =
@@ -94,6 +94,7 @@ fn bind_answers_decode_and_encode_back() {
                         retention: None,
                     },
                 ],
+                unsupported: vec![],
                 scope: BindingScope {
                     workspace: "ws-7".to_owned(),
                     principal: "p-1".to_owned(),
@@ -286,7 +287,7 @@ fn read_answers_decode_and_encode_back() {
 fn unknown_fields_and_capabilities_are_ignored() {
     // `reach` is an unknown word here too: no capability lists it, so `Operation` holds no such word.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","erase","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","erase","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["infer"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
     );
     let BindBody::Bound { capabilities, .. } = bound.body else {
         panic!("a bound answer decodes as bound")
@@ -580,6 +581,7 @@ fn the_variants_that_only_unknown_words_decode_to_are_never_encoded() {
     assert!(serde_json::to_string(&Scope::Unrecognized).is_err());
     assert!(serde_json::to_string(&ReachOutcome::Unrecognized).is_err());
     assert!(serde_json::to_string(&EndOutcome::Unrecognized).is_err());
+    assert!(serde_json::to_string(&UnsupportedReason::Unrecognized).is_err());
     let unknown_gap: FindAnswer = decoded(
         r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}]}"#,
     );
@@ -1572,6 +1574,187 @@ fn an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_
     assert_eq!(decode_answer::<ReadAnswer>(&invalid), None);
 }
 
+/// The four operation words that version 2 names for a host to turn on, beside the operation each is.
+const FOUR: [(&str, Operation); 4] = [
+    ("capture", Operation::Capture),
+    ("select", Operation::Select),
+    ("summarize", Operation::Summarize),
+    ("edit", Operation::Edit),
+];
+
+fn lacks(operation: Operation) -> Unsupported {
+    let reason = UnsupportedReason::NeedsInference;
+    Unsupported { operation, reason }
+}
+
+/// A bound answer whose `memory` lists `operations`, with `unsupported` as the text of that member behind its comma.
+fn bound_line(version: u32, operations: &[&str], unsupported: &str) -> String {
+    let operations = serde_json::to_string(operations).unwrap();
+    format!(
+        r#"{{"request_id":"b-1"{unsupported},"version":{version},"handle":"h","capabilities":[{{"source":"memory","operations":{operations}}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+    )
+}
+
+/// What a client written from release 1 alone keeps of a bound answer: it knows `find` and `read`, drops every other
+/// operation word and ignores every member release 1 does not define. It reads the line's JSON and no type of the crate.
+fn by_release_1(line: &str) -> Value {
+    let answer: Value = serde_json::from_str(line).unwrap();
+    let known = |word: &&Value| **word == "find" || **word == "read";
+    let capabilities = answer["capabilities"].as_array().unwrap().iter();
+    let capabilities = capabilities.map(|entry| {
+        let operations = entry["operations"].as_array().unwrap().iter();
+        json!([
+            entry["source"],
+            operations.filter(known).collect::<Vec<_>>(),
+            entry["candidates"] == true
+        ])
+    });
+    let capabilities: Vec<Value> = capabilities.collect();
+    json!([
+        answer["request_id"],
+        answer["version"],
+        answer["handle"],
+        capabilities,
+        answer["scope"]
+    ])
+}
+
+/// The sixteen sets of the four words, each without `infer` and with it on the line. The entries of `unsupported` follow
+/// the document's rule, stated here again. Rejects a decoder that drops or mistakes one of the words, or that takes
+/// `infer` for an operation, and an encoder whose answer a client of release 1 reads otherwise than one with no word.
+#[test]
+fn each_set_of_the_four_words_decodes_to_itself_and_release_1s_rule_reads_it_as_no_word() {
+    let today = by_release_1(&bound_line(2, &["find", "read"], ""));
+    for (set, infers) in (0..16).flat_map(|set| [(set, false), (set, true)]) {
+        let chosen = FOUR.iter().enumerate();
+        let chosen = chosen.filter(|(place, _)| set >> place & 1 == 1);
+        let chosen: Vec<_> = chosen.map(|(_, listed)| *listed).collect();
+        let words = chosen.iter().map(|(word, _)| *word);
+        let words: Vec<&str> = ["find", "read"].into_iter().chain(words).collect();
+        let mut written = words.clone();
+        written.extend(infers.then_some("infer"));
+        let lacking = chosen.iter();
+        let lacking =
+            lacking.filter(|(word, _)| !infers && ["capture", "summarize"].contains(word));
+        let (texts, lacked): (Vec<_>, Vec<_>) = lacking
+            .map(|(word, operation)| {
+                let text = format!(r#"{{"operation":"{word}","reason":"needs_inference"}}"#);
+                (text, lacks(*operation))
+            })
+            .unzip();
+        let member = format!(r#","unsupported":[{}]"#, texts.join(","));
+        let member = if texts.is_empty() { "" } else { &member };
+        let line = bound_line(2, &written, member);
+        let answer: BindAnswer = decoded(&line);
+        let BindBody::Bound {
+            capabilities,
+            unsupported,
+            ..
+        } = &answer.body
+        else {
+            panic!("{line} is bound")
+        };
+        let operations = chosen.iter().map(|(_, operation)| *operation);
+        let operations: Vec<_> = [Operation::Find, Operation::Read]
+            .into_iter()
+            .chain(operations)
+            .collect();
+        assert_eq!(capabilities[0].operations, operations, "{line}");
+        assert_eq!(*unsupported, lacked, "{line}");
+        // The words the crate knows encode back as they came, and `infer` does not.
+        let encoded = serde_json::to_value(&answer).unwrap();
+        let expected: Value = serde_json::from_str(&bound_line(2, &words, member)).unwrap();
+        assert_eq!(encoded, expected, "{line}");
+        assert_eq!(by_release_1(&encoded.to_string()), today, "{line}");
+    }
+}
+
+/// Rejects a decoder that fails the line or drops the binding or the entry for a reason it does not know, that lets one
+/// ill-formed entry take another with it, that reads the member on a line of version 1, or that loses it where it stands
+/// ahead of the version.
+#[test]
+fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() {
+    let known = r#"{"operation":"capture","reason":"needs_inference"}"#;
+    let unknown = |operation| Unsupported {
+        operation,
+        reason: UnsupportedReason::Unrecognized,
+    };
+    let unsupported = |version, written: &str| {
+        let words = ["find", "capture", "summarize"];
+        let line = bound_line(version, &words, &format!(r#","unsupported":{written}"#));
+        match decode_answer::<BindAnswer>(line.as_bytes())?.body {
+            BindBody::Bound {
+                capabilities,
+                unsupported,
+                ..
+            } => {
+                assert_eq!(capabilities[0].operations.len(), 3, "{line}");
+                Some(unsupported)
+            }
+            body => panic!("{line} decodes as {body:?}"),
+        }
+    };
+    let capture = lacks(Operation::Capture);
+    let long = "later_".repeat(11);
+    let rows = [
+        (format!("[{known}]"), vec![capture]),
+        ("[]".to_owned(), vec![]),
+        (
+            format!(r#"[{{"operation":"summarize","reason":"over_quota","since":3}},{known}]"#),
+            vec![unknown(Operation::Summarize), capture],
+        ),
+        (
+            format!(r#"[{{"operation":"edit","reason":"{long}"}}]"#),
+            vec![unknown(Operation::Edit)],
+        ),
+        // A value that is no list is no value of the member, which a binding may lack.
+        ("null".to_owned(), vec![]),
+        (known.to_owned(), vec![]),
+        (r#""capture""#.to_owned(), vec![]),
+    ];
+    let dropped = [
+        "7",
+        "null",
+        r#""capture""#,
+        r#"["capture","needs_inference"]"#,
+        "{}",
+        r#"{"operation":"summarize"}"#,
+        r#"{"reason":"needs_inference"}"#,
+        r#"{"operation":7,"reason":"needs_inference"}"#,
+        r#"{"operation":"summarize","reason":null}"#,
+        r#"{"operation":{"summarize":null},"reason":"needs_inference"}"#,
+        r#"{"operation":"infer","reason":"needs_inference"}"#,
+        r#"{"operation":"erase","reason":"needs_inference"}"#,
+    ];
+    let dropped = dropped.map(|entry| (format!("[{entry},{known}]"), vec![capture]));
+    for (written, expected) in rows.into_iter().chain(dropped) {
+        assert_eq!(unsupported(2, &written), Some(expected), "{written}");
+        assert_eq!(unsupported(1, &written), Some(vec![]), "{written}");
+    }
+    for written in [
+        r#"[{"operation":"capture","operation":"capture","reason":"needs_inference"}]"#.to_owned(),
+        r#"[{"operation":"capture","reason":"\ud800"}]"#.to_owned(),
+        format!(r#"[{known}],"unsupported":[{known}]"#),
+    ] {
+        assert_eq!(unsupported(2, &written), None, "{written}");
+    }
+    // On a line of version 1 the member is unknown, and what stands inside it is passed over.
+    for inside in [r#""operation":"\ud800""#, r#""reason":1,"reason":2"#] {
+        assert_eq!(
+            unsupported(1, &format!("[{{{inside}}}]")),
+            Some(vec![]),
+            "{inside}"
+        );
+    }
+    let last = bound_line(2, &["capture"], "").replace(
+        r#","scope""#,
+        &format!(r#","unsupported":[{known}],"scope""#),
+    );
+    let first = bound_line(2, &["capture"], &format!(r#","unsupported":[{known}]"#));
+    assert_ne!(last, first);
+    assert_eq!(decoded::<BindAnswer>(&last), decoded(&first));
+}
+
 #[test]
 fn every_member_a_provider_encodes_decodes_back() {
     let bound = BindAnswer {
@@ -1581,10 +1764,11 @@ fn every_member_a_provider_encodes_decodes_back() {
             handle: "h".to_owned(),
             capabilities: vec![Capability {
                 source: "notes".to_owned(),
-                operations: vec![Operation::Find, Operation::Read],
+                operations: vec![Operation::Find, Operation::Read, Operation::Summarize],
                 candidates: true,
                 retention: Some(Retention::Reference),
             }],
+            unsupported: vec![lacks(Operation::Summarize)],
             scope: BindingScope {
                 workspace: "ws".to_owned(),
                 principal: "p".to_owned(),

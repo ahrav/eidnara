@@ -23,8 +23,8 @@ use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
     Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, PutForm, REJECTED_APPROACH, ReachRequest,
-    ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport, WriteForm,
-    WriteRequest, decode_request, expired, query_terms,
+    ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport, Unsupported,
+    UnsupportedReason, WriteForm, WriteRequest, decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -69,6 +69,28 @@ pub(crate) const REACH_WORD: &str = "reach";
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `end`s.
 pub(crate) const END_WORD: &str = "end";
+
+/// The word of Bind's `operations` that allows the provider to hand the binding model work.
+const INFER_WORD: &str = "infer";
+
+/// What a binding of version 2 lacks where the build lists `capture` and `summarize`: each of the two that Bind's
+/// `operations` list without `infer`.
+pub(crate) fn lacking_inference(operations: &[String]) -> Vec<Unsupported> {
+    let lists = |word: &str| operations.iter().any(|listed| listed == word);
+    let needing = [Operation::Capture, Operation::Summarize].into_iter();
+    needing
+        .filter(|operation| lists(operation.word()) && !lists(INFER_WORD))
+        .map(|operation| Unsupported {
+            operation,
+            reason: UnsupportedReason::NeedsInference,
+        })
+        .collect()
+}
+
+/// Whether both hold the same entries in any order, where `other` names no entry twice.
+pub(crate) fn holds_alike(one: &[Unsupported], other: &[Unsupported]) -> bool {
+    one.len() == other.len() && other.iter().all(|entry| one.contains(entry))
+}
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
 /// both statements.
@@ -152,7 +174,8 @@ pub struct Case {
     /// for a source, but that a prefix may vouch for its cut where a longer Find reports the scan bound, and that
     /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A `write` that
-    /// its binding allows needs `write` on `memory`, and any other adds no need. A case
+    /// its binding allows needs `write` on `memory`, and any other adds no need. A Bind that expects `unsupported` needs
+    /// each operation it names there on `memory`. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`]. No capability lists an alias that a `reach` mapped: a
@@ -309,6 +332,16 @@ pub enum BindExpect {
             deserialize_with = "closed"
         )]
         retention: BTreeMap<String, Option<Retention>>,
+        /// The entries of the answer's `unsupported`, in any order and no other; absent, the answer holds none. A binding
+        /// of version 2 states each of `capture` and `summarize` that its Bind lists without `infer`, and the case then
+        /// needs that operation on `memory`; one of another version states none. A Bind that lists either so and leaves
+        /// open whether it is bound at version 2 is refused.
+        #[serde(
+            default,
+            skip_serializing_if = "Vec::is_empty",
+            deserialize_with = "closed"
+        )]
+        unsupported: Vec<Unsupported>,
     },
     /// A refusal with this word; with `unsupported_version`, the answer also lists served versions that share
     /// none with the request's.
@@ -844,8 +877,8 @@ struct Declared {
     spent: HashSet<WriteIdentity>,
     moved: HashSet<String>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
-    /// order of its steps, Find on `CAUTIONED_SOURCE` for a caution or a hide and `write` on `memory` for a `write` that
-    /// its binding allows, then those of its Finds and Reads.
+    /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
+    /// hide and `write` on `memory` for a `write` that its binding allows, then those of its Finds and Reads.
     needed: Vec<Needed>,
 }
 
@@ -2273,7 +2306,7 @@ impl BindCall {
         if (declared.bound.get(gateway)).is_some_and(|grant| grant.is_over() || grant.takes_end()) {
             declared.stands(gateway)?;
         }
-        match self.expect {
+        match &self.expect {
             _ if self.expect == malformed => {}
             BindExpect::Refused(Refusal::AlreadyBound) if !holds => {
                 return Err(format!(
@@ -2320,8 +2353,9 @@ impl BindCall {
         }
         if let BindExpect::Bound {
             version,
-            ref retention,
-        } = self.expect
+            retention,
+            unsupported,
+        } = &self.expect
         {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
@@ -2333,10 +2367,27 @@ impl BindCall {
             let shown = |v: &u32| left.len() == 1 || declared.needed_versions.contains(&vec![*v]);
             let decided = version.or(left.iter().max().copied().filter(shown));
             let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
+            let lacking = lacking_inference(&self.operations);
+            if open && !lacking.is_empty() {
+                return Err("what a Bind that lists `capture` or `summarize` without `infer` lacks turns on the version of its binding, so the Bind states it, or the case shows it".into());
+            }
+            let of_version_2 = decided == Some(CONTRACT_VERSION_2);
+            let lacking = if of_version_2 { &lacking[..] } else { &[] };
+            if !holds_alike(unsupported, lacking) {
+                return Err(format!(
+                    "this Bind expects `unsupported` to hold {lacking:?}"
+                ));
+            }
+            for entry in lacking {
+                let served = Needed {
+                    source: MEMORY_SOURCE.into(),
+                    operation: entry.operation,
+                };
+                union(&mut declared.needed, &[served]);
+            }
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
-            let of_version_2 = decided == Some(CONTRACT_VERSION_2);
             let lists = |source| source_name(source) && (!of_version_2 || of_contract(source));
             if let Some(source) = retention.keys().find(|source| !lists(source)) {
                 return Err(format!(

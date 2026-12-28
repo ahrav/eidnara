@@ -609,6 +609,7 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
+            unsupported: Vec::new(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),

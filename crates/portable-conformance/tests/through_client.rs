@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
-    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
+    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, Step,
+    StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
@@ -1084,6 +1084,8 @@ enum Writes {
     LongThenFind,
     /// A `reach` under the Find's request id, and no Find.
     Reach,
+    /// A line whose one member is this word, and the Find behind it.
+    WordThenFind(&'static str),
 }
 
 struct Wire {
@@ -1126,13 +1128,17 @@ impl CaseClient for Wire {
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
-        let long = matches!(self.writes, Writes::LongThenFind);
-        if long {
-            let mut long = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
-            long.push(b'\n');
-            self.requests
-                .write_all(&long)
-                .expect("the long line is written");
+        let ahead = match self.writes {
+            Writes::LongThenFind => Some("x".repeat(portable_contract::MAX_LINE_BYTES + 1)),
+            Writes::WordThenFind(word) => {
+                let named = json!({"request_id": word, "handle": request.handle});
+                Some(json!({ word: named }).to_string())
+            }
+            Writes::Find | Writes::Reach => None,
+        };
+        if let Some(line) = &ahead {
+            let written = writeln!(self.requests, "{line}");
+            written.expect("the line ahead is written");
         }
         let request_id = "w".to_owned();
         if matches!(self.writes, Writes::Reach) {
@@ -1152,7 +1158,7 @@ impl CaseClient for Wire {
             request_id,
             ..request
         };
-        let lines = if long { 2 } else { 1 };
+        let lines = if ahead.is_some() { 2 } else { 1 };
         Reply::Answer(self.exchange(portable_contract::Request::Find(find), lines))
     }
 
@@ -1167,6 +1173,10 @@ impl CaseClient for Wire {
 }
 
 fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
+    wired(counted(), writes, case(steps))
+}
+
+fn wired(counted: Counted, writes: Writes, case: Case) -> (CaseResult, Routes, usize, Vec<Value>) {
     let answers_read = Arc::new(std::sync::Mutex::new(Vec::new()));
     let read = Arc::clone(&answers_read);
     let make = move |answers, requests| {
@@ -1178,8 +1188,8 @@ fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec
             answers_read,
         })
     };
-    let mut provider = ThroughClient::new(counted(), make);
-    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let mut provider = ThroughClient::new(counted, make);
+    let report = run(&mut provider, &[case], HOST_REVISION);
     let routes = provider.routes().clone();
     let calls = provider.into_inner().calls;
     let answers_read = answers_read.lock().expect("the answers").clone();
@@ -1235,6 +1245,34 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
         ]
     );
     assert_eq!(calls, 2, "the Bind and the Find");
+}
+
+/// The line stands behind a Bind that listed all five words, on a provider that lists the four: the far end refuses it
+/// under its own id, no call reaches the provider for it, and the Find behind it finds what it finds without it.
+#[test]
+fn a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider() {
+    let words = ["capture", "select", "summarize", "edit", "infer"];
+    for word in words {
+        let mut case = case(json!([find_victor()]));
+        let Step::Bind(bind) = &mut case.steps[2] else {
+            panic!("the case binds at its step 2");
+        };
+        bind.operations.extend(words.map(str::to_owned));
+        let provider = Counted {
+            inner: ScriptedProvider::optional_operations(),
+            ..counted()
+        };
+        let (result, _, calls, answers_read) = wired(provider, Writes::WordThenFind(word), case);
+        assert_eq!(result, CaseResult::Pass, "{word}");
+        let listed = &answers_read[0]["capabilities"][0]["operations"];
+        assert_eq!(
+            *listed,
+            json!(["find", "read", "capture", "select", "summarize", "edit"])
+        );
+        let refused = json!({"request_id": word, "refusal": "malformed_request"});
+        assert_eq!(answers_read[1], refused);
+        assert_eq!(calls, 2, "{word}: the Bind and the Find");
+    }
 }
 
 fn bind_request(request_id: &str) -> BindRequest {

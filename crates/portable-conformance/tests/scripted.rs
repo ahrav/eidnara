@@ -21,7 +21,7 @@ use portable_contract::{
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
     ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
 };
-use serde_json::Map;
+use serde_json::{Map, Value, json};
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -700,6 +700,55 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
             [capability("memory", vec![Operation::Find, Operation::Read])]
         ),
         refused => panic!("{refused:?}"),
+    }
+}
+
+/// Every set of the four words, each with `infer` and without it, on a binding of either version that lists `memory` or
+/// does not: the list is the build's and one for all, no capability holds `infer`, and `unsupported` holds what the
+/// document's rule, stated here again, gives.
+#[test]
+fn a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_without_infer() {
+    let mut provider = reopened(ScriptedProvider::optional_operations());
+    let four = ["capture", "select", "summarize", "edit"];
+    for number in 0..16 << 3 {
+        let is_set = |place: usize| number >> place & 1 == 1;
+        let (infers, version) = (is_set(4), 1 + u32::from(is_set(5)));
+        let source = if is_set(6) { "memory" } else { "host_records" };
+        let chosen = four.iter().enumerate();
+        let chosen = chosen.filter(|(place, _)| is_set(*place));
+        let mut operations = vec!["find"];
+        operations.extend(chosen.map(|(_, word)| *word));
+        operations.extend(infers.then_some("infer"));
+        let lacking = ["capture", "summarize"].into_iter();
+        let lacking: Vec<Value> = lacking
+            .filter(|word| version == 2 && !infers && operations.contains(word))
+            .map(|word| json!({"operation": word, "reason": "needs_inference"}))
+            .collect();
+        let gateway = format!("g-{number}");
+        let answer = bind_on(
+            &mut provider,
+            &gateway,
+            "b",
+            &[source],
+            &operations,
+            vec![version],
+        );
+        let answer = serde_json::to_value(answer).expect("the answer encodes");
+        let listed = json!(["find", "read", "capture", "select", "summarize", "edit"]);
+        assert_eq!(
+            answer["capabilities"][0]["operations"], listed,
+            "{operations:?}"
+        );
+        for capability in answer["capabilities"].as_array().expect("a list") {
+            let operations = capability["operations"].as_array().expect("a list");
+            assert!(!operations.contains(&json!("infer")), "{capability}");
+        }
+        let expected = (!lacking.is_empty()).then(|| Value::from(lacking));
+        assert_eq!(
+            answer.get("unsupported"),
+            expected.as_ref(),
+            "{operations:?}"
+        );
     }
 }
 

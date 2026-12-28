@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindRequest, Candidate, FindRequest, Operation, ReachRequest, ReachSource, Request,
+    BindAnswer, BindRequest, Candidate, FindRequest, Operation, ReachRequest, ReachSource, Request,
 };
 use portable_gateway::{
     CallFailed, Cause, Daemon as Seam, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
@@ -355,6 +355,7 @@ pub(super) struct Bound {
     pub(super) gateway: Gateway<Workspaces>,
     double: Workspaces,
     pub(super) handle: String,
+    pub(super) answer: BindAnswer,
     /// What a Find of `host_records` carries.
     candidates: Vec<Candidate>,
     pub(super) began: Instant,
@@ -374,11 +375,12 @@ impl Bound {
             store.elapsed += tick;
             now
         });
-        let handle = handle_of(&gateway.bind(bind).await);
+        let answer = gateway.bind(bind).await;
         Self {
             gateway,
             double: double.clone(),
-            handle,
+            handle: handle_of(&answer),
+            answer,
             candidates: Vec::new(),
             began,
             scratch,

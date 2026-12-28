@@ -4,7 +4,10 @@ This document states version 1 of the portable contract: Bind, Find and Read ove
 keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds `reach`,
 by which a host gives one binding the memory of further workspaces, and `end`, by which a host ends a binding or one
 source of it. Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
-workspace, corrects a record there or retires one. What this document says with no version, or of version 1, holds for
+workspace, corrects a record there or retires one. Version 2 also names four operations that a host turns on for a
+binding, each by a word of its own in Bind's `operations`: `capture`, `select`, `summarize` and `edit`. Version 2 names
+`infer` as well, by which a host allows the provider to hand the binding model work that the host runs.
+What this document says with no version, or of version 1, holds for
 version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
 crate `portable-contract` holds the same messages as Rust types.
@@ -199,7 +202,9 @@ capability can name it: `durable` for `memory`, whose records the daemon keeps, 
 which the provider keeps nothing. No capability lists an alias, and a mapped alias has the retention class of
 `memory`. Version 1 defines the operations `find` and `read`. Version 2 defines `reach`, `end` and
 `write` as well; a host that will send a `reach` or an `end`, or send or forward a `write`, lists the word in Bind's
-`operations`.
+`operations`. Version 2 names `capture`, `select`, `summarize`, `edit` and `infer` too. A host lists each of the first
+four that it turns on for this binding. It lists `infer` where it allows the provider to hand this binding model work,
+which the host then runs on a model of its own; `infer` is no request, and no capability lists it.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -323,6 +328,7 @@ A bound answer:
 | `version` | integer | one of the request's `versions`: the contract version of this binding | yes |
 | `handle` | string | 1 to 128 bytes that name the binding | yes |
 | `capabilities` | list of objects | what the build serves, below | yes |
+| `unsupported` | list of objects | operations that the binding does not serve though the request and the capabilities both list them, each with a reason, below; sent under version 2 alone and left out where empty | no |
 | `scope` | object | `workspace` and `principal`, two strings as Bind named them | yes |
 
 `version` is the highest version that both the request's `versions` and the build's served versions list. Every
@@ -341,12 +347,20 @@ Each capability is an object:
 
 The build lists every source and operation it serves, whatever the request allowed. The binding serves what both
 the request and the capabilities list, and answers `denied` to the rest, as step 4 of the check order gives. Version 2
-makes three exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
+makes four exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach` or `end`: a build that binds version 2 serves each to a binding whose
 `operations` lists it. A build that serves `write` lists it among the operations of `memory` for every binding, even one
 of version 1, but a binding serves `write` only under version 2, where Bind's `operations` lists `write` and its
-`sources` lists `memory`, and never for an alias.
+`sources` lists `memory`, and never for an alias. A build that serves `capture`, `select`, `summarize` or `edit` lists
+the word among the operations of `memory` for every binding, as it lists `write`. A binding serves `capture` only under
+version 2, where Bind's `operations` lists `capture` and its `sources` lists `memory`, and never for an alias. The
+fourth exception is `unsupported`. A bound answer of version 2 may hold it: a list of objects, each with `operation`, a
+word that Bind's `operations` listed, and `reason`, a word. The binding does not serve an operation that the list
+names, though the request and the capabilities both list it, and the list names an operation once. `needs_inference`
+says that the operation needs model work and that Bind's `operations` did not list `infer`; it is decided from Bind's
+`operations` and the build's capabilities alone, and the provider does that work on no model of its own. A client reads
+an unknown reason as not served.
 
 A retention class is the build's statement of what it keeps of a source. A host reads it in Bind's answer before it
 sends anything under the source; no request carries a class, and a request with a member that states one is refused
@@ -1139,7 +1153,8 @@ Requests are closed and answers are open.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
-  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. It drops
+  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. An unknown
+  reason of `unsupported` reads as not served. It drops
   an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
   In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as `durable`;
   what this document says that a provider keeps of `host_records` holds whether or not its class is named. A word is a
@@ -1155,7 +1170,9 @@ Requests are closed and answers are open.
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
   or `operations`, or that holds a defined member with no value of its type is dropped, and the line reads as it does
-  without that entry; elsewhere the line is undecodable where the answer needs the field. The rules on a member that
+  without that entry; elsewhere the line is undecodable where the answer needs the field. An entry of `unsupported` that
+  is no object, that lacks `operation` or `reason`, or that holds either with no value of its type is dropped in the
+  same way. The rules on a member that
   appears twice and on text hold inside such an entry too. A string the contract
   defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
   holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
@@ -1199,6 +1216,11 @@ serves; it reads a bound answer's `version` first, takes no binding of a version
 rules give, and reads the rest of the answer under that version. Each refusal word of Bind keeps, in every
 version, the action that the table of the caller's actions gives a host for it, and whether it is retryable; a
 later version that needs another action names a new word, which an earlier host reads as an unknown refusal.
+
+This document defines no request of `select`, `summarize` or `edit`. Whatever request of `edit` a later build defines
+keeps this rule: a provider that proposes a change to a host's history records the change as made only when the host
+confirms it with the identity of what it applied. A proposal alone advances no history, and a confirmation sent again
+changes nothing.
 
 ## What is opaque or unspecified
 
@@ -1614,6 +1636,8 @@ says so.
   several of them can count up to the bound in each.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
+- No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
+  answer holds `unsupported`.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the

@@ -85,7 +85,9 @@ pub struct BindRequest {
     pub existing_project: bool,
 }
 
-/// An operation a build serves for a source.
+/// An operation a build serves for a source. `infer`, by which a host allows the provider to hand a binding model work,
+/// is a word of Bind's `operations` alone, as `reach` and `end` are, and so no `Operation`. Version 2 names the last four,
+/// and this crate defines no request of any of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -93,6 +95,14 @@ pub enum Operation {
     Find,
     Read,
     Write,
+    /// Automatic capture.
+    Capture,
+    /// Context selection.
+    Select,
+    /// Summarization.
+    Summarize,
+    /// Edits of the host's history, and none of a memory.
+    Edit,
 }
 
 impl Operation {
@@ -102,6 +112,10 @@ impl Operation {
             Self::Find => "find",
             Self::Read => "read",
             Self::Write => "write",
+            Self::Capture => "capture",
+            Self::Select => "select",
+            Self::Summarize => "summarize",
+            Self::Edit => "edit",
         }
     }
 }

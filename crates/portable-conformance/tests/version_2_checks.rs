@@ -586,6 +586,65 @@ fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() 
     }
 }
 
+/// The words that the Bind states under `unsupported`, beside whether the case loads; one that loads passes on the
+/// provider that lists the four.
+#[test]
+fn a_bind_expects_under_unsupported_only_what_a_binding_of_version_2_can_lack() {
+    let lacks = |word: &str| json!({"operation": word, "reason": "needs_inference"});
+    let stated = |words: &str| -> Vec<Value> { words.split_whitespace().map(lacks).collect() };
+    for (versions, operations, words, loads) in [
+        (&[2][..], "find capture", "capture", true),
+        (&[2], "capture summarize select", "summarize capture", true),
+        (&[1, 2], "capture", "capture", false),
+        (&[1], "capture", "capture", false),
+        (&[2], "find", "capture", false),
+        (&[2], "capture infer", "capture", false),
+        (&[2], "select edit", "select", false),
+        (&[2], "capture", "capture capture", false),
+        (&[2], "capture summarize", "capture capture", false),
+        (&[2], "capture summarize", "capture", false),
+        (&[2], "capture", "", false),
+        (&[1, 2], "capture", "", false),
+        (&[1], "capture summarize", "", true),
+        (&[1, 2], "capture infer", "", true),
+    ] {
+        let expect = json!({"bound": {"unsupported": stated(words)}});
+        let mut bind = bind("g", versions, operations, expect);
+        bind["bind"]["sources"] = json!(["memory"]);
+        let case = case(vec![bind]);
+        let checked = case.check();
+        let shown = format!("{versions:?}, {operations}, {words}: {checked:?}");
+        assert_eq!(checked.is_ok(), loads, "{shown}");
+        if let Err(reason) = checked {
+            let own = [
+                "expects `unsupported` to hold",
+                "turns on the version of its binding",
+            ];
+            assert!(own.iter().any(|words| reason.contains(words)), "{shown}");
+        } else {
+            assert!(passes(ScriptedProvider::optional_operations(), case));
+        }
+    }
+    // The case shows the version where the Bind states none.
+    let expect = json!({"bound": {"unsupported": stated("capture")}});
+    let ahead = bind("h", &[2], "find", json!({"bound": {}}));
+    let shown = case(vec![ahead, bind("g", &[1, 2], "capture", expect)]);
+    assert!(shown.check().is_ok() && passes(ScriptedProvider::optional_operations(), shown));
+    for entry in [
+        json!({"operation": "capture", "reason": "later"}),
+        json!({"operation": "infer", "reason": "needs_inference"}),
+        json!({"operation": "capture"}),
+        json!({"operation": "capture", "reason": "needs_inference", "since": 1}),
+    ] {
+        let expect = json!({"bound": {"unsupported": [entry]}});
+        let bind = bind("g", &[2], "capture", expect);
+        assert!(
+            serde_json::from_value::<Step>(bind.clone()).is_err(),
+            "{bind}"
+        );
+    }
+}
+
 /// Each row is the steps ahead of an `end`, its source, or the empty text for none, and the words some build may answer
 /// it with, the scripted provider's own first. The loader takes those and refuses every other.
 #[test]

@@ -15,26 +15,49 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Coverage, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE,
     Label, MAX_REVISION, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, WriteAnswer,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Unsupported,
+    UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
 /// The first Find of `four-workspaces` ranks four workspaces at once: it names a memory of each, and the judge takes each
-/// under the alias that reaches it alone.
+/// under the alias that reaches it alone. A provider that lists none of the four words leaves each case that names one
+/// unserved with that word, and passes every other.
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 26);
+    assert_eq!(cases.len(), 34);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
-    let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
+    let both = run(&mut ScriptedProvider::optional_operations(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[26..], "one");
-    assert_eq!(both.cases[26..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[34..], "one");
+    assert_eq!(both.cases[34..], release.cases);
+    let without = run(&mut ScriptedProvider::both_versions(), &cases[..34], "both");
+    let mut unserved = Vec::new();
+    for (case, report) in cases.iter().zip(&without.cases) {
+        match &case.capability {
+            Some(needed) => {
+                let capability = needed.clone();
+                assert_eq!(report.result, CaseResult::NotServed { capability });
+                unserved.push(needed.operation);
+            }
+            None => assert_eq!(report.result, CaseResult::Pass, "{}", case.name),
+        }
+    }
+    assert_eq!(unserved.len(), 8);
+    assert!(FOUR.iter().all(|operation| unserved.contains(operation)));
+    assert!(without.passed, "{without:?}");
 }
+
+const FOUR: [Operation; 4] = [
+    Operation::Capture,
+    Operation::Select,
+    Operation::Summarize,
+    Operation::Edit,
+];
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +186,21 @@ enum Fault {
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
+    /// A binding that lists some of the four words and not all lacks each it lists, `infer` or none.
+    NeedsTheFourTogether,
+    /// A Find on a binding that lists this operation returns no result.
+    FindsNothingUnder(Operation),
+    /// `unsupported` is left out, or names each of the four that a Bind lists without `infer`, or stands on version 1.
+    LacksNothing,
+    LacksEachWithoutInfer,
+    LacksOnVersion1,
+    /// What the binding lacks is taken out of its capability of `memory` in place of being named.
+    ListsWhatTheBindingServes,
+    /// The capability lists none of the four, and `unsupported` stands as if it did.
+    LacksWhatItDoesNotList,
+    /// What a binding lacks is named only where Bind's `sources` lists `memory`, or under another word.
+    LacksWhereMemoryIsListed,
+    LacksEditForSummarize,
 }
 
 #[test]
@@ -332,6 +370,56 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::EndsThoughDenied(2), "end-denied", 21),
         (Fault::EndsThoughDenied(3), "end-denied", 21),
         (Fault::EndsThoughDenied(4), "end-denied", 22),
+        (Fault::NeedsTheFourTogether, "capture-alone", 5),
+        (Fault::NeedsTheFourTogether, "select-alone", 5),
+        (Fault::NeedsTheFourTogether, "summarize-alone", 5),
+        (Fault::NeedsTheFourTogether, "edit-alone", 5),
+        (
+            Fault::FindsNothingUnder(Operation::Capture),
+            "capture-alone",
+            6,
+        ),
+        (
+            Fault::FindsNothingUnder(Operation::Select),
+            "select-alone",
+            6,
+        ),
+        (
+            Fault::FindsNothingUnder(Operation::Summarize),
+            "summarize-alone",
+            6,
+        ),
+        (Fault::FindsNothingUnder(Operation::Edit), "edit-alone", 6),
+        (
+            Fault::FindsNothingUnder(Operation::Edit),
+            "capture-alone",
+            9,
+        ),
+        (Fault::LacksNothing, "capture-without-infer", 5),
+        (Fault::ListsWhatTheBindingServes, "capture-without-infer", 5),
+        (
+            Fault::FindsNothingUnder(Operation::Capture),
+            "capture-without-infer",
+            6,
+        ),
+        (Fault::LacksWhereMemoryIsListed, "capture-without-infer", 8),
+        (Fault::LacksNothing, "summarize-without-infer", 5),
+        (
+            Fault::ListsWhatTheBindingServes,
+            "summarize-without-infer",
+            5,
+        ),
+        (
+            Fault::FindsNothingUnder(Operation::Summarize),
+            "summarize-without-infer",
+            6,
+        ),
+        (
+            Fault::LacksEachWithoutInfer,
+            "select-and-edit-without-infer",
+            5,
+        ),
+        (Fault::LacksOnVersion1, "words-on-version-1", 8),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
     // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first. The Read
@@ -466,6 +554,65 @@ fn a_wrong_answer_to_a_reach_fails_its_case_at_that_step() {
         assert!(
             matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{file}, {words}: {result:?}"
+        );
+    }
+}
+
+/// Binds `a`, which holds a memory, and `b`, which holds none, with the operations.
+fn two_workspaces(operations: Value, expect: Value) -> Case {
+    let bind = |gateway, workspace| {
+        json!({"bind": {"gateway": gateway, "workspace": workspace, "principal": "p", "host_session": "s",
+            "versions": [2], "sources": ["memory"], "operations": operations, "expect": {"bound": expect}}})
+    };
+    let find = |gateway, count| {
+        json!({"find": {"gateway": gateway, "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+            "expect": {"count": count}}})
+    };
+    let steps = json!([{"workspace": {"name": "a"}}, {"workspace": {"name": "b"}},
+        {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+            "writer": "assistant", "lineage": "m"}},
+        bind("g", "a"), bind("h", "b"), find("g", 1), find("h", 0)]);
+    let case: Case =
+        serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    assert_eq!(case.check(), Ok(()));
+    case
+}
+
+/// The entries are held in no order and to no other, and the case that expects them needs the words it names though it
+/// states no `capability`. Rejects a provider that lets a workspace's memory decide what a binding lacks, and a suite that
+/// takes an answer with none of the entries, with one too many, with another in the place of one, or with one that names a
+/// word its capability does not list.
+#[test]
+fn what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_workspace_holds() {
+    let lacks = |word| json!({"operation": word, "reason": "needs_inference"});
+    let both = json!({"unsupported": [lacks("summarize"), lacks("capture")]});
+    let words = json!(["find", "edit", "capture", "summarize"]);
+    let result = |provider: &mut dyn Provider, expect: &Value| {
+        let case = two_workspaces(words.clone(), expect.clone());
+        run(provider, &[case], "t").cases.remove(0).result
+    };
+    assert_eq!(
+        result(&mut ScriptedProvider::optional_operations(), &both),
+        CaseResult::Pass
+    );
+    // The build that lists none of the words says nothing of them, so what the Bind expects leaves the case unserved.
+    let capability = Needed {
+        source: "memory".into(),
+        operation: Operation::Capture,
+    };
+    let unserved = result(&mut ScriptedProvider::both_versions(), &both);
+    assert_eq!(unserved, CaseResult::NotServed { capability });
+    let not_held = "expected the binding's `unsupported`";
+    for (fault, words) in [
+        (Fault::LacksNothing, not_held),
+        (Fault::LacksEachWithoutInfer, not_held),
+        (Fault::LacksEditForSummarize, not_held),
+        (Fault::LacksWhatItDoesNotList, "does not list"),
+    ] {
+        let result = result(&mut Faulty::new(Some(fault)), &both);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains(words)),
+            "{fault:?}: {result:?}"
         );
     }
 }
@@ -1042,7 +1189,7 @@ impl Faulty {
         Self {
             inner: match fault {
                 Some(Fault::ServesVersion1Alone) => ScriptedProvider::new(),
-                _ => ScriptedProvider::both_versions(),
+                _ => ScriptedProvider::optional_operations(),
             },
             fault,
             binds: HashMap::new(),
@@ -1204,9 +1351,45 @@ impl Provider for Faulty {
             version,
             handle,
             capabilities,
+            unsupported,
             ..
         } = &mut answer.body
         {
+            let bind = &sent.request;
+            let listed: Vec<_> = FOUR.into_iter().filter(|of| bind.allows(*of)).collect();
+            let infers = bind.operations.iter().any(|word| word == "infer");
+            let lacks = |of: &[Operation]| {
+                let reason = UnsupportedReason::NeedsInference;
+                let of = of.iter();
+                of.map(|&operation| Unsupported { operation, reason })
+                    .collect()
+            };
+            match self.fault {
+                Some(Fault::NeedsTheFourTogether) if (1..4).contains(&listed.len()) => {
+                    *unsupported = lacks(&listed);
+                }
+                Some(Fault::LacksNothing) => unsupported.clear(),
+                Some(Fault::LacksEachWithoutInfer) if !infers => *unsupported = lacks(&listed),
+                Some(Fault::LacksOnVersion1) if *version == 1 && !infers && !listed.is_empty() => {
+                    *unsupported = lacks(&[Operation::Capture, Operation::Summarize]);
+                }
+                Some(Fault::ListsWhatTheBindingServes) => {
+                    let lacked: Vec<_> = unsupported.drain(..).map(|of| of.operation).collect();
+                    (capabilities[0].operations).retain(|listed| !lacked.contains(listed));
+                }
+                Some(Fault::LacksWhatItDoesNotList) => {
+                    (capabilities[0].operations).retain(|listed| !FOUR.contains(listed));
+                }
+                Some(Fault::LacksWhereMemoryIsListed) => {
+                    unsupported.retain(|_| bind.sources.contains(&"memory".into()));
+                }
+                Some(Fault::LacksEditForSummarize) => {
+                    let summarize = |of: &&mut Unsupported| of.operation == Operation::Summarize;
+                    let named = unsupported.iter_mut().filter(summarize);
+                    named.for_each(|of| of.operation = Operation::Edit);
+                }
+                _ => {}
+            }
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 capabilities[0].operations = vec![Operation::Find];
             }
@@ -1514,6 +1697,11 @@ impl Provider for Faulty {
         }
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
+            if let Some(Fault::FindsNothingUnder(operation)) = self.fault
+                && self.binds[&gateway].0.request.allows(operation)
+            {
+                results.clear();
+            }
             if self.has(Fault::FillsTheLimitBySource) {
                 results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
             }

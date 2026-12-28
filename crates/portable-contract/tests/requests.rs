@@ -701,7 +701,10 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
         r#""request_id":"r-1","#,
         r#""request_id":"r-1","request_id":"r-2","#,
     ));
-    refused_with_id(r#"{"erase":{"request_id":"r-1"}}"#);
+    // Of these the first five are words of Bind's `operations` that no request stands behind.
+    for word in ["capture", "select", "summarize", "edit", "infer", "erase"] {
+        refused_with_id(&format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#));
+    }
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
     refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);
     refused_without_id(r#"{"read":{"request_id":"r-1"},"read":{"request_id":"r-1"}}"#);
@@ -810,6 +813,21 @@ fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_
         panic!("a Bind line decodes as Bind")
     };
     assert!(bind.allows(Operation::Write) && !bind.allows(Operation::Find));
+    let four = [
+        ("capture", Operation::Capture),
+        ("select", Operation::Select),
+        ("summarize", Operation::Summarize),
+        ("edit", Operation::Edit),
+    ];
+    for (word, operation) in four {
+        let Request::Bind(bind) =
+            decoded(&BIND.replace(r#"["find","read"]"#, &format!(r#"["{word}","infer"]"#)))
+        else {
+            panic!("a Bind line decodes as Bind")
+        };
+        let allowed = four.into_iter().filter(|(_, other)| bind.allows(*other));
+        assert_eq!(allowed.collect::<Vec<_>>(), [(word, operation)]);
+    }
     // A word that only begins or ends like an operation's word allows neither operation.
     let near = BIND.replace(
         r#"["find","read"]"#,

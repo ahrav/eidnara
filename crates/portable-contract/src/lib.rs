@@ -47,7 +47,8 @@ pub use answer::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer, EndBody,
     EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Provenance,
     ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention,
-    Scope, SourceReport, WriteAnswer, WriteBody, WriteOutcome, decode_answer,
+    Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
+    decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};

@@ -778,15 +778,22 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, each of
+/// which is reported as not served with the word that the case names.
 #[test]
-fn every_case_of_version_2_passes_through_the_library() {
+fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     let dir = fixtures_version_2_dir();
     let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 26);
-    for case in &report.cases {
-        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    assert_eq!(report.cases.len(), 34);
+    let cases = load_cases(&dir).expect("the cases load");
+    for (case, ran) in cases.iter().zip(&report.cases) {
+        let expected = (case.capability.clone()).map_or(CaseResult::Pass, |capability| {
+            CaseResult::NotServed { capability }
+        });
+        assert_eq!(ran.result, expected, "{}", case.name);
     }
+    assert_eq!(report.not_served.len(), 8);
+    assert!(report.passed);
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and

@@ -3301,9 +3301,9 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
-/// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
-/// behind the run.
-fn passes_on_a_real_build(dir: &Path, count: usize) {
+/// Runs the `count` case files of `dir` on a real build, which leaves no daemon behind the run. It serves and passes each
+/// but the `unserved` that name an operation other than Find and Read, which are not served for want of it.
+fn passes_on_a_real_build(dir: &Path, count: usize, unserved: usize) {
     let build = Build::new();
     let mut provider = build.provider();
     let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
@@ -3311,23 +3311,35 @@ fn passes_on_a_real_build(dir: &Path, count: usize) {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    assert_eq!(report.cases.len(), count);
-    for case in &report.cases {
-        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    assert_eq!(
+        (report.cases.len(), report.not_served.len()),
+        (count, unserved)
+    );
+    let cases = load_cases(dir).expect("the case files load");
+    for (case, ran) in cases.iter().zip(&report.cases) {
+        let served =
+            |needed: &Needed| matches!(needed.operation, Operation::Find | Operation::Read);
+        let lacking = (case.capability.clone()).filter(|needed| !served(needed));
+        let expected = lacking.map_or(CaseResult::Pass, |capability| CaseResult::NotServed {
+            capability,
+        });
+        assert_eq!(ran.result, expected, "{}", case.name);
     }
+    assert!(report.passed);
 }
 
 /// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of
 /// the release set reaches.
 #[test]
 fn every_reach_case_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3, 0);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
+/// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
-fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 26);
+fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
+    passes_on_a_real_build(&fixtures_version_2_dir(), 34, 8);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
@@ -3336,7 +3348,7 @@ fn every_case_of_version_2_passes_on_a_real_build() {
 #[test]
 fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
-    passes_on_a_real_build(&dir, 1);
+    passes_on_a_real_build(&dir, 1, 0);
 }
 
 /// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its

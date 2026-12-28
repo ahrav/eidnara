@@ -439,6 +439,7 @@ pub fn generate(seed: u64) -> Sequence {
                     expect: BindExpect::Bound {
                         version: None,
                         retention: BTreeMap::new(),
+                        unsupported: Vec::new(),
                     },
                 })
             }
@@ -783,6 +784,7 @@ impl Side<'_> {
                 version,
                 handle,
                 mut capabilities,
+                unsupported,
                 scope,
             } => {
                 // A sequence asks `memory` alone, so the providers are compared in what they list for it.
@@ -795,7 +797,8 @@ impl Side<'_> {
                     )));
                 }
                 self.handles.insert(bind.gateway.clone(), handle);
-                json!({"bound": {"version": version, "capabilities": capabilities, "scope": scope}})
+                json!({"bound": {"version": version, "capabilities": capabilities, "unsupported": unsupported,
+                    "scope": scope}})
             }
             BindBody::Refused { refusal, versions } => {
                 json!({"refused": refusal, "versions": versions})
