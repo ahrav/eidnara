@@ -574,7 +574,7 @@ What a fresh install does:
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
-  counts as several there. A later session of the same project and harness sends what waits, under the key or the
+  counts as several there. In `pi -p` it prints nothing. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it, and neither does a session of OpenCode that calls a provider that your configuration
   names with another key or a sign-in stored in OpenCode. So what you typed under the
@@ -1101,7 +1101,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule. Have it ask Find for the words of what it is about to change (a path, a tool, a file type) before it changes it.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1263,7 +1263,7 @@ that an earlier build freed in the store's file; the contract's section
 was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
 command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
-and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
+and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
 
 ### Deleting one project's memory
