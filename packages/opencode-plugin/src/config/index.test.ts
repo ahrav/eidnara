@@ -801,6 +801,19 @@ describe("a field that its block cannot do without", () => {
         expect(config.configWarnings ?? []).toEqual([]);
     });
 
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(join(import.meta.dir, "__fixtures__", "cache-ttl-settings.json"), "utf-8"),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        for (const { cache_ttl, default: stands, models } of settings) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ cache_ttl }));
+            const read = config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
+    });
+
     it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
         const only = loadDetailedWithUserConfig('{"cache_ttl":{"openai/gpt-6":"10m"}}').config;
         expect(only.cache_ttl).toEqual({ default: "5m", "openai/gpt-6": "10m" });

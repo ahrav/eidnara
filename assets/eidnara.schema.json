@@ -334,11 +334,11 @@
     },
     "cache_ttl": {
       "default": "5m",
-      "description": "Cache TTL: string (a whole number with s, m or h, e.g. \"5m\", \"1h\", \"30s\"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: \"5m\", \"model-id\": \"10m\" }). Only user configuration can set either shape; project values are ignored with a warning. Set to \"never\" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.",
+      "description": "Cache TTL: string (a whole number with s, m or h, e.g. \"5m\", \"1h\", \"30s\"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: \"5m\", \"model-id\": \"10m\" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to \"never\" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.",
       "anyOf": [
         {
           "type": "string",
-          "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$"
+          "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
         },
         {
           "type": "object",
@@ -346,12 +346,12 @@
             "default": {
               "default": "5m",
               "type": "string",
-              "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$"
+              "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
             }
           },
           "additionalProperties": {
             "type": "string",
-            "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$"
+            "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
           }
         }
       ]

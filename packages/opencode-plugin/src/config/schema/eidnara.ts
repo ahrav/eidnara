@@ -34,7 +34,8 @@ const NON_BLANK_PATTERN = /\S/;
  * whoever writes 5 or 300 has minutes or seconds in mind. A 0 is the same in each unit.
  */
 const CACHE_TTL_PATTERN = /^\s*(?:\d+[smh]|0+|\d{5,}|[Nn][Ee][Vv][Ee][Rr])\s*$/;
-const CacheTtlSchema = z.string().regex(CACHE_TTL_PATTERN);
+/** The schema generator matches it by identity, since a file can hold a reference in the place of the time. */
+export const CacheTtlSchema = z.string().regex(CACHE_TTL_PATTERN);
 /** A toast that stands for less is one that nobody reads, and it counts as shown. */
 const MIN_TOAST_DURATION_MS = 500;
 
@@ -473,7 +474,7 @@ export const EidnaraConfigSchema = z
             ])
             .default("5m")
             .describe(
-                'Cache TTL: string (a whole number with s, m or h, e.g. "5m", "1h", "30s"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
+                'Cache TTL: string (a whole number with s, m or h, e.g. "5m", "1h", "30s"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: "5m", "model-id": "10m" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
             ),
         prompt_surface: PromptSurfaceConfigSchema.default({ default: "full" }).describe(
             "Prompt-surface presets: default is full; models use bare model IDs, provider/model, or provider/* routing keys. Guidance and tool-description overrides are user-level only. On OpenCode and Pi, per-model routing applies to the guidance block only: tool descriptions are registered once per process, so they follow the default preset (a v1 plugin-surface limitation; per-model tool descriptions are planned for the OpenCode v2 plugin API once the SDK stabilizes).",

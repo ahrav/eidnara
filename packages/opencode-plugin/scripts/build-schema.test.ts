@@ -85,6 +85,22 @@ describe("eidnara JSON schema", () => {
             ]).toEqual([key, value, isTaken, isTaken]);
     });
 
+    // The loaders put the variable's value in its place first, so they never see such a text.
+    test("the published schema takes a reference in the place of a cache time, for one model as well", () => {
+        const { properties } = JSON.parse(fs.readFileSync(schemaPath, "utf-8"));
+        const published = z.fromJSONSchema(properties.cache_ttl);
+        for (const [time, isTaken] of [
+            ["{env:EIDNARA_FIXTURE_TTL}", true],
+            ["{file:./ttl.txt}", true],
+            ["{env:EIDNARA_FIXTURE_TTL}m", true],
+            ["{env:}", false],
+            ["env:EIDNARA_FIXTURE_TTL", false],
+            ["{cmd:date}", false],
+        ] as const)
+            for (const value of [time, { default: time }, { "a/b": time }])
+                expect([value, published.safeParse(value).success]).toEqual([value, isTaken]);
+    });
+
     test("the published language pattern accepts exactly the codes the runtime accepts", () => {
         const pattern = new RegExp(languageCodePattern());
         let mismatches = 0;

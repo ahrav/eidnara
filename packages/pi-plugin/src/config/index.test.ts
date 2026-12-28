@@ -947,6 +947,28 @@ describe("loadPiConfig", () => {
         }
     });
 
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(
+                join(
+                    import.meta.dir,
+                    "../../../opencode-plugin/src/config/__fixtures__/cache-ttl-settings.json",
+                ),
+                "utf-8",
+            ),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        for (const { cache_ttl, default: stands, models } of settings) {
+            writeUserConfig(home, JSON.stringify({ cache_ttl }));
+            const read = loadPiConfigDetailed({ cwd }).config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
+    });
+
     it("gives cache_ttl a default of its own, so that a time for one model can stand alone", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");

@@ -36,6 +36,12 @@ export function pruneInvalidAgentFields(
     return [...invalid].sort();
 }
 
+/** What setup says of the `fields` that {@link pruneInvalidAgentFields} took out of the file at `path`. */
+export function droppedAgentFields(path: string, kind: AgentBlockKind, fields: string[]): string {
+    const names = `field${fields.length > 1 ? "s" : ""} ${fields.join(", ")}`;
+    return `Dropped invalid ${kind} ${names} from ${path}.`;
+}
+
 /**
  * Deletes from `block`, the `history_summarizer` of the file at `path`, the two keys that would count ahead of its
  * `model` and `fallback_models`, and tells `report` which of them were there, if any.

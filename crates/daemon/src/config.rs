@@ -3075,14 +3075,16 @@ fn apply_key(
         ConfigKey::PromptSurfaceGuidanceOverridePath => {}
         ConfigKey::CacheTtl => match tier.pointer(pointer) {
             Some(Value::String(cache_ttl)) => {
-                if !cache_ttl.trim().is_empty() {
+                if is_cache_ttl(cache_ttl) {
                     cfg.cache_ttl = cache_ttl.trim().to_string();
                 }
             }
             Some(Value::Object(map)) => {
-                for (key, value) in map {
-                    let Some(ttl) = value.as_str() else { continue };
-                    if ttl.trim().is_empty() {
+                // The plugins keep nothing of a map that holds anything but texts.
+                let texts = map.iter().map(|(key, value)| Some((key, value.as_str()?)));
+                let texts: Option<Vec<_>> = texts.collect();
+                for (key, ttl) in texts.into_iter().flatten() {
+                    if !is_cache_ttl(ttl) {
                         continue;
                     }
                     if key == "default" {
@@ -3096,6 +3098,17 @@ fn apply_key(
             _ => {}
         },
     }
+}
+
+/// Whether a user's file means `ttl` as a time: what the scheduler's `parse_cache_ttl` reads, but for a number alone below ten
+/// seconds, which is milliseconds there. The plugins' loaders pass over every other text (`CACHE_TTL_PATTERN` in
+/// `packages/opencode-plugin/src/config/schema/eidnara.ts`), and a daemon that did not would go by another time than they.
+fn is_cache_ttl(ttl: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|sign| sign.is_ascii_digit());
+    let ttl = ttl.trim();
+    ttl.eq_ignore_ascii_case("never")
+        || ttl.strip_suffix(['s', 'm', 'h']).is_some_and(is_number)
+        || (is_number(ttl) && (ttl.len() >= 5 || ttl.bytes().all(|sign| sign == b'0')))
 }
 
 /// A repeated model would spend a bounded fallback attempt on a provider that already failed.
@@ -3652,6 +3665,20 @@ mod cache_ttl_tests {
                 "shared vector {}",
                 case["name"].as_str().unwrap()
             );
+        }
+    }
+
+    /// The loaders of both plugins read the same cases, so that the daemon's own look at the file finds their time.
+    #[test]
+    fn a_time_that_the_plugins_pass_over_is_none_for_the_daemon() {
+        let cases: Value = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/cache-ttl-settings.json"
+        ))
+        .unwrap();
+        for case in cases["settings"].as_array().unwrap() {
+            let cfg = merge_tiers(Some(&json!({ "cache_ttl": case["cache_ttl"] })), None);
+            assert_eq!(cfg.cache_ttl, case["default"], "{case}");
+            assert_eq!(json!(cfg.cache_ttl_by_model), case["models"], "{case}");
         }
     }
 
@@ -5774,7 +5801,7 @@ mod tests {
                 .into_iter()
                 .map(|digit| digits[digit])
                 .collect();
-            (key, serde_json::Value::from("1"))
+            (key, serde_json::Value::from("0"))
         });
         let text = serde_json::json!({
             "cache_ttl": serde_json::Value::Object(models.collect())

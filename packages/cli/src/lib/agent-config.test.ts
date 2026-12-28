@@ -1,5 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { pruneInvalidAgentFields } from "./agent-config";
+import { droppedAgentFields, pruneInvalidAgentFields } from "./agent-config";
+
+// Both plugins pass over the field alone and run with the rest of the block.
+it("names the fields that setup dropped and the file, and says nothing of the block", () => {
+    const file = "/home/u/.config/eidnara/eidnara.jsonc";
+    expect(droppedAgentFields(file, "context-researcher", ["temperature"])).toBe(
+        `Dropped invalid context-researcher field temperature from ${file}.`,
+    );
+    expect(droppedAgentFields(file, "history_summarizer", ["disable", "temperature"])).toBe(
+        `Dropped invalid history_summarizer fields disable, temperature from ${file}.`,
+    );
+});
 
 describe("pruneInvalidAgentFields", () => {
     it("leaves a valid block untouched and reports nothing", () => {
