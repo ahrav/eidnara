@@ -497,3 +497,16 @@ async fn an_end_whose_answer_cannot_be_written_closes_its_routes() {
     assert_eq!(json_lines(log), Vec::<Value>::new());
     assert_eq!(open(&double), roots(&["ws-own"]));
 }
+
+/// Bind's own route is closed last also behind the route of an earlier `end` that its caller has not closed yet.
+#[tokio::test]
+async fn bind_s_own_route_is_closed_behind_those_of_an_earlier_end() {
+    let double = Workspaces::default();
+    let mut bound = reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    for source in [Some("a"), None] {
+        let answer = bound.gateway.end(&end_request(&bound.handle, source));
+        assert_eq!(json!(answer), answered("ended"));
+    }
+    bound.gateway.close_ended().await;
+    assert_eq!(double.store().closed, roots(&["w-b", "w-a", "ws-own"]));
+}

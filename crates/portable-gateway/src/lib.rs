@@ -781,8 +781,8 @@ impl<D: Daemon> Gateway<D> {
             (Some(_), None) => {
                 self.is_over = true;
                 if let Some(binding) = self.binding.take() {
-                    // The last goes first, so Bind's own route goes behind the others.
-                    self.ended.push(binding.route);
+                    // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
+                    self.ended.insert(0, binding.route);
                     self.ended.extend(binding.opening);
                     let reached = binding.reached.into_iter().flatten();
                     self.ended.extend(reached.map(|(_, route)| route));
