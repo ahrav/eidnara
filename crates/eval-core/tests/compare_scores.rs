@@ -131,6 +131,14 @@ fn correctness_is_the_current_value_over_every_task() {
     // With nothing settled the abstention word is right and a value is not.
     let unsettled = [row("It is unknown."), row("48213")].map(|row| (row, label(None, &[])));
     assert_eq!(fresh(unsettled.into()).correctness, of(1, 2));
+    // The version begins inside `1.1` behind the `v`, in the answer and in what the model was given.
+    let mut version = row("v1.1.1");
+    version.stages.model_input = text("v1.1.1");
+    let scores = fresh(vec![(version, label(Some("1.1"), &[]))]);
+    assert_eq!(
+        (scores.correctness, scores.missed_evidence),
+        (of(1, 1), of(0, 1))
+    );
 }
 
 /// Rejects a miss read from the answer (2 of 4), a count over all tasks (1 of 5), a match inside a
@@ -199,9 +207,29 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     let tasks = vec![
         (row("unknown; once 30111"), withdrawn()),
         (row("30111"), withdrawn()),
-        (censored(Some("30111")), withdrawn()),
+        (censored(None), withdrawn()),
     ];
     assert_eq!(fresh(tasks).stale_answers, of(1, 3));
+    // A stale answer that came too late still counts as stale; a current one that did is not stale.
+    let answers = ["30111", "48213", "30111 then, 48213 now"];
+    let late = answers.map(|answer| (censored(Some(answer)), port()));
+    let scores = fresh(late.into());
+    assert_eq!(
+        (scores.stale_answers, scores.correctness),
+        (of(1, 3), of(0, 3))
+    );
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    let row = &mut run.records[0].rows[0];
+    row.answer = Some("30111".to_string());
+    row.censored = Some(CensorReason::MaxToolCalls);
+    let half = ratio(1, 2);
+    let at_most_half = run.verdict(
+        ComparisonScore::StaleAnswers,
+        None,
+        BoundDirection::AtMost,
+        half,
+    );
+    assert_eq!(at_most_half, ThresholdVerdict::NotMet);
 }
 
 /// Rejects a count of the keys that repeat (1), one across tasks (3), and one by the tool's name (4

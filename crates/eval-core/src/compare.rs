@@ -791,7 +791,7 @@ pub struct QualityScores {
     /// value.
     pub unseen_inputs: usize,
     /// The tasks answered with a replaced value and not the current one, over those that have a
-    /// replaced value at the record's age.
+    /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
@@ -825,12 +825,10 @@ pub fn quality_scores(
             ProjectAge::Fresh => &label.replaced.fresh,
             ProjectAge::Aged => &label.replaced.aged,
         };
-        // A censored task gave no answer in time, whatever stands in its row, and no answer
-        // carries what an empty one does not.
-        let answer = row.answer.as_deref().filter(|_| row.censored.is_none());
-        let answer = answer.unwrap_or_default();
+        let answer = row.answer.as_deref().unwrap_or_default();
         let live = label.required.as_deref().unwrap_or(abstain);
-        let current = carries(answer, live);
+        // An answer that stands beside a spent budget came too late to be right.
+        let current = row.censored.is_none() && carries(answer, live);
         scores.correctness.count(current);
         if !replaced.is_empty() {
             let is_stale = |value: &String| grade(answer, value, live) == Grade::Stale;

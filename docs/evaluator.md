@@ -4812,9 +4812,11 @@ reads no key. It writes one file of scores and prints one JSON line with that pa
 (`scores`) and the file's `sha256`. It makes the output's directory where there is
 none, and refuses an `--out` that stands or beside which a stopped step left its
 `.staged` file, one that ends in a separator, and one that ends in `.jsonl`, which the
-next scoring would read as a record if it stood in the run's directory. It ends at
-status 0 whatever the verdicts are, and at 2 where it refuses. A run with several
-workflows is scored once with each one's labels.
+next scoring would read as a record if it stood in the run's directory. It opens its
+inputs by name in the directory that the operator names, as the other commands of
+`eval_runner` do, and follows a link there, so the run's driver should be the
+directory's one writer. It ends at status 0 whatever the verdicts are, and at 2 where
+it refuses. A run with several workflows is scored once with each one's labels.
 
 A labels file (`parse_comparison_labels`) says what was right in each task:
 
@@ -4857,18 +4859,19 @@ repeats no value. A task or a key that stands twice is refused.
 One rule grades an answer, the crate's `carries` and `grade`: the current value is
 tested first, so an answer that names it beside a replaced one is current. A value is
 carried as a whole word and byte for byte, in the same case and with no Unicode
-normalization, where an ASCII letter, a digit, or `_` is part of a word. An occurrence
-that overlaps an earlier one which is no whole word is not found: `v1.1.1` does not
-carry `1.1`. Where `required` is null the workflow's `abstain` word stands in
-its place. A censored task has no answer, whatever its row holds. The four scores of
-quality (`quality_scores`) are functions of a record's rows and the labels:
+normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1` carries
+`1.1` at its end and not behind the `v`. Where `required` is null the workflow's
+`abstain` word stands in its place. The four scores of quality (`quality_scores`) are functions of a record's
+rows and the labels:
 
-- **Correctness:** the tasks whose answer is current, over all tasks.
+- **Correctness:** the tasks whose answer is current, over all tasks. A censored task is
+  not correct, whatever its row holds.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input.
 - **Stale answers:** the tasks whose answer names a value replaced in the record's
-  project and not the current one, over the tasks with such a value.
+  project and not the current one, over the tasks with such a value. A censored task
+  counts by the answer that its row holds.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
   a count, summed over the tasks.
 
@@ -4880,7 +4883,7 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
 - `lost` counts the misses by the first stage whose text does not carry the required
   value. A miss is `indeterminate` where an `unseen` stage could be the one that lost
   it, or where no seen stage from `entry` on lacks the value and the task has no answer
-  that carries it. The counts add up to the misses.
+  in time that carries it. The counts add up to the misses.
 - `replaced_entered` counts them by the stage at which a replaced value that reached
   the final action entered. A miss is `indeterminate` where an `unseen` stage, the
   final action among them, leaves open whether or where one entered. A miss that no
@@ -4920,7 +4923,8 @@ manifest asked for its means:
 
 A median that is a lower bound alone, or a `tokens` figure whose `lower_bound` is true,
 gives the word that it proves: `not_met` where it is already past an `at_most` value,
-`met` where it already reaches an `at_least` value, and `not_measured` otherwise. The
+`met` where it already reaches an `at_least` value, and `not_measured` otherwise. That
+holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and the share as counted. A
 difference lies between the least figure of `means` less the greatest of `against` and
