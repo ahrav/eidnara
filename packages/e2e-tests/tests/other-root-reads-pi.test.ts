@@ -2,8 +2,10 @@
  * What a route bound at one project root is given of a note that another root on the same daemon holds.
  *
  * A Pi session runs at a first root and writes a note there. A route bound at a second root, under a session id of its
- * own, sends `mirror.pull`, a method that the daemon does not know, and what it is answered holds no byte of the note.
- * A daemon that pages through the changefeed of notes for any route fails the test.
+ * own, sends `mirror.pull`. An answer that holds the note's text fails the test, as that of a daemon which answers the
+ * name with a page of the notes changefeed does; a call that is refused or that fails passes it. That the daemon
+ * answers the name as an unknown method is the check of its unit test
+ * `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
