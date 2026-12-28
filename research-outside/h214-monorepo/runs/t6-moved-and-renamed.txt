@@ -1,0 +1,6 @@
+before the move, pi root seq=152 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, pi services/billing seq=154 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, opencode services/billing seq=157 holds: 
+after, pi packages/cron seq=159 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, opencode packages/cron seq=162 holds: 
+after, opencode root seq=165 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 

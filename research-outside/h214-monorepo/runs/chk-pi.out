@@ -1,0 +1,28 @@
+t1-pi-chk-root seq=52
+t1-pi-chk-webui seq=54
+t1-pi-chk-apiclient seq=56
+t1-pi-chk-components seq=58
+t1-pi-chk-ingest seq=60
+t1-pi-chk-billing seq=62
+t1-pi-chk-vendorkit seq=64
+t1-pi-chk-reports seq=66
+t1-pi-chk-monthly seq=68
+pi root (.) seq=52 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi webui (packages/web-ui) seq=54 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi apiclient (packages/api-client) seq=56 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi components (packages/web-ui/src/components) seq=58 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi ingest (packages/ingest) seq=60 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi billing (packages/billing) seq=62 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi vendorkit (packages/vendor-kit) seq=64 holds: p9 o9 
+   project-docs:  
+pi reports (packages/reports) seq=66 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+pi monthly (packages/reports/templates/monthly) seq=68 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+chk-pi done 22:16:18

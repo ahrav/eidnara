@@ -1,0 +1,5 @@
+before delete-memory: pi root seq=228 holds: [p1 p3 p5 p6 p10 p11 p12 o1 p13 p14 p15 p16 o16 ]
+after delete-memory --directory packages/ingest: pi root seq=230 holds: []
+after: pi packages/web-ui seq=232 holds: []
+after: opencode packages/ingest (the package whose memory was to go) seq=235 holds: [o5 ]
+after: opencode root seq=238 holds: []

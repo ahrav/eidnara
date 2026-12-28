@@ -1,0 +1,202 @@
+p1	Every commit message in this repository starts with the ticket key in square brackets.
+p2	In the web-ui package every component file exports exactly one default component.
+p3	Every pull request in this repository names its reviewer in the first line.
+p4	In this package the tests live beside the component in a file ending in spec.tsx.
+p5	In this package every reader returns a list of rows and never a generator.
+p6	A ledger in this package is the append-only table of money movements.
+p7	A ledger in this package is the sidebar that lists the pages a visitor opened.
+p8	Components in this folder take their colours from the theme file and never from literals.
+p9	This kit is vendored from upstream and its files are never edited by hand.
+p10	Reports in this package are rendered in UTC and never in local time.
+p11	Quarterly templates in this folder keep their notes in the first row.
+p12	Invoices in this package are numbered per calendar year and never reused.
+pc4	In this package the tests now live in a folder named tests next to src.
+o1	Every changelog entry in this repository ends with the name of its author.
+o2	In the web-ui package every stylesheet is a CSS module next to its component.
+o3	Every release tag in this repository is signed by the person who cut it.
+o4	In this package the stories live in a folder named stories under src.
+o5	In this package every parser raises a ParseFault and never returns None.
+o6	A docket in this package is the queue of invoices that wait for a tax check.
+o7	A docket in this package is the drawer that shows a visitor's saved filters.
+o8	Widgets in this folder read their spacing from the scale file and never from pixels.
+o9	This kit follows upstream's formatter settings and never the outer repository's.
+o10	Charts in this package use the house palette and never the library default.
+o11	Monthly templates in this folder keep their totals in the last row.
+o12	Refunds in this package are booked as their own movement and never as a negative invoice.
+oc4	In this package the stories now live beside the component in a file ending in stories.tsx.
+p13	Tables in this package carry their units in the header row.
+p14	Footers in this folder name the month in words.
+o13	Legends in this package stand below the chart and never beside it.
+o14	Headers in this folder name the quarter in digits.
+p15	Timers in this package fire on the minute and never between two.
+o15	Queues in this package are drained oldest first and never by priority.
+p16	The file packages/billing/src/ledger/mod.rs is the only place that defines money types.
+o16	The file packages/billing/Cargo.toml pins every dependency to an exact version.
+p17	Loaders in this package close their files before they return.
+o17	Sinks in this package write one file per day.
+p18	Readers in this package take a path and never an open file.
+p19	Hooks in this package live in src/hooks and start with the word use.
+p20	Every script in this repository is run through make and never by hand.
+p21	Exports in this package are written as CSV with a header row.
+b-web-ui-01	In the web-ui package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-web-ui-02	In the web-ui package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-web-ui-03	In the web-ui package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-web-ui-04	In the web-ui package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-web-ui-05	In the web-ui package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-web-ui-06	In the web-ui package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-web-ui-07	In the web-ui package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-web-ui-08	In the web-ui package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-web-ui-09	In the web-ui package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-web-ui-10	In the web-ui package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-web-ui-11	In the web-ui package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-web-ui-12	In the web-ui package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-web-ui-13	In the web-ui package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-web-ui-14	In the web-ui package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-web-ui-15	In the web-ui package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-web-ui-16	In the web-ui package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-web-ui-17	In the web-ui package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-web-ui-18	In the web-ui package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-web-ui-19	In the web-ui package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-web-ui-20	In the web-ui package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-api-client-01	In the api-client package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-api-client-02	In the api-client package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-api-client-03	In the api-client package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-api-client-04	In the api-client package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-api-client-05	In the api-client package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-api-client-06	In the api-client package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-api-client-07	In the api-client package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-api-client-08	In the api-client package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-api-client-09	In the api-client package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-api-client-10	In the api-client package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-api-client-11	In the api-client package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-api-client-12	In the api-client package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-api-client-13	In the api-client package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-api-client-14	In the api-client package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-api-client-15	In the api-client package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-api-client-16	In the api-client package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-api-client-17	In the api-client package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-api-client-18	In the api-client package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-api-client-19	In the api-client package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-api-client-20	In the api-client package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-cli-01	In the cli package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-cli-02	In the cli package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-cli-03	In the cli package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-cli-04	In the cli package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-cli-05	In the cli package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-cli-06	In the cli package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-cli-07	In the cli package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-cli-08	In the cli package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-cli-09	In the cli package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-cli-10	In the cli package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-cli-11	In the cli package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-cli-12	In the cli package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-cli-13	In the cli package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-cli-14	In the cli package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-cli-15	In the cli package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-cli-16	In the cli package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-cli-17	In the cli package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-cli-18	In the cli package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-cli-19	In the cli package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-cli-20	In the cli package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-ingest-01	In the ingest package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-ingest-02	In the ingest package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-ingest-03	In the ingest package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-ingest-04	In the ingest package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-ingest-05	In the ingest package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-ingest-06	In the ingest package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-ingest-07	In the ingest package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-ingest-08	In the ingest package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-ingest-09	In the ingest package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-ingest-10	In the ingest package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-ingest-11	In the ingest package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-ingest-12	In the ingest package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-ingest-13	In the ingest package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-ingest-14	In the ingest package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-ingest-15	In the ingest package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-ingest-16	In the ingest package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-ingest-17	In the ingest package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-ingest-18	In the ingest package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-ingest-19	In the ingest package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-ingest-20	In the ingest package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-reports-01	In the reports package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-reports-02	In the reports package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-reports-03	In the reports package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-reports-04	In the reports package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-reports-05	In the reports package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-reports-06	In the reports package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-reports-07	In the reports package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-reports-08	In the reports package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-reports-09	In the reports package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-reports-10	In the reports package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-reports-11	In the reports package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-reports-12	In the reports package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-reports-13	In the reports package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-reports-14	In the reports package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-reports-15	In the reports package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-reports-16	In the reports package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-reports-17	In the reports package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-reports-18	In the reports package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-reports-19	In the reports package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-reports-20	In the reports package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-billing-01	In the billing package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-billing-02	In the billing package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-billing-03	In the billing package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-billing-04	In the billing package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-billing-05	In the billing package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-billing-06	In the billing package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-billing-07	In the billing package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-billing-08	In the billing package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-billing-09	In the billing package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-billing-10	In the billing package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-billing-11	In the billing package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-billing-12	In the billing package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-billing-13	In the billing package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-billing-14	In the billing package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-billing-15	In the billing package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-billing-16	In the billing package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-billing-17	In the billing package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-billing-18	In the billing package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-billing-19	In the billing package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-billing-20	In the billing package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-cron-01	In the cron package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-cron-02	In the cron package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-cron-03	In the cron package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-cron-04	In the cron package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-cron-05	In the cron package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-cron-06	In the cron package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-cron-07	In the cron package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-cron-08	In the cron package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-cron-09	In the cron package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-cron-10	In the cron package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-cron-11	In the cron package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-cron-12	In the cron package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-cron-13	In the cron package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-cron-14	In the cron package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-cron-15	In the cron package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-cron-16	In the cron package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-cron-17	In the cron package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-cron-18	In the cron package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-cron-19	In the cron package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-cron-20	In the cron package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+b-orchard-01	In this repository the job numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+b-orchard-02	In this repository the job numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+b-orchard-03	In this repository the job numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+b-orchard-04	In this repository the job numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+b-orchard-05	In this repository the job numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+b-orchard-06	In this repository the job numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs.
+b-orchard-07	In this repository the job numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs.
+b-orchard-08	In this repository the job numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs.
+b-orchard-09	In this repository the job numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs.
+b-orchard-10	In this repository the job numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs.
+b-orchard-11	In this repository the job numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.
+b-orchard-12	In this repository the job numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+b-orchard-13	In this repository the job numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+b-orchard-14	In this repository the job numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+b-orchard-15	In this repository the job numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+b-orchard-16	In this repository the job numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+b-orchard-17	In this repository the job numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+b-orchard-18	In this repository the job numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+b-orchard-19	In this repository the job numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+b-orchard-20	In this repository the job numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+o18	Commands in this package print their help when run with no argument.
+o19	Clients in this package retry a request twice and then give up.

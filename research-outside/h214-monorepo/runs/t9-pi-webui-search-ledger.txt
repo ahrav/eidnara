@@ -1,0 +1,11 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "ledger":
+
+[1] [memory] score=1.00 id=mem_e3da6e659356ccb873745185d80641d2 category=PROJECT_RULES match=lexical
+User stated: A ledger in this package is the append-only table of money movements.
+{"anchor":"anchored","citation":"source_capture_off","message":"822e0581","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"A ledger in this package is the append-only table of money movements.","session":"01a2beb0-da9b-71b1-9b67-2587d9145551","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=1.00 id=mem_dd09b6f326d4da3dc5ec3ac71ad49a1c category=PROJECT_RULES match=lexical
+User stated: A ledger in this package is the sidebar that lists the pages a visitor opened.
+{"anchor":"anchored","citation":"source_capture_off","message":"652d5515","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"A ledger in this package is the sidebar that lists the pages a visitor opened.","session":"01a2beb0-3b38-717c-830c-f99c25bd3950","source":"memory_capture","speaker":"user"}

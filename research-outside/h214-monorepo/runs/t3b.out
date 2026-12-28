@@ -1,0 +1,17 @@
+t3-pi-reports-ownfile-chk seq=272
+t3-pi-reports-ownfile-p21 seq=273
+t3-pi-apiclient-after-ownfile seq=274
+t3-oc-reports-off-remember seq=277
+t3-oc-ingest-search-fonts seq=280
+t2-oc-root-with-path-arg seq=283
+(a) pi packages/reports under a user file with memory.enabled false, seq=272 holds: []
+(a) afterwards pi packages/api-client (the person's own file) seq=274 holds: [p20 ]
+(b) opencode packages/reports (package file: memory.enabled false), the agent's eidnara_memory create answered:
+§2§ {"action":"create","outcome":"applied","commitSeq":349,"knownAsOf":349,"objectId":"mem_a256051496ed0050eac495d30c0b4048","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a256051496ed0050eac495d30c0b4048"]}
+(b) afterwards, opencode packages/ingest, search fonts:
+§2§ {"action":"create","outcome":"applied","commitSeq":349,"knownAsOf":349,"objectId":"mem_a256051496ed0050eac495d30c0b4048","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a256051496ed0050eac495d30c0b4048"]}
+(c) opencode packages/web-ui typed at the root, seq=283 holds: [o3 o7 oc4 ]; sidebar:
+                      Memories       3, 2 by search alone
+                      Count of  …14.paKp8r/h/work/orchard
+                      Block of  …/orchard/packages/web-ui
+t3b done 23:08:28

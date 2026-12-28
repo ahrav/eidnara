@@ -1,0 +1,47 @@
+  18 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard, page 1 of 6.
+
+  - mem_e1d7990018c614c65dff7b1a3499d1b1
+    block: User stated: The file packages/billing/Cargo.toml pins every dependency to an exact versio…
+  - mem_d71f30da3fe3ba454f2a88b9616bd7e1
+    block: User stated: Timers in this package fire on the minute and never between two.
+  - mem_0f9cbec76215eda5005b1a85f54dd20b
+    block: User stated: Invoices in this package are numbered per calendar year and never reused.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  18 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard, page 2 of 6.
+
+  - mem_7b3c7ce7ca9fcbe14130eb77d7c854cf
+    block: User stated: The file packages/billing/src/ledger/mod.rs is the only place that defines mo…
+  - mem_4caea3fa158bd849a4733a2dca7d03f1
+    block: User stated: Footers in this folder name the month in words.
+  - mem_1dc9b5a02a8fb2b0fc20bd73a166dc8d
+    block: User stated: Tables in this package carry their units in the header row.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard (main)
+0.0%/200k (auto)                                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

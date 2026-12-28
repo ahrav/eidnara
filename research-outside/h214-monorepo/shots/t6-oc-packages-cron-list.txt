@@ -1,0 +1,41 @@
+
+  ┃                                                                                                                     Harbour notes
+  ┃  What do you know about the conventions of this place.
+  ┃                                                                                                                     Context
+                                                                                                                        3,010 tokens
+     Understood. (scripted answer 74)                                                                                   2% used
+                                                                                                                        $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         2.0% / 65%                3K / 150K
+
+                                                                                                                         HistorySegments              9 (0%)
+                                                    Eidnara Memory                                                       Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+                                                    /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/cron               conversation, not measured apart.
+                                                    has no memory to list. A rejected memory is not listed,              Hygiene excludes reasoning.
+                                                     and files that a session named are no part of this                  Hygiene           0.0% · 0 / 11 tok
+                                                    list.
+                                                    The daemon may read memory as off for this project.                  HistorySummarizer              idle
+                                                    Its log names your own configuration file at its start               HistorySegments                   0
+                                                    and at each change of whether that file turns memory
+                                                    off, and warns of a file that it could not read whole.               Memory
+                                                    To store a rule, state it as a plain sentence in a                   Memories                         18
+                                                    message of its own, such as "From now on always run                  Count of  …14.paKp8r/h/work/orchard
+                                                    clippy." With memory.auto_capture on and a summarizer                Block of  …rk/orchard/packages/cron
+                                                    model configured and not turned off, that model can
+                                                    read it after the turn, and a rule it finds is                       Stats
+                                                    normally listed here.                                                Total tokens                     3K
+
+                                                                                                                        LSP
+                                                                                                                        LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/cron:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

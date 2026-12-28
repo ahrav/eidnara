@@ -1,0 +1,7 @@
+<project-memory>
+packages/web-ui/src/components/theme.ts (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T22:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

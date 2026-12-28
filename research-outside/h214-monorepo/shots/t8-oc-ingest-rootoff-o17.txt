@@ -1,0 +1,39 @@
+
+  ┃                                                                                                                     Harbour notes
+  ┃  What do you know about the conventions of this place.
+  ┃                                                                                                                     Context
+                                                                                                                        3,010 tokens
+     Understood. (scripted answer 97)                                                                                   2% used
+                                                                                                                        $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+  ┃                                                                                                                       ▼ Eidnara                   v0.1.0
+  ┃  Sinks in this package write one file per day.
+  ┃                                                                                                                      2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 98)                                                                                    HistorySegments              9 (0%)
+                                                                                                                         Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms                                                                             * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+                                                                                                                         Hygiene excludes reasoning.
+                                                                                                                         Hygiene           0.0% · 0 / 31 tok
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+
+                                                                                                                         Memory
+                                                                                                                         Memories                   disabled
+
+                                                                                                                         Stats
+                                                                                                                         Total tokens                     3K
+
+                                                                                                                        LSP
+                                                                                                                        LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/ingest:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/ingest                       3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+

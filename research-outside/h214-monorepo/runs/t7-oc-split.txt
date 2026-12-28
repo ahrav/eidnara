@@ -1,0 +1,4 @@
+opencode new repository, first session seq=192 holds: [p2 p7 p8 pc4 o2 ]
+opencode new repository root after restating seq=203 holds: [p2 p7 p8 pc4 o2 o7 oc4 ]
+opencode new repository src/components after restating seq=206 holds: [o8 ]
+pi new repository src/components afterwards seq=208 holds: [p2 p7 p8 pc4 o2 o7 oc4 ]

@@ -1,0 +1,18 @@
+pi packages/web-ui seq=733: lines in the block 53; of the 160 by package: web-ui=0 api-client=0 cli=0 ingest=0 reports=0 billing=11 cron=20 orchard=20 
+<project-memory>
+packages/web-ui/src/components/theme.ts (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T22:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+</PROJECT_RULES>
+<ALSO_IN_MEMORY note="Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.">
+further statements of the user
+</ALSO_IN_MEMORY>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+bytes of the block: 12901
+  20 of 163 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard with "web-ui". The first 3 are listed; add a word to narrow them.
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  Take one out of the block. You confirm it first, and it stays listed here:
+note, 23:27 UTC: the count of 53 lines includes the note line of <NAMED_FILES>, which holds the words 'User stated'; the statements are 52
+opencode root seq=742: statements in the block 52; of the 160 by package: web-ui=0 api-client=0 cli=0 ingest=0 reports=0 billing=11 cron=20 orchard=20 
+pi packages/web-ui with memory.injection_budget_tokens 20000, seq=744: statements in the block 161, bytes 37527; of the 160 by package: web-ui=20 api-client=20 cli=20 ingest=20 reports=20 billing=20 cron=20 orchard=20 

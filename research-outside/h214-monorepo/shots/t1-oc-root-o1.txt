@@ -1,0 +1,40 @@
+
+  ┃                                                                                                                     Harbour notes
+  ┃  Every changelog entry in this repository ends with the name of its author.
+  ┃                                                                                                                     Context
+                                                                                                                        3,010 tokens
+     Understood. (scripted answer 12)                                                                                   2% used
+                                                                                                                        $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.9s
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         2.0% / 65%                3K / 150K
+
+                                                                                                                         HistorySegments              9 (0%)
+                                                                                                                         Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+                                                                                                                         Hygiene excludes reasoning.
+                                                                                                                         Hygiene           0.0% · 0 / 14 tok
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+
+                                                                                                                         Memory
+                                                                                                                         Memories                         10
+                                                                                                                         Count of  …14.paKp8r/h/work/orchard
+
+                                                                                                                         Stats
+                                                                                                                         Total tokens                     3K
+
+                                                                                                                        LSP
+                                                                                                                        LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard                                       3.0K (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

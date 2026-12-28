@@ -1,0 +1,44 @@
+
+                                                                                                                        New session - 2026-12-28T22:43:29.
+                                                                                                                        132Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory
+                                                                                                                         Memory
+                                                    3 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard/              Memories        18 (5 marked stale)
+                                                    packages/web-ui, page 1 of 1.                                        Count of  …14.paKp8r/h/work/orchard
+                                                                                                                         Block of  …/orchard/packages/web-ui
+                                                    - mem_1b281bd9c8a64fc502b3150e3aa087ae
+                                                      block: User stated: In this package the stories now                Stats
+                                                    live beside the component in a file ending in…                       Total tokens                      0
+                                                    - mem_8a7cf9dfd1005f5ae7be2b8d55eeb97e
+                                                      block: User stated: A docket in this package is the
+                                                    drawer that shows a visitor's saved filters.                        LSP
+                                                    - mem_4f623b27476c57803fac69b8dce01e79                              LSPs are disabled
+                                                      block: User stated: Every release tag in this
+                                                    repository is signed by the person who cut it.
+
+                                                    "block": the agent can be given it when your next
+                                                    session here starts, while memory.auto_inject.enabled
+                                                    is on.
+                                                    Find one by words of its text or by its id:
+                                                    /eidnara-memory-mark list WORDS
+                                                    Take one out of the block. You confirm it first, and
+                                                    it stays listed here:
+                                                    /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/web-ui:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

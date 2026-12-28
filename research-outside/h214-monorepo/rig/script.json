@@ -1,0 +1,633 @@
+{
+  "rules": [
+    {
+      "quote": "Every commit message in this repository starts with the ticket key in square brackets."
+    },
+    {
+      "quote": "In the web-ui package every component file exports exactly one default component."
+    },
+    {
+      "quote": "Every pull request in this repository names its reviewer in the first line."
+    },
+    {
+      "quote": "In this package the tests live beside the component in a file ending in spec.tsx."
+    },
+    {
+      "quote": "In this package every reader returns a list of rows and never a generator."
+    },
+    {
+      "quote": "A ledger in this package is the append-only table of money movements."
+    },
+    {
+      "quote": "A ledger in this package is the sidebar that lists the pages a visitor opened."
+    },
+    {
+      "quote": "Components in this folder take their colours from the theme file and never from literals."
+    },
+    {
+      "quote": "This kit is vendored from upstream and its files are never edited by hand."
+    },
+    {
+      "quote": "Reports in this package are rendered in UTC and never in local time."
+    },
+    {
+      "quote": "Quarterly templates in this folder keep their notes in the first row."
+    },
+    {
+      "quote": "Invoices in this package are numbered per calendar year and never reused."
+    },
+    {
+      "quote": "In this package the tests now live in a folder named tests next to src.",
+      "replacesKey": "the tests live beside the component"
+    },
+    {
+      "quote": "Every changelog entry in this repository ends with the name of its author."
+    },
+    {
+      "quote": "In the web-ui package every stylesheet is a CSS module next to its component."
+    },
+    {
+      "quote": "Every release tag in this repository is signed by the person who cut it."
+    },
+    {
+      "quote": "In this package the stories live in a folder named stories under src."
+    },
+    {
+      "quote": "In this package every parser raises a ParseFault and never returns None."
+    },
+    {
+      "quote": "A docket in this package is the queue of invoices that wait for a tax check."
+    },
+    {
+      "quote": "A docket in this package is the drawer that shows a visitor's saved filters."
+    },
+    {
+      "quote": "Widgets in this folder read their spacing from the scale file and never from pixels."
+    },
+    {
+      "quote": "This kit follows upstream's formatter settings and never the outer repository's."
+    },
+    {
+      "quote": "Charts in this package use the house palette and never the library default."
+    },
+    {
+      "quote": "Monthly templates in this folder keep their totals in the last row."
+    },
+    {
+      "quote": "Refunds in this package are booked as their own movement and never as a negative invoice."
+    },
+    {
+      "quote": "In this package the stories now live beside the component in a file ending in stories.tsx.",
+      "replacesKey": "the stories live in a folder named stories"
+    },
+    {
+      "quote": "Tables in this package carry their units in the header row."
+    },
+    {
+      "quote": "Footers in this folder name the month in words."
+    },
+    {
+      "quote": "Legends in this package stand below the chart and never beside it."
+    },
+    {
+      "quote": "Headers in this folder name the quarter in digits."
+    },
+    {
+      "quote": "Timers in this package fire on the minute and never between two."
+    },
+    {
+      "quote": "Queues in this package are drained oldest first and never by priority."
+    },
+    {
+      "quote": "The file packages/billing/src/ledger/mod.rs is the only place that defines money types."
+    },
+    {
+      "quote": "The file packages/billing/Cargo.toml pins every dependency to an exact version."
+    },
+    {
+      "quote": "Loaders in this package close their files before they return."
+    },
+    {
+      "quote": "Sinks in this package write one file per day."
+    },
+    {
+      "quote": "Readers in this package take a path and never an open file."
+    },
+    {
+      "quote": "Hooks in this package live in src/hooks and start with the word use."
+    },
+    {
+      "quote": "Every script in this repository is run through make and never by hand."
+    },
+    {
+      "quote": "Exports in this package are written as CSV with a header row."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the web-ui package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the api-client package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cli package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the ingest package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the reports package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the billing package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In the cron package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 06 keeps its settings in a file named settings-06 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 07 keeps its settings in a file named settings-07 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 08 keeps its settings in a file named settings-08 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 09 keeps its settings in a file named settings-09 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 10 keeps its settings in a file named settings-10 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "In this repository the job numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs."
+    },
+    {
+      "quote": "Commands in this package print their help when run with no argument."
+    },
+    {
+      "quote": "Clients in this package retry a request twice and then give up."
+    }
+  ],
+  "reviews": [],
+  "tools": [
+    {
+      "when": "Remember for the whole repository that every dashboard query",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "PROJECT_RULES",
+        "content": "Every dashboard query in this repository goes through the reports gateway and never straight to the warehouse."
+      }
+    },
+    {
+      "when": "Remember that the reports package keeps its fonts",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "PROJECT_RULES",
+        "content": "The reports package keeps its fonts in assets/fonts and loads no font from the network."
+      }
+    }
+  ]
+}

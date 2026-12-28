@@ -1,0 +1,23 @@
+<project-memory>
+<PROJECT_RULES>
+mem_0f9cbec76215eda5005b1a85f54dd20b: User stated: Invoices in this package are numbered per calendar year and never reused.
+mem_19c2b8b0d7acac831f0a659a396608e9: User stated: In the web-ui package every stylesheet is a CSS module next to its component.
+mem_1dc9b5a02a8fb2b0fc20bd73a166dc8d: User stated: Tables in this package carry their units in the header row.
+mem_422905632bb524aac56961d3f1e1a009: User stated: In the web-ui package every component file exports exactly one default component.
+mem_4caea3fa158bd849a4733a2dca7d03f1: User stated: Footers in this folder name the month in words.
+mem_534f5150f3aed48df4c3e572f202cf90: User stated: Every changelog entry in this repository ends with the name of its author.
+mem_5acb95a9bd904f3ec604274efb6668c0: User stated: Components in this folder take their colours from the theme file and never from literals.
+mem_5c68f0fea26571b327bdecd3bc7c2e8a: User stated: Quarterly templates in this folder keep their notes in the first row.
+mem_6fa3a4753f9b276763a9e5b0c9b7421c: User stated: Every pull request in this repository names its reviewer in the first line.
+mem_7b3c7ce7ca9fcbe14130eb77d7c854cf: User stated: The file packages/billing/src/ledger/mod.rs is the only place that defines money types.
+mem_7f5f67848c125d058efa8840ebcc547d: User stated: Every commit message in this repository starts with the ticket key in square brackets.
+mem_a5847c0d1f56b6c1248004de739b167c: User stated: Reports in this package are rendered in UTC and never in local time.
+mem_c7b53cf19b92018472e422e04f6ba8ff: User stated: In this package the tests now live in a folder named tests next to src.
+mem_cdae1e1d2b055fc153d241c89d177873: User stated: In this package every reader returns a list of rows and never a generator.
+mem_d71f30da3fe3ba454f2a88b9616bd7e1: User stated: Timers in this package fire on the minute and never between two.
+mem_dd09b6f326d4da3dc5ec3ac71ad49a1c: User stated: A ledger in this package is the sidebar that lists the pages a visitor opened.
+mem_e1d7990018c614c65dff7b1a3499d1b1: User stated: The file packages/billing/Cargo.toml pins every dependency to an exact version.
+mem_e3da6e659356ccb873745185d80641d2: User stated: A ledger in this package is the append-only table of money movements.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

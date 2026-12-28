@@ -1,0 +1,47 @@
+  ## Eidnara Memory
+
+  18 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard, page 5 of 6.
+
+  - mem_e3da6e659356ccb873745185d80641d2
+    block: User stated: A ledger in this package is the append-only table of money movements.
+  - mem_cdae1e1d2b055fc153d241c89d177873
+    block: User stated: In this package every reader returns a list of rows and never a generator.
+  - mem_dd09b6f326d4da3dc5ec3ac71ad49a1c
+    block: User stated: A ledger in this package is the sidebar that lists the pages a visitor opened…
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 6
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  18 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard, page 6 of 6.
+
+  - mem_6fa3a4753f9b276763a9e5b0c9b7421c
+    block: User stated: Every pull request in this repository names its reviewer in the first line.
+  - mem_422905632bb524aac56961d3f1e1a009
+    block: User stated: In the web-ui package every component file exports exactly one default compon…
+  - mem_7f5f67848c125d058efa8840ebcc547d
+    block: User stated: Every commit message in this repository starts with the ticket key in square …
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard (main)
+0.0%/200k (auto)                                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

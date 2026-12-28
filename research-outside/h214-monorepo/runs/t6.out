@@ -1,0 +1,20 @@
+t6-pi-root-p16 seq=134
+t6-pi-root-open seq=136
+t6-pi-billing-p12 seq=139
+t6-pi-scheduler-p15 seq=141
+t6-oc-root-o16 seq=144
+t6-oc-billing-o12 seq=147
+t6-oc-scheduler-o15 seq=150
+t6-pi-root-before seq=152
+t6-pi-services-billing-after seq=154
+t6-oc-services-billing-after seq=157
+t6-pi-packages-cron-after seq=159
+t6-oc-packages-cron-after seq=162
+t6-oc-root-after seq=165
+before the move, pi root seq=152 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, pi services/billing seq=154 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, opencode services/billing seq=157 holds: 
+after, pi packages/cron seq=159 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+after, opencode packages/cron seq=162 holds: 
+after, opencode root seq=165 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 p12 pc4 o1 o2 p13 p14 p15 p16 o16 
+t6 done 22:35:43

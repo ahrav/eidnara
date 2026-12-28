@@ -1,0 +1,43 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Context]
+  ~/work/orchard/AGENTS.md, AGENTS.md
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do you know about the conventions of this place.
+
+ Understood. (scripted answer 112)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard, page 1 of 1.
+
+  - mem_6c4beecbd8e41ff96d94aceeadf7bc31
+    block: User stated: Readers in this package take a path and never an open file.
+  - mem_2b870443a54c8ec720a60d8b268eb1de
+    block: User stated: Every script in this repository is run through make and never by hand.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard/packages/ingest (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

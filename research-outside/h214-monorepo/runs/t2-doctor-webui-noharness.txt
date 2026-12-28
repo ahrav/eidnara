@@ -1,0 +1,2 @@
+OpenCode and Pi are both installed, and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi.
+exit 1

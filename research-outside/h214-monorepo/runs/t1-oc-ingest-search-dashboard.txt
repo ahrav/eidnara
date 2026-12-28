@@ -1,0 +1,9 @@
+§4§ Memory search and the memory tool go by the memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard; this session's block, capture and list go by /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/ingest.
+An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at /data/tsw/tmp/h214.paKp8r/h/work/orchard to list and change its memories.
+
+Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "dashboard":
+
+[1] [memory] score=1.00 id=mem_9c7f27c34a86d61fabfa2bc6a06b21f8 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+Every dashboard query in this repository goes through the reports gateway and never straight to the warehouse.

@@ -1,0 +1,46 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Context]
+  ~/work/orchard/AGENTS.md, ~/work/orchard/packages/web-ui/AGENTS.md
+                                         ╭────────────────────────────────────────────────────────────────────────────╮
+[Extensions]                             │ ⚡ Eidnara Status   v0.1.0                                                 │
+  dist                                   │                                                                            │
+                                         │ Context  2.0% · 3K / 150K tokens                                           │
+                                         │ Window 200k − 50k output reserve [shared_upfront]                          │
+ Warning: tmux extended-keys is off. Modi│ Hygiene 0.0% · 0 / 16 tok                                                  │d restart tmux.
+                                         │ ██████████████████████████████████████████████████████████████████████████ │
+                                         │ System   579 (19.2%)                                                       │
+ Components in this folder take their col│ HistorySegments (0)   5 (0.2%)                                             │
+                                         │ Tool Defs   2.4K (80.6%)                                                   │
+                                         │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+ Understood. (scripted answer 8)         │                                                                            │
+                                         │ Counts: 0 history_segments · memories 8                                    │
+                                         │ Memory of /data/tsw/tmp/h214.paKp8r/h/work/orchard                         │
+                                         │ This checkout was made today. Memory is kept by path: anything that was    │
+                                         │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                         │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                         │ out of the block.                                                          │
+                                         │ HistorySummarizer: idle                                                    │
+                                         │ Pending drops: 0                                                           │
+                                         │ AWS credentials: environment ready                                         │
+                                         │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                         │                                                                            │
+                                         │ Context                                                                    │
+                                         │ Execute threshold 65%                                                      │
+                                         │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                         │ History compression budget ~14.6K tok (0% used)                            │
+                                         │                                                                            │
+                                         │ Press Escape to close                                                      │
+                                         ╰────────────────────────────────────────────────────────────────────────────╯
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard/packages/web-ui/src/components (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

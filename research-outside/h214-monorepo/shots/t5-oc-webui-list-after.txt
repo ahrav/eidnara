@@ -1,0 +1,45 @@
+
+  ┃                                                                                                                     Harbour notes
+  ┃  In this package the stories now live beside the component in a file ending in stories.tsx.
+  ┃                                                                                                                     Context
+                                                                                                                        3,010 tokens
+     Understood. (scripted answer 46)                                                                                   2% used
+                                                                                                                        $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+  ┃                                                                                                                       ▼ Eidnara                   v0.1.0
+  ┃  Search your memory for: docket
+  ┃                                                                                                                      2.0% / 65%                3K / 150K
+
+     ⚙ eidnara_search [query=docket]                                                                                     HistorySegments              9 (0%)
+                                                    Eidnara Memory                                                       Everything else*          3K (100%)
+     Understood. (scripted answer 48)                                                                                    * System prompt, tools, memory and
+                                                    3 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard/              conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 151ms       packages/web-ui, page 1 of 1.                                        Hygiene excludes reasoning.
+                                                                                                                         Hygiene           0.0% · 0 / 36 tok
+  ┃                                                 - mem_1b281bd9c8a64fc502b3150e3aa087ae
+  ┃  Search your memory for: ledger                   block: User stated: In this package the stories now                HistorySummarizer              idle
+  ┃                                                 live beside the component in a file ending in…                       HistorySegments                   0
+                                                    - mem_8a7cf9dfd1005f5ae7be2b8d55eeb97e
+     ⚙ eidnara_search [query=ledger]                  block: User stated: A docket in this package is the                Memory
+                                                    drawer that shows a visitor's saved filters.                         Memories                         12
+     Understood. (scripted answer 50)               - mem_4f623b27476c57803fac69b8dce01e79                               Count of  …14.paKp8r/h/work/orchard
+                                                      block: User stated: Every release tag in this                      Block of  …/orchard/packages/web-ui
+     ▣  Build · Claude Haiku 4.5 (US) · 136ms       repository is signed by the person who cut it.
+                                                                                                                         Stats
+                                                    "block": the agent can be given it when your next                    Total tokens                     3K
+                                                    session here starts, while memory.auto_inject.enabled
+                                                    is on.
+                                                    Find one by words of its text or by its id:                         LSP
+                                                    /eidnara-memory-mark list WORDS                                     LSPs are disabled
+                                                    Take one out of the block. You confirm it first, and
+                                                    it stays listed here:
+                                                    /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/web-ui:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

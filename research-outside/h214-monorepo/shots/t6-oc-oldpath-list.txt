@@ -1,0 +1,41 @@
+
+                                                                                                                        New session - 2026-12-28T22:38:12.
+                                                                                                                        970Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory
+                                                                                                                         Memory
+                                                    2 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard/              Memories                         18
+                                                    packages/billing, page 1 of 1.                                       Count of  …14.paKp8r/h/work/orchard
+                                                                                                                         Block of  …orchard/packages/billing
+                                                    - mem_8e5d30595f853270264de1d98d3a5e5b
+                                                      block: User stated: Refunds in this package are                    Stats
+                                                    booked as their own movement and never as a negat…                   Total tokens                      0
+                                                    - mem_9e6b1df78667378cbada1fb7d9f92062
+                                                      block: User stated: A docket in this package is the
+                                                    queue of invoices that wait for a tax check.                        LSP
+                                                                                                                        LSPs are disabled
+                                                    "block": the agent can be given it when your next
+                                                    session here starts, while memory.auto_inject.enabled
+                                                    is on.
+                                                    Find one by words of its text or by its id:
+                                                    /eidnara-memory-mark list WORDS
+                                                    Take one out of the block. You confirm it first, and
+                                                    it stays listed here:
+                                                    /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/billing:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

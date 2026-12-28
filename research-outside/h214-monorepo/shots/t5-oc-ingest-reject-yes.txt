@@ -1,0 +1,41 @@
+
+                                                                                                                        New session - 2026-12-28T22:56:21.
+                                                                                                                        268Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory: Applied
+                                                                                                                         Memory
+                                                    explicit_reject: you do not want it. No list and no                  Memories                          0
+                                                    search shows it, and the same words of a rule that was               Count of  …14.paKp8r/h/work/orchard
+                                                    approved for the block are normally kept out when you                Block of  …/orchard/packages/ingest
+                                                    state them again.
+                                                    Disposition active -> rejected, by explicit_reject on                Stats
+                                                    mem_e914e17a9db26180fb54ed3894c7d66f                                 Total tokens                      0
+                                                    The memory's text stays in the store and is hidden
+                                                    from every read while the memory is rejected.
+                                                    To take it back, run:                                               LSP
+                                                    /eidnara-memory-mark mark_stale                                     LSPs are disabled
+                                                    mem_e914e17a9db26180fb54ed3894c7d66f
+                                                    Once that is applied, state the rule again. A rule
+                                                    stored again has a new id.
+                                                    The command is refused when this memory has no valid
+                                                    approval.
+                                                    Another copy of the same words that you took out can
+                                                    still hold them back.
+                                                    Receipt #301.
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/ingest:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

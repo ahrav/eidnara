@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                     Harbour notes
+  ┃  Monthly templates in this folder keep their totals in the last row.
+  ┃                                                                                                                     Context
+                                                                                                                        3,010 tokens
+     Understood. (scripted answer 22)                                                                                   2% used
+                                                                                                                        $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         2.0% / 65%                3K / 150K
+
+                                                                                                                         HistorySegments              9 (0%)
+                                                    ⚡ Eidnara Status v0.1.0                                             Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+                                                    Capture is on: Eidnara takes in what you say in this   █             conversation, not measured apart.
+                                                    session for memory.                                    █             Hygiene excludes reasoning.
+                                                                                                           █             Hygiene           0.0% · 0 / 13 tok
+                                                    2.0% / 65%                            3K / 150K tokens █
+                                                    Context: 3k / 150k usable (2.0%) — window 200k − 50k   █             HistorySummarizer              idle
+                                                    output reserve [shared_upfront]                        █             HistorySegments                   0
+                                                                                                           █
+                                                    HistorySegments (0)                           9 (0.3%) █             Memory
+                                                    Everything else*                            3K (99.7%) █             Memories                         12
+                                                    * System prompt, tools, memory and conversation, not   █             Count of  …14.paKp8r/h/work/orchard
+                                                    measured apart. Hygiene excludes reasoning.            █             Block of  …eports/templates/monthly
+                                                    Hygiene                              0.0% · 0 / 13 tok █
+                                                    HistorySummarizer                                 idle █             Stats
+                                                                                                           █             Total tokens                     3K
+                                                    Tags                         Reductions                █
+                                                    Total                   1    Execute threshold     65% ▀
+                                                                                                                        LSP
+                                                    Pending Queue                Context Details                        LSPs are disabled
+                                                    Drops                   0    Protected tags         20
+                                                                                 Subagent               no
+                                                    Cache TTL
+                                                    Configured             5m    History Compression
+                                                    Last response      4s ago    Boundary           absent
+                                                    Remaining            296s    Coverage ordinal     none
+                                                    Auto-execute at TTL or       HistorySegments         0
+                                                                 ≥65%            History block      ~9 tok
+                                                                                 Budget ~15K tok (0% used)
+  ┃                                                 Memory
+  ┃                                                 Memories               12
+  ┃                                                 Count of …14.paKp8r/h/                                              ~/work/orchard/packages/reports/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock            work/orchard                                               templates/monthly:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

@@ -1,0 +1,42 @@
+
+                                                                                                                        New session - 2026-12-28T22:56:21.
+                                                                                                                        268Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory: Confirmation Needed
+                                                                                                                         Memory
+                                                    Nothing was written. To apply it, run:                               Memories                          0
+                                                    /eidnara-memory-mark explicit_reject                                 Count of  …14.paKp8r/h/work/orchard
+                                                    mem_e914e17a9db26180fb54ed3894c7d66f --yes                           Block of  …/orchard/packages/ingest
+                                                    Or, from a shell in this project's directory:
+                                                    opencode run --command eidnara-memory-mark --                        Stats
+                                                    explicit_reject mem_e914e17a9db26180fb54ed3894c7d66f --              Total tokens                      0
+                                                    yes
+
+                                                    The memory, as the list shows it:                                   LSP
+                                                    - mem_e914e17a9db26180fb54ed3894c7d66f                              LSPs are disabled
+                                                      block: User stated: In this package every parser
+                                                    raises a ParseFault and never returns None.
+
+                                                    explicit_reject on
+                                                    mem_e914e17a9db26180fb54ed3894c7d66f changes what is
+                                                    served (active -> rejected):
+                                                    - auto_inject: visible -> hidden
+                                                    - auto_search: visible -> hidden
+                                                    - explicit_search: visible -> hidden
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/ingest:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

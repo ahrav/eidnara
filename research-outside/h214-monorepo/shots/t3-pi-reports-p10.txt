@@ -1,0 +1,28 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Context]
+  ~/work/orchard/AGENTS.md
+
+[Extensions]
+  dist
+
+ Warning: Eidnara config warning: /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/reports/.eidnara/eidnara.jsonc is not read: a Pi session takes a project's
+ settings from /data/tsw/tmp/h214.paKp8r/h/work/orchard/.eidnara/eidnara.jsonc. Put the setting there.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Reports in this package are rendered in UTC and never in local time.
+
+ Understood. (scripted answer 10)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard/packages/reports (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on A settings file in this directory is not read: see /eidnara-status.

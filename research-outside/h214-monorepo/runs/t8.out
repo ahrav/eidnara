@@ -1,0 +1,20 @@
+t8-pi-ingest-rootoff seq=210
+t8-pi-ingest-rootoff-p17 seq=211
+t8-pi-vendorkit-rootoff seq=212
+t8-oc-ingest-rootoff seq=215
+t8-oc-ingest-rootoff-o17 seq=216
+t8-oc-vendorkit-rootoff seq=218
+t8-oc-vendorkit-rootoff-search seq=220
+t8-pi-ingest-rooton seq=223
+t8-oc-ingest-rooton seq=226
+root off: pi packages/ingest seq=210 holds: []
+root off: pi packages/vendor-kit (nested repository) seq=212 holds: [p9 o9 ]
+root off: opencode packages/ingest seq=215 holds: []
+root off: opencode packages/vendor-kit (nested repository) seq=218 holds: [p9 o9 ]
+root off: opencode packages/vendor-kit search ledger:
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "ledger" in the memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/vendor-kit.
+root on again: pi packages/ingest seq=223 holds: [p1 p3 p5 p6 p10 p11 p12 o1 p13 p14 p15 p16 o16 ]
+root on again: opencode packages/ingest seq=226 holds: [o5 ]
+t8 done 22:48:35

@@ -1,0 +1,45 @@
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16
+  words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your
+  messages for memory can still be given it: `explicit_reject` hides it from every read.
+  Disposition active -> stale, by mark_stale on mem_422905632bb524aac56961d3f1e1a009
+  To have it back, state the rule again. A rule stored again has a new id.
+  Receipt #234.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16
+  words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your
+  messages for memory can still be given it: `explicit_reject` hides it from every read.
+  Disposition active -> stale, by mark_stale on mem_c7b53cf19b92018472e422e04f6ba8ff
+  To have it back, state the rule again. A rule stored again has a new id.
+  Receipt #235.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Apply mark_stale to mem_dd09b6f326d4da3dc5ec3ac71ad49a1c
+ The memory, as the list shows it:
+ - mem_dd09b6f326d4da3dc5ec3ac71ad49a1c
+   block: User stated: A ledger in this package is the sidebar that lists the pages a visitor opened…
+
+ mark_stale on mem_dd09b6f326d4da3dc5ec3ac71ad49a1c changes what is served (active -> stale):
+ - auto_inject: visible -> hidden
+ - auto_search: visible -> hidden
+ - explicit_search: visible -> labeled
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard (main)
+0.0%/200k (auto)                                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

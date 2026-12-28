@@ -1,0 +1,18 @@
+opencode root (.) seq=71 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of orchard
+opencode webui (packages/web-ui) seq=74 holds: o3 o4 o7 
+   project-docs: <file name="ARCHITECTURE.md">  # Architecture of web-ui
+opencode apiclient (packages/api-client) seq=77 holds: 
+   project-docs:  
+opencode components (packages/web-ui/src/components) seq=80 holds: o8 
+   project-docs:  
+opencode ingest (packages/ingest) seq=83 holds: o5 
+   project-docs:  
+opencode billing (packages/billing) seq=86 holds: o6 
+   project-docs:  
+opencode vendorkit (packages/vendor-kit) seq=89 holds: p9 o9 
+   project-docs:  
+opencode reports (packages/reports) seq=92 holds: 
+   project-docs:  
+opencode monthly (packages/reports/templates/monthly) seq=94 holds: o11 
+   project-docs:  

@@ -1,0 +1,14 @@
+7330fda [ORC-2] move billing to services, rename scheduler to cron
+b96a030 [ORC-1] orchard: eight packages
+packages:
+api-client
+cli
+cron
+ingest
+reports
+vendor-kit
+web-ui
+
+services:
+billing
+exit 0

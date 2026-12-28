@@ -1,0 +1,6 @@
+<project-memory>
+<PROJECT_RULES>
+mem_0af7f2504b493bd218cf950b9f7e9a56: User stated: Widgets in this folder read their spacing from the scale file and never from pixels.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

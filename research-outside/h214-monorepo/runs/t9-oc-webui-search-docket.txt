@@ -1,0 +1,6 @@
+§4§ Memory search and the memory tool go by the memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard; this session's block, capture and list go by /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/web-ui.
+An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at /data/tsw/tmp/h214.paKp8r/h/work/orchard to list and change its memories.
+
+Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "docket" in the memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard.

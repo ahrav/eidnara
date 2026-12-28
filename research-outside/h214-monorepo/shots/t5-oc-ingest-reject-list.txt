@@ -1,0 +1,33 @@
+
+                                                                                                                        New session - 2026-12-28T22:56:21.
+                                                                                                                        268Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory
+                                                                                                                         Memory
+                                                    /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/                   Memories                          0
+                                                    ingest has no memory to list. A rejected memory is not               Count of  …14.paKp8r/h/work/orchard
+                                                    listed, and files that a session named are no part of                Block of  …/orchard/packages/ingest
+                                                    this list.
+                                                    To store a rule, state it as a plain sentence in a                   Stats
+                                                    message of its own, such as "From now on always run                  Total tokens                      0
+                                                    clippy." With memory.auto_capture on and a summarizer
+                                                    model configured and not turned off, that model can
+                                                    read it after the turn, and a rule it finds is                      LSP
+                                                    normally listed here.                                               LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/ingest:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

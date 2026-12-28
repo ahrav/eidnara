@@ -1,0 +1,33 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 10 results for "web-ui module settings":
+
+[1] [memory] score=1.00 id=mem_d784526496e54c9bd1043a443b299232 category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+
+[2] [memory] score=1.00 id=mem_52dbe631b38c611a52fc5a2fec632227 category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+
+[3] [memory] score=1.00 id=mem_ffbb99b19e08d99d1d4277937ad7e4dc category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 18 keeps its settings in a file named settings-18 and reads them once at its start and never again while it runs.
+
+[4] [memory] score=1.00 id=mem_124c4c6b83adb22e0bee0b294bec2593 category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 17 keeps its settings in a file named settings-17 and reads them once at its start and never again while it runs.
+
+[5] [memory] score=1.00 id=mem_418ee90ece5fdc2adfe3f950484e2b68 category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 16 keeps its settings in a file named settings-16 and reads them once at its start and never again while it runs.
+
+[6] [memory] score=1.00 id=mem_c12b08e86a0cab8d07da1dd2e81fbdbd category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 15 keeps its settings in a file named settings-15 and reads them once at its start and never again while it runs.
+
+[7] [memory] score=1.00 id=mem_56241f7908f726b78b8cc47662d197ef category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 14 keeps its settings in a file named settings-14 and reads them once at its start and never again while it runs.
+
+[8] [memory] score=1.00 id=mem_2a2f9f695f962f8b1928de4ff0cf76a5 category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 13 keeps its settings in a file named settings-13 and reads them once at its start and never again while it runs.
+
+[9] [memory] score=1.00 id=mem_9d220fe296221dd11d232bc7821e4f1b category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 12 keeps its settings in a file named settings-12 and reads them once at its start and never again while it runs.
+
+[10] [memory] score=1.00 id=mem_160ffc04e708b6193d45f8bc7e38316c category=PROJECT_RULES match=lexical
+User stated: In the web-ui package the module numbered 11 keeps its settings in a file named settings-11 and reads them once at its start and never again while it runs.

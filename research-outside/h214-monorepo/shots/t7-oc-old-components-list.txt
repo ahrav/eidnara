@@ -1,0 +1,38 @@
+
+                                                                                                                        New session - 2026-12-28T22:43:49.
+                                                                                                                        288Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory
+                                                                                                                         Memory
+                                                    1 memory of /data/tsw/tmp/h214.paKp8r/h/work/orchard/                Memories        18 (5 marked stale)
+                                                    packages/web-ui/src/components, page 1 of 1.                         Count of  …14.paKp8r/h/work/orchard
+                                                                                                                         Block of  …es/web-ui/src/components
+                                                    - mem_0af7f2504b493bd218cf950b9f7e9a56
+                                                      block: User stated: Widgets in this folder read                    Stats
+                                                    their spacing from the scale file and never from …                   Total tokens                      0
+
+                                                    "block": the agent can be given it when your next
+                                                    session here starts, while memory.auto_inject.enabled               LSP
+                                                    is on.                                                              LSPs are disabled
+                                                    Find one by words of its text or by its id:
+                                                    /eidnara-memory-mark list WORDS
+                                                    Take one out of the block. You confirm it first, and
+                                                    it stays listed here:
+                                                    /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃                                                                                                                     ~/work/orchard/packages/web-ui/src/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       components:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

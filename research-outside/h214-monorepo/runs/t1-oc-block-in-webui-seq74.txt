@@ -1,0 +1,8 @@
+<project-memory>
+<PROJECT_RULES>
+mem_41b193b7ef9e9cf25a2ffda8eba0735b: User stated: In this package the stories live in a folder named stories under src.
+mem_4f623b27476c57803fac69b8dce01e79: User stated: Every release tag in this repository is signed by the person who cut it.
+mem_8a7cf9dfd1005f5ae7be2b8d55eeb97e: User stated: A docket in this package is the drawer that shows a visitor's saved filters.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

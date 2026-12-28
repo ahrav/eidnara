@@ -1,0 +1,45 @@
+  Disposition active -> stale, by mark_stale on mem_c7b53cf19b92018472e422e04f6ba8ff
+  To have it back, state the rule again. A rule stored again has a new id.
+  Receipt #235.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16
+  words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your
+  messages for memory can still be given it: `explicit_reject` hides it from every read.
+  Disposition active -> stale, by mark_stale on mem_dd09b6f326d4da3dc5ec3ac71ad49a1c
+  To have it back, state the rule again. A rule stored again has a new id.
+  Receipt #236.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16
+  words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your
+  messages for memory can still be given it: `explicit_reject` hides it from every read.
+  Disposition active -> stale, by mark_stale on mem_5acb95a9bd904f3ec604274efb6668c0
+  To have it back, state the rule again. A rule stored again has a new id.
+  Receipt #237.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Apply mark_stale to mem_19c2b8b0d7acac831f0a659a396608e9
+ The memory, as the list shows it:
+ - mem_19c2b8b0d7acac831f0a659a396608e9
+   block: User stated: In the web-ui package every stylesheet is a CSS module next to its component.
+
+ mark_stale on mem_19c2b8b0d7acac831f0a659a396608e9 changes what is served (active -> stale):
+ - auto_inject: visible -> hidden
+ - auto_search: visible -> hidden
+ - explicit_search: visible -> labeled
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard (main)
+0.0%/200k (auto)                                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

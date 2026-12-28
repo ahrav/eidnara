@@ -1,0 +1,11 @@
+pi new repo after restating holds: [p2 p7 p8 pc4 o2 ]
+<project-memory>
+<PROJECT_RULES>
+mem_554aab26c795ed5a8b0365ab0ac23bfb: User stated: In this package the tests now live in a folder named tests next to src.
+mem_751dc0615fcc2e5b8ce5f055ace4b5ef: User stated: A ledger in this package is the sidebar that lists the pages a visitor opened.
+mem_a93fd7a254ab5e60c434814c7fb92d8f: User stated: Components in this folder take their colours from the theme file and never from literals.
+mem_acd9f7721f849669bcf1cbe80346625a: User stated: In the web-ui package every stylesheet is a CSS module next to its component.
+mem_dec4ae5ad81ac9bb3b97810c0e77f2d9: User stated: In the web-ui package every component file exports exactly one default component.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's f
+</project-memory>

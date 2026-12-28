@@ -1,0 +1,4 @@
+t4-pi-root-p20 seq=240
+t4-pi-ingest-named-p18 seq=242
+t4-pi-webui-named-p19 seq=244
+./rig/t4.sh: line 30: unexpected EOF while looking for matching `''

@@ -1,0 +1,32 @@
+
+                                                                                                                        New session - 2026-12-28T22:35:22.
+                                                                                                                        471Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory
+                                                                                                                         Memory
+                                                    No memory of /data/tsw/tmp/h214.paKp8r/h/work/orchard/               Memories                         18
+                                                    packages/web-ui has "web-ui". A rejected memory is not               Count of  …14.paKp8r/h/work/orchard
+                                                    listed, and one that a correction replaced can be                    Block of  …/orchard/packages/web-ui
+                                                    missing as well.
+                                                                                                                         Stats
+                                                                                                                         Total tokens                      0
+
+                                                                                                                        LSP
+                                                                                                                        LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       ~/work/orchard/packages/web-ui:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h214.paKp8r/h/work/orchard/packag  ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

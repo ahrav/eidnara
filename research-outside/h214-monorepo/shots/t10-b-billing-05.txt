@@ -1,0 +1,36 @@
+ Understood. (scripted answer 292)
+
+ In the reports package the module numbered 19 keeps its settings in a file named settings-19 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 294)
+
+ In the reports package the module numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 296)
+
+ In the billing package the module numbered 01 keeps its settings in a file named settings-01 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 298)
+
+ In the billing package the module numbered 02 keeps its settings in a file named settings-02 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 300)
+
+ In the billing package the module numbered 03 keeps its settings in a file named settings-03 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 302)
+
+ In the billing package the module numbered 04 keeps its settings in a file named settings-04 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 304)
+
+ In the billing package the module numbered 05 keeps its settings in a file named settings-05 and reads them once at its start and never again while it runs.
+
+ Understood. (scripted answer 306)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard (main)
+↑75k ↓250 $0.084 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

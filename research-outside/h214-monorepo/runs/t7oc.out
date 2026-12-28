@@ -1,0 +1,12 @@
+t7-oc-newrepo-first seq=192
+t7-oc-newrepo-restate-1 seq=195
+t7-oc-newrepo-restate-2 seq=197
+t7-oc-newrepo-components-restate seq=200
+t7-oc-newrepo-check seq=203
+t7-oc-newrepo-components-check seq=206
+t7-pi-newrepo-components-check seq=208
+opencode new repository, first session seq=192 holds: [p2 p7 p8 pc4 o2 ]
+opencode new repository root after restating seq=203 holds: [p2 p7 p8 pc4 o2 o7 oc4 ]
+opencode new repository src/components after restating seq=206 holds: [o8 ]
+pi new repository src/components afterwards seq=208 holds: [p2 p7 p8 pc4 o2 o7 oc4 ]
+t7oc done 22:45:45

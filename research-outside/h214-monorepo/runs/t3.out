@@ -1,0 +1,31 @@
+t3-pi-reports-off-chk seq=113
+t3-pi-reports-off-p13 seq=115
+t3-pi-monthly-off-p14 seq=117
+t3-oc-reports-off-chk seq=120
+t3-oc-reports-off-o13 seq=121
+t3-oc-reports-off-search seq=122
+t3-oc-monthly-off-o14 seq=125
+t3-pi-apiclient-after seq=127
+t3-oc-reports-after seq=130
+t3-oc-monthly-after seq=132
+pi reports seq=113 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 pc4 o1 o2 
+pi monthly seq=117 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 pc4 o1 o2 p13 
+opencode reports seq=120 holds: 
+opencode reports search ledger:
+§6§ Memory search and the memory tool go by the memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard; this session's block, capture and list go by /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/reports.
+An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at /data/tsw/tmp/h214.paKp8r/h/work/orchard to list and change its memories.
+
+Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "ledger":
+
+[1] [memory] score=1.00 id=mem_e3da6e659356ccb873745185d80641d2 category=PROJECT_RULES match=lexical
+User stated: A ledger in this package is the append-only table of money movements.
+
+[2] [memory] score=1.00 id=mem_dd09b6f326d4da3dc5ec3ac71ad49a1c category=PROJECT_RULES match=lexical
+User stated: A ledger in this package is the sidebar that lists the pages a visitor opened.
+opencode monthly seq=125 holds: o11 
+pi api-client afterwards seq=127 holds: p1 p2 p3 p5 p6 p7 p8 p10 p11 pc4 o1 o2 p13 p14 
+opencode reports afterwards seq=130 holds: 
+opencode monthly afterwards seq=132 holds: o11 o14 
+t3 done 22:29:07
