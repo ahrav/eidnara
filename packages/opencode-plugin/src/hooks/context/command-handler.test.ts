@@ -1912,6 +1912,28 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
+        it("says that the researcher failed, once the prompt is on its way, and not that it found nothing", async () => {
+            const FAILED = {
+                title: "/eidnara-aug",
+                message:
+                    "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+                variant: "warning",
+            };
+            const NOTHING = "No relevant memories found.";
+            for (const [found, toasts] of [
+                [undefined, [PREPARING, FAILED]],
+                [NOTHING, [PREPARING]],
+            ] as const) {
+                const told: unknown[] = [];
+                const { run, showToast } = researcher(async () => told.push("sent"), found);
+                showToast.mockImplementation((toast: unknown) => {
+                    told.push(toast);
+                });
+                await expectSentinel(run("eidnara-aug", "ses-aug-none", "Plain"), "eidnara-aug");
+                expect(told).toEqual([toasts[0], "sent", ...toasts.slice(1)]);
+            }
+        });
+
         it("sends the prompt alone when context_researcher returns nothing", async () => {
             const { run, session } = researcher(async () => undefined);
 

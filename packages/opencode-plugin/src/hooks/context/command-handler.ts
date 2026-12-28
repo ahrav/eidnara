@@ -231,9 +231,15 @@ function reply(
     throwSentinel(command, `${title}\n\n${message}`);
 }
 
-/** Says that a command is at work. The toast is progress and no answer, so none waits for a terminal that comes later. */
-function announce(deps: ReplyDeps, sessionId: string, title: string, message: string): void {
-    const toast = { title, message, variant: "info" } as const;
+/** Says how a command goes on. The toast is progress and no answer, so none waits for a terminal that comes later. */
+function announce(
+    deps: ReplyDeps,
+    sessionId: string,
+    title: string,
+    message: string,
+    variant: "info" | "warning" = "info",
+): void {
+    const toast = { title, message, variant };
     if (notifySession("toast", { ...toast }, sessionId)) deps.holdScreen?.(deps.toastDurationMs);
     else deps.showToast?.(toast);
 }
@@ -429,13 +435,14 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    const augmentation = context_researcherResult
-        ? `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`
-        : undefined;
-    if (context_researcherResult) {
+    const augmentation =
+        context_researcherResult.kind === "found"
+            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            : undefined;
+    if (context_researcherResult.kind === "found") {
         sessionLog(
             sessionId,
-            `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
+            `/eidnara-aug: context_researcher returned ${context_researcherResult.text.length} chars`,
         );
     } else {
         sessionLog(
@@ -470,6 +477,15 @@ async function executeAugmentation(
         reply(deps, target, text, "text", { text: prompt, notice });
     }
 
+    // Behind the send, which has words of its own where it fails.
+    if (context_researcherResult.kind === "failed")
+        announce(
+            deps,
+            sessionId,
+            "/eidnara-aug",
+            "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+            "warning",
+        );
     // An earlier reply that still waits would tell the user to send again what has gone out now.
     dropGivenBackPrompt(target.command, sessionId, prompt);
     throwSentinel(target.command);
