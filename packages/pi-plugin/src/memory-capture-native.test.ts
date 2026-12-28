@@ -1164,6 +1164,38 @@ it("names a missing credential by Pi's own words for it alone, under the name th
     expect(await obstacleFor()).toBeUndefined();
 });
 
+it.each([
+    ["403 Forbidden", undefined, false, true],
+    ["401 Unauthorized", undefined, true, true],
+    // The adapters for Bedrock and Codex write no status, so what they report tells it alone.
+    ["AccessDeniedException: no access to the model", 403, false, true],
+    ["Your login has ended.", 401, false, true],
+    ["Your login has ended.", 503, false, false],
+    ["429 Too Many Requests", undefined, false, false],
+])("tells %j with the reported status %p, thrown: %p, for a refused key: %p", async (errorMessage, status, isThrown, isKeyRefused) => {
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { onResponse(response: object): void },
+            ) => {
+                if (isThrown) throw new Error(errorMessage);
+                if (status) options.onResponse({ status, headers: {} });
+                const events = createAssistantMessageEventStream();
+                const error = { ...captureResult(""), stopReason: "error" as const, errorMessage };
+                events.push({ type: "error", reason: "error", error });
+                return events;
+            },
+        },
+    } as never);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "custom-native/m" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable", isKeyRefused });
+});
+
 it("refuses a virtual model before its router or the physical provider runs", async () => {
     const faux = fauxProvider({
         provider: "physical",

@@ -504,9 +504,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Each project's failed extractions since its drain last ended with no work left. The daemon
      * keeps the messages of a failed extraction and gives them out again, up to its limits, so the
-     * first two ask nothing of the user. The log has each. The third is told, once in a process, and leaves
-     * `captureWarned` alone: a store that fails or a full queue behind it is another loss. */
-    const failedExtractions = new Map<string, { count: number }>();
+     * first two ask nothing of the user. The log has each. From the third on they are told, once in a process, unless
+     * the notice of unread text was. That leaves `captureWarned` alone: a store that fails or a full queue behind it is
+     * another loss. */
+    const failedExtractions = new Map<string, { count: number; isUnreadTold?: boolean }>();
     const FAILED_EXTRACTIONS_TOLD = 3;
     /** The failures of a project, and whether they are still the ones that count: a drain that ends with no work left
      * takes them away, since the model has answered, and the next one begins anew. */
@@ -599,15 +600,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             const { failed, holds } = failuresOf(scope.projectRoot);
             failed.count += 1;
-            if (failed.count !== FAILED_EXTRACTIONS_TOLD || captureWarned.has(scope.projectRoot))
-                return;
-            noticeFailedExtraction(error, async (notice) => {
-                const isShown =
-                    !isUnattended() && (await showCaptureWarning(() => notice, holds, 20_000));
-                // One that nobody could see comes with the next failure.
-                if (!isShown) failed.count = FAILED_EXTRACTIONS_TOLD - 1;
-                return isShown;
-            });
+            if (failed.count < FAILED_EXTRACTIONS_TOLD || failed.isUnreadTold) return;
+            if (captureWarned.has(scope.projectRoot)) return;
+            noticeFailedExtraction(
+                error,
+                (notice) => !isUnattended() && showCaptureWarning(() => notice, holds, 20_000),
+            );
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
@@ -628,10 +626,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     if (!isAskedUnattended || !isUnreadLogged) log.warn(`[eidnara] ${message}`);
                     isUnreadLogged = true;
                     if (isAskedUnattended) return false;
-                    // It says more than the warning of the third failure, which is not told beside it.
+                    // It says more than the notice of a failed extraction, which is not told beside it.
                     const { failed, holds } = failuresOf(scope.projectRoot);
-                    const earlier = failed.count;
-                    failed.count = FAILED_EXTRACTIONS_TOLD;
+                    failed.isUnreadTold = true;
                     const toast: TuiToast = {
                         title: "Eidnara memory",
                         message,
@@ -642,8 +639,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         isAhead: true,
                         holds,
                     });
-                    // One that was not shown leaves the warning its turn.
-                    if (!isShown) failed.count = earlier;
+                    // One that was not shown leaves the other its turn.
+                    failed.isUnreadTold = isShown;
                     return isShown;
                 },
             ),
@@ -1162,10 +1159,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const scheduleOpeningDrain = async (sessionId: string): Promise<void> => {
         const guard = guardCheckpoint(sessionId);
         try {
-            if (guard.stop()) return;
+            // Ahead of the resend, during which the instance can close: OpenCode is asked nothing behind that.
+            const projectRoot = await sessionDirectoryFor(sessionId);
             // As at the end of a turn, since the drain could read a deleted session's messages.
             await resendDeletions(moduleClient);
-            const projectRoot = await sessionDirectoryFor(sessionId);
             // That read can say that this session is a subagent's.
             if (guard.stop()) return;
             memoryCaptureDrain.schedule({ sessionId, projectRoot, isUnattended, isOpening: true });

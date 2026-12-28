@@ -249,13 +249,11 @@ function isStreamEvent(text: string): boolean {
     }
 }
 
-/** Whether the provider refused the key, or OpenCode has none to send. */
+/** Whether an error of the provider's says that it refused the key, or that OpenCode has none to send. */
 function isKeyRefused(error: unknown): boolean {
     const { name, data } = error as { name?: unknown; data?: { statusCode?: unknown } };
     const status = data?.statusCode;
-    return (
-        name === "ProviderAuthError" || (name === "APIError" && (status === 401 || status === 403))
-    );
+    return name === "ProviderAuthError" || status === 401 || status === 403;
 }
 
 function isAccountFault(responseBody: string): boolean {

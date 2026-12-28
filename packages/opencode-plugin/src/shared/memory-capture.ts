@@ -1502,7 +1502,8 @@ export function createMemoryCaptureDrain(
             if (closing.signal.aborted) return;
             const current = running.get(scope.projectRoot);
             if (current) {
-                current.rerun = scope;
+                // An opening takes no turn's place: that one reads the same queue, and its session is told how it ends.
+                if (!scope.isOpening || !current.rerun) current.rerun = scope;
                 return;
             }
             const entry: Running = { done: Promise.resolve() };

@@ -1491,7 +1491,12 @@ describe("Pi daemon transport across runtime teardown", () => {
 
         /** Runs a turn's drain, whose one lease ends in the provider's `errorMessage`, for each entry of `turns`. */
         async function failedDrains(
-            turns: { errorMessage: string; hasUI?: boolean; submitted?: object }[],
+            turns: {
+                errorMessage?: string;
+                hasUI?: boolean;
+                submitted?: object;
+                claimed?: object;
+            }[],
         ) {
             let turn = turns[0];
             const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -1508,6 +1513,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                         max_output_tokens: 8192,
                         max_output_bytes: 131072,
                         max_duration_ms: 90000,
+                        ...turn?.claimed,
                     };
                 },
             );
@@ -1554,6 +1560,21 @@ describe("Pi daemon transport across runtime teardown", () => {
             const { told, footer } = await failedDrains([{ errorMessage }]);
             expect(told).toEqual([[said(cause)]]);
             expect(footer).toEqual(["eidnara-capture", "Memory capture: unconfirmed"]);
+        });
+
+        it("stands beside a footer that names what the user can change", async () => {
+            const errorMessage = "No API key for provider: openai";
+            const { told, footer } = await failedDrains([{ errorMessage }]);
+            expect(told).toEqual([[said(NO_ANSWER)]]);
+            expect(footer).toEqual([
+                "eidnara-capture",
+                "Memory capture: Pi reports no credential for openai/gpt-6",
+            ]);
+        });
+
+        it("says nothing of a store that failed", async () => {
+            const { told } = await failedDrains([{ claimed: { state: "store_failed" } }]);
+            expect(told).toEqual([[]]);
         });
 
         it("waits for a screen", async () => {

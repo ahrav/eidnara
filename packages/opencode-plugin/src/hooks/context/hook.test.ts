@@ -31,6 +31,7 @@ import {
     type CaptureMessage,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     MEMORY_EXTRACTION_WAITS_NOTICE,
+    NativeCaptureError,
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
@@ -84,6 +85,7 @@ import {
     MAX_LIVE_USAGE_SESSIONS,
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
+import * as nativeCapture from "./memory-capture-native";
 import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
@@ -3869,6 +3871,39 @@ describe("eidnara hook", () => {
             }
         });
 
+        it("tells of failed extractions in another project where the notice of the first one was not shown", async () => {
+            useTempDataHome("capture-failed-extractions-two-");
+            const refused = Promise.withResolvers<unknown>();
+            const instances = [refused.promise, Promise.resolve({ data: true })].map((shown) => {
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture.next") return extractionWork;
+                    return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+                });
+                const { hook, client } = createCaptureHook(fake, [
+                    assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+                ]);
+                const showToast = mock(() => shown);
+                client.tui.showToast = showToast as never;
+                const fail = async (times: number) => {
+                    for (let turn = 0; turn < times; turn++) {
+                        await hook.event({
+                            event: { type: "session.idle", properties: { sessionID: SESSION } },
+                        });
+                        await hook.memoryCaptureDrain.settle();
+                    }
+                    return showToast.mock.calls.length;
+                };
+                return fail;
+            });
+            const [first, second] = instances;
+            expect(await first?.(3)).toBe(1);
+            // The first notice waits for OpenCode's answer, so the other instance leaves it its turn.
+            expect(await second?.(4)).toBe(0);
+            refused.resolve({ error: new Error("no terminal") });
+            await Bun.sleep(0);
+            expect(await second?.(2)).toBe(1);
+        });
+
         const failedStore = { state: "store_failed" };
         it.each([
             ["one failed extraction", [extractionWork, failedStore], [0, 1]],
@@ -4133,8 +4168,8 @@ describe("eidnara hook", () => {
                         : { state: "accepted" },
                 );
                 const client = createClientMock();
-                client.session.get = mock(async () => ({
-                    data: hostSession(SESSION, "/project", options.session),
+                client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+                    data: hostSession(path.id, "/project", options.session),
                 })) as never;
                 const { processArgv } = options;
                 const deps = createDeps({
@@ -4145,9 +4180,9 @@ describe("eidnara hook", () => {
                 const hook = requireHook(
                     createEidnaraHook({ ...deps, config: { ...deps.config, ...options.config } }),
                 );
-                const created = () => {
-                    const info = hostSession(SESSION, "/project", options.session);
-                    const properties = { sessionID: SESSION, info };
+                const created = (id = SESSION) => {
+                    const info = hostSession(id, "/project", options.session);
+                    const properties = { sessionID: id, info };
                     return hook.event({ event: { type: "session.created", properties } });
                 };
                 const prompt = () =>
@@ -4252,12 +4287,93 @@ describe("eidnara hook", () => {
             ] as [
                 string,
                 Parameters<typeof openingHook>[0],
-            ][])("asks the daemon nothing for %s", async (_name, options) => {
-                const { hook, fake, created } = openingHook(options);
-                await created();
-                hook.drainForOpening(SESSION);
+            ][])("asks the daemon nothing for %s, new or opened again", async (_name, options) => {
+                const fresh = openingHook(options);
+                await fresh.created();
                 await Bun.sleep(0);
-                expect(fake.calls).toEqual([]);
+                expect(fresh.fake.calls).toEqual([]);
+                const again = openingHook(options);
+                again.hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect(again.fake.calls).toEqual([]);
+            });
+
+            it("sends the noted deletions first, which no prompt of a run awaits and a close ends", async () => {
+                for (const end of ["answered", "closed"]) {
+                    const opening = openingHook({ processArgv: RUN });
+                    const { hook, fake, client, prompt, claims, answer } = opening;
+                    fake.deleteSession.mockImplementationOnce(async () => {
+                        throw new Error("storage_unavailable");
+                    });
+                    await hook.event({
+                        event: {
+                            type: "session.deleted",
+                            properties: { info: { id: "ses-gone" } },
+                        },
+                    });
+                    const deleted = Promise.withResolvers<void>();
+                    fake.deleteSession.mockImplementation(() => deleted.promise);
+                    await prompt();
+                    expect(await claims()).toEqual([]);
+                    expect(fake.deleteSession).toHaveBeenCalledTimes(2);
+                    if (end === "closed") await hook.closeMemoryCapture();
+                    const reads = (client.session.get as ReturnType<typeof mock>).mock.calls.length;
+                    deleted.resolve();
+                    await Bun.sleep(0);
+                    expect([end, (await claims()).length]).toEqual([end, end === "closed" ? 0 : 1]);
+                    // OpenCode can begin an ended instance anew for a call.
+                    expect(client.session.get).toHaveBeenCalledTimes(reads);
+                    answer();
+                }
+            });
+
+            it("takes no turn's place in the queue, so that turn's failure is told", async () => {
+                const first = Promise.withResolvers<unknown>();
+                const answers = [first.promise, Promise.resolve({ state: "store_failed" })];
+                const { hook, client, created, claims } = openingHook({
+                    claim: () => answers.shift() ?? Promise.resolve({ state: "ready" }),
+                });
+                await created();
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await created("capture-other");
+                await claims();
+                first.resolve({ state: "ready" });
+                await hook.memoryCaptureDrain.settle();
+                expect((await claims()).map(({ sessionId }) => sessionId)).toEqual([
+                    SESSION,
+                    SESSION,
+                ]);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+
+            it("counts an extraction that fails behind an opening, and the notice names its cause", async () => {
+                const executor = spyOn(
+                    nativeCapture,
+                    "openCodeMemoryCaptureExecutor",
+                ).mockReturnValue(async () => {
+                    throw new NativeCaptureError("provider_unavailable", undefined, true);
+                });
+                try {
+                    const { hook, client, created } = openingHook({
+                        claim: async () => extractionWork,
+                    });
+                    for (const id of ["capture-1", "capture-2", "capture-3"]) {
+                        expect(client.tui.showToast).not.toHaveBeenCalled();
+                        await created(id);
+                        await Bun.sleep(0);
+                        await hook.memoryCaptureDrain.settle();
+                    }
+                    const [[toast]] = (client.tui.showToast as ReturnType<typeof mock>).mock.calls;
+                    expect(toast).toMatchObject({
+                        body: {
+                            message: expect.stringContaining(": the provider refused the key."),
+                        },
+                    });
+                } finally {
+                    executor.mockRestore();
+                }
             });
 
             it.each([
