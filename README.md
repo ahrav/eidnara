@@ -32,11 +32,12 @@ sessions, and a long session keeps working inside its context window.
   `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
-  convention you agreed to. The cure is the same each time: state the rule in a message of its own, as a plain sentence
-  that starts with an ordinary word and holds no question mark. `memory.statement_reading.enabled` in the user
-  configuration can bring a rule into the block out of such a question, and from a list or after a colon where the
-  message holds no other block of text, if the reading finds it to be your statement; a rule typed behind a file stays
-  out with it on as well. It normally adds one
+  convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
+  something, is found by `eidnara_search` and has no line of its own in the block. The cure is the same each time: state
+  the rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
+  `memory.statement_reading.enabled` in the user configuration can bring a rule into the block out of such a question,
+  and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
+  statement; a rule typed behind a file stays out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
@@ -113,9 +114,9 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. The tool cannot revise, archive or merge a rule of yours that capture had approved
-  for the block, or another memory that rests on an approval: take such a rule out yourself, with
-  `/eidnara-memory-mark mark_stale` or `explicit_reject`.
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
+  revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
