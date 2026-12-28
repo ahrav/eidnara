@@ -119,3 +119,4 @@ nobody can tell, it is `provider_address_mismatch`.
 | `memory.enabled`, `memory.auto_capture` or `memory.auto_promote` is `false`, or no boolean, in the user's file or the project's | yes | no |
 | A settings file cannot be read | no | no |
 | The session began in another folder | yes | no |
+| The session's id has a history in another folder, and the session shows no message of it: each request is refused with `session_unresolved` | no | yes, and none reaches this session |
