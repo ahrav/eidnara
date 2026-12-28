@@ -35,7 +35,7 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
@@ -345,24 +345,21 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
-/** The source kind of an attestation (`VERIFIER_SOURCE_KIND` in the daemon): its own witness admits it, so it is served with no label and rests on nobody's statement or approval. */
-const VERIFIER_SOURCE_KIND = "verifier";
-
-/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A row served with no label, an attestation apart, rests on the user's statement or on an approval, and the daemon refuses to rewrite it. A labeled row may be protected as well, which it does not tell. */
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. */
 function refusedRewriteText(
     state: MemoryState,
     targetRows: readonly ReadRow[],
 ): string | undefined {
     if (stateKey(state) !== "invalid:admission_policy") return undefined;
     const ids = targetRows
-        .filter((row) => !row.labeled && row.object.source_kind !== VERIFIER_SOURCE_KIND)
+        .filter((row) => !row.labeled && isCaptureRow(row) && row.object.sensitivity === "normal")
         .map((row) => markableId(row.object.object_id));
     if (ids.length === 0) return undefined;
-    const [rests, them, id] =
+    const [rests, them, marked] =
         ids.length === 1
-            ? ["This memory rests", "it", ids[0]]
+            ? ["This memory rests", "it", `${ids[0]} to take it out`]
             : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
-    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
