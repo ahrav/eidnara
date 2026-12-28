@@ -24,6 +24,7 @@ import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree"
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import {
     ALICE,
+    ALICE_BACK,
     ALICE_LINE,
     ALICE_REACH,
     aliceScopeId,
@@ -1366,7 +1367,7 @@ describe("createEidnaraCommandHandler", () => {
                 if (person === undefined) applied = said;
                 expect(applied).toStartWith("Eidnara Memory: Applied\n\n");
                 expect(applied).toEndWith("\nReceipt #2.");
-                expect(said).toBe(`${applied}${reach}`);
+                expect(said).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
                 expect(kernel.receipts.size).toBe(1);
                 expect(transport.methods()).toEqual([...read, "kernel.commit", "kernel.commit"]);
             }

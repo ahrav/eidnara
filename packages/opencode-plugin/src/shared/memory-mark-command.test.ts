@@ -2034,6 +2034,69 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
     expect(h.kernel.receipts.size).toBe(1);
 });
 
+test("an applied mark says under its reach that a rule stated again is the asking person's alone, where it names a way back", async () => {
+    const reach =
+        'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';
+    const hidden = (state: string) => [
+        `The memory's text stays in the store and is hidden from every read while the memory is ${state}.`,
+        "To take it back, run:",
+        "/eidnara-memory-mark mark_stale mem_labeled",
+        "Once that is applied, state the rule again. A rule stored again has a new id.",
+        "The command is refused when this memory has no valid approval.",
+        "Another copy of the same words that you took out can still hold them back.",
+    ];
+    const keptOut =
+        "No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.";
+    for (const [event, did, back] of [
+        [
+            "mark_stale",
+            [
+                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
+                "Disposition active -> stale, by mark_stale on mem_labeled",
+            ],
+            ["To have it back, state the rule again. A rule stored again has a new id."],
+        ],
+        [
+            "explicit_reject",
+            [
+                `explicit_reject: you do not want it. ${keptOut}`,
+                "Disposition active -> rejected, by explicit_reject on mem_labeled",
+            ],
+            hidden("rejected"),
+        ],
+        [
+            "quarantine",
+            [
+                `quarantine: it should not be used at all. ${keptOut}`,
+                "Disposition active -> quarantined, by quarantine on mem_labeled",
+            ],
+            hidden("quarantined"),
+        ],
+        [
+            "mark_disputed",
+            [
+                "mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
+                "Disposition active -> disputed, by mark_disputed on mem_labeled",
+            ],
+            [],
+        ],
+    ] as const) {
+        const mark = args(event, "mem_labeled", true);
+        const outcome = await run(harness(), mark);
+        const answer = ["## Eidnara Memory: Applied", "", ...did, ...back, "Receipt #3."];
+        expect(formatMemoryMarkOutcome(outcome, mark).split("\n")).toEqual(answer);
+        expect(formatMemoryMarkOutcome(outcome, mark, reach).split("\n")).toEqual([
+            ...answer,
+            reach,
+            ...(back.length === 0
+                ? []
+                : [
+                      "A rule that you state again is kept under that name, and the other sessions of this project stay without it.",
+                  ]),
+        ]);
+    }
+});
+
 test("the answer to any applied mark says what that mark did, in the usage's own line", async () => {
     for (const event of ["mark_disputed", "explicit_reject", "contradict", "quarantine"] as const) {
         const mark = args(event, "mem_labeled", true);

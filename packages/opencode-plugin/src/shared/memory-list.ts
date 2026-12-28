@@ -471,7 +471,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                   '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
               ]),
         ...(stale?.size
-            ? ['"stale": you marked it so. To have it back, state the rule again.']
+            ? [
+                  name === undefined
+                      ? '"stale": you marked it so. To have it back, state the rule again.'
+                      : `"stale": it was marked so. To have it back, state the rule again: it is then kept under the name "${name}".`,
+              ]
             : []),
         ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
         ...(keptForSearch.size > 0

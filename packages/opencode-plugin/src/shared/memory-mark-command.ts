@@ -598,7 +598,7 @@ function repeatCanTell(state: MemoryState): boolean {
     return state.kind !== "disabled";
 }
 
-/** `reach` stands under a preview and under an applied mark. */
+/** `reach` stands under a preview and under an applied mark, whose way back brings the rule to the asking person alone. */
 export function formatMemoryMarkOutcome(
     outcome: MemoryMarkOutcome,
     args: MemoryMarkArgs,
@@ -641,6 +641,7 @@ export function formatMemoryMarkOutcome(
         case "applied": {
             const { event, previous_disposition: before, disposition } = outcome.result;
             // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
+            const back = takeBack(disposition, args.objectId);
             const since = outcome.replayed
                 ? " It was recorded before this answer, so the memory may have changed since."
                 : "";
@@ -649,9 +650,14 @@ export function formatMemoryMarkOutcome(
                 "",
                 appliedLine(event, before),
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
-                ...takeBack(disposition, args.objectId),
+                ...back,
                 `Receipt #${outcome.commitSeq}.${since}`,
                 ...(reach === undefined ? [] : [reach]),
+                ...(reach === undefined || back.length === 0
+                    ? []
+                    : [
+                          "A rule that you state again is kept under that name, and the other sessions of this project stay without it.",
+                      ]),
             ].join("\n");
         }
         case "refused": {

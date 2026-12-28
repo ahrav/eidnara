@@ -18,6 +18,10 @@ export const evenBlanks = (text: string): string => text.replaceAll("\u202f", " 
 export const aliceScopeId = (projectRoot: string): string =>
     `${fakeProjectScopeId(projectRoot)}:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`;
 
+/** What stands behind {@link ALICE_REACH} under an applied mark that the user can take back. */
+export const ALICE_BACK =
+    "A rule that you state again is kept under that name, and the other sessions of this project stay without it.";
+
 /** What a mark says of a memory of the project in a session that names {@link ALICE}. */
 export const ALICE_REACH =
     'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';

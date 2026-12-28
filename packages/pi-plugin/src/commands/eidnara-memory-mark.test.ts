@@ -9,7 +9,12 @@ import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-tra
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
-import { ALICE, ALICE_REACH, aliceScopeId } from "@eidnara/opencode/testing/named-person";
+import {
+    ALICE,
+    ALICE_BACK,
+    ALICE_REACH,
+    aliceScopeId,
+} from "@eidnara/opencode/testing/named-person";
 import {
     createFakePi,
     fakeContext,
@@ -301,7 +306,7 @@ describe("Pi /eidnara-memory-mark", () => {
             if (person === undefined) applied = text;
             expect(applied).toStartWith("## Eidnara Memory: Applied\n\n");
             expect(applied).toEndWith("\nReceipt #2.");
-            expect(text).toBe(`${applied}${reach}`);
+            expect(text).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
             expect(h.kernel.receipts.size).toBe(1);
             expect(h.transport.methods()).toEqual([
                 ...(person === undefined ? [] : ["kernel.read"]),

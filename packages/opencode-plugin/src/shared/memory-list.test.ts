@@ -457,6 +457,10 @@ describe("renderMemoryList", () => {
         expect(await listedMemory(h.client, id(1))).toStartWith(
             `- ${id(1)}\n  stale, not in block, the project's: `,
         );
+        // Another person can have marked it, and what this one states again is this one's.
+        expect(await h.list("list toolchain")).toContain(
+            '\n"stale": it was marked so. To have it back, state the rule again: it is then kept under the name "alice".\n',
+        );
     });
 
     test("shows a name that is long, or that would break the line, in its bounds and escaped", async () => {
