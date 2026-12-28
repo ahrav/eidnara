@@ -1154,7 +1154,7 @@ Requests are closed and answers are open.
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. An unknown
-  reason of `unsupported` reads as not served. It drops
+  reason of `unsupported` reads as not served. A client drops
   an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
   In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as `durable`;
   what this document says that a provider keeps of `host_records` holds whether or not its class is named. A word is a

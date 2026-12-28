@@ -1004,10 +1004,10 @@ correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider of both versions
-(`ScriptedProvider::both_versions()`), and a test of the daemon's crate runs them on a build of the default branch,
-whose gateway binds version 2; they are part of no run against the pinned build of release 1, which binds version 1
-alone.
+names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need
+(`ScriptedProvider::optional_operations()`), and a test of the daemon's crate runs them on a build of the default
+branch, whose gateway binds version 2 and which leaves the cases that need `capture`, `select`, `summarize` or `edit`
+not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
