@@ -51,7 +51,7 @@ const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradic
 /** What each mark says of a memory and does to it. */
 const MARK_MEANINGS: Record<DispositionEvent, string> = {
     mark_stale:
-        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.",
+        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
     mark_disputed:
         "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
     explicit_reject:

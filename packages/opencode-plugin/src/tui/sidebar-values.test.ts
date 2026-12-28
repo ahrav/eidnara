@@ -126,7 +126,7 @@ describe("the sidebar's values", () => {
 });
 
 describe("the_status_counts_stale_rules_apart", () => {
-    test("in the one function behind the dialog of Pi, that of OpenCode and its sidebar", () => {
+    test("in the one function behind Pi's dialog and its text, OpenCode's dialog and its sidebar", () => {
         const two = { count: 2, atLeast: false };
         const none = { count: 0, atLeast: false };
         for (const [counted, words] of [
@@ -143,7 +143,7 @@ describe("the_status_counts_stale_rules_apart", () => {
                     memoryBySearchAlone: 288,
                     memoryMarkedStale: { count: 12, atLeast: true },
                 },
-                "300, 288 by search alone (at least 12 marked stale)",
+                "300 (at least 12 marked stale)",
             ],
             [
                 {
@@ -151,18 +151,27 @@ describe("the_status_counts_stale_rules_apart", () => {
                     memoryBySearchAlone: 300,
                     memoryMarkedStale: { count: 0, atLeast: true },
                 },
-                "300 by search alone (at least 0 marked stale)",
+                "300 (at least 0 marked stale)",
             ],
-            [
-                { memoryBySearchAlone: 2, memoryMarkedStale: null },
-                "4, 2 by search alone (marked stale unknown)",
-            ],
+            [{ memoryBySearchAlone: 2, memoryMarkedStale: null }, "4 (marked stale unknown)"],
             // The rows that a truncated read leaves out can be stale too.
             [
                 { memoryBySearchAlone: 1, memoryTruncated: true, memoryMarkedStale: two },
                 "4+, 1+ by search alone (at least 2 marked stale)",
             ],
             [{ memoryTruncated: true, memoryMarkedStale: none }, "4+"],
+            [
+                {
+                    memoryBySearchAlone: 2,
+                    memoryTruncated: true,
+                    memoryMarkedStale: { count: 1, atLeast: true },
+                },
+                "4+ (at least 1 marked stale)",
+            ],
+            [
+                { memoryBySearchAlone: 2, memoryTruncated: true, memoryMarkedStale: null },
+                "4+ (marked stale unknown)",
+            ],
         ] as const) {
             const of = (memoryState: string) =>
                 formatMemoryStatus({ memoryCount: 4, ...counted, memoryState });
@@ -188,24 +197,29 @@ describe("the_status_counts_stale_rules_apart", () => {
                 summary: "Use tabs.",
                 ...more,
             });
+        for (let n = 0; n < labeled; n += 1)
+            seed(`mem_${n}`, { disposition: isStale(n) ? "stale" : "active" });
+        // Newer than each of them, so that a bound of the rows of the read would lose some of the labeled ones.
         for (const n of [1, 2]) seed(`mem_block_${n}`, { labeled: false });
         // Labeled, and no memory: nobody asks about it.
         seed("mem_notes", { domain_id: "notes" });
-        for (let n = 0; n < labeled; n += 1)
-            seed(`mem_${n}`, { disposition: isStale(n) ? "stale" : "active" });
         const asked: string[][] = [];
         const budgets: (number | undefined)[] = [];
+        let now = 0;
         const call = transport.call.bind(transport);
         transport.call = async (args) => {
             if (args.method !== "kernel.chain") return call(args);
             const { ids } = args.body as { ids: string[] };
             asked.push(ids);
             budgets.push(args.timeoutMs);
-            await Bun.sleep(2);
+            // Calls that go out at once would all read the clock ahead of this.
+            await Promise.resolve();
+            now += 300;
             return chain?.(ids) ?? call(args);
         };
         const scope = { sessionId: "ses-stale", projectRoot: "/repo/project" };
-        const client = new KernelClient({ transport, enabled: true, ...scope });
+        const clock = () => now;
+        const client = new KernelClient({ transport, enabled: true, clock, ...scope });
         const memory = await readSearchMemorySnapshot(client);
         const shown = buildSidebarSnapshot(scope.sessionId, process.cwd(), undefined, memory);
         // As it reaches the terminal.
@@ -238,21 +252,23 @@ describe("the_status_counts_stale_rules_apart", () => {
             Array.from({ length: 256 }, (_, at) => `mem_${299 - at}`),
         );
         // They go out in turn on one budget, since the terminal waits five seconds for a status.
-        const [first = 0, ...rest] = many.budgets.map((budget) => budget ?? Number.NaN);
-        expect(first).toBeLessThanOrEqual(2_000);
-        for (const [at, budget] of rest.entries())
-            expect(budget).toBeLessThan(([first, ...rest][at] as number) - 1);
-        expect(many.memories).toBe("302, 288 by search alone (at least 12 marked stale)");
+        expect(many.budgets).toEqual([2_000, 1_700, 1_400, 1_100]);
+        expect(many.memories).toBe("302 (at least 12 marked stale)");
     });
 
     test("and says that it is unknown where one of the calls fails", async () => {
-        const failed = { state: { kind: "unavailable", reason: "store_busy" } };
         const isLast = (ids: string[]) => ids.includes("mem_0");
-        const { memories } = await read(
-            100,
-            (n) => n > 90,
-            (ids) => (isLast(ids) ? failed : undefined),
-        );
-        expect(memories).toBe("102, 100 by search alone (marked stale unknown)");
+        for (const failed of [
+            { state: { kind: "unavailable", reason: "store_busy" } },
+            // An answer that says nothing of an id is no word that it is not stale.
+            { state: { kind: "available" }, chains: Array(36).fill({}) },
+        ]) {
+            const { memories } = await read(
+                100,
+                (n) => n > 90,
+                (ids) => (isLast(ids) ? failed : undefined),
+            );
+            expect(memories).toBe("102 (marked stale unknown)");
+        }
     });
 });

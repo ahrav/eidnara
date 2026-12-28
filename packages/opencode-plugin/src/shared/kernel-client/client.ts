@@ -211,11 +211,14 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the state, the rows (empty unless `available`), and
- * the snapshot position the rows were read at (`null` unless `available`). */
+ * A read projected to the value injectors and status surfaces carry: the state, the rows, and the snapshot position the
+ * rows were read at. Without an `available` read there are no rows and no position, but for one case: where
+ * `leavesCanonicalRows` holds of the gate's state, `readSearchMemorySnapshot` puts the rows and the position of an ungated
+ * read under that state.
+ */
 export interface KernelMemorySnapshot {
-    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about; absent where there are no rows and where the daemon did not say. */
-    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean };
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about. `null` where the daemon did not say; absent where no row can be, and where nobody asked. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean } | null;
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;
@@ -638,6 +641,11 @@ export class KernelClient {
     /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
     connectionIdentity(): string | undefined {
         return this.transport.connectionIdentity?.();
+    }
+
+    /** A budget on this client's clock, for calls that share it. */
+    startDeadline(timeoutMs: number): Deadline {
+        return Deadline.start(timeoutMs, this.clock);
     }
 
     /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */

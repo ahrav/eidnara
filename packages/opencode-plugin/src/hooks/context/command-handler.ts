@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
@@ -552,6 +553,8 @@ async function executeMemoryMark(
         isCancelled: isSessionDeleted,
         signal,
     });
+    // A mark changes what the status counts, also one whose outcome is not known.
+    clearSessionPollCaches(sessionId);
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     const answer = formatMemoryMarkOutcome(outcome, parsed.args);

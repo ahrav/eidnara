@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import type { ConfigAdmission } from "../config/fold-authority";
 import type { MemoryOffSource } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
@@ -18,9 +19,9 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
-import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
+import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
-import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
@@ -32,6 +33,7 @@ import {
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
@@ -977,6 +979,72 @@ describe("registerRpcHandlers", () => {
         expect(await pending).toEqual({ error: "sidebar snapshot unavailable" });
         await handlers.get("sidebar-snapshot")?.({ sessionId });
         expect(calls).toBe(4);
+    });
+
+    test("a mark drops the count that the session's status keeps, and the answer of a read ahead of it", async () => {
+        const kernel = new FakeKernel();
+        seedMemories(kernel);
+        let holdsRead: (() => void) | undefined;
+        let release = () => {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                const answer = kernel.reply(request);
+                if (holdsRead) {
+                    const gate = new Promise<void>((resolve) => {
+                        release = resolve;
+                    });
+                    holdsRead();
+                    holdsRead = undefined;
+                    await gate;
+                }
+                return answer;
+            },
+        );
+        const sessionId = "ses-marked-status";
+        const { handlers } = register({ host: { connection_file: import.meta.path } });
+        const answer = async (method: string) => await handlers.get(method)?.({ sessionId });
+        const memories = async (method: string) =>
+            formatMemoryStatus((await answer(method)) as unknown as SidebarSnapshot);
+        const { "command.execute.before": run } = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({ ok: true }) },
+            isSubagentSession: () => false,
+            showToast: () => undefined,
+            researcherOffText: "",
+            namedProjectRoot: async () => "/repo/project",
+            kernelClient: (scope) => {
+                const transport = new FakeKernelTransport(kernel);
+                return new KernelClient({ transport, enabled: true, ...scope });
+            },
+        });
+        const mark = (id: string) => {
+            const asked = `mark_stale mem_${id.repeat(32)} --yes`;
+            const command = { command: "eidnara-memory-mark", sessionID: sessionId };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            return answerOf(run({ ...command, arguments: asked }, parts, {}));
+        };
+        // The clock stands still, so no kept count expires.
+        setSystemTime(new Date());
+        try {
+            expect(await memories("sidebar-snapshot")).toBe("2 by search alone");
+            expect(await mark("a")).toContain("active -> stale");
+            for (const method of ["sidebar-snapshot", "status-detail"])
+                expect(await memories(method)).toBe("2, 1 by search alone (1 marked stale)");
+
+            clearSessionPollCaches(sessionId);
+            const isHeld = new Promise<void>((resolve) => {
+                holdsRead = resolve;
+            });
+            const ahead = answer("sidebar-snapshot");
+            await isHeld;
+            expect(await mark("b")).toContain("active -> stale");
+            release();
+            expect(await ahead).toEqual({ error: "sidebar snapshot unavailable" });
+            expect(await memories("sidebar-snapshot")).toBe("2 (2 marked stale)");
+        } finally {
+            setSystemTime();
+            clearSessionPollCaches(sessionId);
+            call.mockRestore();
+        }
     });
 
     test("what an instance reads as it ends is shown by no other, neither to a poll beside it nor to one behind it", async () => {

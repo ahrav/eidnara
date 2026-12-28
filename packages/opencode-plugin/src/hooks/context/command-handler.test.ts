@@ -1727,6 +1727,15 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list tabs")).toContain(
                 `- ${id}\n  stale, not in block: User stated: Use tabs.`,
             );
+            // So does the question ahead of a mark on the rule that is stale by now, and it writes nothing.
+            const receipts = kernel.receipts.size;
+            const asked = await answer(`explicit_reject ${id}`);
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain(
+                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+            );
+            expect(kernel.objects.get(odd)?.disposition).toBe("stale");
+            expect(kernel.receipts.size).toBe(receipts);
         });
 
         it("drops what waits for a model behind --yes, on the route of the session", async () => {

@@ -21,6 +21,7 @@ import {
     readStaleMarks,
     renderToolStateText,
     stateKey,
+    unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
@@ -129,13 +130,14 @@ export function countMemories(
     const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
     const unmarked = served.filter((row) => !markedStale?.ids.has(row.object.object_id));
     const bySearchAlone = unmarked.filter((row) => !begins || !entersBlock(row)).length;
-    const memoryMarkedStale = markedStale
-        ? { count: served.length - unmarked.length, atLeast: markedStale.atLeast }
-        : null;
+    const memoryMarkedStale = markedStale && {
+        count: served.length - unmarked.length,
+        atLeast: markedStale.atLeast,
+    };
     return {
         memoryCount: served.length,
         ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
-        ...(served.some((row) => row.labeled) ? { memoryMarkedStale } : {}),
+        ...(memoryMarkedStale === undefined ? {} : { memoryMarkedStale }),
     };
 }
 
@@ -184,7 +186,10 @@ function listedRow(
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
-/** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
+/**
+ * The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails, and where two
+ * daemons can have answered. It waits for `readStaleMarks`, and where that gets no answer the row stands without its word.
+ */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
@@ -192,6 +197,7 @@ export async function listedMemory(
 ): Promise<string | undefined> {
     // Neither read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
+    const connection = client.connectionIdentity();
     const read = await client.read({
         surface: "explicit_search",
         gated: false,
@@ -207,6 +213,7 @@ export async function listedMemory(
     const asOf = read.known_as_of;
     const results = isStale ? [] : [result];
     await resolveContests({ client, results, rows: read.rows, asOf, ...quiet });
+    if (client.connectionIdentity() !== connection) return undefined;
     return listedRow(row, result, isStale, keptForSearchByTool(client, [row], stale));
 }
 
@@ -228,8 +235,17 @@ export interface MemoryList {
     text: string;
 }
 
+function unreadList(state: Parameters<typeof renderToolStateText>[0]): MemoryList {
+    const text = `${renderToolStateText(state)} (${stateKey(state)})`;
+    return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
+}
+
 /** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
-export async function renderMemoryList(input: MemoryListInput): Promise<MemoryList | undefined> {
+export async function renderMemoryList(
+    input: MemoryListInput,
+    isAgain = false,
+): Promise<MemoryList | undefined> {
+    const connection = input.client.connectionIdentity();
     const read = await input.client.read({
         surface: "explicit_search",
         gated: false,
@@ -237,12 +253,12 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
         ...(input.signal ? { signal: input.signal } : {}),
     });
     if (input.signal?.aborted) return undefined;
-    if (!isAvailable(read)) {
-        const text = `${renderToolStateText(read.state)} (${stateKey(read.state)})`;
-        return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
-    }
+    if (!isAvailable(read)) return unreadList(read.state);
     const text = await renderPage(input, read);
-    return text === undefined ? undefined : { title: MEMORY_LIST_TITLE, text };
+    if (text === undefined) return undefined;
+    if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
+    // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
+    return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
 }
 
 /**

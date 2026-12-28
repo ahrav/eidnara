@@ -135,12 +135,17 @@ check(
     shown,
 );
 countRoot = ROOT;
+/** OpenCode's event, which the sidebar answers at once and not with its next look. */
+const announce = () => {
+    for (const handler of updated) handler({ properties: { info: { id: SESSION } } });
+};
 const FOUR_IN_PARTS = {
     memoryCount: 4,
     memoryBySearchAlone: 1,
     memoryMarkedStale: { count: 2, atLeast: false },
 };
 inParts = FOUR_IN_PARTS;
+announce();
 const parts = rootRows(ROOT, BLOCK_ROOT, "4, 1 by search alone \\(2 *\\n *marked stale\\)");
 check(
     "a count in parts goes on in a second row and leaves its label whole",
@@ -148,6 +153,7 @@ check(
     shown,
 );
 inParts = {};
+announce();
 await shows(ROOT_ROWS, 10_000);
 const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
 check("the note at the star stands in the sidebar once", notes.length === 1, shown);

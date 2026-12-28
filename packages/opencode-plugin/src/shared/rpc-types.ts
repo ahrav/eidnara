@@ -127,7 +127,8 @@ export function formatMemoryCount(
  * A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a
  * read counted none. A rule that came as a list or as a question is stored for the search alone. The user who sees the
  * number go up would take it for one that each new session begins with. A rule marked stale is counted apart from those, since
- * the ranked search does not find it. Of a truncated read each count is a lower bound.
+ * the ranked search does not find it. Where not every rule that can be stale was asked about, those for the search alone
+ * are not counted: some of them can be stale. Of a truncated read each count is a lower bound.
  */
 export function formatMemoryStatus(
     snapshot: Pick<
@@ -139,9 +140,11 @@ export function formatMemoryStatus(
         | "memoryState"
     >,
 ): string {
-    const { memoryState: state, memoryCount, memoryBySearchAlone = 0, memoryTruncated } = snapshot;
+    const { memoryState: state, memoryCount, memoryMarkedStale, memoryTruncated } = snapshot;
     if (!state) return "unknown";
     const count = formatMemoryCount(snapshot);
+    const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
+    const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
     const part =
         memoryBySearchAlone < memoryCount
             ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`

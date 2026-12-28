@@ -153,7 +153,7 @@ describe("parseMemoryMarkArgs", () => {
         });
         // The daemon's ranked route returns no memory marked stale, and a disputed one it does.
         const stale =
-            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.";
+            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.";
         const disputed = "stays listed, and a search can still find it.";
         const hidden = "No list and no search shows it";
         for (const [mark, effect] of [
@@ -2003,7 +2003,7 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
     const stale = args("mark_stale", "mem_verified", true);
     const became = [
         "",
-        "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.",
+        "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
         "Disposition active -> stale, by mark_stale on mem_verified",
         "To have it back, state the rule again. A rule stored again has a new id.",
     ];

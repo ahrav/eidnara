@@ -15,6 +15,7 @@ import {
     BLOCK_CATEGORIES,
     countMemories,
     listedMemory,
+    MEMORY_LIST_UNAVAILABLE_TITLE,
     parseMemoryListArgs,
     renderMemoryList,
 } from "./memory-list";
@@ -33,7 +34,10 @@ type ListInput = Parameters<typeof renderMemoryList>[0];
 function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({ transport, enabled, sessionId: "ses-list", projectRoot });
+    // Its clock stands still, so each budget is whole.
+    const clock = () => 0;
+    const scope = { sessionId: "ses-list", projectRoot };
+    const client = new KernelClient({ transport, enabled, clock, ...scope });
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
@@ -68,11 +72,11 @@ function harness(enabled = true, projectRoot = PROJECT) {
 describe("countMemories", () => {
     test("counts apart what no new session begins with, as the list marks it", async () => {
         const { kernel, capture, list } = harness();
-        const counts = (begins = true, ...stale: string[]) =>
+        const counts = (begins = true, stale?: string[]) =>
             countMemories(
                 {
                     ...kernel.snapshot("explicit_search"),
-                    markedStale: { ids: new Set(stale), atLeast: false },
+                    ...(stale && { markedStale: { ids: new Set(stale), atLeast: false } }),
                 },
                 Date.now(),
                 begins,
@@ -98,9 +102,13 @@ describe("countMemories", () => {
             });
         }
         const memoryMarkedStale = { count: 0, atLeast: false };
-        expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2, memoryMarkedStale });
+        expect(counts(true, [])).toEqual({
+            memoryCount: 3,
+            memoryBySearchAlone: 2,
+            memoryMarkedStale,
+        });
         // Nor does a new session begin with the first one where the user's file turns that off.
-        expect(counts(false)).toEqual({
+        expect(counts(false, [])).toEqual({
             memoryCount: 3,
             memoryBySearchAlone: 3,
             memoryMarkedStale,
@@ -110,7 +118,7 @@ describe("countMemories", () => {
             [true, 1],
             [false, 2],
         ] as const)
-            expect(counts(begins, id(2))).toEqual({
+            expect(counts(begins, [id(2)])).toEqual({
                 memoryCount: 3,
                 memoryBySearchAlone,
                 memoryMarkedStale: { count: 1, atLeast: false },
@@ -410,9 +418,8 @@ describe("renderMemoryList", () => {
         expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
-        // The lookup has its two seconds, less what the call spent ahead of it, and no more.
-        expect(h.transport.calls[1]?.timeoutMs).toBeLessThanOrEqual(2_000);
-        expect(h.transport.calls[1]?.timeoutMs).toBeGreaterThan(1_000);
+        // The lookup has its two seconds and no more.
+        expect(h.transport.calls[1]?.timeoutMs).toBe(2_000);
         const marked = await h.client.commit({
             actor: "user",
             cause: "mark",
@@ -907,6 +914,8 @@ describe("a rule marked stale", () => {
                 summary: RULE,
                 disposition,
             });
+        // The oldest, and yet the first of the page: a page does not ask about the newest rows of the read.
+        h.capture(9, "User stated: Keep commits small.", false);
         h.capture(1, RULE, false);
         h.capture(2, RULE, true);
         expect(await h.list()).not.toContain("stale,");
@@ -924,12 +933,12 @@ describe("a rule marked stale", () => {
 
         h.transport.calls.length = 0;
         const page = await h.list();
-        const rows = [
+        const first = [
+            `- ${id(9)}\n  block: User stated: Keep commits small.`,
             `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): ${RULE}`,
             `- ${id(3)}\n  stale, not in block: ${RULE}`,
-            `- ${id(2)}\n  not in block: ${RULE}`,
         ];
-        expect(page).toContain(`\n\n${rows.join("\n")}\n\n`);
+        expect(page).toContain(`\n\n${first.join("\n")}\n\n`);
         expect(page.split("\n").filter((line) => line === LEGEND)).toHaveLength(1);
         expect(page).toContain(
             `\n${LEGEND}\nA memory written with the memory tool is kept for search.`,
@@ -937,11 +946,65 @@ describe("a rule marked stale", () => {
         expect(page).not.toContain(UNREAD);
         // One call takes 64 ids, so a page asks about its own rows alone.
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
-        expect(h.transport.calls[1]?.body).toMatchObject({ ids: [4, 3, 2].map(id) });
-        const last = `- ${id(1)}\n  stale, not in block: ${RULE}`;
-        expect(await h.list("list 2")).toContain(`\n\n${last}\n\n`);
-        for (const [at, row] of [...rows, last].entries())
-            expect(await listedMemory(h.client, id(4 - at))).toBe(row);
+        expect(h.transport.calls[1]?.body).toMatchObject({ ids: [4, 3].map(id) });
+        const second = [
+            `- ${id(2)}\n  not in block: ${RULE}`,
+            `- ${id(1)}\n  stale, not in block: ${RULE}`,
+        ];
+        expect(await h.list("list 2")).toContain(`\n\n${second.join("\n")}\n\n`);
+        for (const [at, row] of [...first, ...second].entries())
+            expect(await listedMemory(h.client, id([9, 4, 3, 2, 1][at] as number))).toBe(row);
+    });
+
+    test("puts no answer of one daemon beside the rows of another", async () => {
+        for (const method of ["kernel.read", "kernel.chain"]) {
+            const h = harness();
+            h.capture(1, RULE, true).disposition = "stale";
+            const daemon = { generation: 1, isGoing: false };
+            const connectionIdentity = () => `gen-${daemon.generation}`;
+            Object.assign(h.transport, { connectionIdentity });
+            const reply = h.kernel.reply.bind(h.kernel);
+            // The daemon that goes answers this call yet; the one behind it never had the mark.
+            h.kernel.reply = (request) => {
+                const answer = reply(request);
+                if (daemon.isGoing && request.method === method) {
+                    Object.assign(daemon, { generation: daemon.generation + 1, isGoing: false });
+                    h.kernel.objects.set(id(1), {
+                        ...h.kernel.objects.get(id(1)),
+                        disposition: "active",
+                    } as never);
+                }
+                return answer;
+            };
+            const row = `- ${id(1)}\n  not in block: ${RULE}`;
+            daemon.isGoing = true;
+            // A mark's question names the id alone then.
+            expect(await listedMemory(h.client, id(1))).toBeUndefined();
+            expect(await listedMemory(h.client, id(1))).toBe(row);
+
+            h.kernel.objects.set(id(1), {
+                ...h.kernel.objects.get(id(1)),
+                disposition: "stale",
+            } as never);
+            h.transport.calls.length = 0;
+            daemon.isGoing = true;
+            const page = await h.list();
+            expect(page).toContain(`\n\n${row}\n\n`);
+            expect(page).not.toContain(LEGEND);
+            const once = ["kernel.read", "kernel.chain"];
+            expect(h.transport.methods()).toEqual([...once, ...once]);
+
+            // Nor does the second reading of a page whose daemon went as well.
+            h.transport.calls.length = 0;
+            Object.assign(h.transport, {
+                connectionIdentity: () => String(h.transport.calls.length),
+            });
+            expect(await h.answer("list")).toEqual({
+                title: MEMORY_LIST_UNAVAILABLE_TITLE,
+                text: expect.stringContaining("(unavailable:snapshot_diverged)"),
+            });
+            expect(h.transport.methods()).toEqual([...once, ...once]);
+        }
     });
 
     test("prints no other state behind it, and reads nothing of what contested it", async () => {

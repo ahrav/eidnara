@@ -514,6 +514,16 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.calls[3]?.body).not.toHaveProperty("preview");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
         expect(h.kernel.objects.get("mem_foreign")?.disposition).toBe("active");
+
+        // The dialog ahead of a mark on the rule that is stale by now shows it so, and a no writes nothing.
+        h.setAnswer(false);
+        const receipts = h.kernel.receipts.size;
+        await h.run("explicit_reject mem_rule");
+        expect(h.confirmations.at(-1)?.message).toContain(
+            "- mem_rule\n  stale, not in block: User stated: Always run clippy.\n",
+        );
+        expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(receipts);
     });
 
     for (const mode of ["tui", "rpc", "json"] as const) {

@@ -600,7 +600,7 @@ export type SnapshotScan =
  * or an anti-memory without an expiry) and ranks in the top `limit` of the rows still live then is
  * among the retained rows. Of the unlabeled anti-memories in the pages read that carry an expiry,
  * the scan retains the best `limit` among those eligible at `nowMs`. The scan does not know which
- * labeled rows are marked stale: the caller asks `KernelClient.staleMarks` for the retained ones.
+ * labeled rows are marked stale: the caller asks `readStaleMarks` for the retained ones.
  *
  * Only the first page can be gated; later pages read the first page's snapshot. `truncated`
  * reports rows left unread: after the first page for a query with no ranking term, after
