@@ -510,11 +510,12 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
         let unshown = 0;
         const answer = { action: "show-result-dialog", title: "List", message: "a memory" };
         // The answer's own timer stays off the clock, so no step ahead of the acknowledgement is too
-        // slow for it.
+        // slow for it. It runs at the end unless the product cleared it.
         const timer = {} as ReturnType<typeof setTimeout>;
         const setTimer = spyOn(globalThis, "setTimeout").mockReturnValueOnce(timer);
         const clearTimer = spyOn(globalThis, "clearTimeout");
         try {
+            __setAnswerWaitForTests(500);
             answerSession({
                 command: "eidnara-memory-mark",
                 sessionId: "ses_A",
@@ -522,6 +523,7 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
                 payload: answer,
                 onUnshown: () => unshown++,
             });
+            expect(setTimer.mock.calls[0]?.[1]).toBe(500);
             const runOut = setTimer.mock.calls[0]?.[0] as () => void;
             setTimer.mockRestore();
             await names("ses_B");
@@ -532,11 +534,11 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
             await waitFor(() => received.length === 2, "the answer again");
             expect(received[1]).toEqual(received[0]);
             ws.send(JSON.stringify({ type: "ack", ids: [received[0]?.id] }));
+            await names("ses_A");
             await waitFor(
                 () => __waitingAnswersForTests("ses_A").length === 0,
                 "the acknowledgement",
             );
-            await names("ses_A");
             pushNotification("end", {});
             await waitFor(() => received.at(-1)?.type === "end", "the last notification");
             expect(received).toMatchObject([
