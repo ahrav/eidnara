@@ -294,6 +294,23 @@ fn a_project_batch_with_no_row_judges_its_arguments_and_the_envelope() {
     assert_eq!(commit.unwrap_err(), KernelError::InvalidInput);
 }
 
+/// A batch writes each row's domain id twice into its commit, and a consumer reads whole commits of at most 64 MiB: a
+/// batch of long ids ends ahead of that, and later ones take the rest.
+#[test]
+fn a_project_batch_is_bounded_by_the_bytes_of_its_changes() {
+    let directory = tempfile::tempdir().unwrap();
+    let domains: Vec<String> = (0..80)
+        .map(|at| format!("{at}-{}", "long ".repeat(50_000)))
+        .collect();
+    let (store, project) = project_store(directory.path(), &domains);
+    let taken = ["first", "second", "third"].map(|key| batch(&store, &project, key).unwrap());
+    let widest = "SELECT MAX(bytes) FROM (SELECT SUM(LENGTH(payload)) AS bytes FROM change_event
+                  WHERE commit_seq>1 GROUP BY commit_seq)";
+    let widest = inspect_i64(directory.path(), widest);
+    assert!(widest < 20 * 1024 * 1024, "{widest} bytes, {taken:?}");
+    assert_eq!(taken.iter().sum::<usize>(), 80, "{taken:?}");
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();

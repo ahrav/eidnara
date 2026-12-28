@@ -315,6 +315,10 @@ pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redacti
 /// The decisions one call of [`Envelope::remediate_project`] takes at most.
 const MAX_REMEDIATED_DECISIONS: i64 = 256;
 
+/// The bytes of the change events, about, that end one call of [`Envelope::remediate_project`]. A consumer reads whole
+/// commits of at most 64 MiB, and a domain's id, which each event of a row repeats, can hold 512 KiB.
+const MAX_REMEDIATED_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RemediationTarget {
@@ -633,7 +637,8 @@ impl Envelope<'_> {
         Ok(())
     }
 
-    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions that stand under a
+    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
+    /// change events pass 16 MiB, that stand under a
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
     /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
     /// caller repeats it, a commit each, until it takes none.
@@ -663,7 +668,15 @@ impl Envelope<'_> {
         if operator_id.trim().is_empty() || remediated_at < 0 {
             return Err(KernelError::InvalidInput);
         }
-        let rows = self.project_decisions(project, false)?;
+        let mut rows = self.project_decisions(project, false)?;
+        let mut bytes = 0;
+        let fitting = rows.iter().take_while(|row| {
+            let fits = bytes < MAX_REMEDIATED_BYTES;
+            // One event for the text and one for the retirement.
+            bytes += 2 * serde_json::to_vec(row).map_or(0, |row| row.len());
+            fits
+        });
+        rows.truncate(fitting.count());
         for row in &rows {
             let target = RemediationTarget::DecisionPayload {
                 object_id: row.object_id.clone(),
