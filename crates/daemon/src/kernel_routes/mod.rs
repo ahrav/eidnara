@@ -524,8 +524,9 @@ fn open_failure_line(
     match by {
         Some([store, record]) => format!(
             "{line}: {store:?} does not hold every commit that {record:?} records as acknowledged, or that record is \
-             damaged; restore the kernel directory from a backup, or remove {record:?} to accept the store as it \
-             stands, which gives up the commits behind it"
+             damaged; where this directory was copied while a daemon ran, the copy is not whole: put a whole copy in \
+             its place; otherwise restore the kernel directory from a backup, or remove {record:?} to accept the \
+             store as it stands, which gives up the commits behind it"
         ),
         None => format!("{line}: {store:?}{remedy}"),
     }
@@ -860,8 +861,10 @@ mod tests {
             line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
             format!(
                 "{error}: \"/k/kernel.sqlite\" does not hold every commit that \"/k/record\" records as \
-                 acknowledged, or that record is damaged; restore the kernel directory from a backup, or remove \
-                 \"/k/record\" to accept the store as it stands, which gives up the commits behind it"
+                 acknowledged, or that record is damaged; where this directory was copied while a daemon ran, the \
+                 copy is not whole: put a whole copy in its place; otherwise restore the kernel directory from a \
+                 backup, or remove \"/k/record\" to accept the store as it stands, which gives up the commits \
+                 behind it"
             )
         );
     }
