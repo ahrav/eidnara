@@ -1,0 +1,85 @@
+== phase 2 (compaction.enabled false; the harness keeps its own context) 08:04:50
+T01 pi=198 oc=201
+T02 pi=203 oc=205
+== C1 08:06:50: new rule N1 stated in a second Pi session
+T03 pi=209 oc=211
+T04 pi=213 oc=215
+== C2 08:07:34: new rule N2 stated in a second OpenCode session
+T05 pi=220 oc=222
+== C3 08:08:10: new rule N3 stated in a second Pi session
+T06 pi=226 oc=228
+== C4 08:09:05: correction K1 of B1 typed in a second Pi session
+T07 pi=232 oc=234
+T08 pi=236 oc=238
+== C5 08:09:49: correction K2 of B2 typed in a second OpenCode session
+T09 pi=243 oc=245
+== C6 08:10:48: B3 marked stale in a second Pi session
+T10 pi=247 oc=249
+T11 pi=251 oc=253
+== C7 08:11:32: N1 marked stale in a second OpenCode session
+T12 pi=255 oc=257
+== C8 08:12:07: B4 erased by eidnara-host workspace erase-record
+T13 pi=259 oc=261
+== C9 08:12:39: N2 stated a second time, in a second OpenCode session
+T14 pi=266 oc=268
+== C10 08:13:15: N3 stated in a second OpenCode session, the other harness
+T15 pi=273 oc=275
+== C11 (extra) 08:13:51: the stale B3 stated again, in a second Pi session
+T16 pi=279 oc=281
+T17 pi=283 oc=285
+T18 pi=287 oc=289
+== the harness's own compaction 08:14:59: /compact typed in each open session
+T19 pi=292 oc=294
+T20 pi=296 oc=298
+T21 pi=300 oc=302
+T22 pi=304 oc=306
+T23 pi=308 oc=310
+== Pi's own compaction again 08:16:39: /compact typed in the open Pi session
+T24 pi=312 oc=314
+== END-1 08:17:12: eidnara daemon restart under the two open sessions
+T25 pi=317 oc=319
+T26 pi=321 oc=323
+T27 pi=325 oc=327
+T28 pi=329 (Pi alone)
+T29 pi=331 (Pi alone)
+T30 pi=333 (Pi alone)
+T31 pi=335 (Pi alone)
+T32 pi=337 (Pi alone)
+T33 pi=339 (Pi alone)
+T34 pi=341 (Pi alone)
+T35 pi=343 (Pi alone)
+T36 pi=345 (Pi alone)
+T37 pi=347 (Pi alone)
+T38 pi=349 (Pi alone)
+T39 pi=351 (Pi alone)
+== Pi's own compaction, third try 08:26:49: /compact typed in the open Pi session
+T40 pi=354 (Pi alone)
+== resume 08:32:35: the open Pi session is closed (ctrl+d) and opened again with pi --session
+T41 pi=356 (Pi alone, resumed)
+new Pi session after C11: seq 358
+== short sleep 08:37:12: SIGSTOP to the Pi TUI, the OpenCode TUI and the daemon of desk 2 for ten minutes: 26941 33352 38310 
+== short sleep 08:47:12: SIGCONT to 26941 33352 38310 
+== short sleep 08:51:17: the shells had taken the terminals back (job control); fg typed in both panes
+T42 pi=360 (Pi alone, behind the short sleep; fg and stty raw -echo by the seat)
+T28 oc=362 (behind the short sleep)
+== pause probe 08:56:37: new rule N4 stated in a second Pi session
+P1 08:57:07 pi=366 oc=368
+P2 08:58:09 pi=370 oc=372
+P3 08:59:11 pi=374 oc=376
+P4 09:00:44 pi=378 oc=380
+== pause probe 09:00:44: no typed turn for 330 seconds
+P5 09:06:26 pi=393 oc=395
+P6 09:06:38 pi=397 oc=399
+== END-3 on desk 2 09:14:44: the install was replaced under the two open sessions, which were not closed; next typed turn
+U1 pi=405 oc=407
+U2 (behind eidnara daemon stop) pi=409 oc=410
+== desk 2 09:16:04: a new Pi terminal (the new build) marks N2 stale while the two old terminals stay open with Eidnara off in them
+U3 pi=412 oc=411
+U4 pi=414 oc=413
+U5 pi=416 oc=415
+U6 oc=421
+U7 oc=422
+== search check 09:27:06: desk 2's two terminals closed and opened again on the new build (pi --session, opencode -s)
+S1 pi=423 oc=425
+== search check 09:27:54: new rule N5 stated in a second Pi session
+S2 pi=429 oc=432

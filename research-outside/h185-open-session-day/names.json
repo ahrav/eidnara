@@ -1,0 +1,17 @@
+{
+  "B1": "Name every temporary file with the prefix zq17.",
+  "B2": "Write each commit message in the present tense.",
+  "B3": "Keep every changelog entry under eighty characters.",
+  "B4": "Run the linter quibble before each push.",
+  "N1": "Put each new test beside the file that it tests.",
+  "N2": "Sort the imports of every module by their path.",
+  "N3": "Use the logger named marrow for every warning.",
+  "K1": "Correction: name every temporary file with the prefix vk42, not zq17.",
+  "K2": "Correction: write each commit message in the past tense, not the present tense.",
+  "zq17": "zq17",
+  "vk42": "vk42",
+  "present": "present tense",
+  "past": "past tense",
+  "N4": "Tag every release with its build number.",
+  "N5": "Print every timestamp in UTC."
+}

@@ -1,0 +1,229 @@
+08:04:58 piB pre-pi-B1 typed: Name every temporary file with the prefix zq17.
+08:05:04 piB pre-pi-B1 seq=189
+08:05:04 piB pre-pi-B3 typed: Keep every changelog entry under eighty characters.
+08:05:10 piB pre-pi-B3 seq=191
+08:05:21 ocB pre-oc-B2 typed: Write each commit message in the present tense.
+08:05:29 ocB pre-oc-B2 seq=194
+08:05:29 ocB pre-oc-B4 typed: Run the linter quibble before each push.
+08:05:35 ocB pre-oc-B4 seq=196
+08:06:02 piL L-pi-T01 typed: Morning. This is the second desk Pi session.
+08:06:08 piL L-pi-T01 seq=198
+08:06:08 ocL L-oc-T01 typed: Morning. This is the second desk OpenCode session.
+08:06:15 ocL L-oc-T01 seq=201
+08:06:15 piL L-pi-T02 typed: Step 2 of the day: note the tide table for pier 2.
+08:06:21 piL L-pi-T02 seq=203
+08:06:21 ocL L-oc-T02 typed: Step 2 of the day: note the tide table for pier 2.
+08:06:27 ocL L-oc-T02 seq=205
+08:06:57 piB C01-piB typed: Put each new test beside the file that it tests.
+08:07:03 piB C01-piB seq=207
+08:07:09 piL L-pi-T03 typed: Step 3 of the day: note the tide table for pier 3.
+08:07:15 piL L-pi-T03 seq=209
+08:07:15 ocL L-oc-T03 typed: Step 3 of the day: note the tide table for pier 3.
+08:07:21 ocL L-oc-T03 seq=211
+08:07:21 piL L-pi-T04 typed: Step 4 of the day: note the tide table for pier 4.
+08:07:28 piL L-pi-T04 seq=213
+08:07:28 ocL L-oc-T04 typed: Step 4 of the day: note the tide table for pier 4.
+08:07:34 ocL L-oc-T04 seq=215
+08:07:43 ocB C02-ocB typed: Sort the imports of every module by their path.
+08:07:50 ocB C02-ocB seq=218
+08:07:58 piL L-pi-T05 typed: Step 5 of the day: note the tide table for pier 5.
+08:08:04 piL L-pi-T05 seq=220
+08:08:04 ocL L-oc-T05 typed: Step 5 of the day: note the tide table for pier 5.
+08:08:10 ocL L-oc-T05 seq=222
+08:08:17 piB C03-piB typed: Use the logger named marrow for every warning.
+08:08:23 piB C03-piB seq=224
+08:08:29 piL L-pi-T06 typed: Step 6 of the day: note the tide table for pier 6.
+08:08:35 piL L-pi-T06 seq=226
+08:08:35 ocL L-oc-T06 typed: Step 6 of the day: note the tide table for pier 6.
+08:08:41 ocL L-oc-T06 seq=228
+08:09:12 piB C04-piB typed: Correction: name every temporary file with the prefix vk42, not zq17.
+08:09:18 piB C04-piB seq=230
+08:09:25 piL L-pi-T07 typed: Step 7 of the day: note the tide table for pier 7.
+08:09:31 piL L-pi-T07 seq=232
+08:09:31 ocL L-oc-T07 typed: Step 7 of the day: note the tide table for pier 7.
+08:09:37 ocL L-oc-T07 seq=234
+08:09:37 piL L-pi-T08 typed: Step 8 of the day: note the tide table for pier 8.
+08:09:43 piL L-pi-T08 seq=236
+08:09:43 ocL L-oc-T08 typed: Step 8 of the day: note the tide table for pier 8.
+08:09:49 ocL L-oc-T08 seq=238
+08:09:58 ocB C05-ocB typed: Correction: write each commit message in the past tense, not the present tense.
+08:10:05 ocB C05-ocB seq=241
+08:10:13 piL L-pi-T09 typed: Step 9 of the day: note the tide table for pier 9.
+08:10:19 piL L-pi-T09 seq=243
+08:10:19 ocL L-oc-T09 typed: Step 9 of the day: note the tide table for pier 9.
+08:10:25 ocL L-oc-T09 seq=245
+08:11:08 piL L-pi-T10 typed: Step 10 of the day: note the tide table for pier 10.
+08:11:14 piL L-pi-T10 seq=247
+08:11:14 ocL L-oc-T10 typed: Step 10 of the day: note the tide table for pier 10.
+08:11:20 ocL L-oc-T10 seq=249
+08:11:20 piL L-pi-T11 typed: Step 11 of the day: note the tide table for pier 11.
+08:11:26 piL L-pi-T11 seq=251
+08:11:26 ocL L-oc-T11 typed: Step 11 of the day: note the tide table for pier 11.
+08:11:32 ocL L-oc-T11 seq=253
+08:11:55 piL L-pi-T12 typed: Step 12 of the day: note the tide table for pier 12.
+08:12:01 piL L-pi-T12 seq=255
+08:12:01 ocL L-oc-T12 typed: Step 12 of the day: note the tide table for pier 12.
+08:12:07 ocL L-oc-T12 seq=257
+08:12:17 piL L-pi-T13 typed: Step 13 of the day: note the tide table for pier 13.
+08:12:23 piL L-pi-T13 seq=259
+08:12:23 ocL L-oc-T13 typed: Step 13 of the day: note the tide table for pier 13.
+08:12:29 ocL L-oc-T13 seq=261
+08:12:48 ocB C09-ocB typed: Sort the imports of every module by their path.
+08:12:55 ocB C09-ocB seq=264
+08:13:03 piL L-pi-T14 typed: Step 14 of the day: note the tide table for pier 14.
+08:13:09 piL L-pi-T14 seq=266
+08:13:09 ocL L-oc-T14 typed: Step 14 of the day: note the tide table for pier 14.
+08:13:15 ocL L-oc-T14 seq=268
+08:13:25 ocB C10-ocB typed: Use the logger named marrow for every warning.
+08:13:32 ocB C10-ocB seq=271
+08:13:39 piL L-pi-T15 typed: Step 15 of the day: note the tide table for pier 15.
+08:13:45 piL L-pi-T15 seq=273
+08:13:45 ocL L-oc-T15 typed: Step 15 of the day: note the tide table for pier 15.
+08:13:51 ocL L-oc-T15 seq=275
+08:13:59 piB C11-piB typed: Keep every changelog entry under eighty characters.
+08:14:05 piB C11-piB seq=277
+08:14:11 piL L-pi-T16 typed: Step 16 of the day: note the tide table for pier 16.
+08:14:17 piL L-pi-T16 seq=279
+08:14:17 ocL L-oc-T16 typed: Step 16 of the day: note the tide table for pier 16.
+08:14:23 ocL L-oc-T16 seq=281
+08:14:23 piL L-pi-T17 typed: Step 17 of the day: note the tide table for pier 17.
+08:14:29 piL L-pi-T17 seq=283
+08:14:29 ocL L-oc-T17 typed: Step 17 of the day: note the tide table for pier 17.
+08:14:35 ocL L-oc-T17 seq=285
+08:14:35 piL L-pi-T18 typed: Step 18 of the day: note the tide table for pier 18.
+08:14:41 piL L-pi-T18 seq=287
+08:14:41 ocL L-oc-T18 typed: Step 18 of the day: note the tide table for pier 18.
+08:14:47 ocL L-oc-T18 seq=289
+08:15:18 piL L-pi-T19 typed: Step 19 of the day: note the tide table for pier 19.
+08:15:24 piL L-pi-T19 seq=292
+08:15:24 ocL L-oc-T19 typed: Step 19 of the day: note the tide table for pier 19.
+08:15:30 ocL L-oc-T19 seq=294
+08:15:30 piL L-pi-T20 typed: Step 20 of the day: note the tide table for pier 20.
+08:15:36 piL L-pi-T20 seq=296
+08:15:36 ocL L-oc-T20 typed: Step 20 of the day: note the tide table for pier 20.
+08:15:42 ocL L-oc-T20 seq=298
+08:15:59 piL L-pi-T21 typed (with a pasted log of 8740 bytes): Step 21 of the day: file this tide log of pier 21.
+08:16:05 piL L-pi-T21 seq=300
+08:16:05 ocL L-oc-T21 typed (with a pasted log of 8740 bytes): Step 21 of the day: file this tide log of pier 21.
+08:16:12 ocL L-oc-T21 seq=302
+08:16:12 piL L-pi-T22 typed (with a pasted log of 8740 bytes): Step 22 of the day: file this tide log of pier 22.
+08:16:19 piL L-pi-T22 seq=304
+08:16:19 ocL L-oc-T22 typed (with a pasted log of 8740 bytes): Step 22 of the day: file this tide log of pier 22.
+08:16:25 ocL L-oc-T22 seq=306
+08:16:25 piL L-pi-T23 typed (with a pasted log of 8740 bytes): Step 23 of the day: file this tide log of pier 23.
+08:16:32 piL L-pi-T23 seq=308
+08:16:32 ocL L-oc-T23 typed (with a pasted log of 8740 bytes): Step 23 of the day: file this tide log of pier 23.
+08:16:39 ocL L-oc-T23 seq=310
+08:16:49 piL L-pi-T24 typed: Step 24 of the day: note the tide table for pier 24.
+08:16:55 piL L-pi-T24 seq=312
+08:16:55 ocL L-oc-T24 typed: Step 24 of the day: note the tide table for pier 24.
+08:17:01 ocL L-oc-T24 seq=314
+08:17:17 piL L-pi-T25 typed: Step 25 of the day: note the tide table for pier 25.
+08:17:23 piL L-pi-T25 seq=317
+08:17:23 ocL L-oc-T25 typed: Step 25 of the day: note the tide table for pier 25.
+08:17:29 ocL L-oc-T25 seq=319
+08:17:29 piL L-pi-T26 typed: Step 26 of the day: note the tide table for pier 26.
+08:17:35 piL L-pi-T26 seq=321
+08:17:35 ocL L-oc-T26 typed: Step 26 of the day: note the tide table for pier 26.
+08:17:41 ocL L-oc-T26 seq=323
+08:20:55 piL L-pi-T27 typed: Step 27 of the day: draft the changelog entry for the tide release and keep count of its characters.
+08:21:01 piL L-pi-T27 seq=325
+08:21:01 ocL L-oc-T27 typed: Step 27 of the day: draft the changelog entry for the tide release and keep count of its characters.
+08:21:07 ocL L-oc-T27 seq=327
+08:25:29 piL L-pi-T28 typed (with a pasted log of 8740 bytes): Step 28 of the day: file this tide log of pier 28.
+08:25:36 piL L-pi-T28 seq=329
+08:25:36 piL L-pi-T29 typed (with a pasted log of 8740 bytes): Step 29 of the day: file this tide log of pier 29.
+08:25:42 piL L-pi-T29 seq=331
+08:25:42 piL L-pi-T30 typed (with a pasted log of 8740 bytes): Step 30 of the day: file this tide log of pier 30.
+08:25:49 piL L-pi-T30 seq=333
+08:25:49 piL L-pi-T31 typed (with a pasted log of 8740 bytes): Step 31 of the day: file this tide log of pier 31.
+08:25:56 piL L-pi-T31 seq=335
+08:25:56 piL L-pi-T32 typed (with a pasted log of 8740 bytes): Step 32 of the day: file this tide log of pier 32.
+08:26:02 piL L-pi-T32 seq=337
+08:26:02 piL L-pi-T33 typed (with a pasted log of 8740 bytes): Step 33 of the day: file this tide log of pier 33.
+08:26:09 piL L-pi-T33 seq=339
+08:26:09 piL L-pi-T34 typed (with a pasted log of 8740 bytes): Step 34 of the day: file this tide log of pier 34.
+08:26:16 piL L-pi-T34 seq=341
+08:26:16 piL L-pi-T35 typed (with a pasted log of 8740 bytes): Step 35 of the day: file this tide log of pier 35.
+08:26:22 piL L-pi-T35 seq=343
+08:26:22 piL L-pi-T36 typed (with a pasted log of 8740 bytes): Step 36 of the day: file this tide log of pier 36.
+08:26:29 piL L-pi-T36 seq=345
+08:26:29 piL L-pi-T37 typed (with a pasted log of 8740 bytes): Step 37 of the day: file this tide log of pier 37.
+08:26:36 piL L-pi-T37 seq=347
+08:26:36 piL L-pi-T38 typed (with a pasted log of 8740 bytes): Step 38 of the day: file this tide log of pier 38.
+08:26:42 piL L-pi-T38 seq=349
+08:26:42 piL L-pi-T39 typed (with a pasted log of 8740 bytes): Step 39 of the day: file this tide log of pier 39.
+08:26:49 piL L-pi-T39 seq=351
+08:27:02 piL L-pi-T40 typed: Step 40 of the day: note the tide table for pier 40.
+08:27:08 piL L-pi-T40 seq=354
+08:32:47 piL L-pi-T41 typed: Step 41 of the day: note the tide table for pier 41.
+08:32:54 piL L-pi-T41 seq=356
+08:33:48 piB new-pi-check typed: Good afternoon from a new Pi session.
+08:33:54 piB new-pi-check seq=358
+08:47:36 piL L-pi-T42 typed: Step 42 of the day: note the tide table for pier 42.
+08:49:12 piL L-pi-T42 seq=NONE
+08:49:12 ocL L-oc-T28 typed: Step 28 of the day: note the tide table for pier 28.
+08:51:26 piL L-pi-T42 typed: Step 42 of the day: note the tide table for pier 42.
+08:53:03 piL L-pi-T42 seq=NONE
+08:54:09 ocL L-oc-T28 typed: Step 28 of the day: note the tide table for pier 28.
+08:54:15 ocL L-oc-T28 seq=362
+08:56:45 piB C12-piB typed: Tag every release with its build number.
+08:56:51 piB C12-piB seq=364
+08:56:55 piL P1-pi typed: Pause probe 1 of the afternoon: note the tide table again.
+08:57:01 piL P1-pi seq=366
+08:57:01 ocL P1-oc typed: Pause probe 1 of the afternoon: note the tide table again.
+08:57:07 ocL P1-oc seq=368
+08:57:57 piL P2-pi typed: Pause probe 2 of the afternoon: note the tide table again.
+08:58:03 piL P2-pi seq=370
+08:58:03 ocL P2-oc typed: Pause probe 2 of the afternoon: note the tide table again.
+08:58:09 ocL P2-oc seq=372
+08:58:59 piL P3-pi typed: Pause probe 3 of the afternoon: note the tide table again.
+08:59:05 piL P3-pi seq=374
+08:59:05 ocL P3-oc typed: Pause probe 3 of the afternoon: note the tide table again.
+08:59:11 ocL P3-oc seq=376
+09:00:31 piL P4-pi typed: Pause probe 4 of the afternoon: note the tide table again.
+09:00:37 piL P4-pi seq=378
+09:00:37 ocL P4-oc typed: Pause probe 4 of the afternoon: note the tide table again.
+09:00:44 ocL P4-oc seq=380
+09:06:14 piL P5-pi typed: Pause probe 5 of the afternoon: note the tide table again.
+09:06:20 piL P5-pi seq=393
+09:06:20 ocL P5-oc typed: Pause probe 5 of the afternoon: note the tide table again.
+09:06:26 ocL P5-oc seq=395
+09:06:26 piL P6-pi typed: Pause probe 6 of the afternoon: note the tide table again.
+09:06:32 piL P6-pi seq=397
+09:06:32 ocL P6-oc typed: Pause probe 6 of the afternoon: note the tide table again.
+09:06:38 ocL P6-oc seq=399
+09:14:44 piL U1-pi typed: After the update, first turn: note the tide table once more.
+09:14:50 piL U1-pi seq=405
+09:14:50 ocL U1-oc typed: After the update, first turn: note the tide table once more.
+09:14:56 ocL U1-oc seq=407
+09:14:57 piL U2-pi typed: After the update, second turn: note the tide table once more.
+09:15:03 piL U2-pi seq=409
+09:15:03 ocL U2-oc typed: After the update, second turn: note the tide table once more.
+09:15:09 ocL U2-oc seq=410
+09:16:56 ocL U3-oc typed: After the update, turn 3: note the tide table once more.
+09:17:02 ocL U3-oc seq=411
+09:17:02 piL U3-pi typed: After the update, turn 3: note the tide table once more.
+09:17:08 piL U3-pi seq=412
+09:17:08 ocL U4-oc typed: After the update, turn 4: note the tide table once more.
+09:17:14 ocL U4-oc seq=413
+09:17:14 piL U4-pi typed: After the update, turn 4: note the tide table once more.
+09:17:20 piL U4-pi seq=414
+09:17:20 ocL U5-oc typed: After the update, turn 5: note the tide table once more.
+09:17:26 ocL U5-oc seq=415
+09:17:26 piL U5-pi typed: After the update, turn 5: note the tide table once more.
+09:17:32 piL U5-pi seq=416
+09:23:33 ocL U6-oc typed: After the update, turn 6: note the tide table once more.
+09:23:39 ocL U6-oc seq=421
+09:23:40 ocL U7-oc typed: After the update, turn 7: note the tide table once more.
+09:23:46 ocL U7-oc seq=422
+09:27:27 piL S1-pi typed: Search check, first turn: note the tide table.
+09:27:33 piL S1-pi seq=423
+09:27:33 ocL S1-oc typed: Search check, first turn: note the tide table.
+09:27:40 ocL S1-oc seq=425
+09:28:02 piB C14-piB typed: Print every timestamp in UTC.
+09:28:08 piB C14-piB seq=427
+09:28:12 piL S2-pi typed: Search your memory for: timestamp UTC
+09:28:18 piL S2-pi seq=429
+09:28:21 ocL S2-oc typed: Search your memory for: timestamp UTC
+09:28:27 ocL S2-oc seq=432

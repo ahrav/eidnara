@@ -1,0 +1,44 @@
+{
+  "rules": [
+    {
+      "quote": "Name every temporary file with the prefix zq17."
+    },
+    {
+      "quote": "Write each commit message in the present tense."
+    },
+    {
+      "quote": "Keep every changelog entry under eighty characters."
+    },
+    {
+      "quote": "Run the linter quibble before each push."
+    },
+    {
+      "quote": "Put each new test beside the file that it tests."
+    },
+    {
+      "quote": "Sort the imports of every module by their path."
+    },
+    {
+      "quote": "Use the logger named marrow for every warning."
+    },
+    {
+      "quote": "Correction: name every temporary file with the prefix vk42, not zq17.",
+      "replacesKey": "prefix zq17"
+    },
+    {
+      "quote": "Correction: write each commit message in the past tense, not the present tense.",
+      "replacesKey": "in the present tense"
+    },
+    {
+      "quote": "Tag every release with its build number."
+    },
+    {
+      "quote": "Print every timestamp in UTC."
+    }
+  ],
+  "usage": {
+    "long Pi session of the day": 3000,
+    "long OpenCode session of the day": 3000
+  },
+  "defaultUsage": 3000
+}

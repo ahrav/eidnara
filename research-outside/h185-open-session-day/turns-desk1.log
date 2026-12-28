@@ -1,0 +1,68 @@
+T01 pi=15 oc=18
+T02 pi=20 oc=22
+T03 pi=24 oc=26
+== C1 07:42:22: new rule N1 stated in a second Pi session
+T04 pi=30 oc=32
+T05 pi=34 oc=36
+== C2 07:43:30: new rule N2 stated in a second OpenCode session
+T06 pi=41 oc=43
+T07 pi=45 oc=47
+== C3 07:44:16: new rule N3 stated in a second Pi session
+T08 pi=51 oc=53
+T09 pi=55 oc=57
+usage of the open sessions: 140000
+T10 pi=59 oc=61
+T11 pi=63 oc=65
+usage of the open sessions: 3000
+T12 pi=67 oc=69
+== C4 07:49:14: correction K1 of B1 typed in a second Pi session
+T13 pi=73 oc=75
+T14 pi=77 oc=79
+== C5 07:50:26: correction K2 of B2 typed in a second OpenCode session
+T15 pi=84 oc=86
+T16 pi=88 oc=90
+== C6 07:51:26: B3 marked stale in a second Pi session
+T17 pi=92 oc=94
+T18 pi=96 oc=98
+== fold 1 07:52:29: the scripted model reports 175,000 input tokens
+usage of the open sessions: 175000
+T19 pi=100 oc=102
+T20 pi=104 oc=107
+T21 pi=110 oc=113
+usage of the open sessions: 3000
+== C7 07:54:08: N1 marked stale in a second OpenCode session
+T22 pi=116 oc=118
+T23 pi=121 oc=123
+== C8 07:55:43: B4 erased by eidnara-host workspace erase-record
+T24 pi=125 oc=127
+T25 pi=129 oc=131
+== C9 07:56:48: N2 stated a second time, in a second OpenCode session
+T26 pi=136 oc=138
+T27 pi=140 oc=142
+== C10 07:58:00: N3 (first stated in Pi) stated in a second OpenCode session, the other harness
+T28 pi=147 oc=149
+T29 pi=151 oc=153
+== C11 (extra) 07:58:50: the stale B3 stated again, in a second Pi session
+T30 pi=157 oc=159
+T31 pi=161 oc=164
+== fold 2 08:00:15: the scripted model reports 135,000 input tokens
+usage of the open sessions: 135000
+T32 pi=166 oc=168
+T33 pi=170 oc=172
+T34 pi=174 oc=176
+usage of the open sessions: 3000
+== END-1 08:01:31: eidnara daemon restart under the two open sessions
+T35 pi=179 oc=181
+T36 pi=184 oc=187
+== END-2 08:02:39: SIGSTOP to the Pi TUI, the OpenCode TUI and the daemon with their children: 16206 16209 25237 
+== END-2 09:02:40: SIGCONT to 16206 16209 25237 
+== END-2 09:03:34: the shells had taken the terminals back when the TUIs stopped (job control); fg typed in both panes, stty raw -echo on both terminals and a redraw, all by the seat
+== END-2 09:04:28: both terminals are back; next typed turns
+T37 pi=382 oc=384
+== C12 09:05:40: behind the sleep, new rule N4 stated in a second OpenCode session
+T38 pi=389 oc=391
+== END-3 09:10:21: the update by the README's steps, to the build of ebbc83dc4. Step 2: both harnesses closed
+== END-3 09:13:12: steps 3 to 6 done (payload-manifest.json sha256 fa6f82dc…, was 77277689…); both sessions opened again by the lines the harnesses printed
+T39 pi=401 oc=403
+== C13 09:18:52: on the new build, N4 marked stale in a second OpenCode session
+T40 pi=417 oc=419
