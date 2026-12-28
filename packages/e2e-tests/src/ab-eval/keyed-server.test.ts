@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, type KeyedRow } from "./keyed-log";
@@ -47,9 +47,11 @@ describe("keyed server", () => {
         return reply;
     }
 
-    /** What the model reads of a call: its text, and whether the tool refused. */
+    /** What the model reads of a call: its text, and whether the tool refused. No call changes the log. */
     async function call(name: string, args: unknown): Promise<{ text: string; isError?: true }> {
+        const log = readFileSync(turns, "utf8");
         const { result } = await request("tools/call", { name, arguments: args });
+        expect(readFileSync(turns, "utf8")).toBe(log);
         const { content, ...rest } = result;
         expect(content).toHaveLength(1);
         return { text: content[0].text, ...rest };
@@ -60,8 +62,8 @@ describe("keyed server", () => {
     beforeAll(() => {
         dir = mkdtempSync(join(tmpdir(), "keyed-server-"));
         turns = join(dir, "turns.jsonl");
+        for (const file of ["turns.jsonl", "calls.jsonl"]) writeFileSync(join(dir, file), "");
         for (const each of ROWS) appendRow(turns, each);
-        writeFileSync(join(dir, "calls.jsonl"), "");
         // An arm's PATH holds no `bun`, so the server starts with no environment at all.
         server = Bun.spawn([process.execPath, join(import.meta.dir, "keyed-server.ts"), dir], {
             cwd: dir,
@@ -89,10 +91,20 @@ describe("keyed server", () => {
         // A notification has no id and gets no reply; the next reply is the list's.
         server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
         const listed = (await request("tools/list")).result.tools;
-        expect(listed.map((tool: any) => [tool.name, tool.inputSchema.required])).toEqual([
-            ["lookup", ["id"]],
-            ["search", ["query"]],
-        ]);
+        expect(listed).toHaveLength(2);
+        expect(
+            Object.fromEntries(listed.map((tool: any) => [tool.name, tool.inputSchema])),
+        ).toEqual({
+            lookup: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+            search: {
+                type: "object",
+                properties: {
+                    query: { type: "string" },
+                    limit: { type: "integer", minimum: 1, maximum: 50 },
+                },
+                required: ["query"],
+            },
+        });
         expect((await request("resources/list")).error.code).toBe(-32601);
     });
 
@@ -102,7 +114,6 @@ describe("keyed server", () => {
         const first = await call("search", asked);
         expect(JSON.parse(first.text).map((hit: any) => hit.id)).toEqual(["0:1"]);
         appendRow(turns, row("0:2", 2, "Set the ledger port to 41777."));
-        const log = readFileSync(turns, "utf8");
         // The same question in another order of its members, behind a turn that the log gained.
         const again = await call("search", { limit: 2, query: "ledger port" });
         expect(JSON.parse(again.text).map((hit: any) => hit.id)).toEqual(["0:2", "0:1"]);
@@ -122,7 +133,54 @@ describe("keyed server", () => {
                 rows: [],
             },
         ]);
-        expect(readFileSync(turns, "utf8")).toBe(log);
+    });
+
+    it("sends each hit on lines of its own, and no more than fifty", async () => {
+        const log = readFileSync(turns, "utf8");
+        for (let turn = 0; turn < 60; turn++)
+            appendRow(turns, row(`3:${turn}`, turn, "A repeated remark."));
+        const { text } = await call("search", { query: "repeated", limit: 50 });
+        // OpenCode keeps the first lines of a long result, which are the newest hits.
+        expect(JSON.parse(text)).toHaveLength(50);
+        expect(text.split("\n").slice(1, 5)).toEqual([
+            "  {",
+            '    "id": "3:59",',
+            '    "snippet": "A repeated remark.\\nNoted."',
+            "  },",
+        ]);
+        expect(await call("search", { query: "repeated", limit: 51 })).toMatchObject({
+            isError: true,
+        });
+        expect(JSON.parse((await call("search", { query: "repeated" })).text)).toHaveLength(5);
+        writeFileSync(turns, log);
+    });
+
+    it("answers a call over a log that is gone or torn as a failed one, and serves on", async () => {
+        const before = calls().length;
+        const log = readFileSync(turns, "utf8");
+        renameSync(turns, `${turns}.away`);
+        const asked = [
+            ["lookup", { id: "0:1" }],
+            ["search", { query: "ledger" }],
+        ] as const;
+        for (const [name, args] of asked) {
+            const { result } = await request("tools/call", { name, arguments: args });
+            expect(result).toMatchObject({ isError: true });
+        }
+        renameSync(`${turns}.away`, turns);
+        writeFileSync(turns, `${log}{"id":"torn\n`);
+        expect(await call("search", { query: "ledger" })).toMatchObject({ isError: true });
+        writeFileSync(turns, log);
+        expect(
+            calls()
+                .slice(before)
+                .map((line) => [line.rows, line.isError]),
+        ).toEqual([
+            [[], true],
+            [[], true],
+            [[], true],
+        ]);
+        expect((await call("lookup", { id: "0:1" })).isError).toBeUndefined();
     });
 
     it("does not start beside a missing log, which would read as one without a turn", () => {
@@ -135,12 +193,14 @@ describe("keyed server", () => {
 
     it("refuses arguments of another kind, goes on serving, and logs the refused call", async () => {
         const before = calls().length;
+        server.stdin.write('no frame\nnull\n\n{"id":1,\n');
         const refused = [
             ["lookup", {}],
             ["search", { query: 7 }],
             ["search", { query: "ledger", limit: 0 }],
             ["search", { query: "ledger", limit: 1.5 }],
             ["forget", { id: "0:1" }],
+            ["search", null],
         ] as const;
         for (const [name, args] of refused) {
             expect(await call(name, args)).toMatchObject({ isError: true });

@@ -178,7 +178,7 @@ export async function runArm(arm: Arm, world: World, opts: Options, outDir: stri
                 // The stall belongs to this turn alone; the daemon runs again before the next one.
                 resume();
             }
-            arm.assertAlive(key);
+            arm.assertAlive(key, result.error);
             arm.logTurn({
                 id: key,
                 session: session.index,

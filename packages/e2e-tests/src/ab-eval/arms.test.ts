@@ -169,15 +169,24 @@ describe("host liveness", () => {
 
     it("fails a keyed arm whose turn was offered fewer than its two tools", async () => {
         const root = mkdtempSync(join(tmpdir(), "ab-keyed-arm-"));
-        const arm = new DeadHostArm(armSpec("oc-keyed"), { ...ctx, root });
-        const request = (...offers: string[]) =>
-            fetch(`${arm.main.http1Url}/model/x/converse`, {
+        const arm = new DeadHostArm(armSpec("oc-keyed"), {
+            ...ctx,
+            root,
+            resultsDir: root,
+            upstream: async () => {
+                throw new Error("a scripted turn forwards no call");
+            },
+        });
+        const request = async (...offers: string[]) => {
+            const response = await fetch(`${arm.main.http1Url}/model/x/converse`, {
                 method: "POST",
                 body: JSON.stringify({
                     messages: [{ role: "user", content: [{ text: "hello" }] }],
                     toolConfig: { tools: offers.map((name) => ({ toolSpec: { name } })) },
                 }),
             });
+            expect(response.status).toBe(200);
+        };
         const turn = (key: string) => {
             const steps = [{ kind: "text" as const, text: "Hello." }];
             const scripted = {
@@ -193,11 +202,16 @@ describe("host liveness", () => {
             await arm.start();
             turn("0:0");
             // A turn that ended ahead of its first request says nothing of the tools.
-            expect(() => arm.assertAlive("0:0")).not.toThrow();
+            expect(() => arm.assertAlive("0:0", "timeout")).not.toThrow();
+            // One that was answered without a request the gateway knows is no turn of a keyed arm.
+            expect(() => arm.assertAlive("0:0")).toThrow("offered no keyed_lookup, keyed_search");
             await request("bash", "keyed_lookup");
             // The two tools come too late for a turn that began without one of them.
             await request("bash", "keyed_lookup", "keyed_search");
             expect(() => arm.assertAlive("0:0")).toThrow("turn 0:0 offered no keyed_search");
+            turn("0:2");
+            await request("bash", "keyed_search");
+            expect(() => arm.assertAlive("0:2")).toThrow("turn 0:2 offered no keyed_lookup");
             turn("0:1");
             await request("bash", "keyed_lookup", "keyed_search");
             // A subagent of the harness can have fewer tools than the agent that started it.

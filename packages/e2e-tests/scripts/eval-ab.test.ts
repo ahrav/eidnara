@@ -1,6 +1,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+    appendFileSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
 import { Arm, armSpec, type PromptResult } from "../src/ab-eval/arms";
+import { search } from "../src/ab-eval/keyed-log";
 import { readJsonl } from "../src/ab-eval/results";
 import { sandboxAvailable } from "../src/ab-eval/sandbox";
 import type { Turn, World } from "../src/ab-eval/world";
@@ -52,15 +54,20 @@ function run(
 /** A harness of the test: each prompt sends the request that a turn with a call of `bash` and one of `search` ends on. */
 class PlantedArm extends Arm {
     offers = ["bash", "mcp__keyed__lookup", "mcp__keyed__search"];
+    /** What the results hold of the call log as each session closes. */
+    readonly copies: (string | null)[] = [];
     async openSession(): Promise<void> {}
     async prompt(user: string): Promise<PromptResult> {
+        if (user === "refused") return { answer: "", ms: 1, error: "the harness took no prompt" };
+        if (user === "broken") throw new Error("the harness broke");
+        if (user === "lost") rmSync(join(this.keyedDir, "turns.jsonl"));
         const input = { command: "cat invented.txt" };
         const uses = [
             { toolUse: { toolUseId: "t1", name: "bash", input } },
             { toolUse: { toolUseId: "t2", name: "mcp__keyed__search", input: { query: user } } },
         ];
         const results = [
-            { toolResult: { toolUseId: "t1", content: [{ text: `output of ${user}` }] } },
+            { toolResult: { toolUseId: "t1", content: [{ json: { seen: `by ${user}` } }] } },
             { toolResult: { toolUseId: "t2", content: [{ text: "a copy of a logged turn" }] } },
         ];
         const response = await fetch(`${this.main.http1Url}/model/x/converse-stream`, {
@@ -75,11 +82,16 @@ class PlantedArm extends Arm {
             }),
         });
         expect(response.status).toBe(200);
-        return { answer: `answer to ${user}`, ms: 1 };
+        // The last turn runs out of time behind its tool call.
+        const late = user === "delta" ? { error: "timeout" } : {};
+        return { answer: `answer to ${user}`, ms: 1, ...late };
     }
     async closeSession(): Promise<void> {
-        if (this.spec.memory === "keyed")
-            writeFileSync(join(this.keyedDir, "calls.jsonl"), "planted\n");
+        const copy = join(this.ctx.resultsDir, "keyed-calls.jsonl");
+        this.copies.push(existsSync(copy) ? readFileSync(copy, "utf8") : null);
+        // The first session calls no tool, and each later one calls one.
+        if (this.spec.memory === "keyed" && this.copies.length > 1)
+            appendFileSync(join(this.keyedDir, "calls.jsonl"), `${this.copies.length}\n`);
     }
     harnessPid(): number | undefined {
         return process.pid;
@@ -94,28 +106,33 @@ class PlantedArm extends Arm {
 
 describe("the driver of an arm", () => {
     it("selects the same four arms where none is named", () => {
-        expect(parseArgs([]).arms).toEqual(["pi-on", "pi-off", "oc-on", "oc-off"]);
+        expect(parseArgs(["--sandbox", "off"]).arms).toEqual([
+            "pi-on",
+            "pi-off",
+            "oc-on",
+            "oc-off",
+        ]);
     });
 
-    it.each([
-        "pi-keyed",
-        "pi-off",
-    ])("logs the turns of %s where it is a keyed arm alone", async (name) => {
+    const opts = parseArgs(["--pace-ms", "0", "--session-gap-ms", "0", "--sandbox", "off"]);
+
+    /** An arm of the test and an invented world with a session for each list of prompts. */
+    function planted(name: string, ...sessions: string[][]) {
         const root = mkdtempSync(join(tmpdir(), "ab-eval-keyed-"));
         const outDir = join(root, "results");
         mkdirSync(outDir);
-        const turn = (index: number, user: string): Turn => {
-            return { index, kind: "filler", user, steps: [], factIds: [] };
-        };
         const world: World = {
             seed: 0,
             tier: "invented",
             files: {},
             facts: [],
-            sessions: [
-                { index: 0, title: "one", turns: [turn(0, "alpha"), turn(1, "beta")] },
-                { index: 1, title: "two", turns: [turn(0, "gamma")] },
-            ],
+            sessions: sessions.map((prompts, index) => ({
+                index,
+                title: `session ${index}`,
+                turns: prompts.map((user, at): Turn => {
+                    return { index: at, kind: "filler", user, steps: [], factIds: [] };
+                }),
+            })),
         };
         const arm = new PlantedArm(armSpec(name), {
             root,
@@ -129,9 +146,18 @@ describe("the driver of an arm", () => {
                 throw new Error("a scripted turn forwards no call");
             },
         });
+        return { root, outDir, world, arm };
+    }
+
+    it.each([
+        "pi-keyed",
+        "pi-off",
+    ])("logs the turns of %s where it is a keyed arm alone", async (name) => {
+        // The harness takes no `refused`, so the arm did not live it.
+        const prompts = [["caf\u00e9", "refused", "beta"], ["gamma"], ["delta"]];
+        const { root, outDir, world, arm } = planted(name, ...prompts);
         // An arm that keeps no log goes on without the two tools.
         if (name === "pi-off") arm.offers = ["bash"];
-        const opts = parseArgs(["--pace-ms", "0", "--session-gap-ms", "0", "--sandbox", "off"]);
         const lived = (id: string, session: number, index: number, user: string) => ({
             id,
             session,
@@ -142,18 +168,21 @@ describe("the driver of an arm", () => {
                 {
                     name: "bash",
                     input: { command: "cat invented.txt" },
-                    output: `output of ${user}`,
+                    output: `{"seen":"by ${user}"}`,
                 },
             ],
             answer: `answer to ${user}`,
         });
         const rows = [
-            lived("0:0", 0, 0, "alpha"),
-            lived("0:1", 0, 1, "beta"),
+            lived("0:0", 0, 0, "caf\u00e9"),
+            lived("0:2", 0, 2, "beta"),
             lived("1:0", 1, 0, "gamma"),
+            lived("2:0", 2, 0, "delta"),
         ];
         const bytes = (count: number) =>
-            rows.slice(0, count).reduce((sum, row) => sum + JSON.stringify(row).length + 1, 0);
+            Buffer.byteLength(
+                rows.slice(0, count).reduce((all, row) => `${all}${JSON.stringify(row)}\n`, ""),
+            );
         try {
             await runArm(arm, world, opts, outDir);
             const keyed = name === "pi-keyed";
@@ -163,11 +192,45 @@ describe("the driver of an arm", () => {
                 join(outDir, "sessions.jsonl"),
             );
             expect(sessions.map((session) => session.disk.keyedLog)).toEqual(
-                keyed ? [bytes(2), bytes(3)] : [0, 0],
+                keyed ? [bytes(2), bytes(3), bytes(4)] : [0, 0, 0],
             );
             // The results' own `calls.jsonl` is the gateway's, so the tool calls take another name.
             const copy = join(outDir, "keyed-calls.jsonl");
-            expect(existsSync(copy) && readFileSync(copy, "utf8")).toBe(keyed && "planted\n");
+            expect(existsSync(copy) && readFileSync(copy, "utf8").startsWith("2\n3\n")).toBe(keyed);
+            // Each session's close leaves the calls up to it, none of them behind the first.
+            expect(arm.copies.slice(0, 3)).toEqual(keyed ? [null, "", "2\n"] : [null, null, null]);
+            // The refused turn stands in the results with its error.
+            expect(
+                readJsonl<{ error: string | null }>(join(outDir, "turns.jsonl")).map(
+                    (r) => r.error,
+                ),
+            ).toEqual([null, "the harness took no prompt", null, null, "timeout"]);
+            // A word that stands in a JSON result alone is found, also in the turn that ran out of time.
+            const found = keyed ? search(join(root, "keyed/turns.jsonl"), { query: "seen" }) : [];
+            expect(found.map((hit) => hit.id)).toEqual(keyed ? ["2:0", "1:0", "0:2", "0:0"] : []);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("fails an arm whose log is lost between two turns, and makes none anew", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "lost", "beta"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow("ENOENT");
+            await arm.stop();
+            expect(existsSync(join(root, "keyed/turns.jsonl"))).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves the calls of a failed arm's last session in the results", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha"], ["broken"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow("the harness broke");
+            await arm.stop();
+            expect(readFileSync(join(outDir, "keyed-calls.jsonl"), "utf8")).toBe("2\n");
+            expect(existsSync(join(outDir, "done.json"))).toBe(false);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

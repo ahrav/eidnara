@@ -227,31 +227,27 @@ export abstract class Arm {
     }
 
     private keyedTools(): string[] {
-        return (["lookup", "search"] as const).map((tool) =>
-            keyedToolName(this.spec.harness, tool),
-        );
+        const tools = ["lookup", "search"] as const;
+        return tools.map((tool) => keyedToolName(this.spec.harness, tool));
     }
 
     /**
-     * Appends the turn that `prompt` last ran to the log of a keyed arm; no other arm has one. What the
-     * keyed tools returned stays out: it copies rows of the log, and a search would find the copy ahead
-     * of the turn.
+     * Appends the turn that `prompt` last ran to the log of a keyed arm; no other arm has one, and a
+     * turn whose prompt reached no request was not lived. What the keyed tools returned stays out: it
+     * copies rows of the log, and a search would find the copy ahead of the turn.
      */
     logTurn(turn: Omit<KeyedRow, "tools">): void {
-        if (this.spec.memory !== "keyed") return;
-        const own = this.keyedTools();
-        const exchanges = this.main.mainTurn(turn.id)?.exchanges ?? [];
-        const tools = exchanges.filter((exchange) => !own.includes(exchange.name));
+        const lived = this.main.mainTurn(turn.id);
+        if (this.spec.memory !== "keyed" || lived === undefined) return;
+        const tools = lived.exchanges.filter(({ name }) => !this.keyedTools().includes(name));
         appendRow(join(this.keyedDir, TURNS_FILE), { ...turn, tools });
     }
 
     /** Copies a keyed arm's call log to its results, whose own `calls.jsonl` holds the model calls. */
     saveCallLog(): void {
         if (this.spec.memory !== "keyed") return;
-        copyFileSync(
-            join(this.keyedDir, CALLS_FILE),
-            join(this.ctx.resultsDir, "keyed-calls.jsonl"),
-        );
+        const saved = join(this.ctx.resultsDir, "keyed-calls.jsonl");
+        copyFileSync(join(this.keyedDir, CALLS_FILE), saved);
     }
 
     get connectionFile(): string {
@@ -289,9 +285,10 @@ export abstract class Arm {
      * A harness that exited would turn every later turn into an error row, and an Eidnara arm
      * whose daemon exited would fail open for the rest of the run; either ends the arm. So does a
      * turn of a keyed arm whose first request lacked one of its two tools, since both harnesses go
-     * on without a server that does not start in time.
+     * on without a server that does not start in time. A turn that ended in `error` ahead of its
+     * first request says nothing of the tools.
      */
-    assertAlive(key: string): void {
+    assertAlive(key: string, error?: string): void {
         const alive = (pid: number | undefined) => pid !== undefined && running(pid);
         if (!alive(this.harnessPid())) {
             throw new Error(`the harness is not running after turn ${key}`);
@@ -300,10 +297,9 @@ export abstract class Arm {
             throw new Error(`the host is not running after turn ${key}`);
         }
         const offered = this.main.mainTurn(key)?.offered;
-        if (this.spec.memory !== "keyed" || offered === undefined) return;
-        const missing = this.keyedTools().filter((name) => !offered.includes(name));
-        if (missing.length > 0)
-            throw new Error(`turn ${key} offered no ${missing.join(" and no ")}`);
+        if (this.spec.memory !== "keyed" || (error !== undefined && offered === undefined)) return;
+        const missing = this.keyedTools().filter((name) => !offered?.includes(name));
+        if (missing.length > 0) throw new Error(`turn ${key} offered no ${missing.join(", ")}`);
     }
 
     setTurn(scope: TurnScope | null): void {
@@ -336,7 +332,9 @@ export abstract class Arm {
     /** Every teardown step runs; a harness or host that would not stop fails the arm afterwards. */
     async stop(): Promise<void> {
         const failures: unknown[] = [];
-        await this.closeSession().catch((error) => failures.push(error));
+        // A session that ends here is one that failed, and its calls say why.
+        const closed = this.closeSession().finally(() => this.saveCallLog());
+        await closed.catch((error) => failures.push(error));
         await this.host?.stop().catch((error) => failures.push(error));
         await this.main.stop();
         await this.closure.stop();

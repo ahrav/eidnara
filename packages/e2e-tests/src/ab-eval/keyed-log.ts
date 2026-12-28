@@ -2,7 +2,7 @@
  * The plain log of a keyed arm: one row for each turn the arm lived, oldest first. A lookup gives the row of one id,
  * and a search the rows that hold every word it asks for. It ranks nothing, retires nothing and stems nothing.
  */
-import { appendFileSync } from "node:fs";
+import { accessSync, appendFileSync } from "node:fs";
 import type { ToolExchange } from "./gateway";
 import { readJsonl } from "./results";
 import { standalone } from "./world";
@@ -28,8 +28,8 @@ export interface SearchHit {
 
 /** Working values, which no measurement chose. */
 const OUTPUT_BYTES = 16 * 1024;
-const DEFAULT_LIMIT = 5;
-const SNIPPET_CHARS = 240;
+export const DEFAULT_LIMIT = 5;
+const SNIPPET = 240;
 
 /** `text` cut at `OUTPUT_BYTES`; a character that the cut would split is left out. */
 function cut(text: string): string {
@@ -37,31 +37,49 @@ function cut(text: string): string {
     return new TextDecoder("utf-8", { ignoreBOM: true }).decode(head, { stream: true });
 }
 
+/** Appends `line` to a file that stands: a lost one fails the write in place of starting anew. */
+export function appendLine(path: string, line: unknown): void {
+    accessSync(path);
+    appendFileSync(path, `${JSON.stringify(line)}\n`);
+}
+
+/** Appends `row` with each tool output cut at `OUTPUT_BYTES`. */
 export function appendRow(path: string, row: KeyedRow): void {
     const tools = row.tools.map((tool) => ({ ...tool, output: cut(tool.output) }));
-    appendFileSync(path, `${JSON.stringify({ ...row, tools })}\n`);
+    appendLine(path, { ...row, tools });
+}
+
+/** The rows of the log; a missing one throws, since it would read as a log without a turn. */
+function rows(path: string): KeyedRow[] {
+    accessSync(path);
+    return readJsonl<KeyedRow>(path);
 }
 
 export function lookup(path: string, { id }: { id: string }): KeyedRow | undefined {
-    return readJsonl<KeyedRow>(path).find((row) => row.id === id);
+    return rows(path).find((row) => row.id === id);
 }
 
-/** The values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
+/** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
 function textOf(value: unknown): string {
-    return value !== null && typeof value === "object"
-        ? Object.values(value).map(textOf).join("\n")
-        : String(value);
+    if (value === null || typeof value !== "object") return String(value);
+    return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
 }
 
-/** The words of a query stand between white space, without the punctuation around them; a hyphen belongs to its word. */
+/**
+ * The words of a query stand between white space, commas and semicolons, without the punctuation around them; a hyphen
+ * and any sign inside a word belong to it.
+ */
 function wordsOf(query: string): string[] {
     return query
-        .split(/\s+/)
-        .map((word) => word.replace(/^[^\p{L}\p{N}-]+|[^\p{L}\p{N}-]+$/gu, ""))
+        .split(/[\s,;]+/)
+        .map((word) => word.match(/[\p{L}\p{N}-](?:.*[\p{L}\p{N}-])?\p{M}*/u)?.[0] ?? "")
         .filter((word) => /[\p{L}\p{N}]/u.test(word));
 }
 
-/** The newest rows that hold every word of `query`, by the whole-word rule of `carries`; a query of no word finds none. */
+/**
+ * The newest rows that hold every word of `query`, by the whole-word rule of `carries`, to which a letter outside
+ * ASCII is a boundary; a query of no word finds none.
+ */
 export function search(
     path: string,
     { query, limit = DEFAULT_LIMIT }: { query: string; limit?: number },
@@ -69,13 +87,14 @@ export function search(
     const words = wordsOf(query).map(standalone);
     const hits: SearchHit[] = [];
     if (words.length === 0) return hits;
-    for (const row of readJsonl<KeyedRow>(path).reverse()) {
+    for (const row of rows(path).reverse()) {
         if (hits.length >= limit) break;
-        const text = [row.user, ...row.tools.map(textOf), row.answer].join("\n");
+        const used = row.tools.flatMap((tool) => [tool.name, textOf(tool.input), tool.output]);
+        const text = [row.user, ...used, row.answer].join("\n");
         const places = words.map((word) => text.search(word));
         if (places.includes(-1)) continue;
-        const from = Math.max(0, Math.max(...places) - SNIPPET_CHARS / 2);
-        hits.push({ id: row.id, snippet: text.slice(from, from + SNIPPET_CHARS) });
+        const from = Math.min(Math.max(...places) - SNIPPET / 2, text.length - SNIPPET);
+        hits.push({ id: row.id, snippet: text.slice(Math.max(0, from)).slice(0, SNIPPET) });
     }
     return hits;
 }

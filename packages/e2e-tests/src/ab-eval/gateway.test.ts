@@ -737,6 +737,18 @@ describe("what a request offers and what its turn did", () => {
                 { name: "bash", input: { command: "ls" }, output: "one\ntwo" },
                 { name: "read", input: {}, output: "third" },
             ];
+            const asked = "An invented second turn.";
+            const go = { role: "user", content: text("Continue if you have next steps.") };
+            const child = [
+                { role: "user", content: text("An invented task of a subagent.") },
+                { role: "assistant", content: [use("c1", "bash", { command: "pwd" })] },
+                { role: "user", content: [result("c1", "of the subagent")] },
+            ];
+            // A subagent's request, a late one of the turn ahead, one behind a compaction that cut the
+            // prompt and one that goes on behind it: each leaves the turn's record as it was.
+            for (const messages of [child, earlier.slice(0, 3), [go], [...last, go]]) {
+                await main(messages);
+            }
             // Two requests that hold the same exchanges say them once.
             expect(gateway.mainTurn("0:1")).toEqual({
                 turn: "0:1",
@@ -748,7 +760,7 @@ describe("what a request offers and what its turn did", () => {
             // A probe's record names the tools its turn has used by then, and its own turn starts anew.
             gateway.scope = {
                 key: "0:2",
-                turn: null,
+                turn: { ...turn(asked), kind: "probe" },
                 probe: { answer: "41000" },
                 deadlineAt: Date.now() + 10_000,
             };
@@ -764,6 +776,30 @@ describe("what a request offers and what its turn did", () => {
                 exchanges,
             });
             expect(gateway.mainTurn("0:1")).toBeUndefined();
+            // The result of the turn ahead can share a message with the prompt, and is not of this turn.
+            gateway.scope = {
+                key: "0:3",
+                turn: turn("An invented third turn."),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const shared = {
+                role: "user",
+                content: [result("t2", "one"), { text: "An invented third turn." }],
+            };
+            const json = {
+                toolUseId: "t4",
+                content: [{ text: "seen" }, { json: { code: "E-1" } }],
+            };
+            await main([
+                ...last.slice(0, -1),
+                shared,
+                { role: "assistant", content: [use("t4", "read", {})] },
+                { role: "user", content: [{ toolResult: json }] },
+            ]);
+            expect(gateway.mainTurn("0:3")?.exchanges).toEqual([
+                { name: "read", input: {}, output: 'seen\n{"code":"E-1"}' },
+            ]);
         } finally {
             rmSync(dumpDir, { recursive: true, force: true });
         }

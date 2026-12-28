@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, type KeyedRow, lookup, search } from "./keyed-log";
@@ -35,6 +35,7 @@ const ids = (query: string, limit?: number) => search(log, { query, limit }).map
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "keyed-log-"));
     log = join(dir, "turns.jsonl");
+    writeFileSync(log, "");
     for (const each of ROWS) appendRow(log, each);
 });
 
@@ -62,6 +63,10 @@ describe("keyed log search", () => {
         expect(ids(" ?! ")).toEqual([]);
         // A hyphen between words is no word, and one inside or ahead of a word belongs to it.
         expect(ids("ledger - port -- 41000")).toEqual(["0:1"]);
+        expect(ids("port,ledger;41000")).toEqual(["0:1"]);
+        // A sign inside a word belongs to it, and none has a meaning of its own.
+        expect(ids("ledger/port")).toEqual([]);
+        expect(ids("l.dger")).toEqual([]);
         // The prompt, a tool's input and the answer each hold one of the three.
         expect(ids("tests make failed")).toEqual(["0:2"]);
     });
@@ -74,7 +79,23 @@ describe("keyed log search", () => {
         expect(hit?.snippet.length).toBeLessThanOrEqual(240);
         // The word stands behind a line break, which the log's JSON escapes.
         expect(ids("make")).toEqual(["0:2"]);
-        expect(ids("30")).toEqual(["0:2"]);
+        // The name of an input's member is text of the turn; the row's own member names are not.
+        expect(ids("timeout 30")).toEqual(["0:2"]);
+        expect(ids("output")).toEqual([]);
+    });
+
+    it("keeps an accent that stands as a mark of its own behind its letter", () => {
+        appendRow(log, row("2:0", "The cafe\u0301 opens."));
+        appendRow(log, row("2:1", "The cafe opens."));
+        expect(ids('"cafe\u0301",')).toEqual(["2:0"]);
+    });
+
+    it("shows a row that fits in a snippet whole, wherever its words stand", () => {
+        const text = `alpha ${"pad ".repeat(40)}omega`;
+        appendRow(log, row("2:0", text, { answer: "" }));
+        expect(search(log, { query: "omega alpha" })).toEqual([
+            { id: "2:0", snippet: `${text}\n` },
+        ]);
     });
 
     it("cuts at the limit, five by default, and keeps the newest", () => {
@@ -82,6 +103,16 @@ describe("keyed log search", () => {
         expect(ids("repeated")).toEqual(["2:6", "2:5", "2:4", "2:3", "2:2"]);
         expect(ids("repeated", 2)).toEqual(["2:6", "2:5"]);
         expect(ids("repeated", 9)).toHaveLength(7);
+    });
+});
+
+describe("a keyed log that is gone", () => {
+    it("fails each read and write, and is not made anew", () => {
+        rmSync(log);
+        expect(() => ids("ledger")).toThrow("ENOENT");
+        expect(() => lookup(log, { id: "0:1" })).toThrow("ENOENT");
+        expect(() => appendRow(log, row("2:0", "A later turn."))).toThrow("ENOENT");
+        expect(existsSync(log)).toBe(false);
     });
 });
 

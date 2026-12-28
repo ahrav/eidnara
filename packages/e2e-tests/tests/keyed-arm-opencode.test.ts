@@ -4,18 +4,23 @@
  * gateway forwards; the test answers it, and any other forwarded call fails. No daemon runs and no credential is set.
  */
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { armSpec, keyedToolName, OpencodeArm } from "../src/ab-eval/arms";
 import { type CallRecord, type ConverseBody, classify } from "../src/ab-eval/gateway";
 import { lookup } from "../src/ab-eval/keyed-log";
 import { sharedKeep } from "../src/ab-eval/sandbox";
+import type { ScriptedStep } from "../src/ab-eval/world";
 import { CONVERSATION_ANSWER } from "../src/bedrock-peer/answers";
 import { pinnedOpencodeOnPath } from "../src/bedrock-peer/harness-runtime";
 
 const opencode = pinnedOpencodeOnPath();
 const USER = "Say hello to the invented project.";
+
+/** Where OpenCode reads its tool servers, and what the server is given behind the Bun and its own path. */
+const CONFIG = "home/config/opencode.json";
+const serverArgs = (given: any) => given.mcp.keyed.command.slice(2);
 
 async function* titled() {
     yield { messageStart: { role: "assistant" } };
@@ -50,40 +55,51 @@ describe.skipIf(!opencode.ok)("the keyed arm of OpenCode", () => {
         try {
             await arm.start();
             await arm.openSession(0);
-            arm.setTurn({
-                key: "0:0",
-                turn: {
-                    index: 0,
-                    kind: "filler",
-                    user: USER,
-                    steps: [{ kind: "text", text: "Hello." }],
-                    factIds: [],
-                },
-                probe: null,
-                deadlineAt: Date.now() + 120_000,
-            });
-            const { answer, error } = await arm.prompt(USER, 120_000);
+            // The harness is given the directory of this arm's log.
+            const given = JSON.parse(readFileSync(join(root, CONFIG), "utf8"));
+            expect(serverArgs(given)).toEqual([join(root, "keyed")]);
+            const live = async (key: string, user: string, steps: ScriptedStep[]) => {
+                const turn = { index: 0, kind: "filler" as const, user, steps, factIds: [] };
+                arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + 120_000 });
+                return arm.prompt(user, 120_000);
+            };
+            const { answer, error } = await live("0:0", USER, [{ kind: "text", text: "Hello." }]);
             expect({ answer, error }).toEqual({ answer: "Hello.", error: undefined });
             expect(refused).toEqual([]);
             // The title call offers no tool and can come in ahead of the agent's.
             const offered = calls.find((call) => call.caller !== "title")?.toolsOffered ?? [];
             expect(offered).toContain("keyed_lookup");
             expect(offered).toContain("keyed_search");
-            expect(offered.filter((name) => name.includes("keyed"))).toEqual([
+            expect(offered.filter((name) => name.includes("keyed")).sort()).toEqual([
                 keyedToolName("opencode", "lookup"),
                 keyedToolName("opencode", "search"),
             ]);
             expect(offered.filter((name) => name.includes("eidnara"))).toEqual([]);
             expect(() => arm.assertAlive("0:0")).not.toThrow();
             expect(arm.hostPid()).toBeUndefined();
-            // The arm's sandbox shows the server's Bun to the harness.
-            expect(sharedKeep([arm.spec])).toContain(dirname(process.execPath));
+            // The arm's sandbox shows the server's Bun to the harness, and nothing more than the off arm's.
+            expect(sharedKeep([arm.spec])).toEqual([
+                ...sharedKeep([armSpec("oc-off")]),
+                dirname(process.execPath),
+            ]);
             const row = { id: "0:0", session: 0, turn: 0, user: USER, answer };
             arm.logTurn(row);
-            expect(lookup(join(arm.keyedDir, "turns.jsonl"), { id: "0:0" })).toEqual({
+            const log = join(arm.keyedDir, "turns.jsonl");
+            expect(lookup(log, { id: "0:0" })).toEqual({
                 ...row,
                 tools: [],
             });
+            // What a tool of the harness put out reaches the log in the form the harness sends it.
+            const command = "echo invented-$((40000 + 1777))";
+            await live("0:1", "Run the invented command.", [
+                { kind: "tool", tool: "bash", command, description: "Print an invented value" },
+                { kind: "text", text: "Done." },
+            ]);
+            arm.logTurn({ id: "0:1", session: 0, turn: 1, user: USER, answer: "Done." });
+            const [use, ...others] = lookup(log, { id: "0:1" })?.tools ?? [];
+            expect(others).toEqual([]);
+            expect(use).toMatchObject({ name: "bash", input: { command } });
+            expect(use?.output).toContain("invented-41777");
         } finally {
             await arm.stop();
             rmSync(root, { recursive: true, force: true });

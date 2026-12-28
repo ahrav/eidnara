@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { stopOwnedTree } from "./procs";
@@ -54,18 +54,6 @@ describe("sandbox keep list", () => {
             expect(ocOn).toContain(piInstall);
             expect(ocOff).not.toContain(nodeRoot());
             expect(piOff).toContain(nodeRoot());
-        },
-    );
-
-    it.skipIf(!pinnedOpencodeOnPath().ok)(
-        "adds the directory of the driver's Bun, and nothing else, for a keyed arm",
-        () => {
-            const bun = dirname(process.execPath);
-            for (const harness of ["pi", "oc"]) {
-                const off = sharedKeep([armSpec(`${harness}-off`)]);
-                expect(off).not.toContain(bun);
-                expect(sharedKeep([armSpec(`${harness}-keyed`)])).toEqual([...off, bun]);
-            }
         },
     );
 

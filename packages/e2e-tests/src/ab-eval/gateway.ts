@@ -109,6 +109,8 @@ export interface ConverseBody {
     [field: string]: unknown;
 }
 
+type Messages = NonNullable<ConverseBody["messages"]>;
+
 const ROUTE = /^\/model\/([^/]+)\/(converse-stream|converse)$/;
 
 function flatHeaders(headers: IncomingHttpHeaders | Http2Headers): Record<string, string> {
@@ -157,7 +159,7 @@ export interface ToolExchange {
 }
 
 /** The index of the user's last text, which a turn starts with, or -1; tool results are user messages too. */
-function turnStart(messages: NonNullable<ConverseBody["messages"]>): number {
+function turnStart(messages: Messages): number {
     let at = messages.length - 1;
     for (; at >= 0; at--) {
         const { role, content } = messages[at];
@@ -167,14 +169,25 @@ function turnStart(messages: NonNullable<ConverseBody["messages"]>): number {
     return at;
 }
 
-/** The tool calls a request holds behind the text its turn starts with. */
-function turnExchanges(messages: NonNullable<ConverseBody["messages"]>): ToolExchange[] {
-    const blocks = messages.slice(turnStart(messages) + 1).flatMap((m) => m.content) as Array<{
+/** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
+function promptAt(messages: Messages, prompt = ""): number {
+    return messages
+        .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
+        .lastIndexOf(true);
+}
+
+/** The tool calls a request holds behind the message at `start`. */
+function turnExchanges(messages: Messages, start: number): ToolExchange[] {
+    const blocks = messages.slice(start + 1).flatMap((m) => m.content) as Array<{
         toolUse?: { toolUseId: string; name: string; input: unknown };
         toolResult?: { toolUseId: string; content?: Array<Record<string, unknown>> };
     }>;
+    const text = (b: Record<string, unknown>) =>
+        b.json === undefined ? b : { text: JSON.stringify(b.json) };
     const outputs = new Map(
-        blocks.flatMap(({ toolResult: r }) => (r ? [[r.toolUseId, blockText(r.content)]] : [])),
+        blocks.flatMap(({ toolResult: r }) =>
+            r ? [[r.toolUseId, blockText(r.content?.map(text))]] : [],
+        ),
     );
     return blocks.flatMap(({ toolUse: use }) =>
         use ? [{ name: use.name, input: use.input, output: outputs.get(use.toolUseId) ?? "" }] : [],
@@ -296,7 +309,7 @@ export interface GatewayOptions {
     upstream?: Upstream;
 }
 
-/** The main requests of one turn: what its first one offered, and the exchanges its last one holds. */
+/** The agent's requests of one turn: what the first one offered, and the exchanges the last one holds. */
 interface MainTurn {
     turn: string | null;
     offered: string[];
@@ -412,7 +425,7 @@ export class BedrockGateway {
         return this.forwardedByTurn.get(turn) ?? 0;
     }
 
-    /** What the main requests under `turn` held, or undefined where none came or a later turn made one. */
+    /** What the agent's requests under `turn` held, or undefined where none came or a later turn made one. */
     mainTurn(turn: string): MainTurn | undefined {
         return this.newest.turn === turn ? this.newest : undefined;
     }
@@ -486,11 +499,17 @@ export class BedrockGateway {
             requestBytes: received.body.length,
             toolsOffered,
         };
-        if (caller === "main") {
+        // The agent's own requests hold the driver's prompt, and so do a title's and a compaction's. A
+        // subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
+        // turn, unless that turn had the same prompt, or one whose compaction cut the prompt. A request
+        // without the prompt leaves what the turn has.
+        const messages = body.messages ?? [];
+        const start = promptAt(messages, scope?.turn?.user);
+        if (start >= 0 && caller !== "title" && caller !== "native_compaction") {
             this.newest = {
                 turn: base.turn,
                 offered: this.newest.turn === base.turn ? this.newest.offered : toolsOffered,
-                exchanges: turnExchanges(body.messages ?? []),
+                exchanges: turnExchanges(messages, start),
             };
         }
         // Scripted turns report the same estimate as their usage, so a harness compacts on the
@@ -549,7 +568,6 @@ export class BedrockGateway {
         const probe = scope?.probe;
         if (probe && caller === "main") {
             const text = received.body.toString("utf8");
-            const messages = body.messages ?? [];
             const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
             const lastUser = JSON.stringify(messages[lastUserIndex] ?? {});
             base.delivered = {
@@ -557,7 +575,7 @@ export class BedrockGateway {
                 stale: deliveredToken(text, probe.stale),
                 inLastUser: deliveredToken(lastUser, probe.answer),
             };
-            base.toolsUsed = turnExchanges(messages).map((exchange) => exchange.name);
+            base.toolsUsed = turnExchanges(messages, turnStart(messages)).map((use) => use.name);
         }
         const deadlineAt = Math.min(
             scope?.deadlineAt ?? Number.POSITIVE_INFINITY,
