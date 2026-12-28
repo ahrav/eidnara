@@ -171,7 +171,7 @@ function listedRow(
         if (result.changedBy) {
             state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
         }
-        // Without an excerpt the contesting memory could not be read, so it may be gone.
+        // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
         }
@@ -344,7 +344,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
-    const contested = results.some((result) => result.source === "memory" && result.contestedBy);
+    const contested = results.some(
+        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
+    );
     return [
         place,
         "",

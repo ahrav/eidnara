@@ -933,7 +933,7 @@ abandonment, or when one is deleted with its session. `stored`, `ended` and
 | `oldest_pending_age_ms` | unsigned integer | milliseconds from the earliest first enqueue among pending sources to `sampled_at_ms`, floored at 0; 0 with none pending |
 | `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
 | `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
-| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by a refused or conflicting frozen plan at or beyond the dispatch limit, or by expiry without a frozen plan more than seven days after first enqueue |
+| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by the refused publication of a frozen plan that brings the plan count (Section 7.9) to nine or more, by a conflict of a frozen plan met at a plan count of nine or more, or by expiry without a frozen plan more than seven days after first enqueue |
 | `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
 | `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
 | `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
@@ -2185,8 +2185,8 @@ model/output failure of that source, so later sources are not held behind it.
 Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
-the nine. It is still counted as a dispatch, for the retry delay and for the two
-bounds of a frozen plan that follow. An extraction submitted as
+the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It moves the failure stage of each of its
 sources as a recorded failure does, in the daemon's memory: the next extraction of
@@ -2209,16 +2209,16 @@ that these ends cost. `cancelled` and a lapsed lease move no stage. A
 frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
-retry delay doubles with the count, and the refusal that brings the count to
+retry delay doubles with the dispatch count, and the refusal that brings the plan count to
 nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
 that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
 other Kernel conflict, which means a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
-the delay of its count, and a conflict met at nine dispatches or more abandons
+the delay of its dispatch count, and a conflict met at a plan count of nine or more abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
-and retries after the delay of the current count. Each of the three
+and retries after the delay of the current dispatch count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
 bytes and the dispatch count read beside them name, so a late answer about an
 earlier plan, or about an earlier freeze of the same bytes, leaves the newer
@@ -3248,7 +3248,11 @@ names that fact's id, so the rule below shows it no longer than until the work i
 contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its
 other writes, and a target the commit replaced, retired, or settled is passed
 over. A contest recorded through a duplicated fact that the commit retires as
-a restated memory is dropped, and its target keeps its row. When the contested fact is a capture-owned fact that the Kernel serves as
+a restated memory is dropped, and its target keeps its row. A governing stale
+or disputed mark on the observation's final row in the write transaction also
+prevents the contest. The target keeps its row and any existing contest; an
+eligible observation later in the same plan can still contest it. When the
+contested fact is a capture-owned fact that the Kernel serves as
 approved, the commit supersedes it with a fact of the same
 text, category, and approval whose rationale holds `contested_by`, an object
 with `memory` (the contesting fact's id),
@@ -3266,9 +3270,9 @@ row that superseded the second; contests that name each other in a ring are
 left unrecorded, and a contest that names a fact of such a ring records that
 fact's unchanged row. A stored plan whose fact names more than four contests
 is refused as invalid. A fact the Kernel does not serve as approved, or serves above normal
-sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later contest by another
-fact supersedes the statement again and names that newer fact, and a contest
-by the fact already named writes nothing. A fact that capture writes as the
+sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later
+eligible contest by another fact supersedes the statement again and names
+that newer fact. A marked observation or the fact already named writes no contest. A fact that capture writes as the
 user's statement, its stored text being the label and the quotation alone,
 holds `replaces_observation` in its rationale when it names at least one
 fact under `replaces` or `also_replaces` and every fact the plan's facts of
@@ -3321,11 +3325,12 @@ one, such as a long correcting sentence, can be cut before its value, and the
 fact id leads to the full text through `eidnara_search`. A reader takes the contesting text from the
 contesting fact's own row, read by id on `explicit_search` in the project at
 the store state of the statements it renders, and shows the contest only
-while that read serves the fact: live, not hidden, and of normal sensitivity.
-A labeled fact, such as an assistant's report, is served there; a fact a
-disposition hides, a retired fact, a fact of another project, and a pasted
-block of a user message (`decision_kind` `PASTED_TEXT`, above) contest
-nothing a reader is shown. In those cases the block shows the replacement
+while that read serves a live, nonhidden fact of normal sensitivity whose
+governing disposition at that snapshot is neither stale nor disputed. An
+active labeled fact, such as an assistant's report, can still be quoted.
+A stale or disputed fact, a fact a disposition hides, a retired fact, a fact
+of another project, and a pasted block of a user message (`decision_kind`
+`PASTED_TEXT`, above) contest nothing a reader is shown. In those cases the block shows the replacement
 line (above) for a statement whose rationale holds a `replaces_observation`
 record and the statement's line with no contest for any other (the two-span
 line when its rationale holds a `lead`), and names neither the
@@ -3340,8 +3345,16 @@ statement nor its contest, as with every fact captured from its own messages.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
-of that fact's served text; when the contesting fact cannot be read, the line
-is `Contested by <fact id>` and a note says so. `eidnara_search` renders a
+of that fact's served text. After reading it, the plugins ask `kernel.chain`
+at the tip: a stale or disputed caution on the same live head suppresses the
+contest line. If the observation or the head's caution cannot be checked, the
+line is `Contested by <fact id>` and a note says so. The explicit memory list
+uses the same check for its contest label. It says `may be contested` when
+the check cannot answer and gives settlement advice only for `contested`.
+The caution reports the head's own marks, so a governing lineage mark can
+still leave an excerpt in search or a contest label in the list. A deliberate
+explicit read of the marked memory itself is unchanged.
+`eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel
 serves the fact as approved and by ` state=ended` when it is labeled and its

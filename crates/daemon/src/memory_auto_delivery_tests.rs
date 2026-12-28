@@ -3550,26 +3550,29 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // The refusal that brings the plan count to nine abandons the source, the last of 40 plans
     // behind more than a window of them whose retry delay runs.
     let last = plans[39].as_str();
-    store
-        .execute_tag_sql_for_test(&format!(
-            "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            now_ms() + 60_000
-        ))
-        .unwrap();
-    handler.native_capture.lock().unwrap().expire_all_for_test();
-    body(
-        handler
-            .handle_native_capture_next(test_route(SECOND), &next)
-            .await,
-    );
+    for _ in 0..8 {
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END WHERE prepared_json IS NOT NULL",
+                now_ms() + 60_000
+            ))
+            .unwrap();
+        assert_eq!(queue_row(&store, last).3, None, "an earlier one keeps it");
+        handler.native_capture.lock().unwrap().expire_all_for_test();
+        body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+    }
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, last);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
@@ -13263,8 +13266,8 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
 
 /// A frozen plan decodes and names a replacement target it was never
 /// offered, which the Kernel refuses as invalid input. Each drain that
-/// commits it records one dispatch and doubles the wait, and the refusal on
-/// the ninth dispatch abandons the source and releases its text and plan.
+/// commits it records one dispatch and doubles the wait, and the refusal that
+/// brings the plan count to nine abandons the source and releases its text and plan.
 #[tokio::test]
 async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned_at_the_cap() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -13324,15 +13327,19 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "the wait doubles with the dispatch count: {retry_at} from {before}"
     );
 
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,attempts=8")
-        .unwrap();
+    let due = "UPDATE memory_capture_jobs SET retry_at_ms=0";
+    for dispatches in 4..=8 {
+        store.execute_tag_sql_for_test(due).unwrap();
+        assert_eq!(drain_once().await["state"], "pending");
+        assert_eq!(queue_row(&store, job).0, dispatches);
+    }
+    store.execute_tag_sql_for_test(due).unwrap();
     assert_eq!(drain_once().await["state"], "ready");
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("kernel_write_refused"));
     assert_eq!(
@@ -13347,6 +13354,51 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
             .await
             .is_empty()
     );
+}
+
+/// A plan that is frozen across a restart of the daemon and that the Kernel then refuses is given up by the refusal
+/// that makes nine dispatches of its source. Seven dispatches that nobody reported lie ahead of the one that froze
+/// it, so the first publication behind the restart ends the source: the status counts it as given up, and it holds
+/// the refusal's word. With no restart the same refusal leaves the plan waiting.
+#[tokio::test]
+async fn a_plan_frozen_across_a_restart_is_given_up_by_the_refusal_that_makes_nine_dispatches() {
+    for is_restarted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let digest = kernel_routes::ProjectBinding::new(&project)
+            .digest()
+            .to_owned();
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        let job = jobs[0].as_str();
+        let row = store.capture_row_for_test(&digest, job);
+        for _ in 0..8 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        }
+        let plan = json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(THURSDAY),
+            "quote": THURSDAY,
+            "speaker": "user",
+            "replaces": "mem_never_offered",
+        }]})
+        .to_string();
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
+        if is_restarted {
+            store.restart_memory_capture_for_test();
+        }
+        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+        let answer = handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await;
+        let state = if is_restarted { "ready" } else { "pending" };
+        assert_eq!(body(answer)["state"], state);
+        let (attempts, _, error, abandoned, ..) = queue_row(&store, job);
+        let refused = (9, Some("kernel_write_refused"));
+        assert_eq!((attempts, error.as_deref()), refused);
+        assert_eq!(abandoned.is_some(), is_restarted);
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        assert_eq!(queue["given_up"], u64::from(is_restarted), "{queue}");
+    }
 }
 
 /// One user message states as many facts as one extraction may return. Each
@@ -14787,6 +14839,209 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
         [stated(LIMIT_300)],
         "the statement keeps its approval"
     );
+}
+
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
+    assert!(
+        kernel
+            .contest_marked_ids_as_of(before_mark, ids)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
 }
 
 /// The user states the contested fact again. The extractor names the

@@ -1851,10 +1851,12 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, transport, showToast };
         }
 
-        for (const [when, endsAt, reads] of [
-            ["during the read of the rows", 1, 1],
-            ["during the read of a contesting memory", 2, 2],
-            ["never", 0, 2],
+        const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+        for (const [when, endsAt] of [
+            ["after the read of the page", 1],
+            ["after the read of the observation, before its mark check", 2],
+            ["after the mark check", 3],
+            ["never", 0],
         ] as const) {
             it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
                 const kernel = new FakeKernel();
@@ -1887,16 +1889,20 @@ describe("createEidnaraCommandHandler", () => {
                 } else {
                     await expectSentinel(listing, COMMAND);
                 }
-                expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+                expect(h.transport.methods()).toStrictEqual(
+                    endsAt === 0 ? contestReads : contestReads.slice(0, endsAt),
+                );
+                if (endsAt === 0 || endsAt === 3) {
+                    expect(h.transport.calls[2]?.body).toMatchObject({ ids: [observed] });
+                }
                 expect(received).toHaveLength(endsAt === 0 ? 1 : 0);
                 expect(h.showToast).not.toHaveBeenCalled();
             });
         }
 
         it.each([
-            [2, ["kernel.commit", "kernel.read"]],
-            [0, ["kernel.commit", "kernel.read", "kernel.read"]],
-        ])("reads no contesting memory for a mark once the session's routes go in reply %i", async (endsAt, methods) => {
+            2, 3, 4, 0,
+        ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
             for (const [object_id, contest] of [
@@ -1924,7 +1930,13 @@ describe("createEidnaraCommandHandler", () => {
             } else {
                 await expectSentinel(marking, COMMAND);
             }
-            expect(h.transport.methods()).toEqual(methods);
+            const asked = ["kernel.commit", ...contestReads];
+            expect(h.transport.methods()).toStrictEqual(
+                endsAt === 0 ? asked : asked.slice(0, endsAt),
+            );
+            if (endsAt === 0 || endsAt === 4) {
+                expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
+            }
             expect(kernel.receipts.size).toBe(0);
         });
 
