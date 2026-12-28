@@ -332,7 +332,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     // Ahead of the answers, which are put into this very object.
     const stood = normalizeSummarizerChain(existing).length > 0;
     const summarizer = await pickSummarizer(prompts, allModels, existing, "pi");
-    if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
         prompts,

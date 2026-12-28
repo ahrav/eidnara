@@ -111,6 +111,10 @@ class MockPrompts implements PromptIO {
         };
     }
 
+    async selectMany(message: string): Promise<string[]> {
+        throw new Error(`setup for Pi asks for no list: ${message}`);
+    }
+
     async confirm(message: string, initialValue?: boolean): Promise<boolean> {
         this.asked.push(message);
         this.beforeConfirm?.(message);
@@ -1107,7 +1111,7 @@ describe("runSetup", () => {
     it.each([
         false,
         true,
-    ])("refuses a typed unsupported summarizer before changing either file (dry run: %p)", async (dryRun) => {
+    ])("holds a summarizer that the daemon cannot call at its question, and goes on with the next (dry run: %p)", async (dryRun) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -1130,17 +1134,42 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => settingsPath,
             },
         };
-        const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        /** Types one name behind the other until the question takes one. */
+        class TypingPrompts extends MockPrompts {
+            readonly refused: string[] = [];
+            override async text(
+                _message: string,
+                { validate }: { validate?: (value: string) => string | undefined } = {},
+            ): Promise<string> {
+                for (const typed of [
+                    copilot,
+                    "claude/haiku-4-5",
+                    "Anthropic/Claude-Haiku-4-5",
+                    '"anthropic/claude-haiku-4-5"',
+                    " openai-codex/gpt-5.5 ",
+                ]) {
+                    const why = validate?.(typed);
+                    if (why === undefined) return typed;
+                    this.refused.push(why);
+                }
+                throw new Error("every name was refused");
+            }
+        }
+        const prompts = new TypingPrompts({ confirms: [true, false] });
         prompts.summarizer = "model";
-        const typed = spyOn(prompts, "text");
 
-        expect(await runSetup({ prompts, env, dryRun })).toBe(1);
-        expect(typed).toHaveBeenCalledTimes(1);
-        expect(prompts.messages.filter((line) => line.startsWith("error:"))).toEqual([
-            "error:Choose a provider/model from the daemon's supported summarizer providers (anthropic, google, openai, amazon-bedrock); credentials are still required.",
-        ]);
-        expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
-        expect(readFileSync(configPath, "utf-8")).toBe(config);
+        expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+        expect(prompts.refused).toHaveLength(4);
+        expect(new Set(prompts.refused)).toEqual(
+            new Set([
+                "The daemon calls models of these providers alone: anthropic, google, openai, amazon-bedrock. Write one of them ahead of the slash, in small letters and without quotes",
+            ]),
+        );
+        expect(prompts.messages).toContain("success:HistorySummarizer: openai/gpt-5.5");
+        if (dryRun) {
+            expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
+            expect(readFileSync(configPath, "utf-8")).toBe(config);
+        } else expect(readFileSync(configPath, "utf-8")).toContain('"openai/gpt-5.5"');
     });
 
     it.each([
