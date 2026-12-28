@@ -401,6 +401,32 @@ describe("the requests", () => {
     });
 });
 
+test("the id of a rule that a typed correction replaced leads to the source of the correction", async () => {
+    const h = harness();
+    h.capture(1);
+    const typed = {
+        session: "ses-later",
+        message: "msg-later",
+        quote: "Run clippy with --locked.",
+    };
+    h.kernel.seedCorrection(id(1), {
+        object_id: id(2),
+        projectRoot: PROJECT,
+        decision_kind: "PROJECT_RULES",
+        summary: "User stated: Run clippy with --locked.",
+        labeled: false,
+        source_id: "memory_capture",
+        rationale: JSON.stringify({ source: "memory_capture", ...typed, speaker: "user" }),
+    });
+    const [sentence, ...newest] = (await h.show(id(1))).split("\n");
+    expect(sentence).toBe(
+        `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
+    );
+    expect(newest.join("\n")).toBe(await h.show(id(2)));
+    expect(newest).toContain("  session: ses-later");
+    expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
+});
+
 test("an id that the list's read does not serve is answered as the list answers it", async () => {
     const h = harness();
     h.capture(1);
