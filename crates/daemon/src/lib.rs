@@ -156,8 +156,8 @@ use crate::conditional_note_evaluation::{
 use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
-    BindOutcome, CompositeComponent, CredentialDifferences, HealthReport, HealthStatus, HostInit,
-    InitError, ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
+    BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
+    ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
     RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
@@ -226,7 +226,7 @@ use history_summarizer_chunk::{
 };
 use history_summarizer_producer::{
     HistorySummarizerProducer, HistorySummarizerProducerConfig, HistorySummarizerProducerError,
-    HistorySummarizerSendOutcome, RunState,
+    RunState, StatedAddresses, shown_by,
 };
 use prompt_surface::{PromptSurfacePreset, PromptSurfaceSelection};
 use selection::SelKind;
@@ -281,6 +281,8 @@ pub struct SessionBinding {
     /// The binding does not use a newer harness-resolved value because config can change while the route remains open.
     pub history_budget_tokens: f64,
     pub credential_fingerprints: std::collections::BTreeMap<String, String>,
+    /// Where the route's harness calls each provider, as it stated it. A model call for the binding states the same.
+    pub provider_addresses: StatedAddresses,
     /// Read from the host backend once at bind and constant for the route epoch; consumer capability strings never change it.
     pub context_capabilities: context_capabilities::LatchedCapabilities,
 }
@@ -325,7 +327,7 @@ pub(crate) struct RouteBindings {
 struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
-    /// The session has other keys than the daemon, so no review runs under its claims.
+    /// The session has other keys than the daemon, or an address that is not stated or not the kept one, so no review runs under its claims.
     other_keys: bool,
     first_pass_settled: bool,
     /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
@@ -519,7 +521,7 @@ impl RouteBindings {
             .map(|route| (route.seq, &route.binding))
     }
 
-    /// The participating bindings whose session is not known to have other keys than the daemon's; a session that shows none counts as before. A model call for a root runs under its binding's claims, so the reviews and the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it.
+    /// The participating bindings whose session is not known to have other keys than the daemon's, nor an address for an asked provider that is not stated or not the kept one; a session that shows no key counts as before. A model call for a root runs under its binding's claims, so the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it. The reviews go by the models of the moment ([`Self::review_roots`]).
     fn model_callers(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
         self.by_route
             .values()
@@ -546,11 +548,23 @@ impl RouteBindings {
         projects.into_iter().collect()
     }
 
-    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch.
-    pub(crate) fn review_roots(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut roots = self.latest_callers();
-        for (root, (seq, binding)) in &self.reviewed {
-            roots.entry(root.as_path()).or_insert((*seq, binding));
+    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest participating one that `serves` takes, and for a root under the review switch with no such route open, the binding that last set the switch. `serves` goes by the models that are named now, so a session that was bound with other keys has the reviews once these ask none of them. A session that has bound anew has said what holds for it: an older binding of it that is open or kept is none where `serves` refuses a later one that is open or kept too. One that was held at its bind and has closed is neither, and leaves nothing to go by.
+    pub(crate) fn review_roots(
+        &self,
+        serves: impl Fn(&SessionBinding) -> bool,
+    ) -> BTreeMap<&Path, (u64, &SessionBinding)> {
+        let kept = (self.reviewed.values()).map(|(seq, binding)| (*seq, binding));
+        let refused = self.participating().chain(kept.clone());
+        let refused: Vec<_> = refused.filter(|(_, found)| !serves(found)).collect();
+        let stands = |(seq, found): &(u64, &SessionBinding)| {
+            let is_replaced = |(later, other): &(u64, &SessionBinding)| {
+                later > seq && other.harness == found.harness && other.session == found.session
+            };
+            serves(found) && !refused.iter().any(is_replaced)
+        };
+        let mut roots = newest_per_root(self.participating().filter(stands));
+        for (seq, binding) in kept.filter(stands) {
+            roots.entry(&binding.project_root).or_insert((seq, binding));
         }
         roots
     }
@@ -1750,8 +1764,8 @@ impl TransformPageCoordinator {
             .min()
     }
 
-    /// A retained response is replayable only while the session has no live attempt; a
-    /// collector for the same id means the sender is resubmitting pages, which must re-apply.
+    /// A retained response is replayable only while the session has no live attempt. The page handler looks it up and
+    /// stages under one guard, so no page of a retained id opens a collector there.
     fn completed(&self, session_id: &str, transform_id: &str) -> Option<&CompletedTransformPage> {
         self.sessions
             .get(session_id)
@@ -3092,6 +3106,8 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    /// The last sample of the capture queue, which `health()` serves; see [`memory_capture::CaptureQueueSampler`].
+    capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
@@ -3170,6 +3186,8 @@ pub struct HandlerCore {
     reduction_injection: Mutex<HashMap<String, Vec<ReductionDecision>>>,
     #[cfg(test)]
     after_transform_commit: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    before_transform_page_stage: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Stands in for the Kernel's answer to the next serve write, between the fold's Memory Store commit and the write:
     /// `Some(None)` is a Kernel that is not Ready, and `Some(Some(error))` is a commit that returned `error`.
     #[cfg(test)]
@@ -3307,12 +3325,14 @@ fn new_note_evaluator_slot_cycles(capacity: i64) -> Arc<Vec<Mutex<NoteEvaluatorS
 /// Creates history_summarizer producer drivers for project and harness bindings.
 #[async_trait]
 pub trait HistorySummarizerProducerFactory: Send + Sync {
-    /// Connects one producer using the route's credential fingerprints.
+    /// Connects one producer with what the route showed of its harness: its credential fingerprints and the addresses of
+    /// its providers, which are none where the route is of another harness than `harness`.
     async fn connect(
         &self,
         project_root: &Path,
         harness: &str,
         credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        provider_addresses: &StatedAddresses,
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>;
 }
 
@@ -3328,6 +3348,7 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
         project_root: &Path,
         harness: &str,
         credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        provider_addresses: &StatedAddresses,
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         Ok(Box::new(
@@ -3335,6 +3356,7 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
                 HistorySummarizerProducerConfig {
                     cancellation: Some(self.cancellation.clone()),
                     credential_fingerprints: credential_fingerprints.clone(),
+                    provider_addresses: provider_addresses.clone(),
                     ..HistorySummarizerProducerConfig::new(project_root, harness)
                 },
                 self.own.clone(),
@@ -3578,6 +3600,7 @@ struct WrapupPrepareContext {
     now: i64,
     snapshot_generation: u64,
     project_path: String,
+    model_chain: Vec<String>,
     allow_unknown_module_retry: bool,
 }
 
@@ -3763,6 +3786,7 @@ struct HistorySummarizerFiringTask {
     connect_failure_commit_hook: ConnectFailureCommitHook,
     publication_fence: Option<Arc<dyn history_summarizer::HistorySummarizerPublicationFence>>,
     credential_fingerprints: std::collections::BTreeMap<String, String>,
+    provider_addresses: StatedAddresses,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` when the Kernel is unavailable, which publication records as a nonadmission.
     memory_reviewer_handoff: Option<memory_reviewer::handoff::HandoffTarget>,
     /// Set once a producer run starts, so an inline caller can tell a started firing from one that failed to connect, start, or claim the state.
@@ -3784,6 +3808,7 @@ impl HistorySummarizerProducerFactory for MissingProducerFactory {
         _project_root: &Path,
         _harness: &str,
         _credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        _provider_addresses: &StatedAddresses,
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         Err(HistorySummarizerProducerError::Client(
@@ -4351,6 +4376,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -4422,6 +4448,8 @@ impl Handler {
             #[cfg(test)]
             after_transform_commit: Mutex::new(None),
             #[cfg(test)]
+            before_transform_page_stage: Mutex::new(None),
+            #[cfg(test)]
             use_outcome_fault: Mutex::new(None),
             #[cfg(test)]
             use_outcome_delete_fault: Mutex::new(None),
@@ -4478,6 +4506,14 @@ impl HandlerCore {
             gate: Arc::clone(&self.spawn_gate),
             cancel: self.cancel.clone(),
             tasks: self.tasks.clone(),
+        }
+    }
+
+    fn capture_queue_sampler(&self) -> memory_capture::CaptureQueueSampler {
+        memory_capture::CaptureQueueSampler {
+            native: Arc::clone(&self.native_capture),
+            health: Arc::clone(&self.capture_queue),
+            admission: self.admission(),
         }
     }
 
@@ -4540,6 +4576,7 @@ impl HandlerCore {
         let cancel = self.cancel.clone();
         let store_slot = Arc::clone(&self.store);
         let memory_reviewer_status = Arc::clone(&self.memory_reviewer_status);
+        let capture_queue_sampler = self.capture_queue_sampler();
         let verifier_counters = Arc::clone(&self.verifier_counters);
         let source_capture = Arc::clone(&self.source_capture);
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
@@ -4585,9 +4622,12 @@ impl HandlerCore {
                 let opened =
                     Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
                         .await;
-                // The MemoryReviewer sampler and cleanup start as soon as the store is installed; the Kernel joins its passes only while it is ready.
+                // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
+                    if kernel.background_sampler_enabled() {
+                        task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
+                    }
                     task_admission.spawn(memory_reviewer::lifecycle::run(
                         Arc::clone(&memory_reviewer_status),
                         store,
@@ -4993,6 +5033,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -5086,6 +5127,7 @@ impl Handler {
             test_client: Mutex::new(HashMap::new()),
             reduction_injection: Mutex::new(HashMap::new()),
             after_transform_commit: Mutex::new(None),
+            before_transform_page_stage: Mutex::new(None),
             use_outcome_fault: Mutex::new(None),
             use_outcome_delete_fault: Mutex::new(None),
             between_transform_and_prepare: Mutex::new(None),
@@ -5129,14 +5171,15 @@ impl HandlerCore {
         self.bind_route_by(channel, binding, RouteBindings::insert);
     }
 
-    /// Binds a session under `config`. A session with another key than the daemon, for a provider that `config` asks,
-    /// keeps its passes and its memory, and its text goes to no queue and no archive that a model call under another key
-    /// reads.
+    /// Binds a session under `config`. A session with another key than the daemon, or an address that it does not state or
+    /// that is not the kept one, for a provider that `config` asks, keeps its passes and its memory, and its text goes to no
+    /// queue and no archive that a model call under another key reads. An address that is the kept one holds nothing back
+    /// here, though the host makes no call for the session at any but the provider's own.
     fn bind_session(
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
-        differences: Option<&CredentialDifferences>,
+        differences: Option<&RouteDifferences>,
         (config, kernel_project): OpenLoad,
     ) {
         let mut config = Arc::unwrap_or_clone(config);
@@ -5146,11 +5189,13 @@ impl HandlerCore {
             harness: identity.harness.clone(),
             differences: differences.cloned().unwrap_or_default(),
             held: false,
+            named: config.models_at_bind(),
         };
         if other_keys {
             config.keep_text_from_models();
         }
         config.capture_keeps_to_session = differences
+            .map(|found| &found.credentials)
             .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route_by(
@@ -5165,6 +5210,7 @@ impl HandlerCore {
                 config,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
                 credential_fingerprints: identity.credential_fingerprints,
+                provider_addresses: StatedAddresses(identity.provider_addresses),
                 context_capabilities,
             },
             if other_keys {
@@ -6348,7 +6394,6 @@ impl HandlerCore {
         drop(latch);
 
         let session_id = parsed.session_id.clone();
-        let credential_fingerprints = binding.credential_fingerprints.clone();
         let guard = ReattachGuard {
             sessions: Arc::clone(&self.reattaching_sessions),
             session_id: session_id.clone(),
@@ -6359,6 +6404,9 @@ impl HandlerCore {
             .producer_harness
             .clone()
             .unwrap_or_else(|| OPENCODE_HARNESS.to_string());
+        let is_own = binding.harness == harness;
+        let credential_fingerprints = shown_by(is_own, &binding.credential_fingerprints);
+        let provider_addresses = shown_by(is_own, &binding.provider_addresses);
         let summarizer_run = self
             .summarizer_failures
             .resume(&harness, &parsed.session_id);
@@ -6469,6 +6517,7 @@ impl HandlerCore {
                                 &project_root,
                                 &harness,
                                 &credential_fingerprints,
+                                &provider_addresses,
                             ) => connected.inspect_err(|_| {
                                 record_reattach_connect_failure(
                                     &store,
@@ -7199,6 +7248,7 @@ impl HandlerCore {
                 live_guard,
                 connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
+                provider_addresses: binding.provider_addresses.clone(),
                 publication_fence: None,
                 memory_reviewer_handoff,
                 producer_started: Arc::default(),
@@ -7268,6 +7318,7 @@ impl HandlerCore {
             now,
             snapshot_generation,
             project_path,
+            model_chain,
             allow_unknown_module_retry,
         } = context;
         let loaded = match store.load(&parsed.session_id) {
@@ -7332,7 +7383,7 @@ impl HandlerCore {
                 project_path: project_path.clone(),
                 project_slug: project_slug.clone(),
                 project_memory: self.project_facts_read(binding, &cfg, &parsed.session_id),
-                model_chain: cfg.model_chain.clone(),
+                model_chain,
                 token_budget: derive_history_summarizer_chunk_tokens(
                     cfg.history_summarizer_context_limit_tokens,
                 ),
@@ -7382,6 +7433,7 @@ impl HandlerCore {
             live_guard,
             connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
             credential_fingerprints: binding.credential_fingerprints.clone(),
+            provider_addresses: binding.provider_addresses.clone(),
             publication_fence: None,
             memory_reviewer_handoff,
             producer_started: Arc::default(),
@@ -7449,6 +7501,7 @@ impl HandlerCore {
             connect_failure_commit_hook,
             publication_fence,
             credential_fingerprints,
+            provider_addresses,
             memory_reviewer_handoff,
             producer_started,
             trigger,
@@ -7466,7 +7519,7 @@ impl HandlerCore {
                 as Box<dyn history_summarizer::HistorySummarizerProducerDriver + Send>),
             None => tokio::select! { biased;
                 () = cancel.cancelled() => return Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
-                connected = factory.connect(&project_root, &harness, &credential_fingerprints) => {
+                connected = factory.connect(&project_root, &harness, &credential_fingerprints, &provider_addresses) => {
                     connected
                 }
             },
@@ -9305,6 +9358,7 @@ impl HandlerCore {
                     now: round_now,
                     snapshot_generation: ready.generation,
                     project_path: project_path.clone(),
+                    model_chain: wrapup_cfg.model_chain.clone(),
                     allow_unknown_module_retry: unknown_module_observed_at.is_some(),
                 },
             );
@@ -11174,6 +11228,7 @@ impl HandlerCore {
             memory_project: binding.kernel_project.digest(),
             memory_reader: binding.reader().principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
             cache_ttl_provenance: resolved_cache_ttl.provenance,
@@ -12707,8 +12762,11 @@ impl HandlerCore {
         for (session_id, staged_pages) in evicted {
             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
         }
-        {
-            let transforms = self.transform_pages.lock().expect("transform page mutex");
+        let queued_at_ms = now_ms().max(0) as u64;
+        // One guard holds the look-up and the staging: the first call can end between two, and its retry would then be
+        // staged as a new attempt although the response is retained.
+        let staged = {
+            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
                 let attempt = (channel, generation, page_total);
                 if (completed.route, completed.generation, completed.page_total) != attempt {
@@ -12730,10 +12788,17 @@ impl HandlerCore {
                     "completed transform page content changed",
                 );
             }
-        }
-        let queued_at_ms = now_ms().max(0) as u64;
-        let staged = {
-            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
+            // A test holds a page here, between the look-up and the staging.
+            #[cfg(test)]
+            let hook = self
+                .before_transform_page_stage
+                .lock()
+                .expect("interleave hook mutex")
+                .take();
+            #[cfg(test)]
+            if let Some(hook) = hook {
+                hook();
+            }
             transforms.stage(
                 &binding.session,
                 channel,
@@ -13074,7 +13139,7 @@ impl MemoryClassifierRuntime {
                         &store,
                         receipt_key,
                         generation,
-                        route.credential_fingerprints,
+                        route,
                         over_budget,
                         deadline,
                     )
@@ -13171,6 +13236,7 @@ impl MemoryClassifierRuntime {
                 route.project_root,
                 route.harness,
                 route.credential_fingerprints,
+                route.provider_addresses,
             );
             let mut producer = match tokio::time::timeout(
                 deadline.saturating_duration_since(Instant::now()),
@@ -13246,12 +13312,12 @@ impl MemoryClassifierRuntime {
                 Err(_) => Err(HistorySummarizerProducerError::TimedOut),
             };
             // Only a start error carries proof that no model ran: the request
-            // was not sent, or the host refused it for the provider's credential.
+            // was not sent, or the host refused it for the provider's credential,
+            // for the address that the session's route stated, or for the harness.
             // An error from the await path follows a run that already started.
             let start_not_sent = matches!(
                 &started,
-                Err(error) if error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
-                    || error.is_credential_refusal()
+                Err(error) if error.is_unsent()
             );
             // The run handle is the dispatch marker a later incarnation resolves
             // against the runtime; a dispatched run the ledger cannot follow
@@ -13531,7 +13597,7 @@ impl MemoryClassifierRuntime {
         store: &MemoryStore,
         key: MemoryClassifierReceiptKey<'_>,
         generation: u64,
-        credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        route: MemoryClassifierRoute<'_>,
         over_budget: bool,
         deadline: Instant,
     ) -> Result<u64, PreparedOutcome> {
@@ -13588,13 +13654,17 @@ impl MemoryClassifierRuntime {
         // The runtime keys a run by `(project_root, harness, session)`, so the
         // probe uses the identity the attempt was dispatched under, not the
         // route the retry arrived on.
+        let is_own = route.harness == marker.harness;
+        let credential_fingerprints = shown_by(is_own, route.credential_fingerprints);
+        let provider_addresses = shown_by(is_own, route.provider_addresses);
         let probe = async {
             let mut producer = self
                 .producer_factory
                 .connect(
                     Path::new(&marker.project_root),
                     &marker.harness,
-                    credential_fingerprints,
+                    &credential_fingerprints,
+                    &provider_addresses,
                 )
                 .await?;
             producer.bind_session(&marker.child_session).await?;
@@ -15117,9 +15187,7 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        let found = compare();
-        let credentials = found.as_ref().map(|found| &found.credentials);
-        self.bind_session(route, identity, credentials, loaded);
+        self.bind_session(route, identity, compare().as_ref(), loaded);
         BindOutcome::Accept
     }
 
@@ -15229,6 +15297,12 @@ impl CompositeComponent for Handler {
             self.source_capture
                 .report(self.cancel.is_cancelled(), now_ms()),
         );
+        // The sampler task alone reads the queue from the store, and a closed store has no queue.
+        if self.store().is_some()
+            && let Some(queue) = self.capture_queue.reported()
+        {
+            metrics.insert("memory_capture".to_owned(), queue);
+        }
         metrics.insert(
             "contradiction_candidates".to_owned(),
             self.contradiction_candidates.report(),
@@ -16072,9 +16146,21 @@ impl HandlerCore {
         self.kernel.sample(now_ms, &CancellationToken::new()).await;
     }
 
-    /// Disabling the background sampler lets tests control published snapshots.
+    /// Samples the capture queue instead of waiting for the sampler, again where a loaded host's read outlasts its bound.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn sample_capture_queue_for_test(&self) {
+        let store = self.store().expect("an open store");
+        for _ in 0..30 {
+            if self.capture_queue_sampler().sample(&store).await {
+                return;
+            }
+        }
+        panic!("no read of the capture queue left a sample");
+    }
+
+    /// Disabling the background samplers of the kernel and of the capture queue lets tests control published snapshots.
     #[cfg(feature = "test-support")]
-    pub fn disable_kernel_sampler_for_test(&self) {
+    pub fn disable_background_samplers_for_test(&self) {
         self.kernel.disable_background_sampler();
     }
 
@@ -17361,7 +17447,7 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
     }
 }
 
-/// The three route facts a model run is dispatched under; a wire request takes
+/// The route facts a model run is dispatched under; a wire request takes
 /// them from its session binding, a scheduled run from the binding of a live
 /// route on the project.
 #[derive(Clone, Copy)]
@@ -17369,6 +17455,7 @@ pub(crate) struct MemoryClassifierRoute<'a> {
     pub(crate) project_root: &'a Path,
     pub(crate) harness: &'a str,
     pub(crate) credential_fingerprints: &'a std::collections::BTreeMap<String, String>,
+    pub(crate) provider_addresses: &'a StatedAddresses,
     /// The kernel project the pool is read from and the results are written to.
     pub(crate) kernel_project: &'a kernel_routes::ProjectBinding,
 }
@@ -17379,6 +17466,7 @@ impl<'a> MemoryClassifierRoute<'a> {
             project_root: &binding.project_root,
             harness: &binding.harness,
             credential_fingerprints: &binding.credential_fingerprints,
+            provider_addresses: &binding.provider_addresses,
             kernel_project: &binding.kernel_project,
         }
     }
@@ -18074,7 +18162,7 @@ fn transform_page_content_digest(request: &Value) -> String {
 /// Digest of a final page's scalar envelope: every field the sender's array digest excludes,
 /// minus the page envelope itself. A replay must match this as well as the array digest, so a
 /// retry that keeps the arrays but changes `render_config`, `model_key`, or another scalar
-/// re-applies instead of receiving the previous attempt's output.
+/// is refused `digest_mismatch` instead of receiving the previous attempt's output.
 fn transform_page_scalar_digest(request: &Value) -> String {
     let Some(object) = request.as_object() else {
         return sha256_hex(b"{}");
@@ -23424,6 +23512,36 @@ mod tests {
         assert!(copy.is_some() && slot.upgrade().is_none());
     }
 
+    /// What a bind finds of a route whose addresses are all as the daemon keeps them.
+    fn keys_found(
+        credentials: impl IntoIterator<Item = (&'static str, host_runtime::CredentialDifference)>,
+    ) -> RouteDifferences {
+        RouteDifferences {
+            credentials: credentials.into_iter().collect(),
+            ..RouteDifferences::default()
+        }
+    }
+
+    /// What a route of [`binding_with_harness`] states: an address that names its harness.
+    fn addresses_of(harness: &str) -> StatedAddresses {
+        StatedAddresses([("anthropic".to_owned(), format!("https://{harness}.test"))].into())
+    }
+
+    fn claims_of(harness: &str) -> BTreeMap<String, String> {
+        [("anthropic".to_owned(), format!("a claim of {harness}"))].into()
+    }
+
+    impl ProducerState {
+        /// Each model call so far was asked for with the addresses of a binding of `harness`.
+        fn assert_stated_as(&self, harness: &str) {
+            let stated = self.stated.lock().unwrap();
+            assert!(!stated.is_empty());
+            for shown in stated.iter() {
+                assert_eq!(shown.1, addresses_of(harness));
+            }
+        }
+    }
+
     fn binding(root: &str, session: &str) -> SessionBinding {
         binding_with_harness(root, "daemon-test", session)
     }
@@ -23438,7 +23556,8 @@ mod tests {
             model_key: None,
             config: default_test_config(),
             history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
-            credential_fingerprints: std::collections::BTreeMap::new(),
+            credential_fingerprints: claims_of(harness),
+            provider_addresses: addresses_of(harness),
             context_capabilities: context_capabilities::LatchedCapabilities::Unreadable(
                 "no_declaration",
             ),
@@ -26595,6 +26714,7 @@ mod tests {
             _project_root: &Path,
             _harness: &str,
             _credential_fingerprints: &std::collections::BTreeMap<String, String>,
+            _provider_addresses: &StatedAddresses,
         ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
         {
             Ok(Box::new(BlockingLifecycleProducer {
@@ -26678,6 +26798,8 @@ mod tests {
         /// The output token bound of every `start_with_generation` call, in order.
         output_bounds: Mutex<Vec<u32>>,
         harnesses: Mutex<Vec<String>>,
+        /// The provider addresses that each connection states, in order.
+        stated: Mutex<Vec<(BTreeMap<String, String>, StatedAddresses)>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
         /// `session_events` preserves start/purge order that separate logs lose.
@@ -26734,10 +26856,16 @@ mod tests {
             &self,
             _project_root: &Path,
             harness: &str,
-            _credential_fingerprints: &std::collections::BTreeMap<String, String>,
+            credential_fingerprints: &std::collections::BTreeMap<String, String>,
+            provider_addresses: &StatedAddresses,
         ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
         {
             self.state.connects.fetch_add(1, Ordering::SeqCst);
+            self.state
+                .stated
+                .lock()
+                .expect("stated mutex")
+                .push((credential_fingerprints.clone(), provider_addresses.clone()));
             self.state
                 .harnesses
                 .lock()
@@ -28908,6 +29036,11 @@ mod tests {
             .lock()
             .unwrap()
             .expire_ready_for_test();
+        // The lease stands until the next claim, and holds nothing.
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        let counted = [&queue["leased"], &queue["retrying"]];
+        assert_eq!(counted, [&json!(0), &json!(1)], "{queue}");
         // By the time a 180 s lease has lapsed, the issued dispatch's retry
         // deadline (at most 128 s) has passed too; the clock does not run here.
         store
@@ -29140,6 +29273,11 @@ mod tests {
                 claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
                 () = begun.notified() => {}
             }
+            // The lease that the held claim displaced can stand again, so its batch still counts as leased.
+            handler.sample_capture_queue_for_test().await;
+            let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+            let counted = [&queue["leased"], &queue["retrying"]];
+            assert_eq!(counted, [&json!(1), &json!(0)], "{case}: {queue}");
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
@@ -29165,6 +29303,51 @@ mod tests {
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
         }
+    }
+
+    /// Holds the store's one connection until the sender is dropped or sends.
+    pub(crate) fn hold_connection(
+        store: &Arc<MemoryStore>,
+    ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let (release, released) = std::sync::mpsc::channel();
+        let (enter, entered) = std::sync::mpsc::channel();
+        let store = Arc::clone(store);
+        let holder = std::thread::spawn(move || {
+            store
+                .with_conn_for_test(|_| {
+                    enter.send(()).unwrap();
+                    let _ = released.recv();
+                    Ok(())
+                })
+                .unwrap();
+        });
+        entered.recv().unwrap();
+        (release, holder)
+    }
+
+    /// The report of the capture queue comes from the last sample. One that read the store would wait here for its
+    /// connection, which a thread holds until the report is there. A closed store has no queue.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn health_tells_the_capture_queue_while_the_connection_is_held() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let handler = Arc::new(handler);
+        let queue = async || {
+            let handler = Arc::clone(&handler);
+            let report = tokio::spawn(async move { handler.health().await.metrics.unwrap() });
+            let metrics = tokio::time::timeout(Duration::from_secs(30), report).await;
+            metrics.expect("health waits for no store").unwrap()["memory_capture"].clone()
+        };
+        assert_eq!(queue().await, Value::Null, "no sample was taken");
+        handler.sample_capture_queue_for_test().await;
+
+        let (release, holder) = hold_connection(&store);
+        assert_eq!(queue().await["waiting"], 0);
+        release.send(()).unwrap();
+        holder.join().unwrap();
+
+        *handler.store.lock().unwrap() = None;
+        assert_eq!(queue().await, Value::Null);
     }
 
     /// A lease goes to the next claim only where the route that made it is gone and its batch is still out. The end of
@@ -31538,6 +31721,9 @@ mod tests {
                     .await,
             );
             assert_eq!(answer, json!({"state":"pending","given_up":1}));
+            handler.sample_capture_queue_for_test().await;
+            let metrics = handler.health().await.metrics.unwrap();
+            assert_eq!(metrics["memory_capture"]["given_up"], 1, "{metrics}");
             let drained = tool_body(
                 handler
                     .handle_native_capture_next(test_route(7), &next)
@@ -33061,6 +33247,131 @@ mod tests {
                 "transform page content digest did not match the supplied digest"
             )
         );
+    }
+
+    /// A retry that is held between its look-up and its staging while the first call applies runs no second pass.
+    /// It is refused `in_progress` there; behind the first call's end the completing route is answered the first
+    /// call's bytes, and another route is refused.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice()
+    {
+        use blocking_unit_tests::{BlockingGate, watchdog};
+        let whole = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": opencode_native_window(&[
+                ck("m1", 1, "first prompt"),
+                ck("m2", 2, "second prompt"),
+            ]),
+        });
+        for (cuts, retry_channel) in [(&[][..], 7), (&[1][..], 7), (&[][..], 8)] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            handler.bind_route(test_route(8), binding(project.to_str().unwrap(), "ses"));
+            let handler = Arc::new(handler);
+            let mut series = native_page_series(&whole, cuts);
+            let last = series.pop().unwrap();
+            for page in &series {
+                let staged = handler
+                    .dispatch_value_for_test(test_route(7), page.clone())
+                    .await;
+                assert!(matches!(staged, PreparedOutcome::Response(_)), "{staged:?}");
+            }
+            let send = |channel, page: &Value| {
+                let (handler, page) = (Arc::clone(&handler), page.clone());
+                tokio::spawn(async move {
+                    match handler
+                        .dispatch_value_for_test(test_route(channel), page)
+                        .await
+                    {
+                        PreparedOutcome::Response(bytes) => {
+                            Ok(String::from_utf8(bytes.to_vec()).unwrap())
+                        }
+                        refused => Err(error_frame(refused).0),
+                    }
+                })
+            };
+            // A pass's receipt is written by its after-pass job.
+            let passes = || async {
+                watchdog(handler.after_pass_jobs.settled()).await;
+                let trace = store.load_pass_trace("ses").unwrap().unwrap();
+                trace.receive_count
+            };
+            let revision = |body: &str| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                body["output_revision"].as_str().unwrap().to_string()
+            };
+
+            let (mut applying, hook) = BlockingGate::new();
+            *handler.after_transform_commit.lock().unwrap() = Some(hook);
+            let first = send(7, &last);
+            applying.wait_entered().await;
+            let (mut staging, hook) = BlockingGate::new();
+            *handler.before_transform_page_stage.lock().unwrap() =
+                Some(Box::new(move || tokio::task::block_in_place(hook)));
+            let retry = send(retry_channel, &last);
+            staging.wait_entered().await;
+            // Both calls are held: the first in its apply, the retry between its look-up and its staging. Where the
+            // retry has the coordinator's mutex there, the first call's `finish_apply` needs it, so the retry is
+            // released first. Where the mutex is free, the look-up and the staging are apart: the first call is
+            // released first and ends between them.
+            let retry_has_mutex = handler.transform_pages.try_lock().is_err();
+            let (first, held_retry) = if retry_has_mutex {
+                drop(staging);
+                let held_retry = watchdog(retry).await.unwrap();
+                drop(applying);
+                (watchdog(first).await.unwrap().unwrap(), held_retry)
+            } else {
+                drop(applying);
+                let first = watchdog(first).await.unwrap().unwrap();
+                drop(staging);
+                (first, watchdog(retry).await.unwrap())
+            };
+            let behind_both = passes().await;
+            let later_retry = watchdog(send(retry_channel, &last)).await.unwrap();
+
+            let describe = |answer: Result<String, String>| match answer {
+                Ok(body) if body == first => "the first call's bytes".to_string(),
+                Ok(body) => format!("another output_revision, {}", revision(&body)),
+                Err(code) => code,
+            };
+            let (held_retry, later_retry) = (describe(held_retry), describe(later_retry));
+            let case = (held_retry.as_str(), behind_both, later_retry.as_str());
+            println!(
+                "(pages, retry route) = ({}, {retry_channel}): (the held retry's answer, passes behind both calls, the later retry's answer) = {case:?}; the held retry had the coordinator's mutex: {retry_has_mutex}; first output_revision {}",
+                cuts.len() + 1,
+                revision(&first)
+            );
+            let expected_later = match retry_channel {
+                7 => "the first call's bytes",
+                _ => "authority_transform_page_attempt_mismatch",
+            };
+            // The held retry must be staged while the first call applies. Where the mutex was free it is decided
+            // behind the first call's end, as the later retry is; that shows nothing of the time between the look-up
+            // and the staging, so the assertion fails.
+            let expected_held = "authority_transform_page_in_progress";
+            assert_eq!(case, (expected_held, 1, expected_later));
+
+            // An earlier page or other content under the same identity is refused, and the completing route still replays.
+            let mut scalar = last.clone();
+            scalar["render_config"] = json!("cfg1");
+            let mut window = last.clone();
+            window["native_messages"] = json!([]);
+            window["transform_page_digest"] = json!(transform_page_content_digest(&window));
+            for page in series.into_iter().chain([scalar, window]) {
+                assert_eq!(
+                    watchdog(send(7, &page)).await.unwrap(),
+                    Err("authority_transform_page_digest_mismatch".to_string())
+                );
+            }
+            assert_eq!(watchdog(send(7, &last)).await.unwrap(), Ok(first));
+            assert_eq!(passes().await, behind_both);
+        }
     }
 
     /// A route names one principal while it is bound, so an answer that is retained for its own route alone reaches its own
@@ -43509,6 +43820,11 @@ mod tests {
             Some("pi"),
             "the run is resolved under the harness the receipt recorded"
         );
+        // The start stated the addresses of its own binding. Those of the retry's are of another harness.
+        assert_eq!(
+            *producer.stated.lock().unwrap(),
+            [(claims_of("pi"), addresses_of("pi")), Default::default()]
+        );
         assert_eq!(
             producer.status_runs.lock().unwrap().as_slice(),
             [format!("{}:run-1", attempts[0].child_session)],
@@ -43549,6 +43865,7 @@ mod tests {
             .crash_after_dispatch(&producer, payload.clone(), "held")
             .await;
         let resumed = harness.classify(payload, "held").await;
+        producer.assert_stated_as("pi");
         assert_eq!(error_code_of(&resumed), "memory_classifier_outcome_unknown");
         assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
         assert_eq!(
@@ -44067,7 +44384,7 @@ mod tests {
         harness.handler.bind_session(
             test_route(8),
             kernel_route_fixtures::route_identity(&root, "opencode", "ses-other"),
-            Some(&BTreeMap::from([(
+            Some(&keys_found([(
                 "anthropic",
                 host_runtime::CredentialDifference::Differs,
             )])),
@@ -44114,12 +44431,13 @@ mod tests {
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
         let bind = |channel: u16, session: &str, differs: bool| {
-            let found = differs.then(|| {
-                BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)])
-            });
+            let found = differs
+                .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
+            let mut identity = kernel_route_fixtures::route_identity(&root, "opencode", session);
+            identity.credential_fingerprints = [("anthropic".into(), session.into())].into();
             harness.handler.bind_session(
                 test_route(channel),
-                kernel_route_fixtures::route_identity(&root, "opencode", session),
+                identity,
                 found.as_ref(),
                 (
                     Arc::new(config.clone()),
@@ -44128,10 +44446,11 @@ mod tests {
             );
         };
         let reviewed_under = || {
-            let bindings = harness.handler.bindings.lock().unwrap();
-            let roots = bindings.review_roots();
-            let found = roots.get(root.as_path());
-            found.map(|(_, binding)| binding.session.clone())
+            let bindings = &harness.handler.bindings;
+            let projects =
+                memory_reviewer::worker::module_projects(&harness.store, bindings, Some(&config));
+            let review = projects.into_iter().find_map(|project| project.review)?;
+            review.credential_fingerprints.get("anthropic").cloned()
         };
         let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
 
@@ -50188,6 +50507,7 @@ mod tests {
             starts >= 2,
             "the drain needs as many rounds as the backlog requires: {starts}"
         );
+        producer.assert_stated_as("daemon-test");
         let final_end = store
             .load_history_segments("ses")
             .unwrap()
@@ -51286,6 +51606,47 @@ mod tests {
         assert_eq!(body["disposition"], json!("completed"), "{body}");
         assert_eq!(producer.starts.load(Ordering::SeqCst), 10);
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 10);
+    }
+
+    /// The user's file names another model while a wrap-up runs. The statement of its route was made by the models of its start,
+    /// so each of its rounds asks these. The plugin opens a new route behind the file, and the next wrap-up goes by both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_keeps_its_first_models_and_the_next_one_goes_by_the_file() {
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let home = dir.path().join("config");
+        std::fs::create_dir_all(home.join("eidnara")).unwrap();
+        let file = home.join("eidnara/eidnara.jsonc");
+        let name = move |model: &str| {
+            let named = json!({ "history_summarizer": { "model": model } });
+            std::fs::write(&file, named.to_string()).unwrap();
+        };
+        name("test/first");
+        let state = Arc::clone(&producer);
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state }),
+            default_test_config(),
+        );
+        let core = Arc::get_mut(&mut handler.core).unwrap();
+        core.fixed_config = None;
+        core.tier_reader = config::tiers_with_the_users_in(&home);
+        handler.install_store_for_test(store);
+        handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "ses"));
+        cache_wrapup_messages(&handler, wrapup_messages(11, 36_000));
+        *producer.on_start.lock().unwrap() = Some(Box::new(move || name("test/second")));
+        for (keep, model) in [(6, "test/first"), (1, "test/second")] {
+            producer.attempts.lock().unwrap().clear();
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": keep });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(body["disposition"], json!("completed"), "{body}");
+            let attempts = producer.attempts.lock().unwrap();
+            assert_eq!(attempts.len(), 5);
+            assert!(
+                attempts.iter().all(|attempt| attempt.model == model),
+                "{model}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -53193,6 +53554,7 @@ mod tests {
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
+                folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
                 model_key: None,
@@ -53856,6 +54218,7 @@ mod tests {
                 now: stored_at - 1_000,
                 snapshot_generation: 1,
                 project_path: project.to_str().unwrap().to_string(),
+                model_chain: vec!["test/model".to_string()],
                 allow_unknown_module_retry: false,
             },
         );
@@ -54207,6 +54570,9 @@ mod tests {
         let response = call_transform(&handler, messages).await;
         assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
         wait_for_idle(&store).await;
+        // The run is of OpenCode, and the route of another harness, whose addresses say nothing of OpenCode's.
+        let stated = producer.stated.lock().unwrap().clone();
+        assert_eq!(stated, [Default::default()]);
 
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(state.last_failure, None, "{state:?}");
@@ -54214,6 +54580,50 @@ mod tests {
         let history_segments = store.load_history_segments("ses").unwrap();
         assert_eq!(history_segments.len(), 1);
         assert_eq!(history_segments[0].end_message, 3);
+    }
+
+    /// Stores a run of the session `ses` that waits for its producer, and has the producer answer it. Answers the messages.
+    fn seed_a_run_that_waits(store: &MemoryStore, producer: &ProducerState) -> Vec<IngressMessage> {
+        producer
+            .outputs
+            .lock()
+            .unwrap()
+            .push_back(history_summarizer_output(1, 3, "gone on"));
+        let messages: Vec<IngressMessage> = (1..=3)
+            .map(|ordinal| {
+                let role = if ordinal % 2 == 1 {
+                    "user"
+                } else {
+                    "assistant"
+                };
+                wire_with_role(&format!("m{ordinal}"), ordinal, role, "said")
+            })
+            .collect();
+        seed_awaiting(store, &messages);
+        messages
+    }
+
+    /// The daemon's own route for a run that waits states what the harness stated on the route of the session behind it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_that_waits_goes_on_behind_a_route_and_states_what_it_stated() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        handler.unbind_route(test_route(7));
+        let messages = seed_a_run_that_waits(&store, &producer);
+        let mut identity = kernel_route_fixtures::route_identity(&project, "opencode", "ses");
+        identity.provider_addresses = addresses_of("opencode").0;
+        identity.credential_fingerprints = claims_of("opencode");
+        let loaded = (
+            Arc::new(default_test_config()),
+            kernel_routes::ProjectBinding::new(&project),
+        );
+        handler.bind_session(test_route(7), identity, None, loaded);
+        let response = call_transform(&handler, messages).await;
+        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
+        wait_for_idle(&store).await;
+        producer.assert_stated_as("opencode");
+        assert_eq!(producer.stated.lock().unwrap()[0].0, claims_of("opencode"));
     }
 
     /// A reattachment must use the retry budget; otherwise it restores aliases the live cut removed from an oversized message and can accept facts citing unseen bytes.
@@ -55452,7 +55862,9 @@ mod tests {
                 ..default_test_config()
             };
             let (handler, store, _dir, project) = handler_with_factory(
-                Arc::new(TestProducerFactory { state: producer }),
+                Arc::new(TestProducerFactory {
+                    state: Arc::clone(&producer),
+                }),
                 config,
                 Arc::new(MissingSessionResolver),
                 "opencode",
@@ -55468,6 +55880,7 @@ mod tests {
             let failures = state.model_failures.expect("the send was refused");
             let cause = failures.models[0].cause;
             assert_eq!(cause, ModelFailureCause::CredentialMissing, "{presented:?}");
+            producer.assert_stated_as("opencode");
         }
     }
 
@@ -55889,11 +56302,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4"
+            "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51"
+            "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

@@ -3,6 +3,7 @@ import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-ag
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
     behindBlock,
+    endsInMemory,
     lacksHistory,
     summariesSince,
 } from "@eidnara/opencode/hooks/context/history-blocks";
@@ -319,7 +320,7 @@ interface Acknowledged {
  * leave rows behind it.
  */
 function withoutMemoryBlock(m0: string): string | undefined {
-    if (!m0.endsWith("\n</project-memory>")) return m0;
+    if (!endsInMemory(m0)) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);
     return m0.startsWith("<project-memory>\n") ? "" : undefined;

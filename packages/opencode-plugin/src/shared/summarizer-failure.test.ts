@@ -2,7 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
-import { NO_KEY, NOT_TOLD, OTHER_LIBRARY } from "./moved-address";
+import {
+    NO_KEY,
+    NOT_TOLD,
+    OTHER_LIBRARY,
+    OTHER_THAN_FIRST,
+    UNSTATED_ADDRESS,
+} from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -68,7 +74,8 @@ describe("summarizerNotice", () => {
         });
         expect(text("OpenCode", ["anthropic/claude-haiku-4-5", "credential_missing"])).toBe(
             "The last try to summarize this session failed. The daemon could not call `anthropic/claude-haiku-4-5`: it has " +
-                "no credential for the provider, or another one than this session. A login of OpenCode does not serve for summaries. " +
+                "no credential for the provider, or another one than this session, or this session did not call the provider at its own address. " +
+                "A login of OpenCode does not serve for summaries. " +
                 "Set `ANTHROPIC_API_KEY` in the environment that OpenCode starts from, close every harness, run " +
                 "`eidnara daemon stop`, and start again. Or put a model first whose provider the daemon has a key for, " +
                 "which then gets the session's text. A later one does not step in.",
@@ -191,6 +198,24 @@ describe("summarizerNotice", () => {
             "unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text.",
         );
         expect(pi).not.toContain("Eidnara tries again by itself");
+    });
+
+    it("says why an address keeps the daemon from the model, and not that a credential is missing", () => {
+        for (const [address, why] of [
+            [UNSTATED_ADDRESS, "Eidnara cannot tell that this session calls anthropic"],
+            [OTHER_THAN_FIRST, "This session calls anthropic at another address than the first"],
+        ] as const) {
+            const failures = {
+                model_failures: [{ model: "anthropic/m", cause: "credential_missing" }],
+            };
+            const said = summarizerNotice(failures, "OpenCode", undefined, { anthropic: address });
+            expect(said?.short).toBe(
+                "Last summary failed: the daemon does not call anthropic/m for this session",
+            );
+            expect(said?.text).toContain(why);
+            expect(said?.text).toContain("so it does not call `anthropic/m`.");
+            expect(said?.text).not.toContain("no credential");
+        }
     });
 
     it("says ahead of the first try that neither side has a key for the first model's provider", () => {
@@ -407,7 +432,7 @@ describe("summarizerNotice", () => {
         };
         const named = summarizerDoctorText(failed, "Pi", chain);
         expect(named).toStartWith(
-            "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(named).toContain("`anthropic/claude-haiku-4-5` gave no summary");
         expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
@@ -434,7 +459,7 @@ describe("summarizerNotice", () => {
         // A name from another chain could send the user to the wrong key.
         const unnamed = summarizerDoctorText(failed, "Pi", ["google/new", ...chain]);
         expect(unnamed).toStartWith(
-            "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
+            "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(unnamed).toContain("Model 2 of your summarizer's chain gave no summary");
         expect(unnamed).toContain("Set the key in the environment");

@@ -2081,7 +2081,7 @@ fn decide_producer_failure<'m>(
     }
 }
 
-/// What can be said of a send of `model` that the host refused for its credential. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session.
+/// What can be said of a send of `model` that the host refused for its credential, or for where the session's harness calls the provider. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session, or makes no call by the address that the session's route stated.
 fn refused_send_cause(harness: &str, model: &str) -> ModelFailureCause {
     match canonical_provider(harness, provider_prefix(model)) {
         Ok(_) => ModelFailureCause::CredentialMissing,
