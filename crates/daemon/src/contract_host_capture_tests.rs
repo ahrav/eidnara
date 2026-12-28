@@ -1,0 +1,594 @@
+//! Capture on the route of a contract host. The portable gateway opens it under the harness `cli`, and the host runs the
+//! work that it takes on a model of its own.
+
+use super::*;
+use crate::config::{CaptureModels, StatementReadingConfig};
+use crate::memory_capture::{
+    CAPTURE_SYSTEM_PROMPT, STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT,
+};
+
+const STATED: &str = "Use port 4321 for staging.";
+
+/// One route of a session, with the calls that its client makes.
+struct Host<'h> {
+    handler: &'h Handler,
+    route: u16,
+    session: &'static str,
+}
+
+impl<'h> Host<'h> {
+    fn bind(handler: &'h Handler, route: u16, binding: SessionBinding) -> Self {
+        let session = Box::leak(binding.session.clone().into_boxed_str());
+        handler.bind_route(test_route(route), binding);
+        Self {
+            handler,
+            route,
+            session,
+        }
+    }
+
+    fn request(&self, method: &str, fields: Value) -> Value {
+        let mut request = json!({"method": method, "session_id": self.session});
+        let fields = fields.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(fields);
+        request
+    }
+
+    async fn offer(&self, id: &str, role: &str, text: &str) -> Value {
+        let messages = json!({"messages": [{"id": id, "role": role, "text": text}]});
+        let request = self.request("memory.capture", messages);
+        let route = test_route(self.route);
+        tool_body(self.handler.handle_memory_capture(route, &request).await)
+    }
+
+    async fn next(&self) -> Value {
+        let request = self.request("memory.capture.next", json!({}));
+        let route = test_route(self.route);
+        tool_body(
+            self.handler
+                .handle_native_capture_next(route, &request)
+                .await,
+        )
+    }
+
+    async fn work(&self) -> Value {
+        let work = self.next().await;
+        assert_eq!(work["state"], "work", "{}: {work}", self.session);
+        work
+    }
+
+    async fn submit(&self, fields: Value) -> PreparedOutcome {
+        let request = self.request("memory.capture.submit", fields);
+        let route = test_route(self.route);
+        self.handler
+            .handle_native_capture_submit(route, &request)
+            .await
+    }
+
+    /// Answers `work` with `output`, and names a model where the work did.
+    async fn answer(&self, work: &Value, output: &Value) -> Value {
+        let mut fields = json!({"lease": work["lease"], "output": output.to_string()});
+        if let Some(model) = work.get("model") {
+            fields["model"] = model.clone();
+        }
+        tool_body(self.submit(fields).await)
+    }
+}
+
+fn binding_of(project: &Path, harness: &str, session: &str) -> SessionBinding {
+    SessionBinding {
+        session: session.to_owned(),
+        ..capture_binding(project, harness)
+    }
+}
+
+async fn handler_on_a_kernel() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    handler_with_store_and_kernel(Arc::default(), default_test_config()).await
+}
+
+fn prompt_of(work: &Value) -> Value {
+    serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap()
+}
+
+/// The answer that takes `memories` out of each message of `work`.
+fn extraction(work: &Value, memories: Value) -> Value {
+    let prompt = prompt_of(work);
+    let messages = prompt["messages"].as_array().unwrap().iter();
+    let decisions: Vec<Value> = messages
+        .map(|message| json!({"message_id": message["id"], "memories": memories}))
+        .collect();
+    json!({"version": 1, "decisions": decisions})
+}
+
+/// A memory of the words `quote`, which the answer says that the user spoke.
+fn said_by_the_user(quote: &str) -> Value {
+    json!([{"category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": "user"}])
+}
+
+/// The summary and the rationale of each memory that the project's search serves.
+fn memories(handler: &Handler, project: &Path) -> Vec<(String, Value)> {
+    let read = kernel_routes::read::read_visible(
+        &handler.kernel.kernel_store().unwrap(),
+        &kernel_routes::ProjectBinding::new(project),
+        kernel::Surface::ExplicitSearch,
+        None,
+        kernel_routes::read::RowSelection::DomainDecisions("memory"),
+    )
+    .unwrap();
+    let decisions = read.decisions.values();
+    decisions
+        .map(|decision| {
+            let rationale = serde_json::from_str(&decision.payload.rationale).unwrap();
+            (decision.payload.summary.clone(), rationale)
+        })
+        .collect()
+}
+
+fn sql(store: &MemoryStore, statement: &str) {
+    store.execute_tag_sql_for_test(statement).unwrap();
+}
+
+/// The text that the queue holds of each source, in the order in which they came.
+fn held_texts(store: &MemoryStore) -> Vec<String> {
+    let read = store.with_conn_for_test(|conn| {
+        conn.prepare("SELECT text FROM memory_capture_jobs ORDER BY rowid")?
+            .query_map([], |row| row.get(0))?
+            .collect()
+    });
+    read.unwrap()
+}
+
+/// Has the user's file name `models` at each look, until the last of them is left.
+fn users_file(handler: &Handler, models: impl IntoIterator<Item = CaptureModels>) {
+    *handler.named_models.lock().unwrap() = models.into_iter().collect();
+}
+
+fn named(chain: &[&str], reading: &StatementReadingConfig) -> CaptureModels {
+    CaptureModels::Named {
+        chain: chain.iter().map(|&model| model.to_owned()).collect(),
+        reading: reading.clone(),
+        reviewers: Vec::new(),
+    }
+}
+
+fn reads_statements() -> StatementReadingConfig {
+    StatementReadingConfig {
+        enabled: true,
+        model: Some("reader/model".to_owned()),
+        changes: true,
+    }
+}
+
+/// Answers the work of `host` until its queue gives none. The first message states a rule and the second takes it back.
+/// Returns what each work asked with the model that it named, and the answer behind the last one.
+async fn drain(host: &Host<'_>) -> (Vec<(&'static str, Option<String>)>, Value) {
+    let mut asked = Vec::new();
+    loop {
+        let work = host.next().await;
+        if work["state"] != "work" {
+            return (asked, work);
+        }
+        let (kind, output) = match work["system"].as_str().unwrap() {
+            STATEMENT_READING_SYSTEM_PROMPT => {
+                let quote = "squash before merging";
+                let states = !prompt_of(&work)["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("from now on");
+                let statement = json!({"quote": quote, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
+                let statements = if states { vec![statement] } else { Vec::new() };
+                ("reading", json!({"statements": statements}))
+            }
+            STATEMENT_CHANGE_SYSTEM_PROMPT => ("changes", json!({"changes": []})),
+            CAPTURE_SYSTEM_PROMPT => ("extraction", extraction(&work, json!([]))),
+            other => panic!("no such work: {other}"),
+        };
+        let model = work.as_object().unwrap().get("model");
+        asked.push((kind, model.map(|model| model.as_str().unwrap().to_owned())));
+        let taken = host.answer(&work, &output).await;
+        assert_eq!(taken["state"], "processed", "{kind}: {taken}");
+    }
+}
+
+/// Alone here: a lease without a chain, work without the member `model` for each kind of request, and a submit without
+/// one that is taken. The plugin beside it gets no lease without a chain, and each of its requests names its model.
+#[tokio::test]
+async fn a_hosts_work_waits_for_no_chain_and_names_no_model() {
+    let off = StatementReadingConfig::default();
+    for (chain, reading) in [
+        (&[][..], off.clone()),
+        (&["chain/model"], off),
+        (&[], reads_statements()),
+        (&["chain/model"], reads_statements()),
+    ] {
+        for harness in [OBSERVATIONAL_HARNESS, "pi"] {
+            let case = format!("{harness}, {chain:?}, {reading:?}");
+            let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+            let mut binding = binding_of(&project, harness, "ses");
+            binding.config.model_chain = chain.iter().map(|&model| model.to_owned()).collect();
+            binding.config.statement_reading = reading.clone();
+            users_file(&handler, [named(chain, &reading)]);
+            let host = Host::bind(&handler, 7, binding);
+            let is_host = harness == OBSERVATIONAL_HARNESS;
+            for (id, text, kinds) in [
+                (
+                    "m1",
+                    "House rules:\n- squash before merging",
+                    &["reading", "extraction"][..],
+                ),
+                (
+                    "m2",
+                    "no squash before merging from now on",
+                    &["reading", "changes", "extraction"],
+                ),
+            ] {
+                let offered = host.offer(id, "user", text).await;
+                assert_eq!(offered["state"], "accepted", "{case}: {offered}");
+                let (asked, last) = drain(&host).await;
+                if chain.is_empty() && !is_host {
+                    assert_eq!(asked, [], "{case}");
+                    assert_eq!(last["state"], "pending", "{case}: {last}");
+                    continue;
+                }
+                let model_of = |kind: &str| match kind {
+                    _ if is_host => None,
+                    "extraction" => Some("chain/model".to_owned()),
+                    _ => Some("reader/model".to_owned()),
+                };
+                let kinds = kinds
+                    .iter()
+                    .filter(|kind| reading.enabled || **kind == "extraction");
+                let expected: Vec<_> = kinds.map(|&kind| (kind, model_of(kind))).collect();
+                assert_eq!(asked, expected, "{case}, {id}");
+                assert_eq!(last["state"], "ready", "{case}: {last}");
+            }
+        }
+    }
+}
+
+/// Alone here: the user's file binds work that names no model. It turns the statement reading off while the reading is
+/// made ready, so the reading goes to nobody, and the next request is the extraction. With capture off no message, no answer and no request is taken.
+#[tokio::test]
+async fn the_users_switches_bind_work_that_names_no_model() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    binding.config.statement_reading = reads_statements();
+    let host = Host::bind(&handler, 7, binding);
+    let offered = host.offer("m1", "user", STATED).await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    let off = StatementReadingConfig::default();
+    users_file(
+        &handler,
+        [named(&[], &reads_statements()), named(&[], &off)],
+    );
+    let withheld = host.next().await;
+    assert_eq!(withheld["state"], "pending", "{withheld}");
+    let work = host.work().await;
+    assert_eq!(work["system"], CAPTURE_SYSTEM_PROMPT);
+
+    handler.capture_yeses.store(0, Ordering::SeqCst);
+    let refused = host
+        .offer("m2", "user", "Production listens on 8080.")
+        .await;
+    assert_eq!(refused, json!({"state": "disabled"}));
+    let answered = host
+        .answer(&work, &extraction(&work, said_by_the_user(STATED)))
+        .await;
+    assert_eq!(answered, json!({"state": "disabled"}));
+    assert_eq!(host.next().await, json!({"state": "disabled"}));
+    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(held_texts(&store), [STATED]);
+}
+
+/// Alone here: a submit that names a model for work that named none, be it a string or not, is refused, and the lease
+/// stands for the submit without one. The memory says that its message has no descriptor, since a host has none to cite.
+#[tokio::test]
+async fn a_submit_that_names_a_model_is_refused_and_the_lease_stands() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    binding.config.source_capture_enabled = true;
+    let host = Host::bind(&handler, 7, binding);
+    host.offer("m1", "user", STATED).await;
+    let work = host.work().await;
+    let output = extraction(&work, said_by_the_user(STATED));
+    for model in [json!("test/model"), json!(""), json!(1), Value::Null] {
+        let named = json!({"lease": work["lease"], "model": model, "output": output.to_string()});
+        let answer = host.submit(named).await;
+        assert!(
+            matches!(&answer, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+            "{model}"
+        );
+    }
+    assert_eq!(memories(&handler, &project), []);
+    let taken = host.answer(&work, &output).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    let stored = memories(&handler, &project);
+    let [(summary, rationale)] = &stored[..] else {
+        panic!("one memory: {stored:?}");
+    };
+    assert_eq!(summary, "User stated: Use port 4321 for staging.");
+    assert_eq!(rationale["citation"], "descriptor_not_found", "{rationale}");
+    assert_eq!(rationale["model"], "", "{rationale}");
+    assert_eq!(
+        held_texts(&store),
+        [""],
+        "a source that was read holds no text"
+    );
+}
+
+/// Alone here: two hosts' sessions of one project share the lease and no source, also of one queued since the start.
+#[tokio::test]
+async fn a_sessions_work_is_made_from_its_own_sources_alone() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, session| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (first, second) = (bind(7, "first"), bind(8, "second"));
+    let (of_first, of_second) = (
+        "The first host builds with make.",
+        "The second host uses ninja.",
+    );
+    first.offer("m1", "user", of_first).await;
+    second.offer("m1", "user", of_second).await;
+    let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "second");
+    let waiting = handler.waiting_messages(&store, &binding).unwrap();
+    assert_eq!(
+        (&waiting["count"], &waiting["in_other_sessions"]),
+        (&json!(2), &json!(1))
+    );
+
+    let texts = |work: &Value| {
+        let messages = prompt_of(work)["messages"].clone();
+        let messages = messages.as_array().unwrap().iter();
+        messages
+            .map(|message| message["text"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let work = second.work().await;
+    assert_eq!(texts(&work), [of_second]);
+    assert!(
+        !work["prompt"].as_str().unwrap().contains(of_first),
+        "{work}"
+    );
+    let held = first.next().await;
+    assert_eq!(held["state"], "pending", "one lease for the queue: {held}");
+    let output = extraction(&work, json!([]));
+    assert_eq!(second.answer(&work, &output).await["state"], "processed");
+    let done = second.next().await;
+    assert_eq!(
+        (&done["state"], &done["pending"]),
+        (&json!("ready"), &json!(1)),
+        "{done}"
+    );
+    assert_eq!(texts(&first.work().await), [of_first]);
+}
+
+/// Alone here: a host's lease that ended. Its answer is stale and stores nothing, and the later lease publishes once,
+/// however often its answer comes.
+#[tokio::test]
+async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publishes_once() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    let host = Host::bind(&handler, 7, binding);
+    host.offer("m1", "user", STATED).await;
+    let first = host.work().await;
+    handler.native_capture.lock().unwrap().expire_all_for_test();
+    // The first dispatch's wait is over by the end of a lease; the clock does not run here.
+    sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+    let second = host.work().await;
+    assert_ne!(first["lease"], second["lease"]);
+    let output = extraction(&second, said_by_the_user(STATED));
+    assert_eq!(
+        host.answer(&first, &output).await,
+        json!({"state": "stale"})
+    );
+    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(held_texts(&store), [STATED]);
+
+    let taken = host.answer(&second, &output).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    assert_eq!(
+        host.answer(&second, &output).await,
+        json!({"state": "stale"})
+    );
+    assert_eq!(memories(&handler, &project).len(), 1);
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.pending), (1, 0));
+}
+
+/// Alone here: a host's answer lays the words of a message of the role `assistant` to the user, and the memory is the
+/// assistant's all the same. The same words in a message of the user's are the user's own.
+#[tokio::test]
+async fn a_message_of_the_assistant_never_becomes_the_users_statement() {
+    for (role, summary) in [
+        (
+            "assistant",
+            "Assistant reported: Use port 4321 for staging.",
+        ),
+        ("user", "User stated: Use port 4321 for staging."),
+    ] {
+        let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let host = Host::bind(&handler, 7, binding);
+        host.offer("m1", role, STATED).await;
+        let work = host.work().await;
+        let taken = host
+            .answer(&work, &extraction(&work, said_by_the_user(STATED)))
+            .await;
+        assert_eq!(taken["state"], "processed", "{role}: {taken}");
+        let stored = memories(&handler, &project);
+        let summaries: Vec<_> = stored.iter().map(|(summary, _)| summary.as_str()).collect();
+        assert_eq!(summaries, [summary], "{role}");
+    }
+}
+
+/// Alone here: how a host's calls end a part. The ninth failure of its model gives the part up with its text, and ten
+/// calls that no model answered leave it for an eleventh. Each wait and each rest that the store holds is ended by the
+/// test's own step.
+#[tokio::test]
+async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_not() {
+    for (error, calls, then, held) in [
+        ("model_failed", 9, "ready", ""),
+        ("provider_unavailable", 10, "work", STATED),
+        ("cancelled", 10, "work", STATED),
+    ] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let host = Host::bind(&handler, 7, binding);
+        host.offer("m1", "user", STATED).await;
+        for call in 1..=calls {
+            let work = host.next().await;
+            assert_eq!(work["state"], "work", "{error}, call {call}: {work}");
+            let failed = json!({"lease": work["lease"], "error": error});
+            let answer = tool_body(host.submit(failed).await);
+            assert_eq!(answer["state"], "pending", "{error}, call {call}: {answer}");
+            sql(
+                &store,
+                "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+            );
+        }
+        assert_eq!(held_texts(&store), [held], "{error}");
+        assert_eq!(memories(&handler, &project), [], "{error}");
+        assert_eq!(host.next().await["state"], then, "{error}");
+    }
+}
+
+/// Alone here: the bound of sixteen leases counts those of hosts. With sixteen out for other projects a part of this one
+/// gets none, and it gets one as soon as one of them is over.
+#[tokio::test]
+async fn sixteen_leases_of_other_projects_leave_none_for_a_host() {
+    let (handler, _store, dir, project) = handler_on_a_kernel().await;
+    let mut leased = Vec::new();
+    for n in 0..16 {
+        let other = dir.path().join(format!("other-{n}"));
+        std::fs::create_dir(&other).unwrap();
+        let binding = binding_of(&other, OBSERVATIONAL_HARNESS, &format!("other-{n}"));
+        let host = Host::bind(&handler, 20 + n, binding);
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        leased.push((host, work));
+    }
+    let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    let host = Host::bind(&handler, 7, binding);
+    host.offer("m1", "user", STATED).await;
+    let full = host.next().await;
+    assert_eq!(full, json!({"state": "pending"}));
+    let (other, work) = &leased[0];
+    let output = extraction(work, json!([]));
+    assert_eq!(other.answer(work, &output).await["state"], "processed");
+    host.work().await;
+}
+
+/// Commits memories that every surface serves: each `(id, principal, text)` in the workspace of `project`, for each
+/// reader of it or for that principal alone.
+fn lay(handler: &Handler, project: &Path, rows: &[(&str, Option<&str>, &str)]) {
+    use kernel_route_fixtures::{
+        MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
+    };
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let laid = kernel.commit(intent(rows[0].0), |envelope| {
+        ensure_domain(envelope, MEMORY_DOMAIN)?;
+        for &(id, principal, text) in rows {
+            let reader = kernel_routes::ProjectBinding::new(project).read_by(principal);
+            let scope = match principal {
+                Some(_) => reader.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
+                None => reader.scope_spec(MEMORY_DOMAIN),
+            };
+            let spec = memory_decision_spec(id, &scope.scope_id, "PROJECT_RULES", text);
+            envelope.insert_scope(scope)?;
+            envelope.insert_decision(spec)?;
+            verify_decision(envelope, id)?;
+        }
+        Ok(String::new())
+    });
+    laid.unwrap();
+}
+
+/// Alone here: a host's work shows the stored memories of its workspace and none that one principal alone reads, on a
+/// route of another principal and on one of none, nor one of another workspace. The project's plugins have
+/// `a_drain_on_a_principals_route_lists_the_projects_memories_alone`.
+#[tokio::test]
+async fn a_hosts_work_shows_no_memory_of_another_principal_or_workspace() {
+    const SHARED: &str = "The harbor lantern is lit at dusk.";
+    const HERS: &str = "The harbor lantern key hangs behind the mark of alice.";
+    const ELSEWHERE: &str = "The harbor lantern of the other workspace is broken.";
+    let (handler, _store, dir, project) = handler_on_a_kernel().await;
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    lay(
+        &handler,
+        &project,
+        &[("shared", None, SHARED), ("hers", Some("alice"), HERS)],
+    );
+    lay(&handler, &other, &[("elsewhere", None, ELSEWHERE)]);
+    let served = |project: &Path, principal: Option<&str>| {
+        let read = kernel_routes::read::read_visible(
+            &handler.kernel.kernel_store().unwrap(),
+            &kernel_routes::ProjectBinding::new(project).read_by(principal),
+            kernel::Surface::ExplicitSearch,
+            None,
+            kernel_routes::read::RowSelection::DomainDecisions("memory"),
+        );
+        let decisions = read.unwrap().decisions;
+        let summaries = decisions.values().map(|row| row.payload.summary.clone());
+        summaries.collect::<std::collections::BTreeSet<_>>()
+    };
+    let both = [SHARED, HERS].map(str::to_owned);
+    assert_eq!(served(&project, Some("alice")), both.into(), "she reads it");
+    assert_eq!(served(&other, None), [ELSEWHERE.to_owned()].into());
+
+    for (route, session, principal) in [(7, "of-bob", Some("bob")), (8, "of-nobody", None)] {
+        let binding = SessionBinding {
+            principal: principal.map(str::to_owned),
+            ..binding_of(&project, OBSERVATIONAL_HARNESS, session)
+        };
+        let host = Host::bind(&handler, route, binding);
+        let asked = "Who has the key of the harbor lantern?";
+        host.offer("m1", "user", asked).await;
+        let work = host.work().await;
+        let prompt = work["prompt"].as_str().unwrap();
+        for (text, is_shown) in [(SHARED, true), (HERS, false), (ELSEWHERE, false)] {
+            assert_eq!(prompt.contains(text), is_shown, "{session}: {text}");
+        }
+        let output = extraction(&work, json!([]));
+        assert_eq!(host.answer(&work, &output).await["state"], "processed");
+    }
+}
+
+/// Alone here: a plan is no leased work. One that a host's session froze and could not publish is published by the next
+/// request of another session of its queue, which gets no work for it.
+#[tokio::test]
+async fn a_drain_publishes_the_frozen_plan_of_another_session() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, session| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (first, second) = (bind(7, "first"), bind(8, "second"));
+    first.offer("m1", "user", STATED).await;
+    let work = first.work().await;
+    // The submission has no time to publish what it froze.
+    let waits = |plan_commit_budget| crate::memory_capture::CaptureWaits {
+        plan_commit_budget,
+        ..crate::memory_capture::CaptureWaits::for_test()
+    };
+    let set = |waits| {
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .set_waits_for_test(waits)
+    };
+    set(waits(Duration::ZERO));
+    let output = extraction(&work, said_by_the_user(STATED));
+    assert_eq!(first.answer(&work, &output).await["state"], "processed");
+    assert_eq!(memories(&handler, &project), []);
+    let key = capture_key(&project);
+    assert_eq!(store.memory_capture_status(&key).unwrap().prepared, 1);
+    set(crate::memory_capture::CaptureWaits::for_test());
+    sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+    let drained = second.next().await;
+    assert_eq!(drained["state"], "ready", "{drained}");
+    assert_eq!(memories(&handler, &project).len(), 1);
+}

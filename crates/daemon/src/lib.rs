@@ -300,6 +300,12 @@ impl SessionBinding {
         self.harness == OBSERVATIONAL_HARNESS
     }
 
+    /// The session whose own sources alone capture hands this route, or `None` where it hands it those of each session of its queue. An observational route gets no source of another session at any time, and a session that shows a key the daemon lacks gets none that waited when the daemon was started.
+    pub(crate) fn capture_keeps_to(&self) -> Option<&str> {
+        (self.is_observational() || self.config.capture_keeps_to_session)
+            .then_some(self.session.as_str())
+    }
+
     /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
@@ -21042,6 +21048,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[path = "configuration_home_tests.rs"]
     mod configuration_home_tests;
+    #[path = "contract_host_capture_tests.rs"]
+    mod contract_host_capture_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]

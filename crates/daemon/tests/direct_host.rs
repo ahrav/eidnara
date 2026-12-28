@@ -8,14 +8,14 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use host_runtime::TargetKind;
+use host_runtime::{RouteTarget, TargetKind};
 use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::direct_host::cargo_build::without_the_tests_package;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
-    wait_for_store, workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, identity, mode, request_json,
+    send_body, wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -459,7 +459,9 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 /// `history-summarizer-live` control answers false; once the call is
 /// released the run ends, with one backend call started. The backend's
 /// answer names no judgement, so the store holds no record of the
-/// `block-order` domain.
+/// `block-order` domain. A contract host's route drains its own queue ahead
+/// of that, over the same memories and the same named model, and no run
+/// starts: one that did would still wait for the held call.
 #[tokio::test]
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};
@@ -534,6 +536,38 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
 
     assert!(!live(2, "block-order-judging-live"));
     assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
+
+    let harness = daemon::OBSERVATIONAL_HARNESS;
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let host = client
+        .open_route(target, identity(fixture.root(), harness, "contract-host"))
+        .await
+        .expect("the contract host's route opens");
+    let call = |method: &str, fields: Value| {
+        let mut body = json!({"method": method, "session_id": "contract-host"});
+        let fields = fields.as_object().expect("fields").clone();
+        body.as_object_mut().expect("a request").extend(fields);
+        request_json(&client, host, body)
+    };
+    let message = json!({"id": "m1", "role": "user", "text": "Which branch is tagged?"});
+    let offered = call("memory.capture", json!({"messages": [message]})).await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    let work = call("memory.capture.next", json!({})).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert_eq!(work.get("model"), None, "{work}");
+    let output = json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": []}]});
+    let answer = json!({"lease": work["lease"], "output": output.to_string()});
+    let taken = call("memory.capture.submit", answer).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    let drained = call("memory.capture.next", json!({})).await;
+    assert_eq!(drained["state"], "ready", "{drained}");
+    assert_eq!(drained["pending"], 0, "{drained}");
+    assert!(!live(11, "block-order-judging-live"));
+    assert_eq!(fixture.counters(12)["started"], 0);
+
     let reply = request_json(
         &client,
         route,

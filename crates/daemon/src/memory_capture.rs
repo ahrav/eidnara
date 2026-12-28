@@ -2840,7 +2840,7 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let keeps_to = binding.capture_keeps_to();
         let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
         let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
@@ -2898,8 +2898,10 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
+    /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
+    /// and whose drained queue starts no judging.
     models: Vec<String>,
-    /// The statement-reading switch and model of the bound configuration.
+    /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
