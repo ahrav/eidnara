@@ -115,6 +115,9 @@ pub struct RouteIdentity {
     pub consumer_capabilities: Vec<String>,
     pub admission_facts: Option<serde_json::Value>,
     pub credential_fingerprints: BTreeMap<String, String>,
+    /// Where the caller's harness sends the calls of each provider that it states one for:
+    /// [`crate::model_execution::provider_address::NOT_MOVED`], or an address, which can hold a secret.
+    pub provider_addresses: BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for RouteIdentity {
@@ -135,6 +138,7 @@ impl std::fmt::Debug for RouteIdentity {
                 "credential_fingerprints",
                 &self.credential_fingerprints.len(),
             )
+            .field("provider_addresses", &self.provider_addresses.len())
             .finish()
     }
 }
@@ -155,6 +159,28 @@ pub enum CredentialDifference {
 
 /// The providers for which a route and the host do not hold the same credential. An empty map means that no provider differs.
 pub type CredentialDifferences = BTreeMap<&'static str, CredentialDifference>;
+
+/// How the entry of `identity.provider_addresses` that a route brings for a provider stands to the one that the host keeps
+/// for the route's harness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddressDifference {
+    /// The route brings no entry, whether the host keeps one or not.
+    AbsentOnRoute,
+    /// The route brings another entry than the one that the host keeps.
+    Differs,
+}
+
+/// The providers for which a route's entry is missing or is not the kept one. An empty map does not say that the host
+/// keeps an entry.
+pub type AddressDifferences = BTreeMap<&'static str, AddressDifference>;
+
+/// What the host found when it compared what a route shows with its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteDifferences {
+    pub credentials: CredentialDifferences,
+    pub addresses: AddressDifferences,
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum BindOutcome {
@@ -799,11 +825,11 @@ pub trait HostHandler: Send + Sync + 'static {
         async { Ok(()) }
     }
 
-    /// Compares the credentials that `identity` claims with the host's, for the answer to its `route.open`.
-    /// `None` means that the host compares no credentials for the route's harness. The host asks behind an accepted
-    /// bind alone: the first claim for a provider that the host holds no credential for is remembered, and a route that
-    /// was refused must not set it.
-    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+    /// Compares the credentials that `identity` claims, and the addresses that it states, with the host's, for the answer
+    /// to its `route.open`. `None` means that the host compares nothing for the route's harness. The host asks behind an
+    /// accepted bind alone: the first claim for a provider that the host holds no credential for is remembered, and so is
+    /// the first address under the host's own claim or under that one, and a route that was refused must set neither.
+    fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
         None
     }
 
