@@ -889,8 +889,9 @@ A seeding statement is one JSON object:
   them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
-  same project in the same store prints what its first send printed and names no newer head: any other `retire` or
-  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
+  same project in the same store prints what its first send printed, unless the memory it wrote was erased since, and
+  names no newer head: any other `retire` or `correct` that names such an older print is refused, with `not_found` or
+  `operation_key_reused`. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
   with `not_found`, and no answer there tells whether the first send took effect.
@@ -1220,9 +1221,9 @@ was shown it keeps it in its stored history; on OpenCode deleting that session r
 command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
-rejected the erased one. A write that stored the memory or a correction of it, sent again behind the erase, is refused
-with `operation_key_reused`, whatever it holds, so a writer that lost the answer to its first send learns that the key
-is used and not that its write was applied.
+rejected the erased one. A write of the memory that is sent again behind the erase is refused with
+`operation_key_reused`, whatever it holds, so a writer that lost the answer to its first send learns that the key is
+used and not that its write was applied.
 
 ## Configuration
 
