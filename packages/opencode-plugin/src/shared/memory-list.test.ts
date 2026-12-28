@@ -721,6 +721,21 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("finds a row by a word typed with a combining mark where the row holds it composed", async () => {
+        const h = harness();
+        const [composed, decomposed] = ["t\u00e2che", "ta\u0302che"];
+        h.capture(1, `User stated: Chaque ${composed} passe par la file.`, false);
+        h.capture(2, "User stated: Keep each table under one owner.", false);
+        for (const word of [composed, decomposed]) {
+            expect(ids(await h.list(`list ${word}`))).toEqual([id(1)]);
+        }
+        // A stored text is not composed, so neither form finds this one.
+        h.capture(3, `User stated: Une ${decomposed} par personne.`, false);
+        for (const word of [composed, decomposed]) {
+            expect(ids(await h.list(`list ${word}`))).toEqual([id(1)]);
+        }
+    });
+
     test("looks for words in what a rejected approach's line shows, and not in its stored field names", async () => {
         const h = harness();
         h.kernel.seedDecision({

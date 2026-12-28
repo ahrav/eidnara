@@ -10,6 +10,7 @@
 //! [`ranking`] makes one list of the two. Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
@@ -23,6 +24,7 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
+use unicode_normalization::UnicodeNormalization as _;
 
 use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN};
@@ -55,16 +57,32 @@ const STOP_WORDS: [&str; 32] = [
     "this", "to", "was", "will", "with",
 ];
 
-/// The one string whose terms a Find's scan counts and asks its pages for: the terms of `query` that are no word of
-/// [`STOP_WORDS`], joined by spaces. It is `query` itself where no such term stands, so the list leaves no query
-/// without a term, and where the joined terms pass [`MAX_QUERY_BYTES`], which lowering can make of a shorter query and
-/// the daemon's read refuses.
+/// `query` in Unicode's Normalization Form C, so a word typed with a combining mark has the terms of the word typed
+/// with one character for the letter and its mark. A query of ASCII is in that form already, and one whose form passes
+/// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent.
+fn composed(query: &str) -> Cow<'_, str> {
+    if query.is_ascii() {
+        return Cow::Borrowed(query);
+    }
+    let composed: String = query.nfc().collect();
+    if composed.len() > MAX_QUERY_BYTES {
+        Cow::Borrowed(query)
+    } else {
+        Cow::Owned(composed)
+    }
+}
+
+/// The one string whose terms a Find's scan counts and asks its pages for: the terms of the [`composed`] query that are
+/// no word of [`STOP_WORDS`], joined by spaces. It is the composed query itself where no such term stands, so the list
+/// leaves no query without a term, and where the joined terms pass [`MAX_QUERY_BYTES`], which lowering can make of a
+/// shorter query and the daemon's read refuses.
 fn scan_query(query: &str) -> String {
-    let mut terms = query_terms(query);
+    let query = composed(query);
+    let mut terms = query_terms(&query);
     terms.retain(|term| !STOP_WORDS.contains(&term.as_str()));
     let kept = terms.join(" ");
     if kept.is_empty() || kept.len() > MAX_QUERY_BYTES {
-        query.to_owned()
+        query.into_owned()
     } else {
         kept
     }

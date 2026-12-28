@@ -67,6 +67,13 @@ export function describeQueryBoundsViolation(detail: QueryBoundsDetail): string 
     }
 }
 
+const OUTSIDE_ASCII = /\P{ASCII}/u;
+
+/** `text` in Unicode's Normalization Form C, so a word typed with a combining mark equals the word typed with one character for the letter and its mark. ASCII text is in that form already. */
+export function composed(text: string): string {
+    return OUTSIDE_ASCII.test(text) ? text.normalize("NFC") : text;
+}
+
 /**
  * Runs of letters, digits, and underscores are operands; every other character separates them.
  * `QUERY_OPERAND_SEPARATOR` is a coarse pre-check, not the daemon's atom rule.

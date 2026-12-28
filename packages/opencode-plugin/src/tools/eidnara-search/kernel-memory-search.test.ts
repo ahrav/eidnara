@@ -1995,3 +1995,58 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         expect(at(NOW + 5_000)).toEqual([unlabeled]);
     });
 });
+
+/** `tâche` with one character for the letter and its mark, and with the letter and a combining mark. */
+const COMPOSED = "t\u00e2che";
+const DECOMPOSED = "ta\u0302che";
+
+describe("searchKernelMemoryRows for a word that Unicode writes in two forms", () => {
+    const rowsOf = (...summaries: string[]) =>
+        summaries.map((summary, index) =>
+            readRow({
+                objectId: `mem_${index.toString(16).padStart(32, "0")}`,
+                decisionKind: "PROJECT_RULES",
+                summary,
+                seq: index + 1,
+            }),
+        );
+    /** The places in `rows` of the rows that a search for `query` finds. */
+    const found = (rows: ReadRow[], query: string) =>
+        (searchKernelMemoryRows({ rows, query, limit: 32 }) ?? [])
+            .map((hit) => rows.findIndex((row) => row.object.object_id === hit.objectId))
+            .sort((left, right) => left - right);
+
+    test("a word typed with a combining mark finds the row that holds it composed and no other", () => {
+        // Each English rule holds `ta`, the piece that a cut at the mark leaves ahead of it.
+        const rows = rowsOf(
+            `Chaque ${COMPOSED} longue passe par la file.`,
+            "Start the server from the root.",
+            "Keep each table under one owner.",
+            "Tag a release on Tuesday.",
+            "Stage every migration first.",
+            "Take a backup ahead of a move.",
+            "Detail each alert in the runbook.",
+            "Obtain a review from the owner.",
+            "Retain the logs for a month.",
+            "Mount the metadata volume read only.",
+            "State the reason in the commit.",
+        );
+        for (const query of [COMPOSED, DECOMPOSED]) expect(found(rows, query)).toEqual([0]);
+    });
+
+    test("a row that holds the word with a combining mark is not composed, so neither form finds it", () => {
+        const rows = rowsOf(`Une ${DECOMPOSED} par personne.`);
+        for (const query of [COMPOSED, DECOMPOSED]) expect(found(rows, query)).toEqual([]);
+    });
+
+    test("a word with a letter that Form C takes apart is cut at the letter's mark", () => {
+        const rows = rowsOf(
+            "\u0958\u0932\u092e one",
+            "\u0932\u092e two",
+            "\ufb2a\u05dc\u05d5\u05dd three",
+            "\u05dc\u05d5\u05dd four",
+        );
+        expect(found(rows, "\u0958\u0932\u092e")).toEqual([0, 1]);
+        expect(found(rows, "\ufb2a\u05dc\u05d5\u05dd")).toEqual([2, 3]);
+    });
+});

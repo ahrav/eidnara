@@ -20,6 +20,8 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::host_records::{self, find_both, hosted, of_both};
+use super::label::{read, read_request};
 use super::matching::memories;
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
@@ -949,4 +951,112 @@ async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
         decoded(&first),
         found(newest_first[..1].to_vec(), complete())
     );
+}
+
+/// `tâche` with one character for the letter and its mark, and with the letter and a combining mark.
+const COMPOSED: &str = "t\u{e2}che";
+const DECOMPOSED: &str = "ta\u{302}che";
+
+/// Seeds each of `texts` in `ws-alpha`, the first as the oldest.
+async fn rows(daemon: &Daemon, texts: &[&str]) -> Vec<Written> {
+    let mut written = Vec::with_capacity(texts.len());
+    for (index, text) in texts.iter().enumerate() {
+        written.push(seeded(daemon, "ws-alpha", &put(&format!("row-{index}"), text)).await);
+    }
+    written
+}
+
+/// One rule holds the word composed, and ten newer ones hold `ta`, the piece that a cut at the mark leaves ahead of it.
+/// Under each version the word finds the one rule, however it is typed. A gateway that cuts the query at the mark, or
+/// one that leaves it to the daemon to compose, answers the ten too.
+#[tokio::test]
+async fn a_word_typed_with_a_combining_mark_finds_the_row_that_holds_it_composed_and_no_other() {
+    let daemon = Daemon::start().await;
+    let french = format!("Chaque {COMPOSED} longue passe par la file.");
+    let texts = [
+        french.as_str(),
+        "Start the server from the root.",
+        "Keep each table under one owner.",
+        "Tag a release on Tuesday.",
+        "Stage every migration first.",
+        "Take a backup ahead of a move.",
+        "Detail each alert in the runbook.",
+        "Obtain a review from the owner.",
+        "Retain the logs for a month.",
+        "Mount the metadata volume read only.",
+        "State the reason in the commit.",
+    ];
+    let written = rows(&daemon, &texts).await;
+    let only = found(vec![result(&written[0].object_id, 1)], complete());
+    for version in [1, 2] {
+        let mut gateway = frozen(&daemon);
+        let request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+        let handle = handle_of(&gateway.bind(&request).await);
+        for query in [COMPOSED, DECOMPOSED] {
+            let answer = find(&gateway, &find_request(&handle, query, 20)).await;
+            assert_eq!(decoded(&answer), only, "version {version}, {query:?}");
+        }
+        gateway.close().await;
+    }
+}
+
+/// No row and no candidate is composed: one that holds the word with a combining mark is no result of it, however the
+/// query is typed, and Read answers the row as it was written. A build that composes a row where it is written or
+/// matched, or a field of a candidate, answers one more result.
+#[tokio::test]
+async fn a_row_and_a_candidate_that_hold_a_word_with_a_combining_mark_are_not_found_by_it() {
+    let daemon = Daemon::start().await;
+    let text = format!("Une {DECOMPOSED} par personne.");
+    let written = seeded(&daemon, "ws-alpha", &put("decomposed", &text)).await;
+    let mut gateway = frozen(&daemon);
+    let bind = of_both(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let handle = handle_of(&gateway.bind(&bind).await);
+    let (composed, decomposed) = (format!("la {COMPOSED}"), format!("la {DECOMPOSED}"));
+    for query in [COMPOSED, DECOMPOSED] {
+        let request = find_both(&handle, query, &composed, &decomposed);
+        let results = decoded(&find(&gateway, &request).await);
+        assert_eq!(
+            results,
+            host_records::answer(vec![hosted("strong")]),
+            "{query:?}"
+        );
+    }
+    let stored = read(&gateway, &read_request(&handle, &written.object_id, 1)).await;
+    let content = decoded(&stored);
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], text, "{content}");
+}
+
+/// The limit of a letter that Form C takes apart. The mark of U+0958 is no part of a term, so `क़लम` is cut behind its
+/// first letter and finds the row that holds `लम` alone too. The mark of U+FB2A is part of one, so `שׁלום` stays whole: it
+/// finds the row that holds the letter and its mark, and neither the row that holds U+FB2A nor the one that holds `לום`
+/// alone. The last query takes 5,460 bytes in Form C, which the daemon refuses, and is answered.
+#[tokio::test]
+async fn a_letter_that_form_c_takes_apart_is_answered_as_the_terms_of_its_form() {
+    let daemon = Daemon::start().await;
+    let texts = [
+        "\u{958}\u{932}\u{92e} one",
+        "\u{932}\u{92e} two",
+        "\u{fb2a}\u{5dc}\u{5d5}\u{5dd} three",
+        "\u{5e9}\u{5c1}\u{5dc}\u{5d5}\u{5dd} four",
+        "\u{5dc}\u{5d5}\u{5dd} five",
+    ];
+    let written = rows(&daemon, &texts).await;
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let long = "\u{fb2a}".repeat(1_365);
+    assert_eq!(long.len(), 4_095);
+    for (query, answered) in [
+        ("\u{958}\u{932}\u{92e}", &[1, 0][..]),
+        ("\u{fb2a}\u{5dc}\u{5d5}\u{5dd}", &[3]),
+        (&long, &[]),
+    ] {
+        let results = (answered.iter()).map(|index: &usize| result(&written[*index].object_id, 1));
+        let answer = find(&gateway, &find_request(&handle, query, 10)).await;
+        assert_eq!(
+            decoded(&answer),
+            found(results.collect(), complete()),
+            "{query:?}"
+        );
+    }
 }

@@ -28,6 +28,7 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
 import {
+    composed,
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
     parseObjectIdQuery,
@@ -188,10 +189,12 @@ export interface SnapshotWords {
     readonly total: number;
 }
 
-/** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
+/** Prepare one word list for every page and the final rank, from the composed query; count distinct terms before the cap. */
 export function prepareSnapshotWords(query: string): SnapshotWords {
     const all = [
-        ...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2)),
+        ...new Set(
+            splitQueryOperands(composed(query).toLowerCase()).filter((term) => term.length >= 2),
+        ),
     ];
     return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length };
 }

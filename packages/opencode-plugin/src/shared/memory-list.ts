@@ -6,6 +6,7 @@
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
+import { composed } from "../tools/eidnara-search/bounds";
 import {
     type KernelMemorySearchResult,
     memoryResultFromRow,
@@ -67,13 +68,13 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 export interface MemoryListRequest {
     /** Counted from 1. A page past the last one shows the last. */
     page: number;
-    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
+    /** Search terms are composed, lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
 /** The bare command and `list [<page>|<words>]`; `undefined` for the command's other form. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
-    const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
+    const [first = "", ...rest] = composed(raw).trim().toLowerCase().split(/\s+/);
     if (first !== "" && first !== LIST_WORD) return undefined;
     const [page = ""] = rest;
     if (rest.length === 1 && /^\d+$/.test(page)) return { page: Number(page), words: [] };

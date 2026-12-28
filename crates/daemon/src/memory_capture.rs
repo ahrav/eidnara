@@ -6733,9 +6733,12 @@ fn masked_member(text: &str) -> String {
 /// [`masked_member`] leaves it, and one of an earlier build can hold it as typed. The store can have masked what is said
 /// again before it is read. The mask of a masked text can differ from it, so each is held against the other as it stands
 /// too. A withheld member is the placeholder, which a text equals only where its own scan fails.
+///
+/// Each comparison is of the composed texts, behind the mask, so a value is masked in the form it was typed in.
 fn is_same_member(stored: &str, said: &str) -> bool {
     let [held, told] = [stored, said].map(masked_member);
-    held == told || held == said || stored == told
+    let same = |one: &str, other: &str| composed(one) == composed(other);
+    same(&held, &told) || same(&held, said) || same(stored, &told)
 }
 
 /// The rationale of a capture row, which the Kernel's redaction leaves as it is: that pass reads the serialized record
@@ -6783,7 +6786,7 @@ pub(crate) struct ReviewedSentence<'a> {
 /// review can write, looked up as capture looks up a statement it approves.
 #[derive(Default)]
 pub(crate) struct ReviewedTexts {
-    texts: Vec<String>,
+    texts: HashSet<String>,
     records: StatementRecords,
 }
 
@@ -6802,17 +6805,14 @@ impl ReviewedTexts {
         sentences: impl Iterator<Item = &'a str>,
         statement_scan: Duration,
     ) -> Result<Self, kernel::KernelError> {
-        let texts: Vec<String> = sentences
-            .map(|text| statement_text(text).to_owned())
+        let texts = sentences
+            .map(|text| statement_text(text).into_owned())
             .collect();
         let time = PublicationTime {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan,
         };
-        let records = {
-            let keys = texts.iter().map(String::as_str).collect();
-            recorded_statements(kernel, project, &keys, time)?
-        };
+        let records = recorded_statements(kernel, project, &texts, time)?;
         Ok(Self { texts, records })
     }
 
@@ -6831,10 +6831,9 @@ impl ReviewedTexts {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan: STATEMENT_SCAN,
         };
-        let keys = self.texts.iter().map(String::as_str).collect();
         let reread = self
             .records
-            .behind(envelope, kernel, project, &keys, time)?;
+            .behind(envelope, kernel, project, &self.texts, time)?;
         let records = reread.as_ref().unwrap_or(&self.records);
         let found = restated(
             envelope,
@@ -7108,12 +7107,26 @@ fn contest_statements(
 
 /// A stored statement's quotation for comparison: without its attribution
 /// label, edge whitespace, and closing marks of [`STATEMENT_ENDS`], with the
-/// whitespace before those marks.
-pub(super) fn statement_text(text: &str) -> &str {
-    unattributed(text)
-        .trim()
-        .trim_end_matches(STATEMENT_ENDS)
-        .trim_end()
+/// whitespace before those marks, and [`composed`].
+pub(super) fn statement_text(text: &str) -> std::borrow::Cow<'_, str> {
+    composed(
+        unattributed(text)
+            .trim()
+            .trim_end_matches(STATEMENT_ENDS)
+            .trim_end(),
+    )
+}
+
+/// `text` in Unicode's Normalization Form C, so a text typed with combining
+/// marks equals its twin typed without them. It is for comparison alone and is
+/// stored nowhere.
+fn composed(text: &str) -> std::borrow::Cow<'_, str> {
+    use unicode_normalization::UnicodeNormalization as _;
+    if text.is_ascii() {
+        text.into()
+    } else {
+        text.nfc().collect()
+    }
 }
 
 /// Whether the Kernel serves live memory `target` as an approved fact, the
@@ -7149,7 +7162,9 @@ fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     );
     quotes_a_user_message(&held.payload.summary)
         && (capture_source(held).quote).is_some_and(|stored| is_same_member(&stored, quote))
-        && (text.trim_start().starts_with(&*said) || text.trim_start().starts_with(&*served(&said)))
+        && [composed(&said), composed(&served(&said))]
+            .iter()
+            .any(|said| composed(text.trim_start()).starts_with(&**said))
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -7208,12 +7223,12 @@ impl PublicationTime {
 
 /// The texts the commit of `output` looks up: each checked statement's
 /// [`statement_text`]. A plan of another version writes nothing and has none.
-fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
+fn checked_texts(output: &PreparedCapture) -> HashSet<String> {
     output
         .memories
         .iter()
         .filter(|memory| output.version == CAPTURE_PLAN_VERSION && is_checked_statement(memory))
-        .map(|memory| statement_text(&memory.content))
+        .map(|memory| statement_text(&memory.content).into_owned())
         .collect()
 }
 
@@ -7225,7 +7240,7 @@ fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
 fn recorded_statements(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
-    keys: &HashSet<&str>,
+    keys: &HashSet<String>,
     time: PublicationTime,
 ) -> Result<StatementRecords, kernel::KernelError> {
     if keys.is_empty() {
@@ -7249,7 +7264,7 @@ impl StatementRecords {
         as_of: i64,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<String>,
         time: PublicationTime,
     ) -> Result<Self, kernel::KernelError> {
         let Some((seen, incarnation)) = self.snapshot else {
@@ -7274,7 +7289,7 @@ impl StatementRecords {
         envelope: &kernel::Envelope<'_>,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<String>,
         time: PublicationTime,
     ) -> Result<Option<Self>, kernel::KernelError> {
         let tip = envelope.commit_seq() - 1;
@@ -7300,7 +7315,7 @@ impl StatementRecords {
         after: i64,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<String>,
         time: PublicationTime,
     ) -> Result<Self, kernel::KernelError> {
         #[derive(Deserialize)]
@@ -7324,7 +7339,7 @@ impl StatementRecords {
             |payload| {
                 let matched = serde_json::from_slice::<Stored<'_>>(payload)
                     .map_or(true, |stored| {
-                        keys.contains(statement_text(&stored.summary))
+                        keys.contains(&*statement_text(&stored.summary))
                     });
                 matches += usize::from(matched);
                 matched && matches <= MATCHED_RECORDS
@@ -7368,10 +7383,10 @@ impl StatementRecords {
                     continue;
                 };
                 let key = statement_text(&decision.payload.summary);
-                if !keys.contains(key) {
+                if !keys.contains(&*key) {
                     continue;
                 }
-                let recorded = self.by_key.entry(key.to_owned()).or_default();
+                let recorded = self.by_key.entry(key.into_owned()).or_default();
                 let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
                     .ok()
                     .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
@@ -7409,7 +7424,7 @@ fn restated(
     (content, lead): (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let recorded = records.by_key.get(statement_text(content));
+    let recorded = records.by_key.get(&*statement_text(content));
     let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
     let mut cut = records.cut;
     let mut rejected = None;
@@ -17076,6 +17091,33 @@ mod tests {
         );
     }
 
+    /// A word can hold one character for a letter and its mark, or the letter and a combining mark. A rule said again in
+    /// the other form writes no row, whichever form is stored, and the stored text keeps its bytes. A comparison of the
+    /// bytes writes a second one.
+    #[test]
+    fn a_rule_said_again_in_the_other_unicode_form_is_stored_once() {
+        let forms =
+            ["t\u{e2}che", "ta\u{302}che"].map(|word| format!("Chaque {word} passe par la file."));
+        for (stored, twin) in [(&forms[0], &forms[1]), (&forms[1], &forms[0])] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (first, plan) = stated_job("job-first", std::slice::from_ref(stored));
+            assert_eq!(publish_plan(&kernel, &project, &first, &plan).result, "1");
+            let (mut second, plan) = stated_job("job-second", std::slice::from_ref(twin));
+            second.session_id = "another-session".into();
+            let receipt = publish_plan(&kernel, &project, &second, &plan);
+            assert_eq!(receipt.result, "0", "{twin:?} behind {stored:?}");
+            assert_eq!(
+                searched_rows(&kernel, &project),
+                [(
+                    format!("{USER_STATED}: {stored}"),
+                    kernel::SurfaceVisibility::Visible
+                )],
+            );
+        }
+    }
+
     #[test]
     fn a_statement_the_user_rejected_is_stored_rejected_when_stated_again() {
         let dir = tempfile::tempdir().unwrap();
@@ -22945,6 +22987,41 @@ mod tests {
         let withheld = Some("<REDACTED:secret>");
         assert!(is_same_statement((text, withheld), text, Some(&long)));
         assert!(!is_same_statement((text, withheld), text, Some(&lead)));
+    }
+
+    /// The words of a rule can be ASCII while its lead is not, and a request is known by the row it names. Each is said
+    /// again in the other Unicode form and writes no row, whichever form is stored; another lead and another request
+    /// each write one. A comparison of the bytes of the lead, of the recorded quotation or of the row's text writes a
+    /// second row.
+    #[test]
+    fn a_lead_and_a_request_said_again_in_the_other_unicode_form_write_no_row() {
+        let forms = ["t\u{e2}che", "ta\u{302}che"];
+        for (stored, twin) in [(forms[0], forms[1]), (forms[1], forms[0])] {
+            let records = Records::open();
+            let under = |lead: String| {
+                let said = CapturedMemory {
+                    lead: Some(lead),
+                    stands_alone: true,
+                    ..memory("Rotate it every Friday.")
+                };
+                writes_a_row(&records, said).is_some()
+            };
+            assert!(under(format!("Pour chaque {stored}:")));
+            assert!(!under(format!("Pour chaque {twin}:")), "{twin:?}");
+            assert!(under("Pour chaque tache:".to_owned()));
+
+            let request = |quote: String, names: Option<&String>| CapturedMemory {
+                lifetime: Some(Lifetime::Request),
+                duplicate_of: names.cloned(),
+                ..memory(&quote)
+            };
+            let first = writes_a_row(&records, request(format!("Ferme la {stored}."), None));
+            let first = first.expect("the request is stored");
+            let again = request(format!("Ferme la {twin}."), Some(&first));
+            assert_eq!(writes_a_row(&records, again), None, "{twin:?}");
+            let other = request("Ferme la tache.".to_owned(), Some(&first));
+            assert!(writes_a_row(&records, other).is_some());
+        }
     }
 
     #[test]

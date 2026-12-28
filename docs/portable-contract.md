@@ -1443,6 +1443,14 @@ says so.
   more distinct terms stands first; of records that hold equally many, memories stand first, the newest first; of two
   candidates that hold equally many, the one whose key is lower in byte order. Under version 1 the order of the
   request's `sources` and `candidates` plays no part.
+- A query in Unicode's Normalization Form C. The build brings a query that holds a character outside ASCII into that
+  form and then takes from it the terms that the section above names, in place of taking them from the query as it is
+  sent, so a word typed with a combining mark gives the terms that the same word gives where it is typed with the one
+  character for the letter and its mark. A query that takes more than 4,096 bytes in that form gives its terms as it is
+  sent. The terms are those for the records of `memory` and for candidates alike. No text of a record and no field of a
+  candidate is brought into that form: one that holds a word with a combining mark, where Form C has one character for
+  the two, is not found by that word, however the query is typed, and one that holds a character that Form C replaces
+  can be missed by a query that holds the same character. The pinned build takes the terms of the query as it is sent.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
 - A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least

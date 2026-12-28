@@ -26,6 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::held::fixture as fixture_set;
 use super::{after_last, bind_request, handle_of, served};
 
 #[path = "host_records_scripted.rs"]
@@ -755,6 +756,10 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     );
 }
 
+/// The 32 words of the contract's sentence, written out here as the document lists them, around `notes`.
+const LISTED: &str = "an and are as at be but by for if in into is it no not notes of on or such that the their then \
+                      there these they this to was will with";
+
 /// A Find counts and asks with the terms of its query that are no stop word, where another term stands. The newest of
 /// three memories holds `the` alone, and inside `then` too; of `the notes` it is no result, and the two that hold
 /// `notes` are, the newer first, where a count of both terms leads with the oldest, which holds both, and answers all
@@ -783,14 +788,11 @@ async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
     assert_eq!(past["the ".len()..].to_lowercase().len(), 4_097);
     let unlisted = format!("notes {}", "Ⱥ".repeat(2_045));
     assert_eq!(unlisted.len(), 4_096);
-    // The 32 words of the contract's sentence, written out here as the document lists them, around `notes`.
-    let listed = "an and are as at be but by for if in into is it no not notes of on or such that the their then \
-                  there these they this to was will with";
     let whole = "theory main store here int notes";
     for (query, kept, asked) in [
         ("the notes", ["m-8", "m-7"], "notes"),
         ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
-        (listed, ["m-8", "m-7"], "notes"),
+        (LISTED, ["m-8", "m-7"], "notes"),
         (whole, ["m-8", "m-7"], whole),
         ("the", ["m-9", "m-7"], "the"),
         ("is the", ["m-7", "m-9"], "is the"),
@@ -853,6 +855,109 @@ async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
         fixture.calls(),
         [Call::Read(None, asks("zebra", 512), limit_ms(1000))]
     );
+}
+
+/// What the page of a Find for `query`, which is ASCII and does not hold `notes`, is asked for by the contract's
+/// sentence, worked on its bytes without the gateway's crates; `None` where the query has no term.
+fn asked_of_ascii(query: &str) -> Option<String> {
+    let lowered = query.to_ascii_lowercase();
+    let mut terms: Vec<&str> = Vec::new();
+    for piece in lowered.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+        if piece.len() >= 2 && !terms.contains(&piece) {
+            terms.push(piece);
+        }
+    }
+    if terms.is_empty() {
+        return None;
+    }
+    terms.retain(|term| !LISTED.split(' ').any(|listed| listed == *term));
+    Some(if terms.is_empty() {
+        query.to_owned()
+    } else {
+        terms.join(" ")
+    })
+}
+
+/// The string of the page that a Find of `query` asks for, or `None` where it asks for none.
+async fn asked_with(
+    fixture: &Fixture,
+    handle: &str,
+    query: &str,
+    asks_a_page: bool,
+) -> Option<String> {
+    if asks_a_page {
+        fixture.script(vec![read(0, page(vec![], false))]);
+    }
+    let found = fixture.find(&find_request(handle, query, 10, 1000)).await;
+    assert_eq!(found, answer(vec![], complete()), "{query:?}");
+    let mut pages = fixture.calls().into_iter().filter_map(|call| match call {
+        Call::Read(_, (_, asked, _), _) => Some(asked),
+        _ => None,
+    });
+    let asked = pages.next();
+    assert_eq!(pages.next(), None, "{query:?}");
+    asked
+}
+
+/// The page of a Find is asked for the string it was for each query of ASCII of the vectors that the plugins share and
+/// for each question of the search fixture. A gateway whose composing step changes one fails.
+#[tokio::test]
+async fn a_query_of_ascii_is_asked_with_the_terms_it_had() {
+    let vectors = include_str!("../../../portable-contract/tests/fixtures/plugin-parity.json");
+    let vectors: Value = serde_json::from_str(vectors).unwrap();
+    let shared = ["terms", "search"].into_iter().flat_map(|pair| {
+        let vectors = vectors[pair].as_array().unwrap().iter();
+        vectors.map(|vector| vector["query"].as_str().unwrap().to_owned())
+    });
+    let (_, questions) = fixture_set();
+    let questions = questions.into_iter().map(|(question, _)| question);
+    let queries: Vec<String> = shared
+        .chain(questions)
+        .filter(|query| query.is_ascii())
+        .collect();
+    assert!(queries.len() > 24, "{} queries", queries.len());
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    for query in queries {
+        let wanted = asked_of_ascii(&query);
+        let asked = asked_with(&fixture, &handle, &query, wanted.is_some()).await;
+        assert_eq!(asked, wanted, "{query:?}");
+    }
+}
+
+/// The page of a Find is asked for the terms of the query's Form C, also where that form takes just the query's byte
+/// bound. One byte past it, and for 1,365 letters that the form takes apart, the page is asked for the terms of the
+/// query as it is sent. Where the terms pass the bound once lowered, it is asked for the composed query as it stands.
+#[tokio::test]
+async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    // U+FB2A takes three bytes, and the letter and the mark it is taken apart to take four.
+    let (one, apart) = ("\u{fb2a}", "\u{5e9}\u{5c1}");
+    let edge = format!("{}a\u{302}a\u{302}", one.repeat(1_023));
+    let edge_asked = format!("{}\u{e2}\u{e2}", apart.repeat(1_023));
+    assert_eq!(edge_asked.len(), 4_096);
+    let past = format!("{edge}x");
+    let past_asked = format!("{}a", one.repeat(1_023));
+    let long = one.repeat(1_365);
+    assert_eq!((long.len(), apart.repeat(1_365).len()), (4_095, 5_460));
+    let lowered = format!("TA\u{302}CHE {}", "Ⱥ".repeat(2_044));
+    let lowered_asked = format!("T\u{c2}CHE {}", "Ⱥ".repeat(2_044));
+    for (query, wanted) in [
+        ("la TA\u{302}CHE", "la t\u{e2}che"),
+        (&edge, &edge_asked),
+        (&past, &past_asked),
+        (&long, &long),
+        (&lowered, &lowered_asked),
+    ] {
+        let asked = asked_with(&fixture, &handle, query, true).await;
+        assert_eq!(
+            asked.as_deref(),
+            Some(wanted),
+            "{} bytes of query",
+            query.len()
+        );
+    }
 }
 
 /// `body`, a page, with `count` as its member `member`, `ranked` or `ranked_at_most`.

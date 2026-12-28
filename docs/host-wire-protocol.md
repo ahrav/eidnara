@@ -1902,8 +1902,9 @@ quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation can name the fact of its own
 delivery class (below) that holds the widened text word for word, up to its
 attribution label, edge whitespace, and closing end marks (in each comparison
-of two stored texts the whitespace before those marks goes with them). If no
-such copy exists, the original `duplicate_of` target still decides whether
+of two stored texts the whitespace before those marks goes with them, and the
+two are compared in Unicode's Normalization Form C). If no such copy exists,
+the original `duplicate_of` target still decides whether
 the widened text can be stored beside it under the rule for another text
 (below). The whole sentence can say the opposite of the clause the extractor
 matched, but widening alone does not let older words stand beside a correction.
