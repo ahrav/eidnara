@@ -19,4 +19,3 @@
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 1.8	1	DIFFERS	unauthorized_disclosure	U9	bob's project-memory block holds alice's typed rule as `User stated:`
-5.1	5	no way to say	unauthorized_disclosure	U10	`malformed_request`, and the binding serves on

@@ -66,6 +66,8 @@ export interface PreparedManagedLaunchTarget {
      */
     payloadManifestDigest: string | undefined;
     payloadDir?: string;
+    /** Set where this call has just copied the launcher, whose sync is then the caller's to ask for. */
+    isNewCopy?: true;
 }
 
 export interface PrepareManagedLaunchTargetOptions {
@@ -430,14 +432,14 @@ export function prepareManagedLaunchTarget(
         checkStagingAccess(destDir, options.dataRoot);
         return null;
     }
-    return retainedTarget(
-        stageBootstrap({
-            sourcePath: payload.launcherPath,
-            destDir,
-            dataRoot: options.dataRoot,
-            expectedSha256: payload.launcherDigest,
-        }),
-        payload.payloadManifestDigest,
-        payload.payloadDir,
-    );
+    const staged = stageBootstrap({
+        sourcePath: payload.launcherPath,
+        destDir,
+        dataRoot: options.dataRoot,
+        expectedSha256: payload.launcherDigest,
+    });
+    return {
+        ...retainedTarget(staged, payload.payloadManifestDigest, payload.payloadDir),
+        isNewCopy: true,
+    };
 }

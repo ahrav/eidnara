@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -29,6 +30,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
+import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
@@ -45,6 +47,7 @@ import {
     isolateEnv,
 } from "./testing/plugin-server";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "./testing/rpc-websocket";
+import { movedTurnClock, noNoticeWaits } from "./testing/turn-clock";
 
 const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
@@ -218,10 +221,13 @@ describe("automatic startup notices", () => {
         logWarnSpy = spyOn(logger.log, "warn");
         logErrorSpy = spyOn(logger.log, "error");
         __ignoredNotificationTest.setMidTurnDetector(() => false);
+        // A test of the turns gives them a clock of its own.
+        noNoticeWaits();
     });
 
     afterEach(() => {
         jest.useRealTimers();
+        __blankScreenForTest();
         for (const ws of sockets.splice(0)) ws.close();
         rpcStartSpy.mockRestore();
         lazyStartSpy.mockRestore();
@@ -643,8 +649,9 @@ describe("automatic startup notices", () => {
             );
             disconnect();
 
+            // What did not start comes ahead of what a route was answered with.
             const first = await tui(directory, "ses_A");
-            expect(toasts(first.notifications)).toEqual(expected);
+            expect(toasts(first.notifications)).toEqual(expected.toReversed());
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
         } finally {
@@ -774,6 +781,96 @@ describe("automatic startup notices", () => {
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a notice of a route waits for the one before it, and a refused start does not", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        const shown: string[] = [];
+        const send = ({ payload }: RpcNotification) => shown.push(String(payload.title)) > 0;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        const { move } = movedTurnClock();
+        holdScreen();
+        const [route, off] = ["⚠️ Eidnara's daemon does less for this session", REFUSAL_TITLE];
+        /** Each has the screen for twenty seconds. */
+        const comeInTurn = async (before: string[], titles: string[]) => {
+            await move(19_999);
+            expect(shown).toEqual(before);
+            await move(1);
+            expect(shown).toEqual(titles);
+        };
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            const handoff = handoffSpy.mock.calls.at(-1)?.[0];
+            if (!answered || !handoff) throw new Error("the plugin listens to no route answer");
+            // Both are held for the first terminal, which says hello.
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(1));
+            refuseStart("internal_error", "report_bug");
+            handoff(send);
+            // Another notice has the screen, and the daemon that did not start waits for none.
+            expect(shown).toEqual([off]);
+            await comeInTurn([off], [off, route]);
+
+            registerNotificationSink({ sessionId: SESSION_ID, protocol: 2, send });
+            refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
+            expect(shown).toEqual([off, route, off]);
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
+            await comeInTurn([off, route, off], [off, route, off, route]);
+        } finally {
+            clientSpy.mockRestore();
+            handoffSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("the word that the summarizer is off counts as told when its turn has come, and not before", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "openai/gpt-6", disable: true } }),
+        );
+        const titles: string[] = [];
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: ({ payload }) => titles.push(String(payload.title)) > 0,
+        });
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const hooks = await server({ directory, client });
+        const file = join(getEidnaraStorageDir(), "notices", "summarizer-off-opencode");
+        try {
+            const { move } = movedTurnClock();
+            refuseStart("internal_error", "report_bug");
+            await chatMessage(hooks, SESSION_ID);
+            await move(19_999);
+            // The next start finds it untold.
+            expect([titles, existsSync(file)]).toEqual([[REFUSAL_TITLE], false]);
+            await disposeInstance(hooks, directory);
+            await move(1);
+            expect([titles, existsSync(file)]).toEqual([[REFUSAL_TITLE], false]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+        noNoticeWaits();
+        const next = await (await freshPluginServer())({
+            directory,
+            client: titledSessionClient().client,
+        });
+        try {
+            await chatMessage(next, SESSION_ID);
+            expect(titles.at(-1)).toBe("Eidnara: the summarizer is off");
+            expect(existsSync(file)).toBe(true);
+        } finally {
+            await disposeInstance(next, directory);
         }
     });
 

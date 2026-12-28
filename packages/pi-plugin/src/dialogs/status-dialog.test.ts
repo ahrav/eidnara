@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -11,9 +11,14 @@ import {
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    youngCheckoutSentence,
+} from "@eidnara/opencode/testing/checkout-tree";
+import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
+import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -35,7 +40,8 @@ const DAEMON_STATUS: RustSessionStatus = {
 const fakePi = { getAllTools: () => [] } as never;
 
 function deps(kernelClient = fakeKernelResolver().kernelClient) {
-    return { kernelClient, projectIdentity: resolveProjectIdentity(process.cwd()) };
+    const projectIdentity = resolveProjectIdentity(process.cwd());
+    return { kernelClient, projectIdentity, beginsWithMemories: true };
 }
 
 function reservedWindowContext(sessionId: string) {
@@ -383,6 +389,46 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("says that the plugin reads memory as off, also where the daemon says that capture is off", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        let settings: Partial<StatusDialogDeps> = { memoryOff };
+        const { ctx, text, reset, refresh, dispose } = renderingContext("ses-off", 120, true);
+        let isGone = true;
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
+            if (isGone) throw new Error("the daemon is gone");
+            // The root changes back while the daemon answers. The settings were asked for ahead of the reads, so
+            // this refresh tells of one project, and the next one of the other.
+            settings = { memoryOff };
+            return { ...DAEMON_STATUS, capture: "on" };
+        });
+        const projectSettings = () => settings;
+        const opened = { ...deps(), ...settings, projectSettings };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
+        try {
+            expect(text()).toContain(memoryOff);
+            expect(text()).toContain("Automatic capture is off");
+            // The plugin knows it from its own load, so a read of the daemon that fails takes nothing away.
+            reset();
+            await refresh();
+            expect(text()).toContain("HistorySummarizer: unknown");
+            expect(text()).toContain(memoryOff);
+            // The project's root changed under the open dialog, to one whose memory is on.
+            settings = {
+                offersCapture: true,
+                memoryNotice: "No model reads yet.",
+                memoryOff: undefined,
+            };
+            isGone = false;
+            reset();
+            await refresh();
+            expect(text()).toContain("Capture is on");
+            expect(text()).toContain("No model reads yet.");
+            expect(text()).not.toContain("Memory is off");
+        } finally {
+            dispose();
+        }
+    });
+
     it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
         for (const width of [60, 80, 120]) {
@@ -616,15 +662,30 @@ describe("Pi status dialog", () => {
             object_id: `mem_${"1".repeat(32)}`,
             decision_kind: "NAMING",
             summary: "One memory.",
+            labeled: false,
         });
         const { ctx, text, reset } = renderingContext(sessionId, 90);
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 1 ");
+        expect(text()).toMatch(/· memories 1 {2,}/);
         expect(fake.transport.calls[0]?.body).toMatchObject({
             surface: "explicit_search",
             gated: true,
         });
+
+        fake.kernel.seedDecision({
+            object_id: `mem_${"4".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One out of a list.",
+            labeled: true,
+        });
+        reset();
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        expect(text()).toContain("· memories 2, 1 by search alone ");
+        reset();
+        const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
+        await showStatusDialog(fakePi, ctx as never, off);
+        expect(text()).toContain("· memories 2 by search alone ");
 
         fake.transport.fileExists = false;
         reset();
@@ -643,6 +704,7 @@ describe("Pi status dialog", () => {
                 object_id: `mem_${"3".repeat(32)}`,
                 decision_kind: "NAMING",
                 summary: "One memory.",
+                labeled: false,
             });
             fake.kernel.gatedSurfaceStates.set("explicit_search", state);
             const { ctx, text } = renderingContext(sessionId, 110);
@@ -654,6 +716,26 @@ describe("Pi status dialog", () => {
                 fake.transport.calls.map((call) => (call.body as { gated: boolean }).gated),
             ).toEqual([true, false]);
         }
+    });
+
+    it("shows the whole line of the counts at the width that Pi gives the dialog", async () => {
+        const fake = fakeKernelResolver();
+        for (const n of [1, 2, 3, 4])
+            fake.kernel.seedDecision({
+                object_id: `mem_${String(n).repeat(32)}`,
+                decision_kind: "NAMING",
+                summary: `Memory ${n}.`,
+                labeled: n === 4,
+            });
+        const state = { kind: "unavailable", reason: "no_required_consumer" } as const;
+        fake.kernel.gatedSurfaceStates.set("explicit_search", state);
+        const { ctx, text } = renderingContext("ses-status-narrow", 78);
+
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        const shown = text().replace(/[│\s]+/g, " ");
+        expect(shown).toContain(
+            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+        );
     });
 
     it("forwards the command's abort signal to the memory read", async () => {
@@ -716,6 +798,34 @@ describe("Pi status dialog", () => {
         expect(detail.memoryCount).toBe(2);
     });
 
+    it("counts by one present: two anti-memories of one expiry leave the count together", () => {
+        const fake = fakeKernelResolver();
+        const expiresAt = Date.now() + 60_000;
+        const words = { trigger: "asked", rejectedStrategy: "write", rejectionReason: "no" };
+        for (const idChar of ["b", "c"]) {
+            fake.kernel.seedDecision({
+                object_id: `mem_${idChar.repeat(32)}`,
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({ ...words, expiresAt }),
+            });
+        }
+        const memory = fake.kernel.snapshot("explicit_search");
+        const ctx = fakeContext("ses-status-one-present") as never;
+        const clock = spyOn(Date, "now");
+        const counts: number[] = [];
+        try {
+            for (let before = 0; before < 40; before++) {
+                let calls = 0;
+                clock.mockImplementation(() => (calls++ < before ? expiresAt - 1 : expiresAt));
+                const read = deps(fake.kernelClient);
+                counts.push(buildPiStatusDetail(fakePi, ctx, read, "ses", memory).memoryCount);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+        expect([...new Set(counts)].sort()).toEqual([0, 2]);
+    });
+
     describe("the project of the count", () => {
         let tree: ReturnType<typeof checkoutTree>;
         beforeEach(() => {
@@ -732,9 +842,10 @@ describe("Pi status dialog", () => {
             width: number,
             projectIdentity = "git:one",
             reads: string[] = [],
+            fake = fakeKernelResolver(),
         ) {
             const { ctx, rows } = renderingContext("ses-status-project", width);
-            const { kernelClient } = fakeKernelResolver();
+            const { kernelClient } = fake;
             const recording = deps((scope) => {
                 reads.push(scope.projectRoot);
                 return kernelClient(scope);
@@ -757,6 +868,42 @@ describe("Pi status dialog", () => {
             const linked = await rowsAt(tree.belowLinked, 200);
             const root = linked.indexOf(`Memory of ${tree.linked}`);
             expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("says under the root when a young checkout was made, by its memories that can enter the block alone", async () => {
+            const fake = fakeKernelResolver();
+            const row = {
+                object_id: `mem_${"a".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Always use Bun for builds",
+                labeled: false,
+            };
+            const files = { ...row, domain_id: "named-files" };
+            fake.kernel.seedDecision({ ...files, object_id: `mem_${"f".repeat(32)}` });
+            const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
+            expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
+            expect(uncounted.join(" ")).not.toContain("This checkout was made");
+            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+                fake.kernel.seedDecision({ ...row, ...outside });
+                const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
+                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
+                expect(rows.join(" ")).not.toContain("This checkout was made");
+            }
+            fake.kernel.seedDecision(row);
+            const today = youngCheckoutSentence("today");
+            for (const [root, said] of [
+                [tree.first, today],
+                [tree.linked, `${OWN_PROJECT_SENTENCE} ${today}`],
+                [tree.plain, ""],
+            ] as const) {
+                const rows = await rowsAt(root, 78, undefined, undefined, fake);
+                const at = rows.findIndex((row) => row.startsWith("Memory of "));
+                expect(rows[at - 1]).toBe("Counts: 0 history_segments · memories 1");
+                const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+                expect(rows.slice(at + 1, next).join(" ")).toBe(said);
+                const open = () => rowsAt(root, 78, undefined, undefined, fake);
+                expect(await gitEntryReads(spyOn, root, open)).toBe(1);
+            }
         });
 
         it("wraps the sentence on a project of its own at the width of the overlay, and cuts none of it", async () => {

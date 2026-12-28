@@ -93,6 +93,32 @@ describe("collectDiagnostics plugin registration", () => {
         expect(report.tuiConfigHasPlugin).toBe(true);
     });
 
+    // Rejects a report that calls the entries missing which stand in the person's directory beside the variable's.
+    it("counts the entries of both directories where OPENCODE_CONFIG_DIR names a second one", async () => {
+        const { root, configHome, cwd } = isolatedRoot();
+        const named = join(root, "named");
+        mkdirSync(named);
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const entry = JSON.stringify({ plugin: [PLUGIN_ENTRY] });
+        for (const [holder, other] of [
+            [join(configHome, "opencode"), named],
+            [named, join(configHome, "opencode")],
+        ] as const) {
+            for (const name of ["opencode.json", "tui.json"]) {
+                writeFileSync(join(holder, name), entry);
+                writeFileSync(join(other, name), "{}");
+            }
+            for (const beside of ["{}", undefined]) {
+                // OpenCode reads both siblings, so an empty `.jsonc` hides no entry.
+                if (beside === undefined) rmSync(join(holder, "tui.jsonc"));
+                else writeFileSync(join(holder, "tui.jsonc"), beside);
+                const report = await collectDiagnostics(cwd);
+                expect(report.opencodeConfigHasPlugin).toBe(true);
+                expect(report.tuiConfigHasPlugin).toBe(true);
+            }
+        }
+    });
+
     it("does not treat a tuple or a local checkout naming another package as our plugin", async () => {
         const { root, configHome, cwd } = isolatedRoot();
         const other = join(root, "checkout", "eidnara-theme");

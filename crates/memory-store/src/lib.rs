@@ -82,6 +82,32 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
+/// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
+/// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
+/// can have taken the place of a directory of its own, and then it names another project. The daemon notes the name at the
+/// bind, and a root that has come to name another proves no session's lineage.
+pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+    let root = canonical_root(root);
+    beneath_what_stands(&root, 40).unwrap_or(root)
+}
+
+/// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands, that is such a link
+/// itself or that has no answer.
+fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
+    let stands = |above: &Path| Some((above.to_owned(), std::fs::canonicalize(above).ok()?));
+    let (above, real) = root.ancestors().find_map(stands)?;
+    let mut names = root.strip_prefix(above).ok()?.components();
+    let first = real.join(names.next()?);
+    match std::fs::read_link(&first) {
+        Ok(_) if names.clone().next().is_none() => None,
+        Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
+    }
+}
+
 #[cfg(test)]
 type RootResolutionObserver = Box<dyn FnMut(&Path)>;
 
@@ -2089,6 +2115,27 @@ impl BlockIdentityBasis {
     }
 }
 
+/// Where the message that wrote a to-do list stood in the array, and what stood around its turn. The array of a later pass
+/// tells by these whether that turn was taken back. Each message stands here by a digest of its id: the ids are only
+/// compared, and four of them at their longest would take 6 KiB of the row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TodoPlace {
+    pub mid: String,
+    /// A fold that covers this number has taken the message out of the window, and no undo.
+    pub ordinal: u64,
+    /// The prompt of its turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub prompt_ordinal: u64,
+    /// The message right ahead of that prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_of_prompt: Option<String>,
+    /// The prompt of the turn behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_prompt: Option<String>,
+}
+
 /// Frozen harness-native synthetic todowrite pair persisted in module metadata.
 ///
 /// The pair is replayed exactly at its stored anchor until the todo content changes.
@@ -2323,6 +2370,9 @@ pub struct ModuleMeta {
     /// this to make retries of one tool result harmless without suppressing newer states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_owner_message_id: Option<String>,
+    /// Where the message that owns the state stood when a pass last saw it. Absent while no pass has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_todo_state_place: Option<TodoPlace>,
     /// SHA-256 of the normalized todo state, used with the owner id for replay detection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_hash: Option<String>,
@@ -2498,6 +2548,11 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
+    /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
+    /// [`TodoPlace`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_message_digest: Option<String>,
     /// Last non-zero provider usage reported by the caller. Used when a retry or restart
     /// sends absent/zero usage, but overwritten by any later non-zero usage even when it
     /// decreases after reclaim.
@@ -2671,6 +2726,9 @@ pub struct CaptureMark {
     /// When it came on again behind the last time that it was off. What was said up to then is passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_since_ms: Option<i64>,
+    /// It came on again at `on_since_ms`, and no harness has said yet that it told its user so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_untold: bool,
 }
 
 /// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
@@ -3353,12 +3411,6 @@ struct ActiveWriteTransaction<'tx> {
     prepared: std::cell::RefCell<PreparedWrite>,
 }
 
-enum WriteWait<'a> {
-    Unbounded,
-    Deadline(Instant),
-    Cancellable(Instant, &'a dyn Fn() -> bool),
-}
-
 impl PreparedWrite {
     fn new(family: DurableWriteFamily) -> Self {
         Self {
@@ -3691,7 +3743,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(store, WriteWait::Unbounded, operation)
+        self.execute_bounded(store, None, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3701,19 +3753,6 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
-        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
-    ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(
-            store,
-            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
-            operation,
-        )
-    }
-
-    fn execute_with_wait<T>(
-        self,
-        store: &SqliteStore,
-        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3734,12 +3773,9 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match wait {
-            WriteWait::Unbounded => store.with_conn_fenced(write),
-            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
-            WriteWait::Cancellable(deadline, stopped) => {
-                store.with_conn_fenced_until(deadline, stopped, write)
-            }
+        let result = match deadline {
+            Some(deadline) => store.with_conn_fenced_within(deadline, write),
+            None => store.with_conn_fenced(write),
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -6031,6 +6067,10 @@ pub struct NoteConditionCompile<'a> {
     pub compile_status: Option<&'a str>,
 }
 
+/// What [`StoredNote::anchor_block_id`] holds once the user has taken back the turn that the note was written in. The
+/// id of a block has a `#`, so none reads so.
+const UNDONE_NOTE_ANCHOR: &str = "undone";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredNote {
     pub id: i64,
@@ -6075,6 +6115,13 @@ pub struct StoredNote {
     pub updated_at_ms: i64,
     pub context_store_uuid: Option<String>,
     pub context_row_id: Option<i64>,
+}
+
+impl StoredNote {
+    /// Whether the user has taken back the turn that the note was written in.
+    pub fn is_undone(&self) -> bool {
+        self.anchor_block_id.as_deref() == Some(UNDONE_NOTE_ANCHOR)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -6449,7 +6496,7 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row returned by `mirror.pull`. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -8295,6 +8342,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// Which capture queues a harness reads now, and since when.
+    pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
     /// table's own highest and not this one, so no rowid names two rows.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
@@ -8766,6 +8815,7 @@ impl MemoryStore {
             row_memo: Mutex::new(RowMemo::default()),
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
+            memory_capture_asks: Mutex::default(),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
@@ -11529,12 +11579,6 @@ impl MemoryStore {
         self.inner.with_conn(f)
     }
 
-    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
-        self.inner.fenced_write_wait_polls_for_test()
-    }
-
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_fenced_conn_for_test<T>(
@@ -11636,14 +11680,23 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
-            if loaded.meta.last_todo_state_owner_message_id.as_deref() == Some(owner_message_id)
-                && loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+            // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
+            // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
+            let is_placed = loaded.meta.last_todo_state_place.is_some()
+                || loaded.meta.last_todo_state_owner_message_id.is_none();
+            if loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+                && (is_placed
+                    || loaded.meta.last_todo_state_owner_message_id.as_deref()
+                        == Some(owner_message_id))
             {
                 return Ok(TodoStateSetOutcome::Noop);
             }
             let mut meta = loaded.meta;
             meta.last_todo_state = Some(state_json.to_string());
-            meta.last_todo_state_owner_message_id = Some(owner_message_id.to_string());
+            // A plugin that was told neither a message nor a call gives the session's own id, which names no message.
+            meta.last_todo_state_owner_message_id =
+                (owner_message_id != session_id).then(|| owner_message_id.to_string());
+            meta.last_todo_state_place = None;
             meta.last_todo_state_hash = Some(state_hash.to_string());
             match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
                 Ok(row_version) => {
@@ -13032,6 +13085,12 @@ impl MemoryStore {
             }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
+            if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
+                // The request names no message for its list, and the one of the list before it did not write this one.
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+                meta.last_todo_state_hash = None;
+            }
             meta.last_todo_state = last_todo_state.clone();
             if in_session_watermark_changed && meta.m1_pending_since_ms.is_none() {
                 meta.m1_pending_since_ms = Some(current_time_ms());
@@ -17443,6 +17502,73 @@ impl MemoryStore {
         })
     }
 
+    /// The notes of a session that name the block they were written behind, each with that block, without those that
+    /// were dismissed or are known to be of a turn that was taken back.
+    pub fn anchored_notes(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+        let notes = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT id, anchor_block_id FROM notes
+                  WHERE project_path = ?1 AND session_id = ?2 AND status <> 'dismissed'
+                    AND anchor_block_id <> ?3",
+            )?
+            .query_map(params![project_path, session_id, UNDONE_NOTE_ANCHOR], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect()
+        })?;
+        Ok(notes)
+    }
+
+    /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
+    /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
+    /// nothing.
+    ///
+    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
+    /// was shown already stays.
+    pub fn mark_undone_note(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        gone: &str,
+        last_known: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            let changed = coordinated.tx.execute(
+                "UPDATE notes SET anchor_block_id = ?1
+                  WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
+                    AND NOT EXISTS (
+                        SELECT 1 FROM block_identities gone JOIN block_identities last
+                          ON last.session_id = gone.session_id AND last.mid = ?6
+                         WHERE gone.session_id = ?4 AND gone.mid = ?5
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                params![
+                    UNDONE_NOTE_ANCHOR,
+                    note_id,
+                    project_path,
+                    session_id,
+                    gone,
+                    last_known
+                ],
+            )?;
+            Ok(if changed == 0 {
+                WriteDisposition::Replay(false)
+            } else {
+                WriteDisposition::Applied(true)
+            })
+        })
+    }
+
     /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
     /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
     /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
@@ -19838,13 +19964,15 @@ const NOTE_INSERT_COLUMNS: &str = note_columns!();
 const NOTE_SELECT_COLUMNS: &str = concat!("id, ", note_columns!());
 
 // ?2 = condition changed, ?5 = compiler-input edit (content or condition). A compiler-input
-// edit advances source_revision and resets compiled evaluation state; ?7..?10 replace the
-// compile authoring metadata only when the condition changed.
+// edit advances source_revision and resets compiled evaluation state, and takes the mark of an
+// undone turn off, since the turn of the edit stands; ?7..?10 replace the compile authoring
+// metadata only when the condition changed.
 const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     surface_condition = CASE WHEN ?2 THEN ?3 ELSE surface_condition END,
     status = ?4, status_version = status_version + 1, state_version = state_version + 1,
     source_revision = source_revision + CASE WHEN ?5 THEN 1 ELSE 0 END,
     updated_at_ms = ?6,
+    anchor_block_id = CASE WHEN ?5 THEN nullif(anchor_block_id, 'undone') ELSE anchor_block_id END,
     last_checked_at = CASE WHEN ?5 THEN NULL ELSE last_checked_at END,
     ready_at = CASE WHEN ?5 THEN NULL ELSE ready_at END,
     ready_reason = CASE WHEN ?5 THEN NULL ELSE ready_reason END,
@@ -24282,6 +24410,43 @@ mod tests {
         assert_eq!(stored, 0, "a refused root must leave no row");
     }
 
+    /// A session's lineage names a root whose directory is gone as it did while the directory stood, through a link above it and through links that lead to one. A root that is itself a link to what is gone keeps its spelling, also through a link above it. A spelling with no such answer comes back as it is, and `canonical_root` keeps the spelling of each root that is gone, which is that project's own identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_gone_is_compared_by_the_name_its_directory_had() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("local/home/u/wt")).unwrap();
+        symlink(at("local/home"), at("home")).unwrap();
+        symlink("../home/u", at("local/near")).unwrap();
+        symlink(at("local/near"), at("far")).unwrap();
+        symlink(at("loop-b"), at("loop-a")).unwrap();
+        symlink(at("loop-a"), at("loop-b")).unwrap();
+        let project = at("local/home/u/wt");
+        for removed in ["", "local/home/u/wt", "local/home/u"] {
+            if !removed.is_empty() {
+                std::fs::remove_dir(at(removed)).unwrap();
+            }
+            for spelled in ["local/home/u/wt", "home/u/wt", "local/near/wt", "far/wt"] {
+                let root = lineage_root(at(spelled));
+                assert_eq!(root, project, "{spelled}, {removed:?} gone");
+            }
+        }
+        symlink(&project, at("local/home/own")).unwrap();
+        for own in ["local/home/own", "home/own", "home/own/"] {
+            assert_eq!(lineage_root(at(own)), at(own));
+        }
+        assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+            assert_eq!(lineage_root(at(kept)), at(kept));
+        }
+        assert_eq!(lineage_root("relative"), Path::new("relative"));
+        assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn transform_session_roots_canonicalize_writes_and_match_legacy_symlink_rows() {
@@ -25405,6 +25570,77 @@ mod tests {
             store.load_recomp_command("session", "recomp-1").unwrap(),
             Some(first_recomp)
         );
+    }
+
+    /// A pass that has found a list's message, or that it is lost, knows more than a hook that comes late or again with the
+    /// same list. A new list has its own owner, and an owner that is the session's id names no message.
+    #[test]
+    fn a_hook_of_a_list_that_a_pass_has_placed_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let owner = || {
+            let meta = store.load("session").unwrap().meta;
+            (
+                meta.last_todo_state_owner_message_id,
+                meta.last_todo_state_place,
+            )
+        };
+        let state = r#"[{"content":"one","status":"pending","priority":"medium"}]"#;
+        let place = TodoPlace {
+            mid: "m1".to_owned(),
+            ordinal: 4,
+            ..TodoPlace::default()
+        };
+        for placed in [(Some("m1".to_owned()), Some(place)), (None, None)] {
+            store
+                .set_todo_state("session", state, "call-1", "hash-1")
+                .unwrap();
+            assert_eq!(owner(), (Some("call-1".to_owned()), None));
+            let mut loaded = store.load("session").unwrap();
+            loaded.meta.last_todo_state_owner_message_id = placed.0.clone();
+            loaded.meta.last_todo_state_place = placed.1.clone();
+            store
+                .commit("session", loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+            let again = store.set_todo_state("session", state, "call-1", "hash-1");
+            assert!(matches!(again, Ok(TodoStateSetOutcome::Noop)), "{placed:?}");
+            assert_eq!(owner(), placed);
+
+            store
+                .set_todo_state("session", "[]", "session", "hash-2")
+                .unwrap();
+            assert_eq!(owner(), (None, None));
+        }
+    }
+
+    /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
+    /// and a sync without one, leave the owner as it is.
+    #[test]
+    fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
+        let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
+        for (synced, keeps_owner) in [
+            (Some(list("two")), false),
+            (Some(list("one")), true),
+            (None, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            store
+                .set_todo_state("ses", &list("one"), "call-1", "hash-1")
+                .unwrap();
+            let seq = store.load("ses").unwrap().meta.shadow_seq;
+            store
+                .apply_authority_state_sync(ModuleStateSyncRequest {
+                    last_todo_state: synced.clone(),
+                    ..history_segment_sync(seq, &[])
+                })
+                .unwrap();
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(meta.last_todo_state, synced);
+            let owner = meta.last_todo_state_owner_message_id.is_some();
+            let hash = meta.last_todo_state_hash.is_some();
+            assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");
+        }
     }
 
     #[test]

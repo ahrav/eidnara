@@ -1,7 +1,7 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, `reach`, Find and Read calls and the answers it expects, by case-local
-//! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
+//! A case file states setup statements, Bind, `reach`, `end`, Find and Read calls and the answers it expects, by
+//! case-local names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
@@ -22,7 +22,8 @@
 //!
 //! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
 //! a workspace it mapped under the alias that reaches it, or states in whose name a memory is written and who alone reads
-//! it. A build lists its capabilities for each version alone, so the
+//! it. It sends `end` ([`EndCall`]) there too, behind which a source it ended is held to reach nothing. A build lists its
+//! capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version. No case of the release is one:
 //! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2. They fail behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of
@@ -75,9 +76,9 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
-    CorrectStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,
-    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
-    WorkspaceStatement, load_cases,
+    CorrectStatement, EndCall, EndExpect, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
+    Needed, PutStatement, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
+    RetireStatement, Step, WorkspaceStatement, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,

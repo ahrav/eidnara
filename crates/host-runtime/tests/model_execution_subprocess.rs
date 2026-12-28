@@ -461,6 +461,14 @@ fn main() {
             "a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete",
             a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete,
         ),
+        (
+            "opencode_refuses_a_run_timeout_that_no_clock_holds",
+            opencode_refuses_a_run_timeout_that_no_clock_holds,
+        ),
+        (
+            "pi_refuses_a_run_timeout_that_no_clock_holds",
+            pi_refuses_a_run_timeout_that_no_clock_holds,
+        ),
     ];
     // cargo-nextest requires each `--list --format terse` output line to end in `: test`.
     // It lists ignored tests with a second `--ignored` call; this suite has none, and a
@@ -1352,6 +1360,14 @@ impl RunSetup {
 }
 
 fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend {
+    opencode_backend_with_limits(setup, extra, quick_limits())
+}
+
+fn opencode_backend_with_limits(
+    setup: &RunSetup,
+    extra: &[(&str, &str)],
+    limits: SubprocessLimits,
+) -> OpenCodeBackend {
     let closure = fixture_closure(setup, "opencode", &[]);
     OpenCodeBackend::with_limits(
         OpenCodeRuntime {
@@ -1360,7 +1376,7 @@ fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend
         },
         setup.snapshot(extra),
         state_root(),
-        quick_limits(),
+        limits,
     )
 }
 
@@ -4051,6 +4067,59 @@ fn timeout_reaps_leader_and_grandchild() {
     assert_eq!(error.class, ErrorClass::Transient);
     assert_leader_already_reaped(read_pid(&setup.out.path().join("leader.pid")));
     assert_process_gone(read_pid(&setup.out.path().join("grandchild.pid")));
+}
+
+/// Rejects an adapter that adds its run timeout to a clock ahead of the check that `run` makes: a timeout that no clock can hold is a panic there. The longest one that is allowed still starts the harness.
+fn assert_an_unholdable_timeout_is_refused(
+    harness: Harness,
+    model: &str,
+    start: impl Fn(&RunSetup, SubprocessLimits) -> Box<dyn LlmExecutionBackend>,
+) {
+    let longest = host_runtime::config::MAX_CONFIG_DURATION;
+    for run_timeout in [Duration::MAX, longest + Duration::from_nanos(1), longest] {
+        let setup = RunSetup::new();
+        let limits = SubprocessLimits {
+            run_timeout,
+            ..quick_limits()
+        };
+        let backend = start(&setup, limits);
+        let (terminal, _) = execute(
+            &*backend,
+            request(setup.project.path(), harness, model, None),
+        );
+        let started = setup.out.path().join("argv.json").exists();
+        assert_eq!(started, run_timeout == longest, "{run_timeout:?}");
+        if !started {
+            let error = failed(&terminal);
+            let refused = format!(
+                "{} backend run could not start (invalid input parameter)",
+                harness.as_str()
+            );
+            assert_eq!(error.message, refused);
+            assert_eq!(error.class, ErrorClass::Permanent);
+        }
+    }
+}
+
+fn opencode_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "anthropic/claude-test";
+    assert_an_unholdable_timeout_is_refused(Harness::OpenCode, model, |setup, limits| {
+        Box::new(opencode_backend_with_limits(setup, &[], limits))
+    });
+}
+
+/// The same for Pi, where the refused timeout is answered ahead of a model that Pi is known not to have.
+fn pi_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "openai/gpt-6";
+    assert_an_unholdable_timeout_is_refused(Harness::Pi, model, |setup, limits| {
+        let refused = RefusedModels::default();
+        let past = limits.run_timeout > host_runtime::config::MAX_CONFIG_DURATION;
+        if past && limits.run_timeout != Duration::MAX {
+            refused.record(model, "openai/other");
+        }
+        let backend = pi_backend_with_limits(setup, &[], Vec::new(), None, limits);
+        Box::new(backend.with_refused_models(refused))
+    });
 }
 
 fn pi_lingering_child_drained_after_terminal() {

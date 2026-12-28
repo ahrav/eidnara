@@ -3,10 +3,12 @@ import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -17,10 +19,13 @@ import {
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -57,7 +62,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig;
+    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -101,6 +106,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         // a directory, so either becomes this file's load warning instead of a hang.
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
+        checkNesting(rawText, 1);
         const screen =
             scope === "user"
                 ? screenUserTier(rawText)
@@ -112,6 +118,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             // Project configs cannot expand `{env:}` or `{file:}` tokens because they may expose secrets.
             isProjectConfig: scope === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed = parseConfigJsonc<unknown>(substituted.text, {
             onRejectedKey: (keyPath) => rejectedKeyPaths.push([...keyPath]),
@@ -472,6 +480,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
@@ -507,10 +517,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
-            for (const warning of constrainProjectMemorySwitches({
-                projectRaw,
-                trustedBaseConfig,
-            })) {
+            for (const warning of [
+                ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+                ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+            ]) {
                 warnings.push(`${prefix} ${warning}`);
             }
             if (userRaw !== undefined) {
@@ -547,10 +557,12 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
-        { tier: "user", raw: userRaw ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
+    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
+    const tiers: MemoryOptOutTier[] = [
+        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
+        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
+    ];
+    for (const warning of keepMemorySwitchOptOuts(parsed.config, tiers)) {
         warnings.push(`[merged config] ${warning}`);
     }
     const admission = admissionOf(loadedFiles);
@@ -561,14 +573,13 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
         projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
     };
 
     return {
-        config: parsed.config,
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

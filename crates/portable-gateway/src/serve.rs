@@ -11,8 +11,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReachBody,
-    ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES, Malformed,
+    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -46,11 +46,16 @@ pub const ANOTHER_BUILD: &str =
 /// route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
 /// is the loss of its alias alone, and `serve` goes on.
 ///
+/// Behind the flushed answer to an `end`, `serve` closes each route that it ended ahead of the next line. A close that
+/// finds the connection ended, or ends it because it cannot be sent, ends the serving as a lost Find does. That time is in
+/// no `duration_us`: [`serve_arrivals`] shows it in the `wait_us` of a line that waited behind it, and a `daemon_lost`
+/// directly behind an `ended` is the close's.
+///
 /// For each answer, `serve` logs one JSON line with `event` set to `answered`, `request_id` as a JSON string where
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; the
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; the
 /// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
 /// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
@@ -87,6 +92,8 @@ pub async fn serve<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut line = Vec::new();
+    // A serving that its caller dropped in a close left the rest to this one.
+    gateway.close_ended().await;
     while !gateway.lost() {
         let Some(read) = next_line(&mut input, &mut line)? else {
             note(&mut log, &Note::event("input_ended"));
@@ -112,7 +119,7 @@ pub async fn serve<D: Daemon>(
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind and a `reach` never are, and every other line is answered as [`serve`] answers it.
+/// Bind, a `reach` and an `end` never are, and every other line is answered as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -123,6 +130,7 @@ pub async fn serve_arrivals<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut arrivals = arrivals.into_iter();
+    gateway.close_ended().await;
     while !gateway.lost() {
         let Some(arrival) = arrivals.next().transpose()? else {
             note(&mut log, &Note::event("input_ended"));
@@ -137,7 +145,8 @@ pub async fn serve_arrivals<D: Daemon>(
 }
 
 /// Answers one line, `None` for a line over the bound, that arrived at `arrived` and is taken up at `received`,
-/// writes the answer and logs it.
+/// writes the answer, logs it, and then closes what an `end` ended, so no close stands ahead of an answer. A failed
+/// write is not logged, and the routes are closed behind it too.
 async fn respond<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: Option<&[u8]>,
@@ -152,12 +161,14 @@ async fn respond<D: Daemon>(
         None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
-    output.write_all(&answered.line)?;
-    output.flush()?;
-    let took = (gateway.clock)().saturating_duration_since(received.at);
-    note(log, &Note::answered(&answered, took, waited));
-    note_another_build(gateway, log);
-    Ok(())
+    let written = (output.write_all(&answered.line)).and_then(|()| output.flush());
+    if written.is_ok() {
+        let took = (gateway.clock)().saturating_duration_since(received.at);
+        note(log, &Note::answered(&answered, took, waited));
+        note_another_build(gateway, log);
+    }
+    gateway.close_ended().await;
+    written
 }
 
 /// Writes the log's one `another_build` event where the request just answered is the first to meet a daemon of another
@@ -483,6 +494,14 @@ pub(crate) async fn answer<D: Daemon>(
                 cause,
                 ..answered
             })
+        }
+        Ok(Request::End(request)) => {
+            let answer = gateway.end(&request);
+            let outcome = match &answer.body {
+                EndBody::Refused { refusal } => word(refusal),
+                EndBody::Answered { outcome } => word(outcome),
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Bind(request)) => {
             let mut cause = None;

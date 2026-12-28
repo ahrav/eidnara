@@ -1,6 +1,7 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
-//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` and its records of one principal as well.
+//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
+//! well.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -23,15 +24,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, Coverage, FindAnswer, FindBody, FindRequest,
-    FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, NAME_BYTES, Operation, Provenance,
-    RankEntry, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
-    expired, query_terms, rank,
+    CONTRACT_VERSION_2, Candidate, Capability, Coverage, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
+    Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    NAME_BYTES, Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
+    choose_version, decode_request, expired, query_terms, rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
+use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
     StoreState, Stored,
@@ -96,8 +97,10 @@ struct Binding {
     version: u32,
     /// The memory of Bind's own workspace.
     owner: Owner,
-    /// The memory each alias reaches: empty until a `reach` maps the binding, and never empty behind it.
+    /// The memory each alias reaches that no `end` named.
     aliases: HashMap<String, Owner>,
+    /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
+    /// binding.
     request: BindRequest,
 }
 
@@ -110,7 +113,8 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
-    gateways: HashMap<String, Binding>,
+    /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
+    gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
     /// The rows as the derived state holds them while it is behind.
     behind: Option<Vec<Row>>,
@@ -190,9 +194,10 @@ impl ScriptedProvider {
             .any(|capability| capability.candidates && capability.source == source)
     }
 
-    /// The binding the gateway holds, when the request names its handle.
+    /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
     fn binding(&self, gateway: &str, handle: &str) -> Option<&Binding> {
-        (self.store.gateways.get(gateway)).filter(|binding| binding.handle == handle)
+        let binding = self.store.gateways.get(gateway)?.as_ref();
+        binding.filter(|binding| binding.handle == handle)
     }
 
     /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them. An
@@ -203,6 +208,13 @@ impl ScriptedProvider {
         binding.request.allows(operation)
             && binding.names(source)
             && self.lists(binding.version, listed, operation)
+    }
+
+    /// The answer of a `reach` or an `end` that maps and ends nothing for its form or for the versions served: under the
+    /// id a malformed line yields, and for a well-formed one under its own where the provider serves version 1 alone.
+    fn unserved(&self, line: &[u8], request_id: &str) -> Option<Option<String>> {
+        let serves = self.versions.contains(&CONTRACT_VERSION_2);
+        malformed(line).or((!serves).then(|| Some(request_id.to_owned())))
     }
 
     /// The memory a workspace reaches, or the word that refuses it: for Bind's own workspace and for an entry of
@@ -232,10 +244,7 @@ impl ScriptedProvider {
         request: &ReachRequest,
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
-            let mut operations = binding.request.operations.iter();
-            binding.version == CONTRACT_VERSION_2
-                && operations.any(|word| word == REACH_WORD)
-                && binding.aliases.is_empty()
+            binding.takes(REACH_WORD)
                 && (request.sources.iter()).all(|entry| binding.names(&entry.source))
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
@@ -348,7 +357,13 @@ fn memory_capability() -> Capability {
 }
 
 impl Binding {
-    /// Whether Bind's `sources` lists the source.
+    /// Whether the binding is of version 2 and its Bind's `operations` list the word.
+    fn takes(&self, word: &str) -> bool {
+        let mut operations = self.request.operations.iter();
+        self.version == CONTRACT_VERSION_2 && operations.any(|listed| listed == word)
+    }
+
+    /// Whether Bind's `sources` lists the source and no `end` named it.
     fn names(&self, source: &str) -> bool {
         (self.request.sources.iter()).any(|allowed| allowed == source)
     }
@@ -620,7 +635,7 @@ impl Provider for ScriptedProvider {
             aliases: HashMap::new(),
             request,
         };
-        self.store.gateways.insert(gateway.to_owned(), binding);
+        (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         let body = BindBody::Bound {
             version,
             handle,
@@ -636,10 +651,7 @@ impl Provider for ScriptedProvider {
         sent: &Sent<ReachRequest>,
     ) -> Result<ReachAnswer, ProviderError> {
         let request = &sent.request;
-        // A build that serves version 1 alone refuses each `reach`, a well-formed one under its request id.
-        let unserved = (!self.versions.contains(&CONTRACT_VERSION_2))
-            .then(|| Some(request.request_id.clone()));
-        if let Some(request_id) = malformed(&sent.line()).or(unserved) {
+        if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
             let refusal = Refusal::MalformedRequest;
             let body = ReachBody::Refused { refusal };
             return Ok(ReachAnswer { request_id, body });
@@ -647,7 +659,9 @@ impl Provider for ScriptedProvider {
         let body = match self.mapping(gateway, request) {
             Ok(aliases) => {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
+                let binding = binding.as_mut().expect("its binding stands");
                 binding.aliases = aliases;
+                binding.request.operations.retain(|word| word != REACH_WORD);
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }
@@ -655,6 +669,33 @@ impl Provider for ScriptedProvider {
         };
         let request_id = Some(request.request_id.clone());
         Ok(ReachAnswer { request_id, body })
+    }
+
+    fn end(&mut self, gateway: &str, sent: &Sent<EndRequest>) -> Result<EndAnswer, ProviderError> {
+        let request = &sent.request;
+        if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
+            let refusal = Refusal::MalformedRequest;
+            let body = EndBody::Refused { refusal };
+            return Ok(EndAnswer { request_id, body });
+        }
+        let allowed = |binding: &&Binding| binding.takes(END_WORD);
+        let allowed = self.binding(gateway, &request.handle).filter(allowed);
+        let outcome = if allowed.is_some() {
+            let held = self.store.gateways.get_mut(gateway).expect("it is bound");
+            match (&request.source, &mut *held) {
+                (Some(source), Some(binding)) => {
+                    binding.request.sources.retain(|listed| listed != source);
+                    binding.aliases.remove(source);
+                }
+                _ => *held = None,
+            }
+            EndOutcome::Ended
+        } else {
+            EndOutcome::Denied
+        };
+        let request_id = Some(request.request_id.clone());
+        let body = EndBody::Answered { outcome };
+        Ok(EndAnswer { request_id, body })
     }
 
     fn find(
