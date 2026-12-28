@@ -29,7 +29,8 @@ pub struct MemoryDelete {
     pub workspace: String,
     /// A directory of an existing project, which alone then names the project.
     pub directory: Option<String>,
-    /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it.
+    /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it with each memory that the
+    /// delete takes. Where it takes messages alone, only the operation key's digest holds it.
     pub operator: String,
 }
 
