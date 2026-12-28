@@ -795,9 +795,7 @@ impl Run<'_> {
         }
         Ok(())
     }
-}
 
-impl Run<'_> {
     /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it. A build that answers one
     /// `denied` serves version 2, which defines it.
     fn write(&mut self, state: &mut CaseState, write: &WriteCall) -> Result<(), String> {

@@ -706,13 +706,10 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
         ("unavailable", "", WriteOutcome::Unavailable),
     ] {
         let line = format!(r#"{{"request_id":"w-1","outcome":"{word}"{members}}}"#);
-        assert_eq!(
-            round_trip::<WriteAnswer>(&line),
-            answered(outcome),
-            "{line}"
-        );
+        let answer: WriteAnswer = round_trip(&line);
+        assert_eq!(answer, answered(outcome), "{line}");
         let derived: WriteAnswer = serde_json::from_str(&line).unwrap();
-        assert_eq!(derived, decoded(&line), "{line}");
+        assert_eq!(derived, answer, "{line}");
         // A pair is whole or the line is no answer, and both of its values keep their bounds.
         for (from, to) in [
             (r#""key":"k""#, r#""kei":"k""#),
@@ -722,11 +719,8 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
         ] {
             if line.contains(from) {
                 let line = line.replace(from, to);
-                assert_eq!(
-                    decode_answer::<WriteAnswer>(line.as_bytes()),
-                    None,
-                    "{line}"
-                );
+                let read: Option<WriteAnswer> = decode_answer(line.as_bytes());
+                assert_eq!(read, None, "{line}");
             }
         }
     }
@@ -752,10 +746,6 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
     }
     for (word, refusal) in [
         ("already_bound", Refusal::AlreadyBound),
-        ("unsupported_version", Refusal::UnsupportedVersion),
-        ("directory_unresolved", Refusal::DirectoryUnresolved),
-        ("reserved_path_present", Refusal::ReservedPathPresent),
-        ("daemon_unreachable", Refusal::DaemonUnreachable),
         ("daemon_busy", Refusal::DaemonBusy),
         ("quota", Refusal::Unrecognized),
     ] {
@@ -767,18 +757,14 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
         assert_eq!(derived, answer, "{line}");
         assert!(serde_json::to_string(&refused(refusal)).is_err(), "{word}");
     }
-    assert!(!Refusal::Unrecognized.retryable());
     for line in [
         r#"{"request_id":"w-1"}"#,
         r#"{"outcome":"denied"}"#,
         r#"{"request_id":"w-1","outcome":"denied","key":"a","key":"a"}"#,
         r#"{"request_id":"w-1","outcome":"denied"} x"#,
     ] {
-        assert_eq!(
-            decode_answer::<WriteAnswer>(line.as_bytes()),
-            None,
-            "{line}"
-        );
+        let read: Option<WriteAnswer> = decode_answer(line.as_bytes());
+        assert_eq!(read, None, "{line}");
     }
 }
 

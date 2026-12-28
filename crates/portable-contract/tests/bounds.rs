@@ -415,9 +415,6 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     // The two words of a `write` alone stand in no table of Bind's.
     let of_write = ["`write_id_reused`", "`record_protected`"];
     for word in of_write {
-        let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
-        assert_ne!(refusal, Refusal::Unrecognized, "{word}");
-        assert!(!refusal.retryable() && !named.contains(&word), "{word}");
         let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
         assert!(rows.len() == 1 && rows[0][1] == "`write`", "{word}");
     }

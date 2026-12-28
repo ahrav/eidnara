@@ -2488,12 +2488,8 @@ impl WriteCall {
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
         let allows = |grant: &Grant| grant.allows(&self.source, Operation::Write);
         let is_open = |grant: &Grant| {
-            let version = Some(CONTRACT_VERSION_2);
-            grant.version.is_none()
-                && allows(&Grant {
-                    version,
-                    ..grant.clone()
-                })
+            let mut decided = grant.clone();
+            decided.version.replace(CONTRACT_VERSION_2).is_none() && allows(&decided)
         };
         if grant.is_some_and(is_open) {
             return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());

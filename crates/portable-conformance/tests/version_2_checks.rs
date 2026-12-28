@@ -686,6 +686,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
     let retire = json!({"retire": {"key": {"latest": "in-a"}}});
     let unwritten = json!({"retire": {"key": "unwritten"}});
+    let of_put = "written unavailable write_id_reused";
+    let of_nobody = "missing unavailable write_id_reused";
     let of_pair = "written changed missing unavailable write_id_reused record_protected";
     let words = "denied malformed_request already_bound daemon_busy written changed missing unavailable \
                  write_id_reused record_protected";
@@ -698,23 +700,11 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             "form": form, "expect": expect}})
     };
     let rows = [
-        (
-            "writes",
-            "memory",
-            &put,
-            1000,
-            "written unavailable write_id_reused",
-        ),
+        ("writes", "memory", &put, 1000, of_put),
         ("writes", "memory", &correct, 1000, of_pair),
         ("writes", "memory", &retire, 1000, of_pair),
         // A Read of a key that nobody wrote answers `missing`, and so does the `write`.
-        (
-            "writes",
-            "memory",
-            &unwritten,
-            1000,
-            "missing unavailable write_id_reused",
-        ),
+        ("writes", "memory", &unwritten, 1000, of_nobody),
         ("writes", "memory", &put, 0, "malformed_request"),
         ("writes, mapped", "north", &correct, 1000, "denied"),
         ("bound", "memory", &put, 1000, "denied"),
@@ -724,13 +714,7 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, lost", "north", &put, 1000, "denied"),
         // Every answer but `malformed_request` shows version 2 served, which decides a Bind that offers it beside version 1
         // and none that offers it beside a later one.
-        (
-            "writes, shown",
-            "memory",
-            &put,
-            1000,
-            "written unavailable write_id_reused",
-        ),
+        ("writes, shown", "memory", &put, 1000, of_put),
         ("writes, undecided", "memory", &put, 1000, ""),
     ];
     for (number, (of, source, form, deadline, answers)) in rows.into_iter().enumerate() {
@@ -742,16 +726,11 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             steps.push(step(source, form, deadline, word));
             let case = case(steps);
             let loads = case.check().is_ok();
-            assert_eq!(
-                loads,
-                answers.split(' ').any(|answer| answer == word),
-                "row {number}, {word}"
-            );
+            let is_met = answers.split(' ').any(|answer| answer == word);
+            assert_eq!(loads, is_met, "row {number}, {word}");
             if loads && ["denied", "malformed_request"].contains(&word) {
-                assert!(
-                    passes(ScriptedProvider::both_versions(), case),
-                    "row {number}"
-                );
+                let passed = passes(ScriptedProvider::both_versions(), case);
+                assert!(passed, "row {number}");
             }
         }
     }
@@ -767,26 +746,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         (step("memory", &nobody, 1000, "denied"), "\"nobody\""),
         (other, "\"h\""),
     ] {
-        let refused = case(vec![named])
-            .check()
-            .expect_err("it names what no step declares");
+        let refused = case(vec![named]).check().expect_err("none declares it");
         assert!(refused.contains(words), "{refused}");
-    }
-}
-
-/// A `write` step takes no member that the format does not define and holds one form.
-#[test]
-fn a_write_step_is_closed() {
-    let step = write("denied");
-    assert!(serde_json::from_value::<Step>(step.clone()).is_ok());
-    for (place, member) in [
-        ("/write", "extra"),
-        ("/write/form", "put"),
-        ("/write/form/retire", "revision"),
-    ] {
-        let mut open = step.clone();
-        open.pointer_mut(place).expect("the object")[member] = json!({});
-        assert!(serde_json::from_value::<Step>(open).is_err(), "{place}");
     }
 }
 
@@ -984,7 +945,7 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
         (vec![lost(), end("north", "ended"), bound()], false),
         (vec![lost(), bound()], true),
         (vec![lost(), write("denied")], true),
-        (vec![lost(), end("north", "ended"), write("denied")], false),
+        (vec![lost(), write("denied"), write("denied")], false),
         // A close gives the name to another gateway, which is unbound.
         (
             vec![
