@@ -511,6 +511,10 @@ function withRunForm(answer: string): string {
     });
 }
 
+/** Whether the marked memory is among what the session goes on with, nobody looks up. */
+export const BLOCK_STAYS =
+    "Eidnara cannot take in more of this session, so the agent goes on with what it was given before, this memory too if it was among that. A new session is without it.";
+
 /** A failed session lookup pins the launch directory as the root, which can be another project. */
 const NO_PROJECT: MemoryList = {
     title: MEMORY_LIST_UNAVAILABLE_TITLE,
@@ -523,6 +527,7 @@ async function executeMemoryMark(
         memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
         namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+        keepsOldBlock?: (sessionId: string) => boolean;
     },
     sessionId: string,
     rawArguments: string,
@@ -558,8 +563,14 @@ async function executeMemoryMark(
     const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    // Whoever marks it once more, since the agent still goes by it, reads why.
+    const isMarked = outcome.kind === "applied" || outcome.kind === "unchanged";
+    const text =
+        isMarked && deps.keepsOldBlock?.(sessionId)
+            ? `${answered.text}\n\n${BLOCK_STAYS}`
+            : answered.text;
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
-    return "open" in outcome ? answered.text : withRunForm(answered.text);
+    return "open" in outcome ? text : withRunForm(text);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -619,6 +630,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
     standingNotice?: (sessionId: string) => string | undefined;
+    /** Whether the session's requests are refused and go out with the block of memories that was served last. */
+    keepsOldBlock?: (sessionId: string) => boolean;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */

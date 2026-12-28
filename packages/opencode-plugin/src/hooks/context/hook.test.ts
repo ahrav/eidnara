@@ -55,6 +55,7 @@ import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
+import { BLOCK_STAYS } from "./command-handler";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -9362,15 +9363,19 @@ describe("eidnara hook", () => {
         expect(said("changed", false)).toBe(
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
-        expect(said("large", true)).toContain("It keeps the summary and the memory that it has");
-        expect(said("failed", true)).toContain("with the summary and the memory that it had");
+        expect(said("large", true)).toContain(
+            "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new. ",
+        );
+        expect(said("failed", true)).toContain(
+            "with the summary and the memory that it had, also what you marked or erased since, and nothing new. ",
+        );
         expect(said("failed", false)).toContain("without its new summaries and memory");
         expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();
         const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
         const begins =
             "Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was.";
         expect([refusedNotice(half, "opencode"), refusedNotice(half, "pi")]).toEqual([
-            `${begins} When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.`,
+            `${begins} Once a few turns stand behind that message, /compact can take it out, and OpenCode's summary then replaces Eidnara's. Otherwise a new session has both again.`,
             `${begins} While that message is near, /tree goes back to before it. Otherwise a new session has both again.`,
         ]);
     });
@@ -9830,6 +9835,73 @@ describe("eidnara hook", () => {
                 call.mockRestore();
                 __sessionDirectoryTest.reset();
             }
+        }
+    });
+
+    it("says behind a mark that a refused session keeps the block that it was served, and in no other", async () => {
+        const connectionFile = join(useTempDataHome("hook-mark-refused-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const kernel = new FakeKernel();
+        const object_id = "mem_rule";
+        kernel.seedDecision({
+            object_id,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+            source_id: "memory_capture",
+        });
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        let isAnswered = false;
+        const fake = createFakeModuleClient(({ body }) => {
+            if (!isAnswered)
+                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const operations = [{ op: "keep", source: "input", start: 0, count: window.length }];
+            return { ...recipeResponse(body, []), operations };
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client: createClientMock(undefined, "/repo/project"),
+                    rustModeModuleClient: fake.client,
+                    config: {
+                        protected_tags: 3,
+                        cache_ttl: "5m",
+                        host: { connection_file: connectionFile },
+                    },
+                }),
+            ),
+        );
+        const sessionID = "ses-mark-refused";
+        const messages = installOneRawMessage(sessionID);
+        const ask = async (answered: boolean) => {
+            isAnswered = answered;
+            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
+            messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+        };
+        const mark = (words: string) =>
+            answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID, arguments: words },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+        try {
+            // Nothing was served before, so the harness's own array goes out, without a block.
+            for (const _ of [1, 2]) await ask(false);
+            const bare = await mark(`mark_disputed ${object_id} --evidence ev_1 --yes`);
+            expect(bare).not.toContain(BLOCK_STAYS);
+            await ask(true);
+            expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
+            for (const _ of [1, 2]) await ask(false);
+            expect(await mark(`mark_stale ${object_id}`)).toEndWith(`\n\n${BLOCK_STAYS}`);
+            await ask(true);
+            expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
+        } finally {
+            call.mockRestore();
         }
     });
 

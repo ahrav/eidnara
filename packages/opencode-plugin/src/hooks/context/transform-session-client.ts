@@ -1106,7 +1106,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
  */
 const HALF_REMEDIES = {
     opencode:
-        "When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.",
+        "Once a few turns stand behind that message, /compact can take it out, and OpenCode's summary then replaces Eidnara's. Otherwise a new session has both again.",
     pi: "While that message is near, /tree goes back to before it. Otherwise a new session has both again.",
 } as const;
 
@@ -1128,15 +1128,15 @@ export function refusedNotice(
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "failed") {
         const sent = servedLastApplied
-            ? "with the summary and the memory that it had, and nothing new"
+            ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
             : "without its new summaries and memory";
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
-        ? "It keeps the summary and the memory that it has and gets nothing new"
-        : "It gets no new summary and no memory";
+        ? "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new."
+        : "It gets no new summary and no memory from here on; the conversation itself stays as it was.";
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
-    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${remedy}`;
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
 /** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */

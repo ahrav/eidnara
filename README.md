@@ -1278,9 +1278,10 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
 that an earlier build freed in the store's file; the contract's section
-[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. A session that typed the text or
-was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
-command removes it short of deleting the store. Deleting all, as
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that Eidnara
+refuses goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
+session. A session that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session
+removes that history; on Pi what Eidnara stored of a session stays until you delete the whole store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
