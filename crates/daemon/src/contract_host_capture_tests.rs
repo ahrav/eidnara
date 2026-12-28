@@ -129,6 +129,17 @@ fn summaries(handler: &Handler, project: &Path) -> Vec<String> {
     served.map(|payload| payload.summary).collect()
 }
 
+/// The model that the rationale of each of these memories names.
+fn models_of(handler: &Handler, project: &Path) -> Vec<Value> {
+    let served = served(handler, project, None).into_iter();
+    served
+        .map(|payload| {
+            let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
+            rationale["model"].clone()
+        })
+        .collect()
+}
+
 fn sql(store: &MemoryStore, statement: &str) {
     store.execute_tag_sql_for_test(statement).unwrap();
 }
@@ -196,7 +207,8 @@ async fn drain(host: &Host<'_>) -> (Vec<(&'static str, Option<String>)>, Value) 
 }
 
 /// Alone here: a lease without a chain, work without the member `model` for each kind of request, and a submit without
-/// one that is taken. The plugin beside it gets no lease without a chain, and each of its requests names its model.
+/// one that is taken. The rationale of a stored statement names the model that extracted it, and holds the empty string
+/// for a host's. The plugin beside it gets no lease without a chain, and each of its requests names its model.
 #[tokio::test]
 async fn a_hosts_work_waits_for_no_chain_and_names_no_model() {
     let off = StatementReadingConfig::default();
@@ -246,13 +258,18 @@ async fn a_hosts_work_waits_for_no_chain_and_names_no_model() {
                 let expected: Vec<_> = kinds.map(|&kind| (kind, model_of(kind))).collect();
                 assert_eq!(asked, expected, "{case}, {id}");
                 assert_eq!(last["state"], "ready", "{case}: {last}");
+                if id == "m1" && reading.enabled {
+                    let extracted_by = if is_host { "" } else { "chain/model" };
+                    assert_eq!(models_of(&handler, &project), [extracted_by], "{case}");
+                }
             }
         }
     }
 }
 
 /// Alone here: the user's file binds work that names no model. It turns the statement reading off while the reading is
-/// made ready, so the reading goes to nobody, and the next request is the extraction. With capture off no message, no answer and no request is taken.
+/// made ready, so the reading goes to nobody, and the next request is the extraction. With capture off no message, no
+/// answer and no request is taken.
 #[tokio::test]
 async fn the_users_switches_bind_work_that_names_no_model() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
@@ -612,4 +629,85 @@ async fn a_drain_publishes_the_frozen_plan_of_another_session() {
     let drained = second.next().await;
     assert_eq!(drained["state"], "ready", "{drained}");
     assert_eq!(summaries(&handler, &project), [STATED_BY_THE_USER]);
+    assert_eq!(models_of(&handler, &project), [""]);
+}
+
+/// Alone here: a host's session is told of each source that waits for another one, from before a start of the daemon and
+/// since, and gets none of them. With its own source alone in the queue it is told of no other.
+#[tokio::test]
+async fn a_hosts_status_counts_what_waits_for_other_sessions_whenever_it_came() {
+    async fn waiting_of(host: &Host<'_>) -> Value {
+        let request = host.request("session.status", json!({}));
+        let route = test_route(host.route);
+        let status = host.handler.handle_session_status_value(route, &request);
+        tool_body(status.await)["waiting_messages"].clone()
+    }
+    let (handler, store, dir, project) = handler_on_a_kernel().await;
+    let bind = |route, project: &Path, session| {
+        let binding = binding_of(project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (first, second) = (bind(7, &project, "first"), bind(8, &project, "second"));
+    first.offer("m1", "user", STATED).await;
+    store.restart_memory_capture_for_test();
+    first
+        .offer("m2", "user", "Production listens on 8080.")
+        .await;
+    let waiting = waiting_of(&second).await;
+    assert_eq!(waiting["count"], 2, "{waiting}");
+    assert_eq!(waiting["in_other_sessions"], 2, "{waiting}");
+    let answer = second.next().await;
+    assert_eq!(answer["state"], "ready", "{answer}");
+    assert_eq!(answer["pending"], 2, "{answer}");
+
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let alone = bind(9, &other, "alone");
+    alone.offer("m1", "user", STATED).await;
+    let waiting = waiting_of(&alone).await;
+    assert_eq!(waiting["count"], 1, "{waiting}");
+    assert_eq!(waiting.get("in_other_sessions"), None, "{waiting}");
+}
+
+/// Alone here: a host's part that waits holds back the judging of a plugin's drain where both routes name nobody, until the
+/// part is answered. Where the host's route names a principal and the plugin's none, the part is of another queue.
+#[tokio::test]
+async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
+    for (principal, held_back) in [(None, 1), (Some("alice"), 0)] {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let of_host = SessionBinding {
+            principal: principal.map(str::to_owned),
+            ..binding_of(&project, OBSERVATIONAL_HARNESS, "host")
+        };
+        let mut of_plugin = binding_of(&project, "pi", "plugin");
+        // The one memory is judged, since it does not fit the block.
+        of_plugin.config.memory_budget_tokens = 1.0;
+        let host = Host::bind(&handler, 7, of_host);
+        let plugin = Host::bind(&handler, 8, of_plugin);
+        host.offer("m1", "user", "Which branch is tagged?").await;
+        plugin.offer("m1", "user", STATED).await;
+        let work = plugin.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        assert_eq!(plugin.answer(&work, &output).await["state"], "processed");
+        let runs = async || {
+            capture_consent_tests::settled(&handler).await;
+            state.attempts.lock().unwrap().len()
+        };
+        let drained = plugin.next().await;
+        assert_eq!(drained["state"], "ready", "{principal:?}: {drained}");
+        assert_eq!(drained["pending"], held_back, "{principal:?}: {drained}");
+        assert_eq!(runs().await, 1 - held_back, "{principal:?}");
+        // The part waits in either case: it is there to lease.
+        let work = host.work().await;
+        if held_back == 0 {
+            continue;
+        }
+        let output = extraction(&work, json!([]));
+        assert_eq!(host.answer(&work, &output).await["state"], "processed");
+        let drained = plugin.next().await;
+        assert_eq!(drained["pending"], 0, "{drained}");
+        assert_eq!(runs().await, 1);
+    }
 }
