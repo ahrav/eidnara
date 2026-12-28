@@ -435,7 +435,10 @@ engine actually linked. `always` rather than `reachable`, because the preconditi
 governs every WAL reset the database performs, not one code point.
 Fault/timing angle: the vulnerable event is a WAL reset, which happens when the WAL
 wraps after a checkpoint. With no checkpoint policy configured, resets occur on the
-default 1000-page autocheckpoint cadence, so the exposure is routine rather than
+default 1000-page autocheckpoint cadence, and
+`crates/memory-store/src/lib.rs#truncate_write_ahead_log` adds one behind the deletion
+of a session or of a project's memory and behind a write that cleared the text of a
+queued message, so the exposure is routine rather than
 rare.
 Required faults and enabling state: no fault needed to observe the version
 mismatch. To observe a consequence a test would need to drive enough write volume
