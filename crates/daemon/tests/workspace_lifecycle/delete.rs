@@ -334,11 +334,12 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         let root = root.to_owned();
         move || {
             let _held = hold_behind(&root, || !batches(&root).is_empty());
-            std::thread::sleep(Duration::from_millis(4_500).saturating_sub(begun.elapsed()));
+            // Well behind the deadline, also where the call's budget began late.
+            std::thread::sleep(Duration::from_millis(5_000).saturating_sub(begun.elapsed()));
         }
     });
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
-    request["deadline_ms"] = json!(4_000);
+    request["deadline_ms"] = json!(3_000);
     assert_eq!(
         erased(&daemon.call(request.clone()).await),
         &pending("records")
