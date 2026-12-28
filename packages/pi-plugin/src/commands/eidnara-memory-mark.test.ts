@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
-import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import {
+    type CommandLifetimes,
+    createCommandLifetimes,
+} from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     createFakePi,
@@ -40,6 +43,10 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
+        /** What the daemon answers to `session.status`. */
+        status?: unknown;
+        /** Runs as that call comes. */
+        onStatus?: (lifetimes: CommandLifetimes) => void;
         /** With these the plugin reads memory as off. */
         memoryOffSources?: readonly MemoryOffSource[];
         /** Pi refuses to register the renderer of our entries. */
@@ -75,10 +82,17 @@ function harness(
     const lifetimes = createCommandLifetimes();
     /** What the daemon got for `drop-waiting`. */
     const drops: unknown[] = [];
+    /** The calls of `session.status`. */
+    const statuses: unknown[] = [];
     registerEidnaraMemoryMarkCommand(pi, {
         daemon: {
             moduleClient: {
-                call: async ({ body }) => {
+                call: async ({ body, ...request }) => {
+                    if (request.method === "session.status") {
+                        statuses.push({ ...request, body });
+                        options.onStatus?.(lifetimes);
+                        return { result: options.status ?? {} };
+                    }
                     drops.push(body);
                     const { preview } = body as { preview: boolean };
                     const bound = preview ? { through: THROUGH } : { since: 0 };
@@ -142,6 +156,7 @@ function harness(
     };
     return {
         drops,
+        statuses,
         kernel: resolver.kernel,
         entries,
         notified,
@@ -816,6 +831,34 @@ describe("Pi /eidnara-memory-mark", () => {
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");
+    });
+
+    it("says how many messages wait where the list is empty, by a status on the session's route", async () => {
+        const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+        const h = harness({ status: { waiting_messages } });
+        const { text } = await h.run("list");
+        expect(text).toStartWith(
+            `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
+        );
+        expect(text).not.toContain("may read memory as off");
+        // Without `looks` the daemon looks at no file and writes nothing.
+        expect(h.statuses).toEqual([
+            {
+                sessionId: "ses-1",
+                projectRoot: PROJECT,
+                method: "session.status",
+                body: { method: "session.status", session_id: "ses-1" },
+                timeoutMs: 2_000,
+                signal: expect.any(AbortSignal),
+            },
+        ]);
+    });
+
+    it("ends the status that an empty list asks for with its session", async () => {
+        const h = harness({ onStatus: (lifetimes) => lifetimes.end("ses-1") });
+        await h.run("list");
+        expect(h.statuses).toMatchObject([{ signal: { aborted: true } }]);
+        expect(h.entries).toEqual([]);
     });
 
     it("tells the user of an empty project what memory waits for", async () => {

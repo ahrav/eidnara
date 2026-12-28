@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -784,6 +784,84 @@ describe("renderMemoryList", () => {
         expect(await h.list()).toBe([empty, next].join("\n"));
         // One read for each list: the clause on the daemon asks it nothing more.
         expect(h.transport.methods()).toEqual(Array(4).fill("kernel.read"));
+    });
+
+    test("an_empty_list_says_first_what_waits", async () => {
+        const oldest_at_ms = Date.UTC(2026, 11, 23, 12, 5);
+        const since = new Date(oldest_at_ms).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const rest =
+            " A rejected memory is not listed, and files that a session named are no part of this list.";
+        for (const [count, capture, said, args, hasNamedFile] of [
+            [3, undefined, "3 messages wait", "", false],
+            [3, "on", "3 messages wait", "list tabs", false],
+            [1, "unanswered", "1 message waits", "", true],
+        ] as const) {
+            const h = harness();
+            // The read gives the daemon's record of a named file as well, which is no memory.
+            if (hasNamedFile)
+                h.kernel.seedDecision({
+                    object_id: "nfu_58543811d6f363858f368626007af796",
+                    decision_kind: "named_file_use",
+                    summary: "docs/plan.md",
+                    domain_id: "named-files",
+                });
+            const readStatus = async () => ({
+                waiting_messages: { count, oldest_at_ms, in_other_sessions: 1 },
+                ...(capture && { capture }),
+            });
+            const text = await h.list(args, MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus });
+            const [first, ...others] = text.split("\n");
+            expect(first).toBe(
+                `/repo/project has no memory to list yet: ${said} to be read for memory, the oldest since ${since}. /eidnara-status says why.${rest}`,
+            );
+            expect(others).toEqual([
+                MEMORY_EXTRACTION_WAITS_NOTICE,
+                expect.stringMatching(/^To store a rule, state it as a plain sentence/),
+            ]);
+            // The count comes by the caller's reader, and not by a second call of the list's own client.
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+        }
+    });
+
+    test("nothing_waits_nothing_is_said", async () => {
+        const waiting_messages = { count: 3, oldest_at_ms: 7 };
+        const h = harness();
+        const today = await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE);
+        expect(today).toContain(DAEMON_MAY_READ_OFF);
+        for (const readStatus of [
+            async () => ({}),
+            async () => ({ capture: "on" }),
+            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+            async () => ({ waiting_messages, capture: "off" }),
+            async () => {
+                throw new Error("the daemon is gone");
+            },
+        ])
+            expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(today);
+
+        const readStatus = mock(async () => ({ waiting_messages }));
+        // A read that the daemon cut may have left a memory out, so nobody can say that there is none.
+        h.kernel.readTruncated = true;
+        expect(await h.list("", undefined, { readStatus })).toStartWith("The newest rows of ");
+        h.kernel.readTruncated = false;
+        h.capture(1, "User stated: Always run clippy.", false);
+        for (const args of ["", "list tabs"])
+            expect(await h.list(args, undefined, { readStatus })).not.toContain("wait");
+        expect(await harness(false).list("", undefined, { readStatus })).not.toContain("wait");
+        expect(readStatus).not.toHaveBeenCalled();
+    });
+
+    test("answers nothing where the session ends while the status is read", async () => {
+        const ended = new AbortController();
+        const readStatus = async () => {
+            ended.abort();
+            return {};
+        };
+        const more = { readStatus, signal: ended.signal };
+        expect(await harness().answer("", undefined, more)).toBeUndefined();
     });
 
     test("does not say that the daemon may read memory as off where its read gave a row", async () => {

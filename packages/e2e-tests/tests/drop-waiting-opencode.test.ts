@@ -123,6 +123,13 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         expect(await answered("eidnara-status")).toMatch(
             /4 messages wait to be read for memory, the oldest since /,
         );
+        // The list says it as well, in a session that has sent no request yet.
+        const talk = sessionId;
+        sessionId = await h.createSession();
+        expect(await answered("eidnara-memory-mark")).toContain(
+            " has no memory to list yet: 4 messages wait to be read for memory, the oldest since ",
+        );
+        sessionId = talk;
 
         configure({ ...DAEMON_CONFIG, ...REVIEWS });
         expect(await answered("eidnara-memory-mark", "drop-waiting")).toContain(REVIEW_READS_ON);
@@ -155,7 +162,8 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         expect(await answered("eidnara-memory-mark", "drop-waiting")).toStartWith(
             "Eidnara Memory: Nothing Waits",
         );
-        expect(await answered("eidnara-status")).not.toContain("to be read for memory");
+        for (const command of ["eidnara-status", "eidnara-memory-mark"])
+            expect(await answered(command)).not.toContain("to be read for memory");
 
         // A process of OpenCode offers a message once. A new one knows of no earlier offer, so the end of its first turn in
         // the session offers all of its messages again, and the dropped ones stay out.

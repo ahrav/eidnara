@@ -567,7 +567,10 @@ function memoryListReply({ title, text }: MemoryList): string {
 
 async function executeMemoryList(
     deps: Parameters<typeof executeMemoryMark>[0] &
-        Pick<CommandHandlerDeps, "memoryNotice" | "autoInject" | "rejectedRepeats">,
+        Pick<
+            CommandHandlerDeps,
+            "memoryNotice" | "autoInject" | "rejectedRepeats" | "moduleClient"
+        >,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
@@ -585,6 +588,13 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: deps.memoryNotice,
+        readStatus: async () => {
+            const method = "session.status";
+            const body = { method, session_id: sessionId };
+            const timeoutMs = FLUSH_STATUS_TIMEOUT_MS;
+            const call = { sessionId, projectRoot, method, body, timeoutMs, signal } as const;
+            return moduleResponseValue(await deps.moduleClient.call(call));
+        },
         autoInject: deps.autoInject,
         pageRows: DIALOG_PAGE_ROWS,
         signal,
