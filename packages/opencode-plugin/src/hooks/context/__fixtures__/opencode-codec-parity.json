@@ -2771,6 +2771,98 @@
                   "tool_name": "bash",
                   "type": "tool_result"
                 }
+              },
+              {
+                "kind": {
+                  "id": "call_half_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_half_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Compiling daemon\n",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_silent_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_unstarted_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Tool execution aborted",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_no_text_with_more",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_no_text_with_more",
+                  "output": {
+                    "kind": {
+                      "text": "Tool execution aborted",
+                      "type": "error_text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
               }
             ],
             "meta": {
@@ -2849,6 +2941,105 @@
                 "metadata": {
                   "output": "Compiling daemon\n"
                 },
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_half_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": "Compiling daemon\n"
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_silent_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": ""
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_unstarted_with_more",
+              "state": {
+                "attachments": [
+                  {
+                    "filename": "plot.png",
+                    "mime": "image/png",
+                    "type": "file",
+                    "url": "data:image/png;base64,iVBORw0KGgo="
+                  }
+                ],
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true
+                },
+                "output": "left over",
+                "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "attachments": [
+                {
+                  "filename": "plot.png",
+                  "mime": "image/png",
+                  "type": "file",
+                  "url": "data:image/png;base64,iVBORw0KGgo="
+                }
+              ],
+              "callID": "call_no_text_with_more",
+              "state": {
+                "error": "Tool execution aborted",
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": 7
+                },
+                "output": "left over",
                 "status": "error"
               },
               "tool": "bash",
