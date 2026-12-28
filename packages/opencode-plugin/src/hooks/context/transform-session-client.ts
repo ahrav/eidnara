@@ -14,6 +14,7 @@ import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
+import type { NamedPerson } from "../../shared/named-person";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -90,6 +91,8 @@ export interface RustModeModuleClient {
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
      */
     hasSessionRoute?(sessionId: string): boolean;
+    /** The person whose name the session's route to `projectRoot` was opened with. A client without it names nobody. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Lets no later call ask for a managed start of the daemon. */
     endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */

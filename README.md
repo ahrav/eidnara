@@ -1344,10 +1344,18 @@ To keep the statements captured from your sessions apart, name yourself in the u
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
 served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
-belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
-project as before.
+belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. A session keeps the name that was set when
+its route to the daemon was opened; taking the name out of the file changes nothing for a session that is open. With no
+name set then, new captures belong to the project as before.
 
-OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
+A memory that belongs to the project is given to every session of the project, whatever name it has, and a mark on it
+holds for all of them: the list says of each memory `yours` or `the project's`, and a mark says whom it reaches before
+you confirm. To share one rule with another named person, state it with the name taken out, or have the agent write it
+with `eidnara_memory`, which keeps it for search alone; a correction of another person's rule does not reach that person.
+A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
+
+OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
+from then on goes by the name that was read last: restart the server after you add, change or remove it. Statements
 captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
 that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session that was
 captured under one name, or under none, is not captured under another while what was captured of it is kept.

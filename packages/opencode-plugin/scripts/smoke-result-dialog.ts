@@ -321,6 +321,7 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
     check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
 }
 
+const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
@@ -330,7 +331,10 @@ for (const [name, columns] of [
         // The server sends the notice for a session of one root alone.
         blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
+        personLine: PERSON,
     });
+    const isNamed = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(PERSON)));
+    check(`${name}: the status says whose name the session has`, isNamed, printed(screens));
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));

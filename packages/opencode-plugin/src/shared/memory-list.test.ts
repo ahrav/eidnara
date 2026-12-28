@@ -7,6 +7,7 @@ import {
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { ALICE, ALICE_REACH, aliceScopeId } from "../testing/named-person";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -16,6 +17,7 @@ import {
     countMemories,
     listedMemory,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
@@ -94,6 +96,35 @@ describe("countMemories", () => {
         // Nor does a new session begin with the first one where the user's file turns that off.
         expect(counts(false)).toEqual({ memoryCount: 3, memoryBySearchAlone: 3 });
         expect((await list()).match(/not in block/g)).toHaveLength(2);
+    });
+});
+
+describe("projectMemoryReach", () => {
+    // Rejects a sentence for every mark, and a look for the row in the list's read, which ends ahead of an older one.
+    test("names the reach of a mark on a memory of the project alone, also of one that no list reads", async () => {
+        const h = harness();
+        h.transport.person = ALICE;
+        for (const n of [1, 2, 3]) h.capture(n, `User stated: Rule ${n}.`, false);
+        h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+        h.kernel.scopeIds.set(id(3), null);
+        h.kernel.readRowCap = 1;
+        expect(await h.list()).not.toContain(id(1));
+
+        expect(await projectMemoryReach(h.client, id(1))).toBe(ALICE_REACH);
+        // Kept under the name, of another form, and not served.
+        for (const n of [2, 3, 9])
+            expect(await projectMemoryReach(h.client, id(n)), id(n)).toBeUndefined();
+        // As a read of the user's question, it keeps no token for the agent's tool.
+        expect(h.client.tokens.size(PROJECT)).toBe(0);
+        expect(h.kernel.receipts.size).toBe(0);
+        h.transport.failWith = new Error("the daemon went");
+        expect(await projectMemoryReach(h.client, id(1))).toBeUndefined();
+
+        h.transport.failWith = null;
+        h.transport.person = undefined;
+        h.transport.calls.length = 0;
+        expect(await projectMemoryReach(h.client, id(1))).toBeUndefined();
+        expect(h.transport.methods()).toEqual([]);
     });
 });
 
@@ -270,6 +301,71 @@ describe("renderMemoryList", () => {
                 "Take one out of the block. You confirm it first, and it stays listed here:",
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
+        );
+    });
+
+    // Rejects a list that marks every row `yours`, or every row `the project's`, and one that counts a row of neither as the project's.
+    test("says under whose name the session reads, and of each row whether it is kept under that name or for the project", async () => {
+        const h = harness();
+        h.transport.person = ALICE;
+        h.capture(1, "User stated: Pin the toolchain to version seven.", false);
+        h.capture(2, "User stated: Indent with tabs.", false);
+        h.capture(3, "Deploy on Fridays only.", true);
+        h.capture(4, "User stated: Wrap lines at 80 columns.", false);
+        h.capture(5, "User stated: Sign each commit.", false);
+        h.capture(6, "User stated: Name branches by ticket.", false);
+        for (const n of [2, 4]) h.kernel.scopeIds.set(id(n), aliceScopeId(PROJECT));
+        h.kernel.scopeIds.set(id(5), null);
+        h.kernel.scopeIds.set(id(6), `workspace:${"a".repeat(64)}`);
+
+        expect(await h.list("", undefined, { pageRows: 10 })).toBe(
+            [
+                "6 memories of /repo/project, page 1 of 1.",
+                'This session reads as "alice": 2 of them are kept under that name, 2 for the project.',
+                "",
+                `- ${id(6)}`,
+                "  block: User stated: Name branches by ticket.",
+                `- ${id(5)}`,
+                "  block: User stated: Sign each commit.",
+                `- ${id(4)}`,
+                "  block, yours: User stated: Wrap lines at 80 columns.",
+                `- ${id(2)}`,
+                "  block, yours: User stated: Indent with tabs.",
+                `- ${id(1)}`,
+                "  block, the project's: User stated: Pin the toolchain to version seven.",
+                `- ${id(3)}`,
+                "  not in block, the project's: Deploy on Fridays only.",
+                "",
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
+                '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
+                "Find one by words of its text or by its id:",
+                "/eidnara-memory-mark list WORDS",
+                "Take one out of the block. You confirm it first, and it stays listed here:",
+                "/eidnara-memory-mark mark_stale ID",
+            ].join("\n"),
+        );
+        // The memory that a mark's question shows has the same word.
+        expect(await listedMemory(h.client, id(2))).toBe(
+            `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,
+        );
+        // A session under no name is told of none, also where its rows are of these forms.
+        h.transport.person = undefined;
+        expect(await h.list("", undefined, { pageRows: 10 })).not.toMatch(
+            /yours|the project's|reads as/,
+        );
+        expect(await listedMemory(h.client, id(2))).toBe(
+            `- ${id(2)}\n  block: User stated: Indent with tabs.`,
+        );
+    });
+
+    test("shows a name that is long, or that would break the line, in its bounds and escaped", async () => {
+        const h = harness();
+        h.transport.person = { ...ALICE, name: `a\n${"b".repeat(256)}` };
+        h.capture(1, "User stated: Indent with tabs.", false);
+        const shown = `a\\u000a${"b".repeat(53)}…`;
+        expect((await h.list()).split("\n")[1]).toBe(
+            `This session reads as "${shown}": 0 of them are kept under that name, 1 for the project.`,
         );
     });
 

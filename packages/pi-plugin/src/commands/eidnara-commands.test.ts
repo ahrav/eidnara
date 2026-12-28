@@ -3,9 +3,11 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { ALICE, ALICE_LINE, evenBlanks } from "@eidnara/opencode/testing/named-person";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { registerCtxFlushCommand } from "./eidnara-flush";
@@ -292,6 +294,60 @@ describe("Pi /eidnara-status", () => {
         expect(notified[2]).toBe("error: ## Eidnara Status\n\nEidnara is off: a file is refused.");
         expect(notified).toHaveLength(3);
         expect([entries.length, opened()]).toEqual([0, 0]);
+    });
+
+    // Rejects a status that names whom the user file names now, and a log that keeps the text as it is shown.
+    it("says the name that the session's route was opened with, in the entry, over RPC and in the dialog, and logs none", async () => {
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            const logs: unknown[] = [];
+            for (const [person, line] of [
+                [ALICE, ALICE_LINE],
+                [undefined, "Name: none"],
+            ] as const) {
+                const { pi, run } = harness();
+                const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+                const personOf = (...session: [string, string]) => {
+                    expect(session).toEqual(["ses-1", CWD_ROOT]);
+                    return person;
+                };
+                registerCtxStatusCommand(pi, statusDeps({ ...module.client, personOf }));
+                const shown: string[] = [];
+                const { ui } = dialogUi(async (dialog) => {
+                    shown.push(dialog.render(120).join("\n"));
+                    await dialog.refresh();
+                    shown.push(dialog.render(120).join("\n"));
+                });
+                await run("eidnara-status", "", { hasUI: true, ui });
+                const notify = (text: string) => shown.push(text);
+                log.mockClear();
+                await run("eidnara-status", "", {
+                    hasUI: true,
+                    mode: "rpc",
+                    ui: { ...ui, notify },
+                });
+                const [entry] = await run("eidnara-status");
+                shown.push(entry?.text ?? "");
+                expect(shown).toHaveLength(4);
+                for (const text of shown) expect(evenBlanks(text)).toContain(line);
+
+                // One line for the answer over RPC and one for the entry, each the text without the name's line.
+                const lines = log.mock.calls.map(([, message]) => message);
+                const kept = shown.slice(2).map((text) => {
+                    const blanks = evenBlanks(text);
+                    expect(blanks.split(`\n\n${line}`)).toHaveLength(2);
+                    return `/eidnara-status: ${blanks.replace(`\n\n${line}`, "")}`;
+                });
+                expect(lines).toEqual(kept);
+                expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|Name: /);
+                logs.push(lines);
+            }
+            expect(logs[0]).toEqual(logs[1]);
+        } finally {
+            log.mockRestore();
+            configurePrincipal(undefined);
+        }
     });
 
     it("counts the stored memories for who has not chosen a model, as the dialog does", async () => {

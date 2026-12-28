@@ -530,12 +530,17 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
         .join("\n");
 }
 
-/** `listed` is the named memory as the list shows it, where a read serves it. */
-export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed?: string): string {
+/** `listed` is the named memory as the list shows it, where a read serves it. `reach` says that the mark holds beyond the sessions of the person who asks. */
+export function formatMemoryMarkConfirmation(
+    preview: DispositionPreview,
+    listed: string | undefined,
+    reach: string | undefined,
+): string {
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
+        ...(reach === undefined ? [] : [reach]),
     ].join("\n");
 }
 
@@ -568,7 +573,12 @@ function repeatCanTell(state: MemoryState): boolean {
     return state.kind !== "disabled";
 }
 
-export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: MemoryMarkArgs): string {
+/** `reach` stands under a preview and under an applied mark. */
+export function formatMemoryMarkOutcome(
+    outcome: MemoryMarkOutcome,
+    args: MemoryMarkArgs,
+    reach?: string,
+): string {
     const title = "## Eidnara Memory";
     const named = markableId(args.objectId);
     const earlier =
@@ -583,7 +593,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${earlier ?? "Nothing was written."} To apply it, run:`,
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview, outcome.listed),
+                formatMemoryMarkConfirmation(outcome.preview, outcome.listed, reach),
             ].join("\n");
         case "declined":
             return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
@@ -615,6 +625,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,
+                ...(reach === undefined ? [] : [reach]),
             ].join("\n");
         }
         case "refused": {

@@ -192,6 +192,7 @@ function liveTransport(connectionFile: string | undefined): KernelTransport {
     return {
         connectionFileExists: () => liveState(connectionFile).adapter.connectionFileExists(),
         connectionIdentity: () => viewIdentity(liveState(connectionFile)),
+        personOf: (...session) => liveState(connectionFile).module.personOf(...session),
         async call(args) {
             // The view's identity wraps the adapter's; the adapter compares against its own, so the wrapper is checked here and stripped before delegation.
             const state = liveState(connectionFile);
@@ -358,6 +359,7 @@ function within(lifetime: AbortSignal, transport: KernelTransport): KernelTransp
     return {
         connectionFileExists: () => !lifetime.aborted && transport.connectionFileExists(),
         ...(connectionIdentity && { connectionIdentity }),
+        personOf: (...session) => transport.personOf?.(...session),
         call: (args) => run((bounded) => transport.call(bounded), args),
         ensureRoute: (args) => run((bounded) => transport.ensureRoute(bounded), args),
     };

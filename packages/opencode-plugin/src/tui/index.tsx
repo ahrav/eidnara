@@ -676,6 +676,12 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 )}
             </box>
 
+            {s().personLine && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().personLine}</text>
+                </box>
+            )}
+
             {s().checkoutNotice && (
                 <box marginTop={1} width="100%">
                     <text fg={t().textMuted}>{s().checkoutNotice}</text>

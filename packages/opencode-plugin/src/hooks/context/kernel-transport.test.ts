@@ -17,6 +17,7 @@ import {
 } from "../../shared/kernel-client";
 import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
+import { ALICE } from "../../testing/named-person";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
@@ -839,6 +840,27 @@ describe("shared-path connection identity", () => {
         expect(sharedStateForTest(config)).toBeUndefined();
         expect(sharedConnectionFilesForTest()).toHaveLength(MAX_CONNECTION_FILE_STATES);
         expect(module.generation).toBe(1);
+    });
+
+    test("a client says whose name its session's route on the shared transport was opened with", () => {
+        const config = { host: { connection_file: connectionFile } };
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
+        const lifetime = new AbortController().signal;
+        const clients = [
+            createKernelClient(identity),
+            createKernelClient({ ...identity, lifetime }),
+        ];
+        const personOf = spyOn(
+            sharedStateForTest(config)?.module as HostModuleTransport,
+            "personOf",
+        ).mockReturnValue(ALICE);
+        try {
+            expect(clients.map((client) => client.person())).toEqual([ALICE, ALICE]);
+            const session = [SESSION, clients[0]?.projectRoot];
+            expect(personOf.mock.calls as unknown[]).toEqual([session, session]);
+        } finally {
+            personOf.mockRestore();
+        }
     });
 
     test("a token write that names a superseded connection identity is dropped", () => {

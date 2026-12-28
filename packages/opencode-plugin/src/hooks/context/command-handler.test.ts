@@ -22,8 +22,19 @@ import {
 } from "../../shared/rpc-notifications";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
+import {
+    ALICE,
+    ALICE_LINE,
+    ALICE_REACH,
+    aliceScopeId,
+    evenBlanks,
+} from "../../testing/named-person";
 import { createEidnaraCommandHandler } from "./command-handler";
-import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import {
+    configurePrincipal,
+    HostModuleTransport,
+    MAX_WRAPUP_REQUEST_BUDGET_MS,
+} from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -711,6 +722,34 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("publish health");
         });
 
+        // Rejects a status that names whom the user file names now, and one that names nobody by saying nothing.
+        it("says the name that the session's route was opened with, its file and its time, or that there is none", async () => {
+            const asked: string[][] = [];
+            const personOf = (...session: [string, string]) => {
+                asked.push(session);
+                return session[0] === "ses-alice" ? ALICE : undefined;
+            };
+            configurePrincipal({ ...ALICE, name: "mallory" });
+            try {
+                for (const [sessionId, line] of [
+                    ["ses-alice", ALICE_LINE],
+                    ["ses-nobody", "Name: none"],
+                ] as const) {
+                    const more = { resolveProjectRoot: () => "/repo/project" };
+                    const { run } = setup(() => STATUS_RESPONSE, more, { personOf });
+                    const text = evenBlanks(await answerOf(run("eidnara-status", sessionId)));
+                    expect(text).toContain(`\n\n${line}\n\n### Memory Project\n`);
+                    expect(text.match(/^Name: /gm)).toHaveLength(1);
+                }
+            } finally {
+                configurePrincipal(undefined);
+            }
+            expect(asked).toEqual([
+                ["ses-alice", "/repo/project"],
+                ["ses-nobody", "/repo/project"],
+            ]);
+        });
+
         it("says how many messages wait for a model, and since when", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -1241,8 +1280,7 @@ describe("createEidnaraCommandHandler", () => {
         const COMMAND = "eidnara-memory-mark";
         const RULE = `mem_${"a".repeat(32)}`;
 
-        function kernelResolver(kernel: FakeKernel) {
-            const transport = new FakeKernelTransport(kernel);
+        function kernelResolver(kernel: FakeKernel, transport = new FakeKernelTransport(kernel)) {
             return ({ sessionId, projectRoot }: { sessionId: string; projectRoot: string }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot });
         }
@@ -1259,7 +1297,8 @@ describe("createEidnaraCommandHandler", () => {
                 ...rule,
             });
             const scopes: unknown[] = [];
-            const resolve = kernelResolver(kernel);
+            const transport = new FakeKernelTransport(kernel);
+            const resolve = kernelResolver(kernel, transport);
             const showToast = mock((_toast: unknown) => undefined);
             const set = setup(undefined, {
                 kernelClient: (scope) => {
@@ -1270,8 +1309,49 @@ describe("createEidnaraCommandHandler", () => {
                 showToast,
             });
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
-            return { ...set, kernel, scopes, showToast, answer };
+            return { ...set, kernel, transport, scopes, showToast, answer };
         }
+
+        // Rejects a sentence for every mark, one that a session under no name is shown, and a second commit of the mark.
+        it("says under the preview and under the applied mark that a mark on the project's memory holds for every session", async () => {
+            const asked = [
+                "Eidnara Memory: Confirmation Needed",
+                "",
+                "Nothing was written. To apply it, run:",
+                `/eidnara-memory-mark mark_stale ${RULE} --yes`,
+                "Or, from a shell in this project's directory:",
+                `opencode run --command eidnara-memory-mark -- mark_stale ${RULE} --yes`,
+                "",
+                "The memory, as the list shows it:",
+                `- ${RULE}`,
+                "  block: User stated: Always run clippy.",
+                "",
+                `mark_stale on ${RULE} changes what is served (active -> stale):`,
+                "- auto_inject: visible -> hidden",
+                "- auto_search: visible -> hidden",
+                "- explicit_search: visible -> labeled",
+            ].join("\n");
+            const applied = `Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on ${RULE}\nReceipt #2.`;
+            for (const [person, scopeId, owner, reach, reads] of [
+                [undefined, undefined, "", "", 0],
+                [ALICE, undefined, ", the project's", `\n${ALICE_REACH}`, 1],
+                [ALICE, aliceScopeId("/repo/project"), ", yours", "", 1],
+            ] as const) {
+                const { answer, kernel, transport } = marked();
+                transport.person = person;
+                if (scopeId !== undefined) kernel.scopeIds.set(RULE, scopeId);
+                expect(await answer(`mark_stale ${RULE}`)).toBe(
+                    `${asked.replace("  block:", `  block${owner}:`)}${reach}`,
+                );
+                expect(kernel.receipts.size).toBe(0);
+                const read = Array.from({ length: reads }, () => "kernel.read");
+                expect(transport.methods()).toEqual([...read, "kernel.commit", "kernel.read"]);
+                transport.calls.length = 0;
+                expect(await answer(`mark_stale ${RULE} --yes`)).toBe(`${applied}${reach}`);
+                expect(kernel.receipts.size).toBe(1);
+                expect(transport.methods()).toEqual([...read, "kernel.commit", "kernel.commit"]);
+            }
+        });
 
         it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {
             const { answer, showToast, scopes } = marked();

@@ -11,7 +11,7 @@ import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
-import { HostModuleTransport } from "../hooks/context/module-transport";
+import { configurePrincipal, HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
@@ -22,6 +22,7 @@ import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client"
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
+import type { NamedPerson } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -33,6 +34,7 @@ import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -84,6 +86,7 @@ function register(
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
     memoryOffSources?: readonly MemoryOffSource[],
+    personOf?: () => NamedPerson | undefined,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -95,6 +98,7 @@ function register(
         },
     } as unknown as EidnaraRpcServer;
     const rustModeModuleClient: RustModeModuleClient = {
+        personOf,
         async call(args) {
             calls.push(args.method);
             roots.push(args.projectRoot);
@@ -238,6 +242,33 @@ describe("registerRpcHandlers", () => {
                 awsCredentials: line,
             });
             expect(JSON.stringify(detail)).not.toContain("canary-profile");
+        }
+    });
+
+    test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        try {
+            for (const [person, line] of [
+                [ALICE, ALICE_LINE],
+                [undefined, "Name: none"],
+            ] as const) {
+                const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                const { handlers } = register(
+                    {},
+                    DAEMON_STATUS,
+                    ...none,
+                    undefined,
+                    undefined,
+                    () => person,
+                );
+                const sessionId = "ses-handler-person";
+                const detail = (await handlers.get("status-detail")?.({
+                    sessionId,
+                })) as unknown as StatusDetail;
+                expect(evenBlanks(detail.personLine ?? "")).toBe(line);
+            }
+        } finally {
+            configurePrincipal(undefined);
         }
     });
 

@@ -6,6 +6,7 @@ import {
 } from "../features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
+import { type NamedPerson, namedPerson } from "../shared/named-person";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
@@ -92,6 +93,8 @@ export interface LoadResultDetailed {
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
+    /** The person that the user's file names. */
+    person?: NamedPerson | undefined;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -722,6 +725,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
+        person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,

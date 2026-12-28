@@ -70,6 +70,7 @@ import {
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
 import { type MovedAddresses, NOT_TOLD } from "../../shared/moved-address";
+import type { NamedPerson } from "../../shared/named-person";
 import { networkNotice } from "../../shared/network-report";
 import {
     type AddressSource,
@@ -187,7 +188,7 @@ export interface LazyManagedDemandStartOptions {
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
-let configuredPrincipal: string | undefined;
+let configuredPerson: NamedPerson | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -680,8 +681,8 @@ export function configureManagedDemandStart(demandStart: ManagedDemandStart | un
  * Names the person that the user configuration names, or nobody, for each route that this process opens from now on. A
  * route that is open keeps the name it was opened with.
  */
-export function configurePrincipal(principal: string | undefined): void {
-    configuredPrincipal = principal;
+export function configurePrincipal(person: NamedPerson | undefined): void {
+    configuredPerson = person;
 }
 
 function errorChainSome(
@@ -921,6 +922,8 @@ interface CachedRoute {
     route: RouteHandle;
     generation: number;
     credentialSourceVersion?: string;
+    /** The person that the route names, as configured when it was opened. */
+    person: NamedPerson | undefined;
 }
 
 /** What an attempt runs on: a client, the daemon that a start check named for it, and this transport's hold on it. */
@@ -1609,6 +1612,12 @@ export class HostModuleTransport {
         );
     }
 
+    /** The person that the session's open route names; without one, the person that the next route names. */
+    personOf(sessionId: string, projectRoot: string): NamedPerson | undefined {
+        const route = this.routes.get(`${sessionId}\0${this.canonicalRoot(projectRoot)}`);
+        return route ? route.person : configuredPerson;
+    }
+
     closeSession(sessionId: string): void {
         const connection = this.client && this.connectionOver(this.client);
         const prefix = `${sessionId}\0`;
@@ -1752,11 +1761,12 @@ export class HostModuleTransport {
                 this.assertGoesOn(generation);
             };
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
+            const person = configuredPerson;
             const identity: BindIdentity = {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
-                ...(configuredPrincipal === undefined ? {} : { principal: configuredPrincipal }),
+                ...(person === undefined ? {} : { principal: person.name }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
@@ -1854,7 +1864,12 @@ export class HostModuleTransport {
                 throw error;
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
-            this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
+            this.routes.set(routeKey, {
+                route,
+                generation,
+                credentialSourceVersion: bindVersion,
+                person,
+            });
             this.reportAnswer(client, route, shown.addresses);
             return { ...connection, route, routeKey, projectRoot };
         })();
@@ -2526,6 +2541,7 @@ export function createHostModuleClient(
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
+        personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
         endBackoff: () => transport.endBackoff(),

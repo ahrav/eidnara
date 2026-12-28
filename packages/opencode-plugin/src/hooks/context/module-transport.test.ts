@@ -51,6 +51,7 @@ import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
+import { ALICE } from "../../testing/named-person";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
     __moduleTransportTest,
@@ -515,9 +516,19 @@ describe("the connection of one process", () => {
                 });
             try {
                 await call("plain");
-                configurePrincipal("alice");
+                configurePrincipal(ALICE);
+                expect(opened.personOf("named", "/srv/project")).toBe(ALICE);
                 await call("named");
                 await call("plain");
+                const persons = () =>
+                    ["plain", "named"].map((id) => opened.personOf(id, "/srv/project"));
+                expect(persons()).toEqual([undefined, ALICE]);
+                // The name is taken out of the file, and another instance loads it.
+                configurePrincipal(undefined);
+                await call("named");
+                expect(persons()).toEqual([undefined, ALICE]);
+                opened.closeSession("named");
+                expect(persons()).toEqual([undefined, undefined]);
             } finally {
                 configurePrincipal(undefined);
             }

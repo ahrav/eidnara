@@ -14,6 +14,7 @@ import {
     listedMemory,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
@@ -189,6 +190,8 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const answer = await deps.lifetimes.run(sessionId, async (signal) => {
                 const client = deps.kernelClient({ sessionId, projectRoot });
+                const reach = await projectMemoryReach(client, parsed.args.objectId, signal);
+                if (signal.aborted) return undefined;
                 const showsMemory = ctx.hasUI || ctx.mode === "print";
                 const outcome = await runMemoryMarkCommand({
                     client,
@@ -208,12 +211,18 @@ export function registerEidnaraMemoryMarkCommand(
                               confirm: (preview: DispositionPreview, memory?: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview, memory),
+                                      formatMemoryMarkConfirmation(preview, memory, reach),
                                   ),
                           }
                         : {}),
                 });
-                const said = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
+                const said = await memoryMarkAnswer({
+                    client,
+                    outcome,
+                    args: parsed.args,
+                    reach,
+                    signal,
+                });
                 if (signal.aborted) return undefined;
                 return { outcome, ...(showsMemory ? said : { text: said.stored ?? said.text }) };
             });

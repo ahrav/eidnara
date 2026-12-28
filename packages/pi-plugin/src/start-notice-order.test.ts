@@ -455,13 +455,15 @@ describe("Pi start notice delivery order", () => {
             activeTest = module.__test;
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
-            expect(principalSpy.mock.calls).toEqual([["alice"]]);
+            const file = join(root, "config", "eidnara", "eidnara.jsonc");
+            const alice = [{ name: "alice", file, readAtMs: expect.any(Number) }];
+            expect(principalSpy.mock.calls).toEqual([alice]);
 
             const { default: subagent } = await import("./subagent-entry");
             const { pi, handlers } = orderedPi();
             subagent(pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
-            expect(principalSpy.mock.calls).toEqual([["alice"], ["alice"]]);
+            expect(principalSpy.mock.calls).toEqual([alice, alice]);
         } finally {
             principalSpy.mockRestore();
             cwd.mockRestore();

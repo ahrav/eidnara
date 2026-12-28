@@ -1,0 +1,23 @@
+import { fakeProjectScopeId } from "../shared/kernel-client-testing/fake-kernel";
+import type { NamedPerson } from "../shared/named-person";
+
+export const ALICE: NamedPerson = {
+    name: "alice",
+    file: "/home/alice/.config/eidnara/eidnara.jsonc",
+    readAtMs: Date.UTC(2026, 11, 28, 20, 40),
+};
+
+/** The line of each status for a route that names {@link ALICE}, its blanks as {@link evenBlanks} leaves them. */
+export const ALICE_LINE =
+    "Name: alice (from /home/alice/.config/eidnara/eidnara.jsonc, read at Dec 28, 2026, 8:40 PM)";
+
+/** The time holds a narrow blank ahead of its "PM". */
+export const evenBlanks = (text: string): string => text.replaceAll("\u202f", " ");
+
+/** The scope id of a row that alice alone reads. The `entity` value is that of the worked example in Section 7.2 of `docs/host-wire-protocol.md`. */
+export const aliceScopeId = (projectRoot: string): string =>
+    `${fakeProjectScopeId(projectRoot)}:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`;
+
+/** What a mark says of a memory of the project in a session that names {@link ALICE}. */
+export const ALICE_REACH =
+    'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';

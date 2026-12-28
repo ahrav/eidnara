@@ -11,6 +11,7 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { personLine } from "@eidnara/opencode/shared/named-person";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -39,7 +40,7 @@ import {
 
 export type StatusProjectSettings = Omit<
     StatusDialogDeps,
-    "kernelClient" | "unservedAddresses" | "isNamedDaemon"
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon" | "person"
 >;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
@@ -57,11 +58,13 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
         text: string,
         level: CtxStatusLevel,
         details?: unknown,
+        /** What the log keeps in place of the text, which names the person. */
+        logged = text,
     ): void => {
         const content = { title: "/eidnara-status", text, level };
         // The clients of RPC draw no entry of a plugin, and each shows a notification.
-        if (ctx.mode === "rpc") answerCommand({ pi, drawsEntries: false }, ctx, content, text);
-        else sendCtxStatusMessage(pi, content, details);
+        if (ctx.mode === "rpc") answerCommand({ pi, drawsEntries: false }, ctx, content, logged);
+        else sendCtxStatusMessage(pi, content, details, logged);
     };
     pi.registerCommand("eidnara-status", {
         description: "Show Eidnara status for the current Pi session",
@@ -80,6 +83,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
+                person: () =>
+                    deps.moduleClient.personOf?.(sessionId, resolveProjectRootDirectory(ctx.cwd)),
                 ...settings,
                 // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
                 projectSettings: () => {
@@ -182,6 +187,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                const personAt = lines.length;
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
@@ -205,7 +211,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
-                answer(ctx, lines.join("\n"), "info", { sessionId, daemonStatus });
+                const shown = [...lines];
+                shown.splice(personAt, 0, "", personLine(dialogDeps.person?.()));
+                const details = { sessionId, daemonStatus };
+                answer(ctx, shown.join("\n"), "info", details, lines.join("\n"));
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");
             }

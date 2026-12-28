@@ -7,6 +7,7 @@ import type { MemoryOffSource } from "@eidnara/opencode/config/project-security"
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { ALICE, ALICE_REACH, aliceScopeId } from "@eidnara/opencode/testing/named-person";
 import {
     createFakePi,
     fakeContext,
@@ -265,6 +266,47 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(entry.level).toBe("success");
         expect(entry.text).toContain("active -> disputed");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("disputed");
+    });
+
+    // Rejects a sentence for every mark, and one that the log keeps.
+    it("says in the dialog and under the applied mark that a mark on the project's memory holds for every session", async () => {
+        for (const [person, scopeId, owner, reach] of [
+            [undefined, undefined, "", ""],
+            [ALICE, undefined, ", the project's", `\n${ALICE_REACH}`],
+            [ALICE, aliceScopeId(PROJECT), ", yours", ""],
+        ] as const) {
+            const h = harness();
+            h.transport.person = person;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+                labeled: false,
+            });
+            if (scopeId !== undefined) h.kernel.scopeIds.set("mem_verified", scopeId);
+            let text = "";
+            const logged = await loggedBy(async () => {
+                text = (await h.run("mark_stale mem_verified")).text;
+            });
+            expect(h.confirmations).toEqual([
+                {
+                    title: "Apply mark_stale to mem_verified",
+                    message: `The memory, as the list shows it:\n- mem_verified\n  block${owner}: Use tabs.\n\nmark_stale on mem_verified changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled${reach}`,
+                },
+            ]);
+            expect(text).toBe(
+                `## Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_verified\nReceipt #2.${reach}`,
+            );
+            expect(h.kernel.receipts.size).toBe(1);
+            expect(h.transport.methods()).toEqual([
+                ...(person === undefined ? [] : ["kernel.read"]),
+                "kernel.commit",
+                "kernel.read",
+                "kernel.commit",
+            ]);
+            expect(JSON.stringify(logged)).toContain("mark_stale: applied");
+            expect(JSON.stringify(logged)).not.toContain("alice");
+        }
     });
 
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {

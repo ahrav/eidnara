@@ -32,6 +32,7 @@ import {
     markableId,
 } from "./memory-mark-command";
 import { memoryRoots, ownProjectLines } from "./memory-project";
+import { MAX_SHOWN_WORDS_CHARS, shownPersonName } from "./named-person";
 import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -42,7 +43,6 @@ const DAEMON_MAY_READ_OFF =
 const LIST_WORD = "list";
 const PAGE_ROWS = 5;
 const MAX_SHOWN_TEXT_CHARS = 90;
-const MAX_SHOWN_WORDS_CHARS = 60;
 
 /** The daemon's `POSITIVE_MEMORY_CATEGORIES`: the kinds of memory a `<project-memory>` block renders. */
 export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
@@ -156,15 +156,31 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
+const OWNER_WORDS = { person: "yours", project: "the project's" } as const;
+
+/**
+ * Whom the row is kept for, by the form of its `scope_id`: the project, or the one person whose name the session's route
+ * names, since the daemon serves no other person's. `undefined` for a row without a scope and for any other form.
+ */
+function keptFor(row: ReadRow): keyof typeof OWNER_WORDS | undefined {
+    const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?$/.exec(row.scope_id ?? "");
+    if (scope === null) return undefined;
+    return scope[1] === undefined ? "project" : "person";
+}
+
 function listedRow(
     row: ReadRow,
     result: KernelMemorySearchResult,
     keptForSearch: ReadonlySet<ReadRow>,
+    /** Whether the session names a person, whose list says whom each row is kept for. */
+    isNamed: boolean,
 ): string {
     const outside = keptForSearch.has(row)
         ? "not in block (written with the memory tool; a search finds it)"
         : "not in block";
     const state = [entersBlock(row) ? "block" : outside];
+    const owner = isNamed ? keptFor(row) : undefined;
+    if (owner !== undefined) state.push(OWNER_WORDS[owner]);
     if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
@@ -201,7 +217,34 @@ export async function listedMemory(
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
     await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result, await keptForSearchByTool(client, [row], signal));
+    const keptForSearch = await keptForSearchByTool(client, [row], signal);
+    return listedRow(row, result, keptForSearch, client.person() !== undefined);
+}
+
+/**
+ * What a mark says of a memory that is kept for the project, in a session that names a person: the mark holds for each
+ * session of the project. `undefined` for any other memory, for one that the read does not serve, and in a session that
+ * names nobody, which sends no request. It is read ahead of the mark, since one that is taken out is served no more.
+ */
+export async function projectMemoryReach(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<string | undefined> {
+    if (client.person() === undefined) return undefined;
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        objectIds: [objectId],
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    // The read can have opened the route anew, under the name of now.
+    const person = client.person();
+    if (!isAvailable(read) || person === undefined) return undefined;
+    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
+    if (row === undefined || keptFor(row) !== "project") return undefined;
+    return `This memory is kept for the project and not under the name "${shownPersonName(person)}": a mark on it holds for every session of this project, whatever name it has.`;
 }
 
 /** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
@@ -229,11 +272,14 @@ export async function memoryMarkAnswer({
     client,
     outcome,
     args,
+    reach,
     signal,
 }: {
     client: KernelClient;
     outcome: MemoryMarkOutcome;
     args: MemoryMarkArgs;
+    /** What {@link projectMemoryReach} read ahead of the mark. */
+    reach: string | undefined;
     signal?: AbortSignal;
 }): Promise<{ text: string; stored?: string }> {
     const isUnknownId =
@@ -243,7 +289,7 @@ export async function memoryMarkAnswer({
         outcome.open === undefined &&
         stateKey(outcome.state) === "invalid:not_found";
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
-    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
+    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args, reach) };
     const { newestId, sentence, listed } = newest;
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
@@ -335,6 +381,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const keptForSearch = await keptForSearchByTool(client, shown, input.signal);
     if (input.signal?.aborted) return undefined;
 
+    const person = client.person();
+    const name = person && shownPersonName(person);
+    const kept = (owner: ReturnType<typeof keptFor>) =>
+        stored.filter((row) => keptFor(row) === owner).length;
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;
@@ -349,9 +399,19 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     );
     return [
         place,
+        ...(name === undefined
+            ? []
+            : [
+                  `This session reads as "${name}": ${kept("person")} of them are kept under that name, ${kept("project")} for the project.`,
+              ]),
         "",
         ...shown.map((row, index) =>
-            listedRow(row, results[index] as KernelMemorySearchResult, keptForSearch),
+            listedRow(
+                row,
+                results[index] as KernelMemorySearchResult,
+                keptForSearch,
+                name !== undefined,
+            ),
         ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
@@ -359,6 +419,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(name === undefined
+            ? []
+            : [
+                  `"yours": kept under the name "${name}", for the sessions of this project that name it. A mark changes it for them alone.`,
+                  '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
+              ]),
         ...(keptForSearch.size > 0
             ? [
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",

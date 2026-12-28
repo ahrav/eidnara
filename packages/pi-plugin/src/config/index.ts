@@ -62,6 +62,7 @@ import {
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
+import { type NamedPerson, namedPerson } from "@eidnara/opencode/shared/named-person";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import { setWindowOverlayPath } from "@eidnara/opencode/shared/window-geometry";
 
@@ -77,6 +78,8 @@ export interface LoadPiConfigResult {
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
+    /** The person that the user's file names. */
+    person?: NamedPerson | undefined;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -443,6 +446,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
         loadedFromPaths,
         admission,
@@ -451,6 +455,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         config,
         registrationPromptSurface,
         isHomeDeclined,
+        person,
         warnings,
         loadedFromPaths,
         admission,
@@ -601,6 +606,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
+        person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
         warnings,
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({

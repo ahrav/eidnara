@@ -63,10 +63,14 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             environment: started,
         });
         try {
-            const { config: cfg, registrationPromptSurface } = loadPiConfig({
+            const {
+                config: cfg,
+                person,
+                registrationPromptSurface,
+            } = loadPiConfig({
                 cwd: resolveProjectRootDirectory(process.cwd()),
             });
-            configurePrincipal(cfg.principal);
+            configurePrincipal(person);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(

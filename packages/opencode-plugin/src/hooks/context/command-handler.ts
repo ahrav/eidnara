@@ -33,6 +33,7 @@ import {
     type MemoryListRequest,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -48,6 +49,7 @@ import {
 import { statusProjectLines } from "../../shared/memory-project";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -545,6 +547,8 @@ async function executeMemoryMark(
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
     const client = deps.kernelClient({ sessionId, projectRoot });
+    const reach = await projectMemoryReach(client, parsed.args.objectId, signal);
+    if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     const outcome = await runMemoryMarkCommand({
         client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
@@ -555,7 +559,13 @@ async function executeMemoryMark(
         isCancelled: isSessionDeleted,
         signal,
     });
-    const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
+    const answered = await memoryMarkAnswer({
+        client,
+        outcome,
+        args: parsed.args,
+        reach,
+        signal,
+    });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
@@ -888,6 +898,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));

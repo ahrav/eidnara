@@ -10,6 +10,7 @@ import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
+import type { NamedPerson } from "../named-person";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
 import { cancelled, conflict, disabled, invalid, type MemoryState, unavailable } from "./state";
@@ -58,6 +59,8 @@ export interface KernelTransport {
     connectionFileExists(): boolean;
     /** An opaque token that changes whenever the connection `call` would send on changes, so the daemon behind it may differ. Tokens and `as_of` positions are only valid against the daemon they were read from, so a body built under one identity must not be sent under another. */
     connectionIdentity?(): string;
+    /** The person whose name the session's route to `projectRoot` was opened with. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
@@ -640,6 +643,11 @@ export class KernelClient {
     /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
     connectionIdentity(): string | undefined {
         return this.transport.connectionIdentity?.();
+    }
+
+    /** The person whose name this session's route was opened with, or `undefined` where it names nobody. */
+    person(): NamedPerson | undefined {
+        return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
 
     /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. The answer only adds to rows that are read already, so a caller that names no deadline waits 2 s for it at most. */

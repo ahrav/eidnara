@@ -33,6 +33,7 @@ import {
     sha256Hex,
     type Visibility,
 } from "../kernel-client";
+import type { NamedPerson } from "../named-person";
 
 export type FakeDisposition =
     | "active"
@@ -425,6 +426,8 @@ export class FakeKernel {
     filteredReadRowCap: number | null = null;
     /** Runs after the client's read and before the commit's token check, standing in for a concurrent writer. */
     beforeCommit: (() => void) | null = null;
+    /** The `scope_id` that a read serves for an object in place of its project's. */
+    readonly scopeIds = new Map<string, string | null>();
 
     private nextSeq(): number {
         this.tip += 1;
@@ -634,7 +637,9 @@ export class FakeKernel {
                 object: row,
                 visibility,
                 labeled: visibility === "labeled",
-                scope_id: fakeProjectScopeId(project_root ?? projectRoot ?? ""),
+                scope_id: this.scopeIds.has(object.object_id)
+                    ? this.scopeIds.get(object.object_id)
+                    : fakeProjectScopeId(project_root ?? projectRoot ?? ""),
                 token: { object_id: object.object_id, known_as_of: asOf },
                 decision: decision ?? null,
             };
@@ -1126,6 +1131,8 @@ export class FakeKernelTransport implements KernelTransport {
     rebinds = 0;
     /** Thrown by every call while set, standing in for a transport-level failure. */
     failWith: Error | null = null;
+    /** The person whose name each route was opened with. */
+    person: NamedPerson | undefined;
 
     constructor(readonly kernel: FakeKernel = new FakeKernel()) {}
 
@@ -1137,6 +1144,10 @@ export class FakeKernelTransport implements KernelTransport {
         this.calls.push(args);
         if (this.failWith) throw this.failWith;
         return this.kernel.reply(args);
+    }
+
+    personOf(): NamedPerson | undefined {
+        return this.person;
     }
 
     async ensureRoute(): Promise<void> {
