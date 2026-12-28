@@ -650,6 +650,12 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 )}
             </box>
 
+            {s().checkoutNotice && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().checkoutNotice}</text>
+                </box>
+            )}
+
             {/* Compaction timing, from the same helper the text status uses */}
             {(s().compactionTiming?.length ?? 0) > 0 && (
                 <box marginTop={1} width="100%" flexDirection="column">
