@@ -56,7 +56,7 @@ cause` (`schema.rs:26`; insert `envelope.rs:1617-1633`). `IntentRequest`
 carries `producer, operation_key, request_digest, actor, cause`
 (`project.rs:139-146`). The transport strips `session_id` before the body
 is parsed (`mod.rs:487-500`). `operation_key` is
-`sha256(producer, actor, operationId)` on the client (`client.ts:314-320`),
+`sha256(producer, actor, operationId)` on the client (`client.ts:319-325`),
 so the session inside `operationId` is not recoverable from the stored
 key.
 
@@ -73,7 +73,7 @@ identities; model output never names an evidence id (P2 KTD3, P4 KTD2)."
 
 Plan R5: the `eidnara_memory` tool action `dispute` accepts `evidence_id`
 or `path` plus `git_object_id`; the tool is the model's surface
-(`EIDNARA_MEMORY_ACTOR = "agent:opencode"`, `execute.ts:53`).
+(`EIDNARA_MEMORY_ACTOR = "agent:opencode"`, `execute.ts:54`).
 
 Evidence: both statements are in the plan set; the code has neither. The
 CI gate "Invented provenance" exists (index, common verification). Whether
@@ -91,7 +91,7 @@ Plan R5: the tool sends `actor: agent:<harness>`.
 
 Evidence: before #1161 both harnesses sent the constant `agent:opencode`;
 #1161 keeps it for OpenCode
-(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts:53`) and
+(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts:54`) and
 gives the Pi tool `agent:pi`
 (`packages/pi-plugin/src/tools/eidnara-memory.ts:60`). The daemon knows
 the bound harness (`RouteScope.harness`, `mod.rs:417`) and does not check
@@ -113,7 +113,7 @@ dispute with evidence rides today's envelope.
 
 Evidence at `3a3b916b7`: `memoryMarkOperationId` was `[sessionId, event,
 objectId]`; `deriveRequestDigest` covers the operations
-(`client.ts:302-311`); a stored receipt with a different digest is
+(`client.ts:307-316`); a stored receipt with a different digest is
 `KernelError::Conflict` (`envelope.rs:1371-1373`), which `run` maps to
 `OperationKeyReused` when raised before entering the closure
 (`commit.rs:1083-1091`).
@@ -124,7 +124,7 @@ closed it: `memoryMarkOperationId` appends the evidence flags
 (`memory-mark-command.ts:301-312`), so two pieces of evidence are two
 identities; see `domain-model.md` section 7.3 and
 `memory-mark-command.test.ts:340`. The tool's identity is per tool call
-(`execute.ts:460-462`) and never collided. See Q2.
+(`execute.ts:461-463`) and never collided. See Q2.
 
 ### C6. U3 typed columns cannot be backfilled from PR A rows
 
@@ -183,7 +183,7 @@ Options:
   not citable by id (it is citable by `evidence_ref`).
 - (c) Live and the evidence's registry `domain_id` equals the project's
   domain. Not a project boundary: `MEMORY_DOMAIN_ID` is shared across
-  projects (`execute.ts:50`).
+  projects (`execute.ts:51`).
 
 Recommendation: (b), implemented inside the writer transaction, with the
 citing-row scan bounded. Alternative: (a), with the plan's R2 wording
@@ -213,7 +213,7 @@ replay guarantee the command's doc comment promises (PR A implements (a):
 `memoryMarkOperationId`, `memory-mark-command.ts:301-312`). Alternative: (b), if the product wants one
 dispute per session and a clear "already disputed" message. (c) loses the
 replay property and is not recommended. Under (a), the evidence key must be
-U+001F-free (`client.ts:277-285`); A4 excludes NUL only, so the parser must
+U+001F-free (`client.ts:282-291`); A4 excludes NUL only, so the parser must
 also refuse U+001F in `path` as it does for `object_id`
 (`memory-mark-command.ts:194-197`).
 
