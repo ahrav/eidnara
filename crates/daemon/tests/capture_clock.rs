@@ -156,7 +156,19 @@ async fn an_answer_ends_a_rest_whose_end_a_claim_has_set() {
         assert_eq!(daemon.call(ended).await["state"], "pending");
         kernel::test_clock::step(PAST_THE_BACKOFF_MS - ahead_ms);
     }
+    let pause_ends_at = || -> i64 {
+        let store = daemon.memory_store().unwrap();
+        store
+            .with_conn_for_test(|conn| {
+                let sql =
+                    "SELECT paused_until_ms FROM memory_capture_jobs WHERE message_id='rests'";
+                conn.query_row(sql, [], |row| row.get(0))
+            })
+            .unwrap()
+    };
+    let stored = pause_ends_at();
     assert_eq!(next().await["state"], "pending", "the message rests");
+    assert!(pause_ends_at() < stored, "the claim has set the rest's end");
 
     queue("beside", BESIDE).await;
     let work = next().await;

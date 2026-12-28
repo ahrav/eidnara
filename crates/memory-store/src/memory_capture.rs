@@ -128,13 +128,12 @@ enum PendingWindow {
 /// longest wait its writer stores: a clock that read later wrote it.
 fn pending_window_sql(window: PendingWindow) -> String {
     let kind = match window {
-        PendingWindow::Plans => "prepared_json IS NOT NULL".to_owned(),
+        PendingWindow::Plans => "prepared_json IS NOT NULL",
         PendingWindow::Sources | PendingWindow::SourcesNamed => {
-            "prepared_json IS NULL AND paused_until_ms<=?3".to_owned()
+            "prepared_json IS NULL AND paused_until_ms<=?3"
         }
         PendingWindow::SourcesOfSession => {
             "prepared_json IS NULL AND (+session_id=?4 OR +rowid>?5) AND paused_until_ms<=?3"
-                .to_owned()
         }
     };
     let listed = match window {
@@ -144,7 +143,7 @@ fn pending_window_sql(window: PendingWindow) -> String {
     let ripe = ripe_rows_sql(
         "job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid",
         listed,
-        &kind,
+        kind,
     );
     format!("{ripe} LIMIT {MAX_CAPTURE_BATCH_JOBS}")
 }
@@ -936,7 +935,8 @@ impl MemoryStore {
     /// for the waiting sources of the pair that hold no frozen plan, and answers with the row of each and the end it
     /// had: only a clock that read later can have stored it. The daemon's claim calls this ahead of
     /// [`Self::pending_memory_captures_for`], with one reading of the clock for both. A claim that finds no such end
-    /// writes nothing, so it waits for no other writer of the store.
+    /// writes nothing and takes no write lock. The daemon's one lease per project and harness keeps every other writer
+    /// of the pair's pauses out between the read and the write.
     pub fn cap_memory_capture_pauses(
         &self,
         project: &str,
@@ -1883,10 +1883,10 @@ mod tests {
             "a source's pause"
         );
 
-        // A millisecond behind `NOW` the second row's retry stands too far ahead to hold, and the
-        // pause beside it holds. In the first row both do.
+        // A millisecond behind `NOW` one of the two holds nothing: in the first row the pause has
+        // ended, and in the second the retry stands too far ahead.
         for (running, retry_at_ms, failed_at_ms) in [
-            ("the retry", NOW + 4_000, NOW),
+            ("the retry", NOW + 4_000, NOW - PAUSE_MS - 1),
             ("the pause", NOW + RETRY_MS, NOW - 2_000),
         ] {
             pause(&store, retry_at_ms, failed_at_ms);
@@ -1919,8 +1919,9 @@ mod tests {
     }
 
     /// A claim sets the end of each pause of its own pair that stands further ahead than six hours, also of a source
-    /// whose retry deadline runs, and of nothing else: an end at the six hours, a frozen plan, the other harness and
-    /// another project stay as they are, and so does every other column. A second claim finds none.
+    /// whose retry deadline runs, and of nothing else: a source with no pause, an end at the six hours, a frozen plan,
+    /// the other harness and another project stay as they are, and so does every other column. A second claim finds
+    /// none. Ahead of the write such an end holds its source in each of the reads of a claim.
     #[test]
     fn a_claim_sets_the_far_pauses_of_its_own_pair_alone_and_once() {
         const NOW: i64 = 1_700_000_000_000;
@@ -1935,6 +1936,7 @@ mod tests {
             ("planned", "/project", "pi", FAR, 0),
             ("other-harness", "/project", "opencode", FAR, 0),
             ("other-project", "/another", "pi", FAR, 0),
+            ("not-paused", "/project", "pi", 0, 0),
         ]
         .into_iter()
         .map(|(message_id, project, harness, paused_until_ms, retry_at_ms)| {
@@ -1970,6 +1972,17 @@ mod tests {
                 })
                 .unwrap()
         };
+        let ripe = store
+            .pending_memory_captures_for("/project", "pi", NOW, Some("far"))
+            .unwrap();
+        let ripe: Vec<i64> = ripe.iter().map(|job| job.rowid).collect();
+        assert_eq!(ripe, [rows[3], rows[6]], "the plan and the unpaused source");
+        let listed = store
+            .ripe_memory_capture_sources_behind("/project", "pi", NOW, None, 0)
+            .unwrap();
+        let listed: Vec<i64> = listed.iter().map(|source| source.rowid).collect();
+        assert_eq!(listed, [rows[6]]);
+
         let mut expected = table();
         let had = store
             .cap_memory_capture_pauses("/project", "pi", NOW)
@@ -3565,8 +3578,8 @@ mod tests {
             let (own, other) = (window_run(prepared), window_run(!prepared));
             assert_eq!((own.0, other.0), (32, 0));
             for column in ["retry_at_ms", "paused_until_ms"] {
-                // A wait that runs, and one further ahead than its writer stores, which a
-                // retry does not hold at: each takes a test of its own number of steps.
+                // A wait that runs, and one further ahead than its writer stores: each takes a
+                // test of the retry deadline of its own number of steps.
                 for stamp in [NOW + 60_000, 2 * NOW] {
                     set(column, stamp, last_offered);
                     assert_eq!(window_run(prepared), own, "{column} behind the 32nd row");

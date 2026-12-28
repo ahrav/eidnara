@@ -266,7 +266,7 @@ impl Unanswered {
     }
 
     /// A claim at `now_ms` has set the ends of these pauses to the length of one from then, each given by its row and the
-    /// end it had. A rest among them ends with the next answer by the end that the store holds now.
+    /// end it had. An answer that ends a rest among them ends it by the end that the store holds now.
     pub(super) fn note_capped_pauses(&mut self, had: &[(i64, i64)], now_ms: i64) {
         let capped_ms = now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS);
         for (rowid, had_ms) in had {
@@ -465,7 +465,7 @@ mod tests {
                 let ended = unanswered.note_answer(QUEUE, &[2], 1);
                 unanswered.owe(&ended[0]);
             }
-            unanswered.note_capped_pauses(&[(1, had_ms), (3, HAD)], 5);
+            unanswered.note_capped_pauses(&[(3, HAD), (1, had_ms)], 5);
             let ended = unanswered.note_answer(QUEUE, &[2], 5);
             assert_eq!(ended.len(), 1);
             assert_eq!(ended[0].until_ms, until_ms);

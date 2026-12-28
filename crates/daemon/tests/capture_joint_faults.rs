@@ -290,11 +290,11 @@ async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
 /// Pair 2, a clock set ahead and back while a source waits in its backoff with five recorded failures. The control
 /// is a clock that does not move: the sixth failure pauses the statement for six hours, the ten minutes of a model
 /// at fault cost no call, and the model's answer behind the pause stores the statement, at seven calls. Where the
-/// clock read an hour ahead at the sixth failure and was set right behind it, the pause stands further ahead than a
-/// pause lasts and holds nothing: the ten minutes cost the seventh, eighth and ninth failure, and the ninth
-/// abandons the statement. A pause is void only while the step back is longer than the time since the failure, so
-/// a clock that read two seconds ahead costs nothing: the retry wait stored beside the pause, 32 s, outlasts the
-/// two seconds, and behind them the pause holds again.
+/// clock read an hour ahead at the sixth failure and was set right behind it, the pause's end stands further ahead
+/// than a pause lasts. The first claim behind it sets the end to six hours from its own clock, so the ten minutes cost
+/// no call there either; read as holding nothing, such a pause would cost the seventh, eighth and ninth failure, and
+/// the ninth abandons the statement. A clock that read two seconds ahead is the second control, which costs nothing
+/// by either reading: the retry wait stored beside the pause, 32 s, outlasts the two seconds.
 #[tokio::test]
 async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
     if ran_in_a_child("a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement") {

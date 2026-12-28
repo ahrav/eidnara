@@ -1646,8 +1646,9 @@ impl CaptureWork {
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
         // third failure pauses the source, and the pause ends at a batch
-        // unless a request that was out when the clock was set back failed
-        // meanwhile; the ninth of all abandons it.
+        // unless the source has ends without an answer counted, or a request
+        // that was out when the clock was set back failed meanwhile; the
+        // ninth of all abandons it.
         if stage >= 1 {
             unprepared.truncate(1);
         }
