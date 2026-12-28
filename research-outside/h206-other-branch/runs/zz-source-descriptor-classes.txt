@@ -1,0 +1,3 @@
+# source descriptors in the kernel store by class, at 18:05 UTC (observations.observation_payload.classification)
+canonical_claims|48
+promoted_memory|24
