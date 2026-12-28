@@ -1708,8 +1708,9 @@ impl Case {
                 Step::End(end) => end.expect != EndExpect::Refused(malformed),
                 _ => false,
             };
-            if of_version_2 {
-                declared.needed_versions.push(vec![CONTRACT_VERSION_2]);
+            let version_2 = vec![CONTRACT_VERSION_2];
+            if of_version_2 && !declared.needed_versions.contains(&version_2) {
+                declared.needed_versions.push(version_2);
             }
             if let Step::Bind(bind) = step {
                 bind.shows(&mut declared);
