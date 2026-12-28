@@ -121,6 +121,7 @@ describe("the notice of a shell without a key for the first model", () => {
             const notice = of(model);
             expect(notice).toStartWith(`This shell has no ${missing}. The daemon asks ${model} `);
             expect(notice).toContain("a sign-in inside OpenCode or Pi does not serve for that.");
+            expect(notice).toContain(" A charge goes to that key or account.");
         }
         expect(of("anthropic/claude-haiku-4-5", { ANTHROPIC_API_KEY: "" })).toBeDefined();
         expect(of("anthropic/claude-haiku-4-5", { OPENAI_API_KEY: "a-key" })).toBeDefined();

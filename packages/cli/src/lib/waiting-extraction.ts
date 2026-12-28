@@ -56,7 +56,7 @@ export function keylessModelNotice(
     return (
         `This shell has no ${credentialName(provider)}. The daemon asks ${model} to ${jobs.join(" and ")}, with the one ` +
         "from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. " +
-        `Set it there before you start, or name a model first whose key you have.${spelling}`
+        `Set it there before you start, or name a model first whose key you have. A charge goes to that key or account.${spelling}`
     );
 }
 
