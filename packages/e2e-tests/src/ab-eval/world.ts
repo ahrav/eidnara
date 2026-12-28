@@ -58,6 +58,27 @@ export interface World {
     sessions: Session[];
 }
 
+/** Two members that hold the same current facts, the aged one amid more history. */
+export interface WorldPair {
+    fresh: World;
+    aged: World;
+}
+
+/** The history an aged project holds; the last three counts are of one history session. */
+export interface History {
+    /** History sessions ahead of each fresh session, the final session of tasks included. */
+    sessions: number;
+    /** Turns, the statements below included. */
+    turns: number;
+    /**
+     * Earlier values of decisions that the next fresh session states. A decision takes one at
+     * most, so a session holds fewer where the fresh session leaves fewer.
+     */
+    replaced: number;
+    /** Decisions of subjects that no current fact has. */
+    others: number;
+}
+
 export interface TierSpec {
     name: string;
     sessions: number;
@@ -464,6 +485,29 @@ function componentNames(count: number): string[] {
 }
 
 export function buildWorld(seed: number, tierName: string, componentCount = 16): World {
+    return generate(seed, tierName, componentCount).world;
+}
+
+/**
+ * The world of `buildWorld` for the same arguments, and a copy of it with history sessions ahead
+ * of each of its sessions. The history continues the generator and the claim set of the fresh
+ * world, so it changes no byte of that world and repeats no subject or value of it.
+ */
+export function buildPair(
+    seed: number,
+    tierName: string,
+    componentCount: number,
+    history: History,
+): WorldPair {
+    const { world, age } = generate(seed, tierName, componentCount);
+    return { fresh: world, aged: age(history) };
+}
+
+function generate(
+    seed: number,
+    tierName: string,
+    componentCount: number,
+): { world: World; age: (history: History) => World } {
     // Constraint facts pair two distinct components, so the list needs at least two.
     if (!Number.isInteger(componentCount) || componentCount < 2) {
         throw new Error(`componentCount must be an integer of at least 2, got ${componentCount}`);
@@ -473,7 +517,7 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
     if (!tier) throw new Error(`unknown tier ${tierName}`);
     const r = rng(seed);
     const t = new Tokens(r);
-    const files: Record<string, string> = {};
+    let files: Record<string, string> = {};
     const repoFacts: { comp: string; key: string; value: string }[] = [];
 
     for (const comp of components) {
@@ -693,7 +737,64 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
         });
     }
     restateTurnIndexes(sessions, facts);
-    return { seed, tier: tierName, files, facts, sessions };
+    return { world: { seed, tier: tierName, files, facts, sessions }, age };
+
+    function age(history: History): World {
+        const counts = [history.sessions, history.turns, history.replaced, history.others];
+        if (counts.some((count) => !Number.isInteger(count) || count < 0)) {
+            throw new Error(`history counts must be integers of at least 0, got ${counts}`);
+        }
+        if (history.replaced + history.others > history.turns) {
+            throw new Error(
+                `a history session of ${history.turns} turns cannot hold its statements`,
+            );
+        }
+        // The turn builders write their logs into `files`, which must not reach the fresh world.
+        files = { ...files };
+        const agedFacts = structuredClone(facts);
+        const agedSessions: Session[] = [];
+        // An index of -1, a fact that no turn states, maps to itself.
+        const moved = (index: number) => (index + 1) * (history.sessions + 1) - 1;
+        for (const fact of agedFacts) {
+            fact.statedSession = moved(fact.statedSession);
+            if (fact.firstSession !== undefined) fact.firstSession = moved(fact.firstSession);
+        }
+        for (const session of structuredClone(sessions)) {
+            session.index = moved(session.index);
+            const next = agedFacts.filter(
+                (fact) =>
+                    (fact.kind === "decision" || fact.kind === "recent_control") &&
+                    fact.statedSession === session.index,
+            );
+            for (let h = 0; h < history.sessions; h++) {
+                const replaced = next.splice(0, history.replaced);
+                agedSessions.push(historySession(agedSessions.length, replaced, history));
+            }
+            agedSessions.push(session);
+        }
+        restateTurnIndexes(agedSessions, agedFacts);
+        return { seed, tier: tierName, files, facts: agedFacts, sessions: agedSessions };
+    }
+
+    /** Writes each replaced fact's earlier value into the fact as `stale`. */
+    function historySession(index: number, replaced: Fact[], history: History): Session {
+        const makers: ((index: number) => Turn)[] = replaced.map((fact) => {
+            fact.stale = /^\d+$/.test(fact.answer) ? t.number() : t.codename();
+            const statement = decisionStatement(fact.subject, fact.stale);
+            return (at) => factTurn(at, { fact, statement });
+        });
+        for (let i = 0; i < history.others; i++) {
+            const other = makeFact("decision", index);
+            other.fact.id = `other:${other.fact.subject}`;
+            makers.push((at) => factTurn(at, other));
+        }
+        while (makers.length < history.turns) makers.push(fillerTurn);
+        return {
+            index,
+            title: `history session ${index + 1}`,
+            turns: shuffle(r, makers).map((make, at) => make(at)),
+        };
+    }
 
     function fillerTurn(index: number): Turn {
         const comp = t.pick(components);
@@ -779,7 +880,7 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
         };
     }
 
-    function factTurn(index: number, pf: PlannedFact): Turn {
+    function factTurn(index: number, pf: Omit<PlannedFact, "question">): Turn {
         return {
             index,
             kind: "fact",
@@ -787,6 +888,15 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
             steps: [{ kind: "text", text: ack(t) }],
             factIds: [pf.fact.id],
         };
+    }
+
+    function decisionStatement(subject: string, value: string): string {
+        return t.pick([
+            `Decision for the record: the ${subject} is ${value}.`,
+            `Let's lock it in: ${subject} = ${value}.`,
+            `After the review we agreed the ${subject} will be ${value}.`,
+            `Note this down, the ${subject} should be ${value} going forward.`,
+        ]);
     }
 
     function makeFact(kind: FactKind, s: number): PlannedFact {
@@ -805,12 +915,7 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
             };
             return {
                 fact,
-                statement: t.pick([
-                    `Decision for the record: the ${comp} ${attr} is ${value}.`,
-                    `Let's lock it in: ${comp} ${attr} = ${value}.`,
-                    `After the review we agreed the ${comp} ${attr} will be ${value}.`,
-                    `Note this down, the ${comp} ${attr} should be ${value} going forward.`,
-                ]),
+                statement: decisionStatement(fact.subject, value),
                 question: `what did we settle on for the ${comp} ${attr}?`,
             };
         }
@@ -970,9 +1075,15 @@ function shuffle<T>(r: () => number, items: T[]): T[] {
 /**
  * Turns the written repository into a Git repository with one commit, as the arms' agents expect.
  * The commit runs with signing off and hooks disabled, so the evaluator's own Git configuration
- * leaves the harness-owned repository alone.
+ * leaves the harness-owned repository alone. `commitDate` dates the commit, which otherwise
+ * carries the clock's time.
  */
-export function initRepo(dir: string): void {
+export function initRepo(dir: string, commitDate?: string): void {
+    const env = commitDate && {
+        ...process.env,
+        GIT_AUTHOR_DATE: commitDate,
+        GIT_COMMITTER_DATE: commitDate,
+    };
     const init = spawnSync(
         "sh",
         [
@@ -983,7 +1094,7 @@ export function initRepo(dir: string): void {
                 "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
             ].join(" && "),
         ],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir, encoding: "utf8", ...(env && { env }) },
     );
     if (init.status !== 0) {
         // An `sh` that did not start leaves `stderr` null, whatever its type says.

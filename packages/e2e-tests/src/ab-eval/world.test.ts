@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWorld, grade, gradeOutcome, PROJECT_SIZES, TIERS } from "./world";
+import { buildWorld, grade, gradeOutcome, initRepo, PROJECT_SIZES, TIERS } from "./world";
 
 describe("A/B world", () => {
     it("builds the same world from the same seed", () => {
@@ -166,6 +166,21 @@ describe("repository setup", () => {
                 env: { ...process.env, GIT_CONFIG_GLOBAL: join(root, "gitconfig") },
             });
             expect(result.stdout.trim()).toBe("committed");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("dates the commit where a date is given", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        try {
+            writeFileSync(join(root, "README.md"), "x\n");
+            initRepo(root, "2026-01-02T03:04:05+02:00");
+            const shown = spawnSync("git", ["log", "-1", "--format=%aI %cI"], {
+                cwd: root,
+                encoding: "utf8",
+            });
+            expect(shown.stdout.trim()).toBe("2026-01-02T03:04:05+02:00 2026-01-02T03:04:05+02:00");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
