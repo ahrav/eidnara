@@ -6066,6 +6066,28 @@ fn kill_and_wait(pid: i32) {
     }
 }
 
+/// The answer to the first Find of a daemon that has just started, which builds the scanner's rules for the first text
+/// that it serves. A host at its load can hold the daemon for the five seconds that a Find waits at the most. The
+/// answer is `unavailable` or `partial` then, and the Find is asked again. One that is so sooner is a fault.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn first_find(session: &mut support::gateway_process::GatewayProcess, request: &Value) -> Value {
+    let mut waited = Vec::new();
+    while waited.len() < 3 {
+        let asked = Instant::now();
+        let answer = session.exchange(request);
+        let took = asked.elapsed();
+        if answer["sources"][0]["outcome"] == "complete" {
+            return answer;
+        }
+        assert!(
+            took >= Duration::from_secs(5),
+            "a Find was not complete after {took:?}, ahead of its deadline: {answer}"
+        );
+        waited.push(took);
+    }
+    panic!("each Find ran into its deadline: {waited:?}");
+}
+
 /// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
 /// gateway bound, the second time while the new daemon inspects its context store.
 ///
@@ -6201,7 +6223,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
     assert_eq!(
-        session.exchange(&find("f-3", &handle, "lantern stair")),
+        first_find(&mut session, &find("f-3", &handle, "lantern stair")),
         found("f-3")
     );
     let content = session.exchange(&read("r-1", &handle, &key, revision));
