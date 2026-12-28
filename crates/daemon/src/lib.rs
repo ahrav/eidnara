@@ -3160,6 +3160,8 @@ pub struct HandlerCore {
     reduction_injection: Mutex<HashMap<String, Vec<ReductionDecision>>>,
     #[cfg(test)]
     after_transform_commit: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    before_transform_page_stage: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Stands in for the Kernel's answer to the next serve write, between the fold's Memory Store commit and the write:
     /// `Some(None)` is a Kernel that is not Ready, and `Some(Some(error))` is a commit that returned `error`.
     #[cfg(test)]
@@ -4377,6 +4379,8 @@ impl Handler {
             #[cfg(test)]
             after_transform_commit: Mutex::new(None),
             #[cfg(test)]
+            before_transform_page_stage: Mutex::new(None),
+            #[cfg(test)]
             use_outcome_fault: Mutex::new(None),
             #[cfg(test)]
             use_outcome_delete_fault: Mutex::new(None),
@@ -5052,6 +5056,7 @@ impl Handler {
             test_client: Mutex::new(HashMap::new()),
             reduction_injection: Mutex::new(HashMap::new()),
             after_transform_commit: Mutex::new(None),
+            before_transform_page_stage: Mutex::new(None),
             use_outcome_fault: Mutex::new(None),
             use_outcome_delete_fault: Mutex::new(None),
             between_transform_and_prepare: Mutex::new(None),
@@ -12558,6 +12563,15 @@ impl HandlerCore {
                     "completed transform page content changed",
                 );
             }
+        }
+        #[cfg(test)]
+        if let Some(hook) = self
+            .before_transform_page_stage
+            .lock()
+            .expect("interleave hook mutex")
+            .take()
+        {
+            hook();
         }
         let queued_at_ms = now_ms().max(0) as u64;
         let staged = {
@@ -32846,6 +32860,99 @@ mod tests {
                 "authority_transform_page_digest_mismatch",
                 "transform page content digest did not match the supplied digest"
             )
+        );
+    }
+
+    /// A retry that arrives while the first call applies, and stages only after that call has ended, runs no
+    /// second pass: the completing route is answered the first call's bytes, and another route is refused.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice()
+    {
+        use blocking_unit_tests::{BlockingGate, watchdog};
+        let whole = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": opencode_native_window(&[
+                ck("m1", 1, "first prompt"),
+                ck("m2", 2, "second prompt"),
+            ]),
+        });
+        let mut seen = Vec::new();
+        for (cuts, retry_channel) in [(&[][..], 7), (&[1][..], 7), (&[][..], 8)] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            handler.bind_route(test_route(8), binding(project.to_str().unwrap(), "ses"));
+            let handler = Arc::new(handler);
+            let mut series = native_page_series(&whole, cuts);
+            let last = series.pop().unwrap();
+            for page in series {
+                let staged = handler.dispatch_value_for_test(test_route(7), page).await;
+                assert!(matches!(staged, PreparedOutcome::Response(_)), "{staged:?}");
+            }
+            let send = |channel| {
+                let (handler, page) = (Arc::clone(&handler), last.clone());
+                tokio::spawn(async move {
+                    match handler
+                        .dispatch_value_for_test(test_route(channel), page)
+                        .await
+                    {
+                        PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                        refused => Err(error_frame(refused).0),
+                    }
+                })
+            };
+            // A pass's receipt is written by its after-pass job.
+            let passes = || async {
+                handler.after_pass_jobs.settled().await;
+                let trace = store.load_pass_trace("ses").unwrap().unwrap();
+                trace.receive_count
+            };
+            let revision = |bytes: &[u8]| {
+                let body: Value = serde_json::from_slice(bytes).unwrap();
+                body["output_revision"].as_str().unwrap().to_string()
+            };
+
+            let (mut applying, hook) = BlockingGate::new();
+            *handler.after_transform_commit.lock().unwrap() = Some(hook);
+            let first = send(7);
+            applying.wait_entered().await;
+            let (mut staging, hook) = BlockingGate::new();
+            *handler.before_transform_page_stage.lock().unwrap() =
+                Some(Box::new(move || tokio::task::block_in_place(hook)));
+            let retry = send(retry_channel);
+            staging.wait_entered().await;
+            drop(applying);
+            let first = watchdog(first).await.unwrap().unwrap();
+            let alone = passes().await;
+            drop(staging);
+            let retry = watchdog(retry).await.unwrap();
+
+            let answer = match retry {
+                Ok(bytes) if bytes == first => "the first call's bytes".to_string(),
+                Ok(bytes) => format!("another output_revision, {}", revision(&bytes)),
+                Err(code) => code,
+            };
+            let case = (cuts.len() + 1, retry_channel, alone, passes().await, answer);
+            println!(
+                "(pages, retry route, passes behind the first call, behind both, answer) = {case:?}; first output_revision {}",
+                revision(&first)
+            );
+            seen.push(case);
+        }
+        let retained = "the first call's bytes".to_string();
+        let refused = "authority_transform_page_attempt_mismatch".to_string();
+        assert_eq!(
+            seen,
+            [
+                (1, 7, 1, 1, retained.clone()),
+                (2, 7, 1, 1, retained),
+                (1, 8, 1, 1, refused),
+            ]
         );
     }
 
