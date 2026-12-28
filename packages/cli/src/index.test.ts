@@ -273,6 +273,43 @@ describe("import-safe CLI dispatch", () => {
         expect(stderr).toBe("");
     });
 
+    test("under a Node.js that cannot load the command it names the version that it needs, and else the fault", () => {
+        const cliRoot = join(import.meta.dir, "..");
+        const { build } = JSON.parse(readFileSync(join(cliRoot, "package.json"), "utf8")).scripts;
+        const old = join(builtCliRoot, "old");
+        mkdirSync(old);
+        const entry = join(old, "index.js");
+        const [, ofEntry] = /&& (bun build src\/index\.ts .*?) &&/.exec(build) ?? [];
+        const command = `${ofEntry}`.replace("dist/index.js", entry);
+        expect(spawnSync(command, { shell: true, cwd: cliRoot }).status).toBe(0);
+        // As a name that node:util has only later, which no module can catch.
+        writeFileSync(join(old, "dispatch.js"), 'import { notThereYet } from "node:util";\n');
+        writeFileSync(join(old, "package.json"), '{ "type": "module" }');
+        const preload = join(old, "version.cjs");
+        const under = (version: string) => {
+            const versions = `{ ...process.versions, node: "${version}" }`;
+            writeFileSync(
+                preload,
+                `Object.defineProperty(process, "versions", { value: ${versions} });`,
+            );
+            const run = spawnSync("node", ["--require", preload, entry, "--version"], {
+                encoding: "utf8",
+            });
+            return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+        };
+        const { engines } = JSON.parse(readFileSync(join(cliRoot, "package.json"), "utf8"));
+        const floor = /^>=(\d+\.\d+)\.0$/.exec(engines.node)?.[1];
+        for (const version of ["18.19.1", "20.11.0", "24.14.9"]) {
+            const run = under(version);
+            expect(run).toMatchObject({ status: 1, stdout: "" });
+            expect(run.stderr).toStartWith(
+                `eidnara needs Node.js ${floor} or newer. This is Node.js ${version}, `,
+            );
+        }
+        for (const version of [`${floor}.0`, "26.0.0"])
+            expect(under(version).stderr).toContain("notThereYet");
+    });
+
     /** Runs `eidnara setup --harness pi` in a process of its own, whose files, data and log lie below `home`. */
     async function setupWithoutTerminal(home: string, stdin: "ignore" | "pipe") {
         const child = Bun.spawn({

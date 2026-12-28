@@ -1,7 +1,29 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dispatchCli } from "./dispatch";
+
+/** The floor of `engines` in this package's `package.json`. */
+const NODE_FLOOR = [24, 15] as const;
+
+/**
+ * Runs the command. The build keeps it in a file of its own, so that this one loads under any Node.js: a module that takes a
+ * name which `node:util` or another has only in a later release fails to load before its first line runs.
+ */
+async function runCli(): Promise<number> {
+    let command: typeof import("./dispatch");
+    try {
+        command = await import("./dispatch.js");
+    } catch (error) {
+        const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+        const [floorMajor, floorMinor] = NODE_FLOOR;
+        if (major > floorMajor || (major === floorMajor && minor >= floorMinor)) throw error;
+        console.error(
+            `eidnara needs Node.js ${NODE_FLOOR.join(".")} or newer. This is Node.js ${process.versions.node}, ${process.execPath}.`,
+        );
+        return 1;
+    }
+    return command.dispatchCli();
+}
 
 /**
  *
@@ -35,7 +57,7 @@ if (entryKind === "unresolved") {
     );
     process.exitCode = 1;
 } else if (entryKind === "entry") {
-    dispatchCli()
+    runCli()
         .then((code) => {
             process.exitCode = code;
         })
