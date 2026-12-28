@@ -393,7 +393,7 @@ function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: Ro
             return JSON.parse(receipt) as { object_id: string; revision: number };
         } catch (error) {
             const starting =
-                / ended with 1: .*outcome unknown \(unavailable: store_starting\); sending the statement again replays it\n$/s;
+                / ended with 1: .*outcome unknown \(unavailable: store_starting\); sending the statement again replays it/s;
             if (error instanceof Error && starting.test(error.message)) return undefined;
             throw error;
         }

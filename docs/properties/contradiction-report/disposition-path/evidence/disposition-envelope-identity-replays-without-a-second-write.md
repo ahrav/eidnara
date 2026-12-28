@@ -21,30 +21,33 @@ per report.
 - Key derivation: `operation_key = sha256(producer, actor, operationId)`
   (`shared/kernel-client/client.ts:314-320`); `request_digest = sha256(
   stable(operations, source_kind, asserted classes))` (`:302-311`). The
-  daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
-  (`project.rs:78-83`, `:152-163`; `crates/daemon/src/kernel_routes/commit.rs#RECEIPT_FAMILY`).
+  daemon prefixes the key with the project, the route's principal where it names
+  one, and `RECEIPT_FAMILY = "commit"`
+  (`crates/daemon/src/kernel_routes/project.rs#operation_key`,
+  `crates/daemon/src/kernel_routes/project.rs#into_intent`; `crates/daemon/src/kernel_routes/commit.rs#RECEIPT_FAMILY`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
-  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:1884-1902`):
+  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs#commit_prepared_with_writer`):
   a `Some` returns the stored receipt without running the operation;
   `Conflict` when the digest differs (`crates/kernel/src/envelope.rs#stored_receipt`).
 - `operation_receipts` is `UNIQUE(producer, operation_key)` with no-delete
   and identity-immutable triggers (`schema.rs:42`); `commit_log` has
   `idx_commit_operation UNIQUE(producer, operation_key)` (`:26`).
 - The route maps a `Conflict` before entering the operation to
-  `OperationKeyReused` (`commit.rs:1412`) and reports
-  `invalid/operation_key_reused` (`commit.rs:514`).
+  `OperationKeyReused` (`commit.rs:1411`) and reports
+  `invalid/operation_key_reused` (`commit.rs:513`).
 - The replayed receipt's `result` is the original `CommitResult` JSON;
   the route re-derives `tokens` from `touched` with `known_as_of =
   receipt.commit_seq` and copies `dispositions` (`crates/daemon/src/kernel_routes/commit.rs#commit_response`), so a
   replay reports the original verdict even if the subject has since moved.
 - Preview honors the same identity (`crates/daemon/src/kernel_routes/commit.rs#preview`).
-- Exception behind an erase (issue #2062): the route answers
-  `operation_key_reused` in place of a replay where
-  `Envelope::wrote_remediated_decision` finds an `operator_remediation` event,
-  of a later commit, on a decision that the receipt's commit inserted or
-  corrected another into. A preview asks it in the snapshot of its look-up, a
-  commit behind a receipt that came back `replayed`. The Kernel's own look-up
-  does not ask it, so a producer of the daemon still replays
+- Exception behind an erase (issue #2062): the route's look-up answers
+  `operation_key_reused` under every digest where `wrote_remediated_decision`
+  (`crates/kernel/src/envelope.rs#wrote_remediated_decision`) finds an
+  `operator_remediation` event, of a later commit, on a decision that the
+  receipt's commit inserted or corrected another into. It is asked ahead of the
+  digest and of any row that changes, in the look-up's own transaction: a commit's is the
+  writer's, a preview's its snapshot. No other producer of the daemon asks it,
+  so each still replays
   (`crates/kernel/tests/kernel_slice.rs#a_commit_of_a_daemon_producer_replays_behind_a_remediation`).
 - Reissue: the client reissues a write once under the same identity after
   an ambiguous send (`client.ts:330-331`, `:505-511`), relying on this

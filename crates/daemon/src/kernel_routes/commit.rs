@@ -86,7 +86,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::dispute::{self, DisputeReason, EvidenceRef};
-use super::erase::READ_WAIT;
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
 use super::{
     ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
@@ -1160,10 +1159,7 @@ enum PreviewOutcome {
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
-            if let Some(receipt) = preview.stored_receipt(plan.intent.clone())? {
-                if preview.wrote_remediated_decision(&receipt)? {
-                    return Err(KernelError::Conflict);
-                }
+            if let Some(receipt) = preview.stored_receipt_unless_remediated(plan.intent.clone())? {
                 return Ok(PreviewOutcome::Replay(receipt));
             }
             let mut run = PreviewRun::new(preview, plan)?;
@@ -1377,6 +1373,7 @@ fn apply(
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
+/// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1389,6 +1386,7 @@ fn run(
         budget.eval(),
         || budget.is_exhausted(),
         plan.intent.clone(),
+        true,
         |envelope| {
             entered = true;
             for token in &plan.tokens {
@@ -1418,7 +1416,7 @@ fn run(
 
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again. For every other plan, the replay of a commit that wrote a since-erased decision answers as a reused key.
+/// again.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
@@ -1432,17 +1430,7 @@ fn run_and_settle(
         },
     ] = plan.operations.as_slice()
     else {
-        let receipt = run(store, &plan, budget)?;
-        if receipt.replayed {
-            let read = store.preview(Instant::now() + READ_WAIT, |preview| {
-                preview.wrote_remediated_decision(&receipt)
-            });
-            let (_, erased) = read.map_err(CommitFailure::Kernel)?;
-            if erased {
-                return Err(CommitFailure::OperationKeyReused);
-            }
-        }
-        return Ok((receipt, None));
+        return Ok((run(store, &plan, budget)?, None));
     };
     if budget.is_exhausted() {
         return Err(CommitFailure::Kernel(KernelError::Deadline));

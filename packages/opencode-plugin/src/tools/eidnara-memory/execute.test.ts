@@ -319,7 +319,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -351,6 +351,15 @@ describe("executeEidnaraMemory", () => {
             expect(second.commitSeq).toBe(first.commitSeq);
             expect(second.knownAsOf).toBe(first.commitSeq);
             expect(second.objects).toEqual(first.objects);
+            // The answer to this delivery's own first send is lost too, so the client's second send meets the used key.
+            const send = transport.call.bind(transport);
+            transport.call = async (args) => {
+                transport.call = send;
+                await send(args);
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const third = await run(client, "create", args, "call-anti-replay");
+            expect(JSON.parse(third)).toEqual(second);
             expect(kernel.liveRows()).toHaveLength(3);
         } finally {
             setSystemTime();

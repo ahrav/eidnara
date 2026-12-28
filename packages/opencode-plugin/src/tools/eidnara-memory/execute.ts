@@ -699,12 +699,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted. The object id derives from the same identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given.
+        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given.
         if (
             generatedExpiry &&
             !isAvailable(result) &&
-            result.state.kind === "invalid" &&
-            result.state.reason === "operation_key_reused"
+            ["invalid:operation_key_reused", "unavailable:outcome_unknown"].includes(
+                stateKey(result.state),
+            )
         ) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             const existing = read.ok

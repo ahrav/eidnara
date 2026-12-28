@@ -144,7 +144,7 @@ impl fmt::Display for SeedError {
             Self::Rejected(words) => write!(f, "rejected ({words}); nothing was written"),
             Self::Unknown(code) => write!(
                 f,
-                "outcome unknown ({code}); sending the statement again replays it"
+                "outcome unknown ({code}); sending the statement again replays it, unless its memory was erased"
             ),
         }
     }

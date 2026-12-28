@@ -523,7 +523,10 @@ async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds(
     let stands = daemon.call(second.clone()).await;
     assert_eq!(stands["receipt"]["replayed"], false, "{stands}");
     write(&daemon, "erase", vec![erase("note")]).await;
+    // Another commit moves the tip past the derived rows, so a replay that brought them to it would show.
+    write(&daemon, "erase-again", vec![erase("note")]).await;
     let behind = (daemon.tip(), events(daemon.data_home()));
+    let every_row = rows(daemon.data_home());
 
     let same = daemon.call(first.clone()).await;
     let guess = commit_body("write", "a guess", insert("note", "guess"));
@@ -533,6 +536,7 @@ async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds(
         let previewed = daemon.call(preview_under(&daemon, "write", seed)).await;
         assert_eq!(previewed, reused(), "{seed}");
     }
+    assert_eq!(rows(daemon.data_home()), every_row);
     let sql = "SELECT request_digest FROM operation_receipts WHERE commit_seq=?1";
     let stored: String = kernel(daemon.data_home())
         .query_row(sql, [written["receipt"]["commit_seq"].as_i64()], |row| {
@@ -641,9 +645,9 @@ async fn a_retirement_and_a_mark_sent_again_behind_the_erase_replay() {
     assert_eq!(stands(), behind);
 }
 
-/// Where the store cannot say whether a write's text was erased, because each reader is held, the write sent again
-/// answers the store's failure and no receipt, and so does a preview under any digest. Another digest ends at the
-/// look-up of the receipt. Once a reader is free the write answers as behind any erase.
+/// While each reader is held, the write sent again gets the one answer under any digest, since the look-up of its receipt
+/// asks in its own transaction whether the text was erased. A preview needs a reader, and under any digest it answers
+/// the store's failure and no receipt.
 #[tokio::test]
 async fn a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read() {
     let daemon = KernelDaemon::start().await;
@@ -660,8 +664,8 @@ async fn a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read() 
     });
     held.await.unwrap();
     let again = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
     let busy = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
-    assert_eq!(again, busy);
     let guess = vec![insert("note", "guess")];
     let guess = daemon
         .commit_with_digest_seed("write", "a guess", guess)
@@ -674,8 +678,6 @@ async fn a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read() 
     }
     drop(release);
     readers.join().unwrap();
-    let again = daemon.commit("write", vec![insert("note", "note")]).await;
-    assert_eq!(again, reused());
 }
 
 /// An erase marks the key of each commit that made a revision of the record, whichever revision it named, and the key

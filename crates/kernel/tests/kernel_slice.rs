@@ -159,16 +159,8 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         "SELECT json_array(decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,created_commit_seq,
                          invalidated_commit_seq,superseded_by,sensitivity_class) FROM decisions";
     let before = list(others);
-    let erase = |key: &str, object_id: &str| {
-        store.commit(intent(key, 'c'), |envelope| {
-            for object_id in [object_id, "decision-object-2"] {
-                let object_id = object_id.to_string();
-                let target = kernel::RemediationTarget::DecisionPayload { object_id };
-                envelope.remediate_text(target, "operator-1", 42)?;
-            }
-            Ok(String::new())
-        })
-    };
+    let erase =
+        |key: &str, object_id: &str| remediate(&store, key, &[object_id, "decision-object-2"]);
     let refused = erase("no-decision", "domain-object");
     assert_eq!(refused, Err(KernelError::InvalidInput));
     let first = erase("erase", "decision-object-1").unwrap().commit_seq;
@@ -193,16 +185,19 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
 }
 
 /// Remediates the text of each decision of `object_ids` in one commit under `key`.
-fn remediate(store: &KernelStore, key: &str, object_ids: &[&str]) -> CommitReceipt {
-    let remediated = store.commit(intent(key, 'e'), |envelope| {
+fn remediate(
+    store: &KernelStore,
+    key: &str,
+    object_ids: &[&str],
+) -> Result<CommitReceipt, KernelError> {
+    store.commit(intent(key, 'e'), |envelope| {
         for object_id in object_ids {
             let object_id = object_id.to_string();
             let target = RemediationTarget::DecisionPayload { object_id };
             envelope.remediate_text(target, "operator-1", 42)?;
         }
         Ok(String::new())
-    });
-    remediated.unwrap()
+    })
 }
 
 /// A producer of the daemon that sends a commit again gets its receipt, also where the text that the commit wrote was
@@ -221,7 +216,7 @@ fn a_commit_of_a_daemon_producer_replays_behind_a_remediation() {
         Ok("captured".to_string())
     });
     let commit_seq = first.unwrap().commit_seq;
-    remediate(&store, "erase", &["decision-object-1"]);
+    remediate(&store, "erase", &["decision-object-1"]).unwrap();
 
     let replay = CommitReceipt {
         commit_seq,
@@ -281,12 +276,18 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
         receipt.unwrap()
     };
     let folded_ahead = fold("fold", "decision-object-5");
+    let retired_only = insert("retired-only", decision(7));
+    let retirement = store.commit(intent("retire-only", 'a'), |envelope| {
+        envelope.retire_decision("decision-object-7")?;
+        Ok(String::new())
+    });
+    retirement.unwrap();
     let erased = [
         "decision-object-3",
         "decision-object-4",
         "decision-object-6",
     ];
-    let remediation = remediate(&store, "erase", &erased);
+    let remediation = remediate(&store, "erase", &erased).unwrap();
     let folded_behind = fold("fold-behind", "decision-object-0");
     let renamed = store.commit(intent("rename", 'a'), |envelope| {
         let object_id = "domain-object".to_string();
@@ -296,28 +297,40 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
     });
     renamed.unwrap();
 
+    // A marked key is refused under the digest of its commit and under another one.
     let expected = [
-        ("a remediated domain's commit", with_its_domain, false),
-        ("an insert alone", alone, false),
-        ("an insert and a later remediation", overwritten, true),
-        ("the retirement of that decision", retired, false),
-        ("a text that was the marker", held_the_marker, false),
-        ("the decision that was folded", folded, false),
-        ("the survivor's insert", survivor, true),
-        ("the fold into it", folded_ahead, true),
-        (
-            "a fold into it behind its remediation",
-            folded_behind,
-            false,
-        ),
-        ("the remediation itself", remediation, false),
+        ("domain", 'a', with_its_domain, false),
+        ("alone", 'a', alone, false),
+        ("overwritten", 'a', overwritten, true),
+        ("retire", 'a', retired, false),
+        ("retired-only", 'a', retired_only, false),
+        ("marker", 'a', held_the_marker, false),
+        ("folded", 'a', folded, false),
+        ("survivor", 'a', survivor, true),
+        ("fold", 'a', folded_ahead, true),
+        ("fold-behind", 'a', folded_behind, false),
+        ("erase", 'e', remediation, false),
     ];
-    for (commit, receipt, wrote) in expected {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let read = store.preview(deadline, |preview| {
-            preview.wrote_remediated_decision(&receipt)
-        });
-        assert_eq!(read.unwrap().1, wrote, "{commit}");
+    for (key, digest, receipt, marked) in expected {
+        let look_up = |digest: char| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let sent = intent(key, digest);
+            let read = store.preview(deadline, |preview| {
+                preview.stored_receipt_unless_remediated(sent)
+            });
+            read.map(|(_, receipt)| receipt)
+        };
+        let replay = CommitReceipt {
+            replayed: true,
+            ..receipt
+        };
+        let answer = if marked {
+            Err(KernelError::Conflict)
+        } else {
+            Ok(Some(replay))
+        };
+        assert_eq!(look_up(digest), answer, "{key}");
+        assert_eq!(look_up('9'), Err(KernelError::Conflict), "{key}");
     }
 }
 

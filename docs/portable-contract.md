@@ -1562,9 +1562,10 @@ says so.
   kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
   party that holds the store's file can confirm a guess of an erased text by that digest, where the writer made it over
   the text; the id of a captured memory is a digest too, over the text it was taken from among other members. A party
-  that holds the daemon's key and not the file is answered neither that `request_digest` nor a receipt of the host
-  wire's `kernel.commit` that wrote the text, but can still confirm such a guess where the build has it send that write
-  again under the operation key.
+  that holds the daemon's key and not the file is never answered that `request_digest`, and this build answers it no
+  receipt of the host wire's `kernel.commit` that wrote the text. Each build before
+  it that holds the erase, from `eidnara-2026.12.27.2` on, still answers that receipt where the write is sent again
+  under its operation key, so there such a party can confirm such a guess.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
