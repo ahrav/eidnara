@@ -17,7 +17,9 @@ use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::DecisionAttribution;
 use serde_json::{Value, json};
 use support::applied::applied_messages;
-use support::kernel_daemon::{KernelDaemon, candidate, commit_request, object_ids, verdicts};
+use support::kernel_daemon::{
+    KernelDaemon, candidate, commit_request, object_ids, retire_decision, verdicts,
+};
 
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice' | sha256sum`.
 const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
@@ -64,9 +66,16 @@ impl<'a> Reader<'a> {
         self.daemon.call_on(self.route, request).await
     }
 
+    /// A commit from the agent of the session.
     async fn commit(&self, key: &str, operations: Vec<Value>) -> Value {
+        self.commit_with(key, operations, json!({})).await
+    }
+
+    /// A commit with `members` in the place of the request's own.
+    async fn commit_with(&self, key: &str, operations: Vec<Value>, members: Value) -> Value {
         let mut request = commit_request(self.root, key, key, operations);
         request["session_id"] = json!(self.session);
+        let request = merged(request, members);
         self.daemon.call_on(self.route, request).await
     }
 
@@ -113,6 +122,17 @@ fn row(id: &str, revision: i64, summary: &str) -> Value {
         "decision_kind": "PROJECT_RULES", "payload": {"summary": summary, "rationale": "as stated"},
         "source_id": "lineage", "source_revision": revision,
     })
+}
+
+/// `spec` on the lineage `source_id`.
+fn on(source_id: &str, mut spec: Value) -> Value {
+    spec["source_id"] = json!(source_id);
+    spec
+}
+
+/// `spec` as the host memory tool writes it, on its own lineage.
+fn of_the_tool(spec: Value) -> Value {
+    on("eidnara_memory", spec)
 }
 
 fn refused(reason: &str) -> Value {
@@ -369,7 +389,8 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
 }
 
 /// RM3. No successor and no fold moves a record to other readers, in either direction; under its own scope each is
-/// taken, and the successor keeps its reader.
+/// taken, and the successor keeps its reader. The shared rows are of the memory tool's lineage, so a route that names a
+/// person folds, corrects and retires them, for every other reader too.
 #[tokio::test]
 async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let daemon = KernelDaemon::start().await;
@@ -378,8 +399,8 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let rows = vec![
         insert(alone(row("own", 1, "own"))),
         insert(alone(row("own-later", 2, "own later"))),
-        insert(row("shared", 1, "shared")),
-        insert(row("shared-later", 2, "shared later")),
+        insert(of_the_tool(row("shared", 1, "shared"))),
+        insert(of_the_tool(row("shared-later", 2, "shared later"))),
     ];
     alice.committed("rows", rows).await;
     let tip = daemon.tip();
@@ -403,6 +424,10 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
         let answer = alice.commit(way, vec![supersede(replaced, successor)]);
         assert_eq!(answer.await, refused("invalid_input"), "{way}");
     }
+    // The revision is judged ahead of the scope.
+    let stale = supersede("own", row("own-2", 1, "everyone's"));
+    let answer = alice.commit("widens, no newer", vec![stale]).await;
+    assert_eq!(answer, refused("revision_not_advanced"));
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     let taken = vec![
         supersede("own", alone(row("own-later", 2, "f"))),
@@ -413,7 +438,9 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let fold = supersede("shared", row("shared-later", 2, "f"));
     bob.committed("fold", vec![fold]).await;
     let folded = daemon.tip();
-    let correction = supersede("shared-later", row("bobs", 3, "bob's"));
+    let hers = alice.read(json!({})).await;
+    assert_eq!(object_ids(&hers), ["own-3", "shared-later"]);
+    let correction = supersede("shared-later", of_the_tool(row("bobs", 3, "bob's")));
     bob.committed("correction", vec![correction]).await;
     let hers = alice.read(json!({})).await;
     assert_eq!(object_ids(&hers), ["bobs", "own-3"]);
@@ -431,12 +458,316 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
         let stored = (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], at);
         assert_eq!(stored.unwrap(), [(id.to_owned(), expected)]);
     }
+    // Alice retires bob's, and he reads it no more.
+    alice.committed("gone", vec![retire_decision("bobs")]).await;
+    assert!(object_ids(&bob.read(json!({})).await).is_empty());
+    daemon.shutdown().await;
+}
+
+/// O2.5. Every reader of the project is served its rows, so from a route that names a person the agent replaces, folds
+/// and retires none but those of the memory tool's lineage, whatever lineage the successor claims and whichever source
+/// kind it sends. Neither a made-up lineage nor that of capture is excepted, the latter also where the tool has revised
+/// the row. The refusal comes ahead of each other fault of the successor but its domain, and every reader is served what
+/// it was before.
+#[tokio::test]
+async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    const CAPTURE: &str = "memory_capture";
+    let rows = vec![
+        insert(row("shared", 1, "shared")),
+        insert(row("shared-later", 9, "shared later")),
+        insert(on(CAPTURE, row("captured", 1, "captured"))),
+        insert(on(CAPTURE, row("revised-later", 9, "captured later"))),
+    ];
+    none.committed("rows", rows).await;
+    // The tool's revision keeps the lineage of the row that it revises.
+    let revised = on(CAPTURE, row("revised", 2, "captured"));
+    let revised = supersede("captured", revised);
+    none.committed("revised", vec![revised]).await;
+    let elsewhere = daemon.data_home().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let other = Reader::open(&daemon, 24, &elsewhere, "e", None).await;
+    let theirs = insert(row("theirs", 9, "theirs"));
+    other.committed("theirs", vec![theirs]).await;
+
+    let served = async || {
+        let mut pages = Vec::new();
+        for reader in [&alice, &bob, &none] {
+            pages.push(reader.read(json!({})).await);
+        }
+        pages
+    };
+    let (tip, before) = (daemon.tip(), served().await);
+    let next = row("next", 9, "next");
+    for (target, source_id) in [("shared", "lineage"), ("revised", CAPTURE)] {
+        let same = on(source_id, next.clone());
+        let stale = on(source_id, row("next", 0, "next"));
+        let fold = on(source_id, row(&format!("{target}-later"), 9, "f"));
+        // The fact to fold into is looked up behind the refusal: a route that names nobody is told that it is absent.
+        let foreign = supersede(target, row("theirs", 9, "f"));
+        let answer = none.commit("folds abroad", vec![foreign.clone()]).await;
+        assert_eq!(answer, refused("not_found"), "{target}");
+        for (way, operation) in [
+            ("folds abroad", foreign),
+            ("replaces", supersede(target, same.clone())),
+            ("folds", supersede(target, fold.clone())),
+            ("retires", retire_decision(target)),
+            (
+                "as the tool's",
+                supersede(target, of_the_tool(next.clone())),
+            ),
+            ("for herself", supersede(target, alone(same.clone()))),
+            ("folds for herself", supersede(target, alone(fold))),
+            ("no newer revision", supersede(target, stale)),
+        ] {
+            for by in ["assistant", "user"] {
+                let by = json!({"source_kind": by});
+                let answer = alice.commit_with(way, vec![operation.clone()], by.clone());
+                let refusal = refused("admission_policy");
+                assert_eq!(answer.await, refusal, "{way} {target} {by}");
+            }
+        }
+        let mut of_the_daemon = same;
+        of_the_daemon["domain_id"] = json!("user-statements");
+        let taken = supersede(target, of_the_daemon);
+        let answer = alice.commit("domain", vec![taken]).await;
+        assert_eq!(answer, refused("invalid_input"), "{target}");
+    }
+    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+    let after = served().await;
+    assert_eq!(after, before);
+    let all = ["revised", "revised-later", "shared", "shared-later"];
+    for page in &after {
+        assert_eq!(object_ids(page), all);
+    }
+    daemon.shutdown().await;
+}
+
+/// O2.5. The daemon's own records of the project are held to the rule too: a failed command, a fact that an earlier
+/// build stored on a lineage longer than a write may name today, and an attestation of the verifier, here a row of its
+/// source kind, classes and hashed lineage. From a route that names a person the agent neither retires nor marks one,
+/// and the person's own mark is applied. A route that names nobody retires each.
+#[tokio::test]
+async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project() {
+    use daemon::kernel_route_fixtures::{intent, memory_decision_spec, verify_decision};
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    none.committed("first", vec![insert(row("first", 1, "first"))])
+        .await;
+    let (store, scope) = (
+        daemon.store(),
+        format!("project:{}", daemon.project_digest()),
+    );
+    let written = store.commit(intent("daemon's"), |envelope| {
+        for (id, source_kind, source_id) in [
+            (
+                "failed",
+                "assistant",
+                format!("tool_failure:{}", "a".repeat(64)),
+            ),
+            ("short", "assistant", "lineage".to_owned()),
+            ("attested", "verifier", "b".repeat(64)),
+        ] {
+            let mut spec = memory_decision_spec(id, &scope, "PROJECT_RULES", id);
+            spec.source_kind = source_kind.to_owned();
+            spec.source_id = source_id;
+            envelope.insert_decision(spec)?;
+            verify_decision(envelope, id)?;
+        }
+        Ok(String::new())
+    });
+    written.unwrap();
+    // No writer of today lays the overlong one down: it is a copy of the row `short`.
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    let overlong = "l".repeat(8_193);
+    for (table, key, renamed) in [
+        (
+            "object_registry",
+            "object_id",
+            format!("source_id='{overlong}'"),
+        ),
+        (
+            "decisions",
+            "object_id",
+            "decision_id='overlong'".to_owned(),
+        ),
+        (
+            "admission_decisions",
+            "subject_object_id",
+            format!("admission_decision_id='overlong', source_id='{overlong}'"),
+        ),
+    ] {
+        let copy = format!(
+            "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='short';
+             UPDATE copied SET {key}='overlong', {renamed};
+             INSERT INTO {table} SELECT * FROM copied; DROP TABLE copied;"
+        );
+        db.execute_batch(&copy).unwrap();
+    }
+    for id in ["failed", "overlong", "attested"] {
+        let tip = daemon.tip();
+        let mark = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
+        for operation in [retire_decision(id), mark.clone()] {
+            let answer = alice.commit("agent", vec![operation.clone()]).await;
+            assert_eq!(answer, refused("admission_policy"), "{operation}");
+        }
+        assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+        let hers = json!({"source_kind": "user"});
+        let marked = alice.commit_with(id, vec![mark], hers).await;
+        assert_eq!(
+            marked["dispositions"][0]["disposition"], "stale",
+            "{marked}"
+        );
+        none.committed(id, vec![retire_decision(id)]).await;
+    }
+    daemon.shutdown().await;
+}
+
+/// O2.5, I2 and I4. From a route that names a person a mark on a row of the project is refused unless it is the
+/// person's own word, also where it lowers its class to an agent's and where the row is of the memory tool's lineage:
+/// a preview answers what the commit does and neither writes. The person's own is applied, for every route of the
+/// project, and its replay is answered from the receipt.
+#[tokio::test]
+async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let other = insert(row("other", 1, "other"));
+    let tools = insert(of_the_tool(row("tools", 1, "tools")));
+    none.committed("rows", vec![other, tools]).await;
+    let path = daemon.store().db_path_for_test().to_path_buf();
+    let agents = [
+        json!({"source_kind": "assistant"}),
+        json!({"source_kind": "model"}),
+        json!({"source_kind": "memory_classifier"}),
+        json!({"source_kind": "user", "asserted_taint_class": "assistant_inference"}),
+    ];
+    for target in ["other", "tools"] {
+        let file = json!({"path": "src/a.rs", "git_object_id": "a".repeat(40)});
+        let stale = json!({"op": "disposition", "object_id": target, "event": "mark_stale"});
+        let cites = json!({"event": "contradict", "evidence_ref": file});
+        let contradicts = merged(stale.clone(), cites);
+        let laid = stored_rows(&path);
+        for mark in [&stale, &contradicts] {
+            for by in &agents {
+                for preview in [true, false] {
+                    let members = merged(by.clone(), json!({"preview": preview}));
+                    let answer = alice.commit_with("agent", vec![mark.clone()], members);
+                    let refusal = refused("admission_policy");
+                    assert_eq!(answer.await, refusal, "{mark} {by} {preview}");
+                }
+            }
+        }
+        assert_eq!(stored_rows(&path), laid, "a refused mark writes nothing");
+
+        let hers = async |preview: bool| {
+            let members = json!({"source_kind": "user", "preview": preview});
+            let mark = vec![contradicts.clone()];
+            alice.commit_with(target, mark, members).await
+        };
+        // Search serves a row until a mark contradicts it.
+        let served = async |ids: &[&str]| {
+            for reader in [&bob, &none] {
+                let page = reader.read(json!({"object_ids": [target]})).await;
+                assert_eq!(object_ids(&page), ids, "{}", reader.session);
+            }
+        };
+        let foretold = hers(true).await;
+        assert_eq!(stored_rows(&path), laid, "a preview writes nothing");
+        served(&[target]).await;
+        let applied = hers(false).await;
+        assert_eq!(applied["receipt"]["replayed"], false, "{applied}");
+        served(&[]).await;
+        let of = |answer: &Value| answer[0]["disposition"].clone();
+        let marks = [&foretold["previews"], &applied["dispositions"]].map(of);
+        assert_eq!(marks, ["contradicted", "contradicted"]);
+        let marked = (daemon.tip(), stored_rows(&path));
+        let replayed = hers(false).await;
+        assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
+        assert_eq!((daemon.tip(), stored_rows(&path)), marked);
+    }
+    daemon.shutdown().await;
+}
+
+/// The erase is the operator's and asks for no lineage. A named route's erase of a row of the project answers as that of
+/// a route that names nobody does on a second store of the same history, leaves the same rows, and takes the text.
+#[tokio::test]
+async fn an_erase_from_a_named_route_takes_a_row_of_the_project_as_one_from_any_other() {
+    const TEXT: &str = "harbor lantern";
+    let mut told = Vec::new();
+    for principal in [Some("alice"), None] {
+        let daemon = KernelDaemon::start().await;
+        let none = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
+        let eraser = Reader::open(&daemon, 22, daemon.project(), "e", principal).await;
+        let rows = vec![
+            insert(row("other", 1, TEXT)),
+            insert(of_the_tool(row("tools", 1, TEXT))),
+            insert(row("kept", 1, "kept")),
+        ];
+        none.committed("rows", rows).await;
+        let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+        // Each row's id, its payload and the commit that ended it.
+        let stored = || {
+            let sql = "SELECT object_id || ' ' || CAST(decision_payload AS TEXT) || ' '
+                || ifnull(invalidated_commit_seq, 'live') FROM decisions ORDER BY object_id";
+            let mut rows = db.prepare(sql).unwrap();
+            let rows = rows.query_map([], |row| row.get::<_, String>(0)).unwrap();
+            rows.map(Result::unwrap).collect::<Vec<_>>()
+        };
+        let held = |rows: &[String]| rows.iter().filter(|row| row.contains(TEXT)).count();
+        assert_eq!(held(&stored()), 2);
+        let mut answers = Vec::new();
+        for target in ["other", "tools"] {
+            let erase = json!({"op": "erase_decision", "object_id": target, "operator_id": "o"});
+            let answer = eraser.commit(target, vec![erase]).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            assert_eq!(answer["erase"], json!({"state": "done", "joined": []}));
+            answers.push(of_project(&daemon, &answer));
+        }
+        let page = none.read(json!({})).await;
+        assert_eq!(object_ids(&page), ["kept"]);
+        let left = stored();
+        assert_eq!((left.len(), held(&left)), (3, 0), "{left:?}");
+        told.push((answers, left));
+        daemon.shutdown().await;
+    }
+    assert_eq!(told[0], told[1]);
+}
+
+/// A page of `kernel.read` names the scope of each row: the project's, and for a row that one person alone reads the
+/// `entity` value of that person behind it. The project's digest is of its root, and [`ALICE`] is the value that the
+/// wire document gives.
+#[tokio::test]
+async fn a_page_names_the_two_forms_of_a_rows_scope() {
+    use sha2::Digest as _;
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let ours = insert(row("ours", 1, "ours"));
+    let hers = insert(alone(row("hers", 1, "hers")));
+    alice.committed("rows", vec![ours, hers]).await;
+    let page = alice.read(json!({})).await;
+    let rows = page["rows"].as_array().unwrap().iter();
+    let mut scopes: Vec<_> = rows
+        .map(|row| [&row["object"]["object_id"], &row["scope_id"]].map(|id| id.as_str().unwrap()))
+        .collect();
+    scopes.sort_unstable();
+    let root = daemon.project().canonicalize().unwrap();
+    let digest = sha2::Sha256::digest(root.as_os_str().as_encoded_bytes());
+    let ours = format!("project:{digest:x}");
+    let hers = format!("{ours}:{ALICE}");
+    assert_eq!(scopes, [["hers", &*hers], ["ours", &*ours]]);
     daemon.shutdown().await;
 }
 
 /// I2 and I4. A commit is answered from its receipt on a route that names the principal it was applied for. On a route
-/// that names another, or none, the identical commit under the same key is one never sent; a route that names none
-/// keeps its receipts where they were.
+/// that names another, or none, the same operation under the same key is one never sent; a route that names none
+/// keeps its receipts where they were. The marks of a route that names a person are the person's own, and that of the
+/// route that names nobody is its agent's.
 #[tokio::test]
 async fn a_receipt_answers_its_own_reader_alone() {
     let daemon = KernelDaemon::start().await;
@@ -447,14 +778,15 @@ async fn a_receipt_answers_its_own_reader_alone() {
     let shared = insert(row("shared", 1, "shared"));
     none.committed("shared", vec![shared]).await;
     let mark = vec![json!({"op": "disposition", "object_id": "shared", "event": "mark_stale"})];
-    for (reader, replayed) in [
-        (&alice, false),
-        (&again, true),
-        (&bob, false),
-        (&none, false),
+    for (reader, by, replayed) in [
+        (&alice, "user", false),
+        (&again, "user", true),
+        (&bob, "user", false),
+        (&none, "assistant", false),
     ] {
         let tip = daemon.tip();
-        let marked = reader.commit("mark", mark.clone()).await;
+        let by = json!({"source_kind": by});
+        let marked = reader.commit_with("mark", mark.clone(), by).await;
         assert_eq!(marked["receipt"]["replayed"], replayed, "{marked}");
         let moved = daemon.tip() - tip;
         assert_eq!(moved, i64::from(!replayed), "{}", reader.session);
@@ -607,7 +939,8 @@ const RELEASE_1_FORMAT: &str = "1 7a3a869af2d00c1767c0e578ef065b4241255920c2510d
 
 /// RM5. A store that the build of `contract-release-1` wrote, laid down here from literals, opens with no row
 /// rewritten; every key, revision and text reads as it was to a route that names a principal and to one that names
-/// none, each record with no author, for the whole workspace; and its lineage goes on under the same scope.
+/// none, each record with no author, for the whole workspace; and its lineage, which is not the memory tool's, goes on
+/// under the same scope from the route that names none.
 #[tokio::test]
 async fn an_earlier_store_reads_back_as_it_was() {
     let first = KernelDaemon::start().await;
@@ -652,7 +985,7 @@ async fn an_earlier_store_reads_back_as_it_was() {
     assert_eq!(named.unwrap(), [unnamed]);
     assert_eq!(stored_rows(&path), laid);
     let next = supersede("early-3", row("later", 3, "fourth text"));
-    alice.committed("next", vec![next]).await;
+    none.committed("next", vec![next]).await;
     daemon.shutdown().await;
 }
 
@@ -686,11 +1019,17 @@ async fn the_use_count_of_a_record_is_told_to_its_readers_alone() {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
     }
-    let contradicts = ["fact-hers", "fact-ours"].map(|id| {
+    let [on_hers, on_ours] = ["fact-hers", "fact-ours"].map(|id| {
         let file = json!({"path": "src/a.rs", "git_object_id": "a".repeat(40)});
-        json!({"op": "disposition", "object_id": id, "event": "contradict", "evidence_ref": file})
+        vec![
+            json!({"op": "disposition", "object_id": id, "event": "contradict", "evidence_ref": file}),
+        ]
     });
-    alice.committed("disputes", contradicts.to_vec()).await;
+    // Her agent marks her own row, and the workspace's takes her own word.
+    alice.committed("on hers", on_hers).await;
+    let word = json!({"source_kind": "user"});
+    let answer = alice.commit_with("on ours", on_ours, word).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
     for (reader, hers) in [(&alice, [1, 1]), (&bob, [0, 0]), (&none, [0, 0])] {
         assert_eq!(
             counts(reader, "fact-hers").await,
