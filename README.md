@@ -1220,7 +1220,9 @@ was shown it keeps it in its stored history; on OpenCode deleting that session r
 command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
-rejected the erased one.
+rejected the erased one. A write of the memory that is sent again behind the erase is refused with
+`operation_key_reused`, whatever it holds, so a writer that lost the answer to its first send learns that the key is
+used and not that its write was applied.
 
 ## Configuration
 
