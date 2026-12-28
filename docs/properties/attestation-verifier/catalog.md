@@ -437,8 +437,8 @@ Guarantee: A plugin route derives `(source_class, taint_class)` from a closed `s
 Check: `always` - `derive_classes(k)` is `None` for every `k` outside the table, including `verifier`, and every committed plugin row's classes are at or below the derived pair
 Fault/timing angle: none
 Required faults and enabling state: a plugin write naming `verifier` or asserting `trusted_local_code`
-Confidence: high - [evidence](evidence/p6-plugin-source-kind-table-is-closed-and-classes-never-raised.md). Read `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs:370`)
-Existing check: `crates/daemon/src/kernel_routes/commit.rs:1258`; `crates/daemon/tests/kernel_routes.rs:1148`, `:6781` (unaudited)
+Confidence: high - [evidence](evidence/p6-plugin-source-kind-table-is-closed-and-classes-never-raised.md). Read `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs#derive_classes`)
+Existing check: `crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`; `crates/daemon/tests/kernel_routes.rs:1148`, `:6781` (unaudited)
 Impact: a plugin able to write `verifier` rows could certify model output (C6)
 Open questions: None.
 
@@ -452,7 +452,7 @@ Guarantee: A plugin replacement carries the route's `source_kind`, so replacing 
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1011`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1275`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
@@ -709,7 +709,7 @@ Guarantee: `verifier` is outside the plugin table and no plugin row occupies an 
 Check: `always` - `derive_classes("verifier")` is `None` and the route answers `invalid_input`, as it does for a row id under `ID_PREFIXES`; live `Active` attestations are `self_source` on the next pass, and other attestations are `NotInput`; every `crate::` path the verifier sources name is in a closed allowlist of model-free modules
 Fault/timing angle: none
 Required faults and enabling state: a store holding an attestation; a plugin write under `verifier`
-Confidence: high - [evidence](evidence/p6-new-party-distinct-and-self-refusal.md). Read the `self_source` check at `crates/daemon/src/attestation_verifier/classify.rs:337`, after the standing read (`:321`) and its `Active` filter (`:331`) and before the anchor read (`:352-353`); `Operation::names_verifier_ids` (`crates/daemon/src/kernel_routes/commit.rs:1403`), which refuses a row id under `ID_PREFIXES` (`crates/daemon/src/attestation_verifier/attest.rs:776`) before any transaction runs; `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs:370`) through `resolve_classes` (`:413`); `attest` (`crates/daemon/src/attestation_verifier/attest.rs:145`) returns before any commit for a classification that is not verifiable
+Confidence: high - [evidence](evidence/p6-new-party-distinct-and-self-refusal.md). Read the `self_source` check at `crates/daemon/src/attestation_verifier/classify.rs:337`, after the standing read (`:321`) and its `Active` filter (`:331`) and before the anchor read (`:352-353`); `Operation::names_verifier_ids` (`crates/daemon/src/kernel_routes/commit.rs#names_verifier_ids`), which refuses a row id under `ID_PREFIXES` (`crates/daemon/src/attestation_verifier/attest.rs:776`) before any transaction runs; `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs#derive_classes`) through `resolve_classes` (`crates/daemon/src/kernel_routes/commit.rs#resolve_classes`); `attest` (`crates/daemon/src/attestation_verifier/attest.rs:145`) returns before any commit for a classification that is not verifiable
 Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs:6781`, `:6837`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:1246` (unaudited)
 Impact: falsifier: the verifier attests its own attestation
 Open questions:
