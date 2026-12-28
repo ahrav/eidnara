@@ -65,7 +65,7 @@ interface Options {
     stallMs: number;
 }
 
-function parseArgs(argv: string[]): Options {
+export function parseArgs(argv: string[]): Options {
     /** Positions `get` consumed, as a flag or its operand; every argument must be one of them. */
     const consumed = new Set<number>();
     const get = (name: string, fallback: string): string => {
@@ -136,7 +136,7 @@ function prepareWorkdir(world: World, dir: string): void {
     initRepo(dir);
 }
 
-async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Promise<void> {
+export async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Promise<void> {
     const turnsFile = join(outDir, "turns.jsonl");
     const log = (msg: string) => console.log(`[${arm.spec.name}] ${msg}`);
     await arm.start();
@@ -166,7 +166,7 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
 
             const hostPid = arm.hostPid();
             let resume = () => {};
-            if (opts.stallAt.has(key) && arm.spec.eidnara) {
+            if (opts.stallAt.has(key) && arm.spec.memory === "eidnara") {
                 if (hostPid === undefined) throw new Error(`no daemon PID to stall before ${key}`);
                 resume = await stallFor(hostPid, opts.stallMs);
                 log(`stalled the daemon for ${opts.stallMs}ms before ${key}`);
@@ -178,7 +178,14 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
                 // The stall belongs to this turn alone; the daemon runs again before the next one.
                 resume();
             }
-            arm.assertAlive(key);
+            arm.assertAlive(key, result.error);
+            arm.logTurn({
+                id: key,
+                session: session.index,
+                turn: turn.index,
+                user: turn.user,
+                answer: result.answer,
+            });
             const harness = treeStats(arm.harnessPid());
             const host = procStats(arm.hostPid());
             const forwarded = arm.main.forwardedCallsFor(key);
@@ -225,6 +232,7 @@ async function runArm(arm: Arm, world: World, opts: Options, outDir: string): Pr
         }
         arm.setTurn(null);
         await arm.closeSession();
+        arm.saveCallLog();
         const disk = arm.diskBytes();
         appendFileSync(
             join(outDir, "sessions.jsonl"),
@@ -266,7 +274,7 @@ function realRunRoot(out: string): string {
 async function main(): Promise<void> {
     const opts = parseArgs(process.argv.slice(2));
     const specs = opts.arms.map(armSpec);
-    const eidnaraArms = specs.some((spec) => spec.eidnara);
+    const eidnaraArms = specs.some((spec) => spec.memory === "eidnara");
     if (opts.sandbox && !sandboxAvailable()) {
         throw new Error(
             "--sandbox on needs passwordless sudo that can create mount and PID namespaces",
@@ -373,4 +381,4 @@ async function main(): Promise<void> {
     console.log(`out: ${opts.out}\n${summary}`);
 }
 
-await main();
+if (import.meta.main) await main();

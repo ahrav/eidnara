@@ -8,6 +8,8 @@ pub mod data_root;
 pub mod dense_projection;
 #[cfg(unix)]
 pub mod direct_host;
+#[cfg(unix)]
+pub use direct_host::cargo_build;
 pub mod embedding_fixtures;
 #[cfg(feature = "test-support")]
 pub mod eval_cassette;
