@@ -279,6 +279,34 @@ impl KernelStore {
         .map(|(_, rows)| rows)
     }
 
+    /// The attribution stored with each decision of `object_ids` live at `requested`, with its object id. The members
+    /// are read by their names alone, so a payload stored as a list of the two texts names nobody.
+    #[cfg(feature = "test-support")]
+    pub fn decision_attributions_as_of_for_test(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+    ) -> Result<Vec<(String, super::DecisionAttribution)>, KernelError> {
+        const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE object_id=?1";
+        let read = |tx: &Transaction<'_>, _| {
+            let rows = load_decisions_for_objects(tx, requested, object_ids)?.into_iter();
+            rows.map(|row| {
+                let payload = tx.query_row(PAYLOAD_SQL, [&row.object_id], |row| row.get(0));
+                let payload: Vec<u8> = payload.map_err(crate::map_sqlite_to_io)?;
+                let stored: serde_json::Value = serde_json::from_slice(&payload)
+                    .map_err(|_| KernelError::CorruptCanonicalRow)?;
+                let named = |member| Some(stored.get(member)?.as_str()?.to_owned());
+                let attribution = super::DecisionAttribution {
+                    author: named("author"),
+                    applies_to: named("applies_to"),
+                };
+                Ok((row.object_id, attribution))
+            })
+            .collect()
+        };
+        self.read_snapshot(requested, read).map(|(_, rows)| rows)
+    }
+
     /// The object ids `observation_id` depends on through `dependency_kind`,
     /// in insertion order. Dependencies are written with the observation and
     /// never change, so no snapshot sequence applies. An unknown observation

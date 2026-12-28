@@ -2239,11 +2239,15 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
         bound.config = summarizers(&[missing]);
         handler.bind_route(test_route(7), bound);
         let rows = pi_rows(&[ck("m1", 1, "hello")]);
-        let status = || {
-            tool_body(handler.handle_session_status_value(
-                test_route(7),
-                &json!({ "method": "session.status", "session_id": "ses" }),
-            ))
+        let status = async || {
+            tool_body(
+                handler
+                    .handle_session_status_value(
+                        test_route(7),
+                        &json!({ "method": "session.status", "session_id": "ses" }),
+                    )
+                    .await,
+            )
         };
 
         let before = serve(&handler, &rows, 100, 50_000).await;
@@ -2251,7 +2255,7 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
             before["history_summarizer"].get("refused_models").is_none(),
             "{case}: {before}"
         );
-        assert!(status().get("refused_models").is_none(), "{case}");
+        assert!(status().await.get("refused_models").is_none(), "{case}");
 
         refused.record(missing, whole);
         refused.record("openai/gpt-6.1", "openai/gpt-6.1-terra");
@@ -2261,7 +2265,11 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
             expected.as_ref(),
             "{case}"
         );
-        assert_eq!(status().get("refused_models"), expected.as_ref(), "{case}");
+        assert_eq!(
+            status().await.get("refused_models"),
+            expected.as_ref(),
+            "{case}"
+        );
     }
 }
 

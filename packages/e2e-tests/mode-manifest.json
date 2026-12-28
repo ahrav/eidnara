@@ -201,7 +201,15 @@
         {
             "path": "tests/other-root-reads-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status and session.delete as by the facade tools, so it is served no history segment and deletes no row, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/pair-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -495,7 +503,7 @@
         {
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
-            "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
+            "rationale": "thinking-block wire safety: no nudge text in a signed assistant",
             "contract_refs": [
                 "U5-PORT"
             ]

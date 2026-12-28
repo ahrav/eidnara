@@ -82,7 +82,10 @@ export interface RustModeModuleClient {
     }): Promise<unknown>;
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
+    /** Whether the session has a route or one opens. It does not say that the daemon still serves. */
     hasSessionRoute?(sessionId: string): boolean;
+    /** Lets no later call ask for a managed start of the daemon. */
+    endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
@@ -1071,6 +1074,8 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
+          /** The output has a block of project memory, so the Kernel store was read for this session. */
+          readonly hasProjectMemory?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -2885,11 +2890,15 @@ export function createTransformSessionClient(
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
+                const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
+                    ...(isRecord(memory) && memory.kind === "canonical"
+                        ? { hasProjectMemory: true as const }
+                        : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),

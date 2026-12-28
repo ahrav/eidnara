@@ -1,7 +1,8 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { compactionOffText } from "../config/fold-authority";
+import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
+import type { MemoryOffSource } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -58,7 +59,6 @@ import {
 import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
-    isServedMemoryDecisionRow,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
@@ -66,11 +66,13 @@ import {
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
     captureStatusText,
+    isMemoryOffUnread,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryOffNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { blockMemoryCount } from "../shared/memory-list";
+import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -132,6 +134,8 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
+    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
     ownership: CompactionOwnership;
@@ -528,11 +532,8 @@ export function buildSidebarSnapshot(
                 : 0;
         const summarizing = summarizerRunning(moduleStatus);
 
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        const memoryNowMs = Date.now();
-        const memoryCount = memory
-            ? memory.rows.filter((row) => isServedMemoryDecisionRow(row, memoryNowMs)).length
-            : 0;
+        const begins = beginsWithMemories(config);
+        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
@@ -638,7 +639,7 @@ export function buildSidebarSnapshot(
                 : { fold_authority: ownership.foldAuthority }),
             systemPromptTokens: calibrated.systemTokens,
             history_segmentCount,
-            memoryCount,
+            ...memoryCounts,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             ...(memory && memory.state.kind !== "disabled"
@@ -873,7 +874,9 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig;
+        config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+        /** The loader's word on the files that `config` came from. */
+        admission: ConfigAdmission;
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;
@@ -922,7 +925,8 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config),
+        memoryNotice: memoryExtractionNotice(config, args.admission),
+        memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
@@ -1060,8 +1064,12 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
-        const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
-        if (memory !== undefined) detail.memoryNotice = memory;
+        const memory = [
+            owner?.memoryOffUnread,
+            owner?.liveSessionState.standingNotices.get(sessionId),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
+        ].filter((text) => text !== undefined);
+        if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;
         const capture = captureStatusText(inputs.moduleStatus, offers);
         if (capture !== undefined) detail.captureStatus = capture;

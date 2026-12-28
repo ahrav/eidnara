@@ -50,6 +50,62 @@ async fn an_open_session_stores_no_message_once_the_user_turned_capture_off() {
     }
 }
 
+/// A write that waits for SQLite's lock keeps the store's connection, and the look at the user's file takes the switch's mark
+/// from that store. The file has two seconds to answer. A message that is handed in meanwhile is stored behind the write, and
+/// not turned away as if capture were off.
+#[tokio::test]
+async fn a_hand_in_outlasts_a_write_that_keeps_the_look_from_the_store() {
+    use crate::memory_capture::{UserConsent, switch::CaptureSwitch};
+    let (mut handler, store, _dir, project) = capturing().await;
+    // Without a file capture is on.
+    let home = tempfile::tempdir().unwrap();
+    let base = Some(home.path().as_os_str().to_owned());
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let switch = CaptureSwitch::new(Arc::clone(&core.store));
+    core.capture_consent =
+        UserConsent::of_user_file(move || (base.clone(), None), &switch).of_capture();
+    let (holds, held) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn({
+        let store = Arc::clone(&store);
+        move || {
+            store
+                .with_conn_for_test(|_| {
+                    holds.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(2_500));
+                    Ok(())
+                })
+                .unwrap();
+        }
+    });
+    held.recv().unwrap();
+    let offered = answer(&handler, "memory.capture", rule()).await;
+    writer.join().unwrap();
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 1);
+}
+
+/// A file that gives no answer at all is asked three times, and then the hand-in ends as with capture off.
+#[tokio::test]
+async fn a_hand_in_asks_a_file_without_an_answer_three_times() {
+    use crate::memory_capture::{UserConsent, switch::CaptureWord};
+    for (silent, state) in [(2, "accepted"), (usize::MAX, "disabled")] {
+        let (mut handler, _store, _dir, _project) = capturing().await;
+        let asks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let (file, asked) = (core.capture_consent.clone(), Arc::clone(&asks));
+        core.capture_consent = UserConsent::of(move || {
+            if asked.fetch_add(1, SeqCst) < silent {
+                return CaptureWord::Unanswered;
+            }
+            file.word()
+        });
+        let offered = answer(&handler, "memory.capture", rule()).await;
+        assert_eq!(offered["state"], state, "{offered}");
+        assert_eq!(asks.load(SeqCst), 3);
+    }
+}
+
 /// The no can come while the batch is made ready: the first look says yes then, and the last one no. That one stands
 /// behind the record of the dispatch, which can wait for another writer. The batch goes to nobody, so the record is
 /// taken back, and no source comes nearer to the number of tries at which it is given up.
@@ -83,7 +139,7 @@ async fn an_open_session_is_handed_no_extraction_once_the_user_turned_capture_of
 #[test]
 fn a_file_of_the_user_that_does_not_answer_is_a_no_in_time_for_each_that_asks() {
     static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    fn hangs(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+    fn hangs(_: &mut (), _: Option<&std::ffi::OsStr>, _: Option<&std::ffi::OsStr>) -> bool {
         LOOKS.fetch_add(1, SeqCst);
         std::thread::sleep(Duration::from_secs(60));
         true
@@ -109,7 +165,7 @@ fn a_file_of_the_user_that_does_not_answer_is_a_no_in_time_for_each_that_asks() 
 fn nobody_takes_the_answer_of_a_look_that_began_ahead_of_the_question() {
     static SAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
     static READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    fn slow(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+    fn slow(_: &mut (), _: Option<&std::ffi::OsStr>, _: Option<&std::ffi::OsStr>) -> bool {
         let says = SAYS.load(SeqCst);
         READ.fetch_add(1, SeqCst);
         std::thread::sleep(Duration::from_millis(200));
@@ -203,7 +259,7 @@ async fn a_file_that_the_no_had_hidden_counts_from_the_look_and_not_from_its_edi
         // Each daemon has a switch and a consent of its own.
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         let slot = Arc::clone(&core.store);
-        let base = home.path().to_str().map(str::to_owned);
+        let base = Some(home.path().as_os_str().to_owned());
         let starts = move || {
             let base = base.clone();
             let switch = CaptureSwitch::new(Arc::clone(&slot));
@@ -333,7 +389,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.
 fn asks_the_file_under(handler: &mut Handler, home: &Path) {
-    let base = home.to_str().map(str::to_owned);
+    let base = Some(home.as_os_str().to_owned());
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let base = move || (base.clone(), None);
     core.capture_consent =

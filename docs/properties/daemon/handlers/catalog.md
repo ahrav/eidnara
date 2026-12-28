@@ -1537,7 +1537,10 @@ Type: safety
 Reachability: default-production - the guard read at `lib.rs:9446-9460` and the
 store at `:9558-9568` are both on the unconditional paged-transform path.
 Status: active
-Exercised: not yet - no test redrives a final page across a restart.
+Exercised: partial - a final page sent again inside one process, while the first
+call applies, also held between its look-up and its staging, and behind its end;
+no test sends a committed series again where no response is retained, across a
+restart or inside one process.
 Guarantee: a final transform page that was applied once produces at most one
 durable cache-state effect, however many times it is redriven, including across
 a restart.
@@ -1545,8 +1548,9 @@ Check: `always` per identity, with a **ceiling of one** as the primary oracle an
 attempted and acknowledged counted separately as the cheap screen, per METHOD.md's
 effect-accounting rule. For one `(session, transform_page_id, generation)`
 identity: the number of committed cache-state transitions is **at most one**, and
-separately it is at least the number of acknowledged final-page responses and at
-most the number of attempted final-page deliveries. The explicit ceiling is a
+separately it is at least one where an acknowledged response reports
+`committed: true`, and at most the number of attempted final-page deliveries. The
+explicit ceiling is a
 correction applied this disposition (F11): the record's own scenario is one commit,
 a lost acknowledgement, and a redrive, which is two attempts and zero
 acknowledgements, so the bounds alone permit `0 <= 2 <= 2` and cannot fail on the
@@ -1556,30 +1560,56 @@ the record had the sentence and not the assertion.
 Fault/timing angle: the window is between the durable commit inside
 `handle_transform_unpaged_value` (`:9528-9536`) and the caller observing the
 response. A restart inside that window loses the acknowledgement and the guard
-at the same time.
+at the same time. Inside one process the look-up of the retained response and
+the staging are one decision under one guard of the page coordinator's mutex, in
+`crates/daemon/src/lib.rs#handle_transform_page_value`, so a retry of the same
+final page on the same route finds the first call applying and is refused
+`in_progress`, or finds it ended and is answered its retained response. While a
+newer series of the session is pending, the retry is refused and applies nothing;
+a page 0 also discards that series while it is still collecting.
+Where no response is retained there is no guard, without a restart as well: a
+response past the completed budget, evicted for another session's, or replaced by
+the response of a later series; an apply that ended in an error or a stream, or
+was abandoned before `finish_apply`; and a discard during or after the apply (the session's last route
+closes or is bound to another session, `session.delete`).
 Required faults and enabling state: a paged series whose final page commits;
-response lost or restart before the caller records success; caller redrives the
-final page against a fresh process.
+response lost or restart before the caller records success; caller sends the
+series again from page 0 under the same identity against a fresh process; and a
+change of the session's state in between that lets a second pass commit, as a
+segment the History Summarizer publishes.
 Confidence: medium - [evidence](evidence/stagelc-restart-drops-the-only-page-level-replay-guard.md).
 Verified that the `completed` slot is the only page-level replay guard, that it
-is in-memory, and that it is cleared by `shutdown` (`:12097`). What I did **not**
-verify is whether the durable CAS inside `handle_transform_unpaged_value` makes
-the second application a no-op; that method is `lib.rs:8007-8615` and its
-atomicity is the per-handler lens's territory. The record is therefore stated as an
-obligation with an open question rather than as a defect. Also verified that
+is in-memory, and that it is cleared by `shutdown` (`:12097`). The durable CAS
+inside `handle_transform_unpaged_value` does not reject a second application:
+the pass loads the row anew and runs again, and it can commit, as it does where
+the History Summarizer published the session's first segment in between. Also
+verified that
 `completed` is stored only for `PreparedOutcome::Response` (`:9537-9540`), so an
 errored or streamed final page leaves no guard even without a restart.
-Existing check: none found for the cross-restart case.
-Impact: if the terminal handler's own CAS does not reject the replay, a redriven
-final page applies a second cache-state transition against a generation the
-caller believes it already consumed. Confirming or refuting this needs the
-per-handler lens's finding on the CAS predicate.
+Existing check: `crates/daemon/src/lib.rs#a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice`
+holds a retry between its look-up and its staging while the first call applies,
+for a series of one page and of two, and asserts one pass, `in_progress` for the
+held retry, and behind the first call's end the first call's bytes, and a refusal
+on another route. It rejects a look-up and a staging under two guards where its
+hook stands between them: the retry is then applied as a second pass. With the
+hook ahead of both it fails on the held retry's answer, the first call's bytes,
+since such a hold stands outside the look-up and the staging. It does not reject
+two guards that keep the hook under either of them or behind the staging. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
+sends the final page again behind the first call, and
+`crates/daemon/src/transform_unit/tests.rs#aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finishes`
+while it applies. None found for a committed series whose response is not
+retained, across a restart or inside one process.
+Impact: the terminal handler's own CAS does not reject the replay, so a series
+sent again without a guard runs a second pass and answers with another
+`output_revision`. Where the History Summarizer published a segment in between,
+that pass can fold it: a second cache-state transition against a generation the
+caller believes it already consumed.
 Open questions:
 
 - Does the cache-state CAS in `handle_transform_unpaged_value` reject a second
-  application at the same `shadow_generation`? If yes this record downgrades to
-  a redundancy note; if no it is a double-apply. (unresolved, needs the 4c
-  per-handler atomicity finding)
+  application at the same `shadow_generation`? (resolved: no, a second pass runs
+  and can commit, so this can be a double-apply; see the evidence file's investigation
+  log)
 - `PreparedOutcome::Streamed` stores no `completed` slot (`:9539`). Is a paged
   transform ever answered by a stream? If so the in-process replay guard is
   absent on that path too. (unresolved, needs the response-assembly finding from

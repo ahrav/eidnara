@@ -4,6 +4,7 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     memoryOffSources,
+    optOutsBeside,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 import { EidnaraConfigSchema } from "./schema/eidnara";
@@ -188,7 +189,57 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
-    it("strips sqlite.* from project config (resource-exhaustion vector)", () => {
+    it("says of each setting that nothing reads that it has no effect, and why it takes out each other one", () => {
+        const agent = {
+            prompt: "p",
+            tools: {},
+            permission: {},
+            maxSteps: 9,
+            maxTokens: 9,
+            thinking_level: "max",
+            variant: "v",
+        };
+        const warnings = stripUnsafeProjectConfigFields({
+            disabled_hooks: null,
+            history_summarizer_timeout_ms: 1,
+            fail_closed_blocking: true,
+            sqlite: { cache_size_mb: 1 },
+            commit_cluster_trigger: { enabled: true },
+            storage: { enforce_private_permissions: false },
+            shadow_embedding: { enabled: true },
+            host: { connection_file: "/repo/connection.json" },
+            history_summarizer: { ...agent, model: "a/b", disallowed_tools: [] },
+            context_researcher: agent,
+        });
+
+        const unread = [
+            "disabled_hooks",
+            "history_summarizer_timeout_ms",
+            "fail_closed_blocking",
+            "sqlite.*",
+            "commit_cluster_trigger",
+            "storage.enforce_private_permissions",
+            "shadow_embedding",
+            "history_summarizer.disallowed_tools",
+            "history_summarizer.prompt/permission/tools",
+            "history_summarizer.maxSteps/maxTokens/thinking_level/variant",
+        ].map(
+            (key) =>
+                `Ignoring ${key} from project config (no effect: nothing reads it, whichever file sets it).`,
+        );
+        expect(warnings.filter((warning) => warning.includes("no effect"))).toEqual(unread);
+        const others = warnings.filter((warning) => !warning.includes("no effect"));
+        expect(
+            others.map((warning) => warning.split(" from project config (security: ")[0]),
+        ).toEqual([
+            "Ignoring host",
+            "Ignoring history_summarizer.model",
+            "Ignoring context_researcher.prompt/permission/tools",
+            "Ignoring context_researcher.maxSteps/maxTokens/thinking_level/variant",
+        ]);
+    });
+
+    it("strips sqlite.* from project config", () => {
         const raw: Record<string, unknown> = {
             sqlite: { cache_size_mb: 999_999, mmap_size_mb: 999_999 },
             context_researcher: { model: "x" },
@@ -244,7 +295,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         );
     });
 
-    it("strips history_summarizer.disallowed_tools so a project cannot undo the user's tool removals", () => {
+    it("strips history_summarizer.disallowed_tools", () => {
         for (const disallowed_tools of [[], ["aft_search"]]) {
             const raw: Record<string, unknown> = {
                 history_summarizer: { disallowed_tools, temperature: 0.2 },
@@ -274,7 +325,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
-    it("strips commit_cluster_trigger so a project cannot fire the history_summarizer after fewer commits", () => {
+    it("strips commit_cluster_trigger, whatever it sets", () => {
         for (const value of [{ enabled: true, min_clusters: 1 }, { enabled: false }, null]) {
             const raw: Record<string, unknown> = {
                 commit_cluster_trigger: value,
@@ -1134,6 +1185,36 @@ describe("constrainProjectThresholdOverrides", () => {
     });
 });
 
+describe("optOutsBeside", () => {
+    // Rejects a filter that keeps an object in a switch's place or one without a `false`, which would lie over the other
+    // tier's value. No loader can show it for the memory switches, since the unread file turns each of them off.
+    it("keeps each false of the file beside, and no object that holds none or stands in a switch's place", () => {
+        const kept = (memory: unknown) =>
+            optOutsBeside({
+                path: "/eidnara.json",
+                writtenText: "",
+                tokensSubstituted: false,
+                config: { memory },
+            }).config;
+        for (const [memory, expected] of [
+            [
+                { auto_search: { enabled: false }, auto_inject: { enabled: true } },
+                { auto_search: { enabled: false } },
+            ],
+            [{ auto_promote: false, injection_budget_tokens: 900 }, { auto_promote: false }],
+            [{ auto_search: { enabled: true } }, undefined],
+            [{ auto_search: {} }, undefined],
+            [{ enabled: { x: false }, auto_capture: { x: false } }, undefined],
+            [
+                { git_commit_indexing: { enabled: false } },
+                { git_commit_indexing: { enabled: false } },
+            ],
+        ] as const) {
+            expect([memory, kept(memory)?.memory]).toEqual([memory, expected]);
+        }
+    });
+});
+
 describe("memoryOffSources", () => {
     it.each([
         ["the user's file alone", false, true, ["user"]],
@@ -1149,6 +1230,26 @@ describe("memoryOffSources", () => {
                 { tier: "project", raw: { memory: { enabled: project } }, path: path.project },
             ]),
         ).toEqual(tiers?.map((tier) => ({ tier, shownPath: path[tier] })));
+    });
+
+    // Rejects a text on the `eidnara.json` beside, which changes nothing while the other file cannot be read.
+    it.each([
+        ["one that does not parse", {}, undefined],
+        [
+            "one whose read fails, beside a false",
+            { memory: { enabled: false } },
+            "/u/eidnara.jsonc",
+        ],
+        ["one whose read fails, beside a true", { memory: { enabled: true } }, "/u/eidnara.jsonc"],
+    ])("names a file that gave no object as unread: %s", (_name, raw, unreadPath) => {
+        const path = unreadPath === undefined ? "/u/eidnara.jsonc" : "/u/eidnara.json";
+        const off = { tier: "project" as const, raw: { memory: { enabled: false } }, path: "/p" };
+        expect(
+            memoryOffSources([{ tier: "user", raw, path, unread: true, unreadPath }, off]),
+        ).toEqual([
+            { tier: "user", shownPath: "/u/eidnara.jsonc", unread: true },
+            { tier: "project", shownPath: "/p" },
+        ]);
     });
 
     it("gives a path in the form that a text shows", () => {
@@ -1186,14 +1287,78 @@ describe("keepMemorySwitchOptOuts", () => {
         const untouched = config(true, false, true);
         expect(
             keepMemorySwitchOptOuts(untouched, [
-                {
-                    tier: "user",
-                    raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
-                },
-                { tier: "project", raw: { enabled: false, memory: false } },
+                { tier: "user", raw: { enabled: "false", memory: { auto_promote: true } } },
+                { tier: "project", raw: { enabled: false } },
                 { tier: "project", raw: { memory: { auto_capture: true } } },
             ]),
         ).toEqual([]);
         expect(untouched).toEqual(config(true, false, true));
+    });
+
+    // Rejects a guard that restores a literal `false` alone.
+    it("takes a switch of a wrong form as its tier's no, and names the key and the file where it is given the file", () => {
+        const wrong = config(true, true, true);
+        expect(
+            keepMemorySwitchOptOuts(wrong, [
+                { tier: "user", path: "/u", raw: { memory: { enabled: "false" } } },
+                { tier: "project", raw: { memory: { auto_promote: null } } },
+            ]),
+        ).toEqual([
+            "/u: memory.enabled is no boolean, so the user config counts as setting it to false.",
+        ]);
+        expect(wrong).toEqual(config(false, false, true));
+    });
+
+    // Rejects a warning that hands a terminal the path as it is, or one of any length.
+    it("shows the file's path without its control characters, and its end where it is long", () => {
+        const told = keepMemorySwitchOptOuts(config(true, true, true), [
+            { tier: "user", path: "/u\u001b[2J", raw: { memory: { enabled: 0 } } },
+            { tier: "project", path: `/${"p".repeat(4_000)}/end`, raw: {}, unread: true },
+        ]).join("\n");
+        expect(told).not.toContain("\u001b");
+        expect(told).toContain("[2J: memory.enabled is no boolean");
+        expect(told).toContain("p/end gives no JSON object");
+        expect(told.length).toBeLessThan(1_000);
+    });
+
+    // Rejects a guard that lets any no win there, and one that takes a recovery's false over the project's word.
+    it("goes by the last tier that says anything of the search hint, since a project may turn it on again", () => {
+        const search = (value: unknown) => ({ memory: { auto_search: value } });
+        for (const [user, project, merged, expected] of [
+            [{ enabled: false }, { enabled: true }, true, true],
+            [{ enabled: "false" }, { enabled: true }, true, true],
+            [{ enabled: true }, { enabled: "true" }, true, false],
+            [{ enabled: true }, false, true, false],
+            [{ enabled: false }, { score_threshold: 0.7 }, true, false],
+            [{ enabled: true }, { enabled: false }, false, false],
+            [{ enabled: false }, { enabled: true }, false, true],
+            [undefined, undefined, false, false],
+        ] as const) {
+            const { auto_search, ...memory } = EidnaraConfigSchema.parse({}).memory;
+            const loaded = {
+                enabled: true,
+                memory: { ...memory, auto_search: { ...auto_search, enabled: merged } },
+            };
+            keepMemorySwitchOptOuts(loaded, [
+                { tier: "user", raw: search(user) },
+                { tier: "project", raw: search(project) },
+            ]);
+            expect([user, project, loaded.memory.auto_search.enabled]).toEqual([
+                user,
+                project,
+                expected,
+            ]);
+        }
+    });
+
+    // Rejects a guard that writes into the one object that the schema gives to every load.
+    it("leaves the schema's own defaults as they are", () => {
+        const loaded = EidnaraConfigSchema.parse({});
+        expect(loaded.memory.auto_search).toBe(EidnaraConfigSchema.parse({}).memory.auto_search);
+        keepMemorySwitchOptOuts(loaded, [
+            { tier: "user", raw: { memory: { auto_search: { enabled: false } } } },
+        ]);
+        expect(loaded.memory.auto_search.enabled).toBe(false);
+        expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
     });
 });

@@ -150,6 +150,9 @@ function reminderEnd(text: string, start: number): number | null {
     return null;
 }
 
+/** The mark of a list item stands alone: bold text and a command's flag open with the same signs. */
+const LIST_ITEM = /^[-*](?:[ \t\r\n]|$)/;
+
 /** A directive block includes its header and body; blank lines before list items remain part of the body. */
 function directiveBlockEnd(text: string, start: number): number {
     const close = text.indexOf("]", start);
@@ -158,9 +161,10 @@ function directiveBlockEnd(text: string, start: number): number {
     for (;;) {
         const blank = findBlankLine(text, searchFrom);
         if (blank === null) return text.length;
-        const next = text.slice(blank.end).trimStart()[0];
-        if (next !== "-" && next !== "*") return blank.start;
-        searchFrom = blank.end;
+        const behind = text.slice(blank.end).trimStart();
+        if (!LIST_ITEM.test(behind)) return blank.start;
+        // Behind the white space, so that a long run of blank lines is read once.
+        searchFrom = text.length - behind.length;
     }
 }
 

@@ -8,6 +8,7 @@ import {
     foldAuthorityOf,
 } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
+import { followParents } from "../config/variable";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
 import { markdownCodeSpan } from "./markdown-code-span";
@@ -178,9 +179,9 @@ export function parseDaemonFoldAuthority(summary: unknown): DaemonFoldAuthority 
     };
 }
 
-/** The daemon joins paths without normalizing them, so `//` and `.` segments are removed before the roots compare. */
+/** The daemon joins paths without normalizing them, so each `..` is followed, and `//` and `.` segments are removed, before the roots compare. */
 function configRoot(path: string): string {
-    return dirname(normalize(path));
+    return dirname(normalize(followParents(path)));
 }
 
 function pendingStep(reason: string): string {

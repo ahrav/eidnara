@@ -9,7 +9,7 @@ import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
     checkNesting,
@@ -17,6 +17,7 @@ import {
     isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
     withoutAuthorityBlocks,
@@ -31,11 +32,12 @@ import {
     type MemoryOffSource,
     type MemoryOptOutTier,
     memoryOffSources,
+    memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
-import { pruneConfigLeaves } from "./prune-config-leaf";
+import { dropFailedEntries, ENTRY_DROPPED, pruneConfigLeaves } from "./prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
@@ -106,6 +108,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function failedLoad(
@@ -144,7 +148,7 @@ function loadConfigFileDetailed(
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
-        return { ...failed, ...optOutsBeside(beside) };
+        return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
     return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
@@ -157,10 +161,7 @@ function loadConfigTextDetailed(
 ): LoadedConfigFileDetailed {
     try {
         checkNesting(rawText, 1);
-        const screen =
-            source === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        const screen = source === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath,
@@ -407,6 +408,8 @@ function pluginConfigFromParse(
                 key === "context_researcher" &&
                 pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
             patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
+            // A field that is missing leaves nothing to prune; the parse below says what goes for it.
+            if (prunedLeaves.length === 0) continue;
             const reason = customMessagesByKey.get(key);
             warnings.push(
                 `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off: its disable counts as true." : ""}${reason ? ` ${reason}` : ""}`,
@@ -428,7 +431,12 @@ function pluginConfigFromParse(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return {
             ...retryParsed.data,
@@ -588,10 +596,13 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const userLoaded = userPath === undefined ? null : loadConfigFileDetailed(userPath, "user");
     const projectLoaded =
         projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
+    const optOutTiers = [userLoaded, projectLoaded].flatMap(optOutTierOf);
 
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
+    const fault = userPath === undefined ? homeFault("read") : undefined;
+    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
@@ -662,20 +673,15 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    const tiers: MemoryOptOutTier[] = [
-        { tier: "user", raw: userLoaded?.config ?? {}, path: userLoaded?.path },
-        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
-    ];
-    for (const warning of keepMemorySwitchOptOuts(config, tiers)) {
-        allWarnings.push(`[config] ${warning}`);
-    }
-    config.memoryOffSources = memoryOffSources(tiers);
+    config.memoryOffSources = memoryOffSources(optOutTiers);
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.
-    allWarnings.unshift(
-        ...withdrawUnresolvedFoldAuthority(config, admission).map((w) => `[config] ${w}`),
-    );
+    const settled = [
+        ...withdrawUnresolvedFoldAuthority(config, admission),
+        ...keepMemorySwitchOptOuts(config, optOutTiers),
+    ];
+    allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -714,6 +720,10 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     };
 }
 
+function optOutTierOf(loaded: LoadedConfigFileDetailed | null): MemoryOptOutTier[] {
+    return loaded === null ? [] : [memoryOptOutTier(loaded.source, loaded, loaded.outcome)];
+}
+
 function admissionOf(...loaded: (LoadedConfigFileDetailed | null)[]): ConfigAdmission {
     const rejections = loaded.flatMap((file) => file?.authorityRejections ?? []);
     return rejections.length === 0
@@ -723,8 +733,7 @@ function admissionOf(...loaded: (LoadedConfigFileDetailed | null)[]): ConfigAdmi
 
 /**
  * A refused tier contributes its settings outside the authority blocks once its unknown keys are
- * pruned. If the eighth parse reports unknown keys, the tier contributes defaults that keep each
- * memory switch the tier set to `false`.
+ * pruned. If the eighth parse reports unknown keys, the tier contributes defaults.
  */
 function parseRefusedTier(
     written: Record<string, unknown>,
@@ -741,10 +750,7 @@ function parseRefusedTier(
             unknown.flatMap(({ parentPath, keys }) => keys.map((key) => [...parentPath, key])),
         ).block;
     }
-    const config = parsePluginConfig({});
-    const kept = keepMemorySwitchOptOuts(config, [{ tier: "user", raw: written }]);
-    if (kept.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...kept];
-    return config;
+    return parsePluginConfig({});
 }
 
 export interface UserTierLoad {
@@ -803,6 +809,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
 function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
+    const optOutTiers = optOutTierOf(loaded);
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
@@ -813,8 +820,10 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
             reason: error instanceof Error ? error.message : String(error),
         };
     }
-    const withdrawn = withdrawUnresolvedFoldAuthority(config, admission);
-    if (withdrawn.length > 0)
-        config.configWarnings = [...(config.configWarnings ?? []), ...withdrawn];
+    const added = [
+        ...withdrawUnresolvedFoldAuthority(config, admission),
+        ...keepMemorySwitchOptOuts(config, optOutTiers),
+    ];
+    if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
     return { config, admission };
 }
