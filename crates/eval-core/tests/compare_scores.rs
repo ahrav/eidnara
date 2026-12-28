@@ -390,7 +390,8 @@ fn a_refused_label_or_bound_is_named_by_its_member() {
         (r#""27654""#, r#""27654 ""#, "replaced"),
         // An answer of 48213.7 would carry 48213 and grade as current.
         (r#""27654""#, r#""48213.7""#, "replaced"),
-        ("task-2", "task-1", "task-1"),
+        // Two tasks stand between the pair, so the name is not that of the task read last.
+        ("task-4", "task-1", "task-1"),
     ] {
         assert_eq!(refused(LABELS, from, to), value(member));
     }
