@@ -1,0 +1,36 @@
+ Understood. (scripted answer 26)
+
+ Compress every log archive with zstd.
+
+ Understood. (scripted answer 27)
+
+ Pin every container image by its digest.
+
+ Understood. (scripted answer 28)
+
+ Retry every failed upload three times.
+
+ Understood. (scripted answer 29)
+
+ Name every feature flag with the prefix ff_.
+
+ Understood. (scripted answer 30)
+
+ Keep the changelog in the file CHANGES.md.
+
+ Understood. (scripted answer 31)
+
+ Run the slow suite only on the nightly build.
+
+ Understood. (scripted answer 32)
+
+ Keep the staging port at 4777, not 4610.
+
+ Understood. (scripted answer 33)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑27k ↓90 $0.030 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

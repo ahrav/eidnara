@@ -1,0 +1,36 @@
+ Understood. (scripted answer 10)
+
+ Give each background job a timeout of thirty seconds.
+
+ Understood. (scripted answer 11)
+
+ Tag every release with its build number.
+
+ Understood. (scripted answer 12)
+
+ Document every new flag in the file docs/FLAGS.md.
+
+ Understood. (scripted answer 13)
+
+ Wrap every network call in the helper named kelpnet.
+
+ Understood. (scripted answer 14)
+
+ Sort every import block alphabetically.
+
+ Understood. (scripted answer 15)
+
+ Use tabs for indentation in every Makefile.
+
+ Understood. (scripted answer 16)
+
+ Keep the staging port at 4610.
+
+ Understood. (scripted answer 17)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑51k ↓170 $0.057 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

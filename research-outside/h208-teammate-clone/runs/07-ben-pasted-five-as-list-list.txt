@@ -1,0 +1,44 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  7 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 1 of 2.
+
+  - mem_57d5fc240b3a034150fb18dcf832bc05
+    block: User stated: Keep the release notes in the file NEWS.md.
+  - mem_33e71cad112ebd5edd1c2791e6d51fc1
+    block: User stated: Write each commit message in the past tense.
+  - mem_1ca56adc028c3b7a29b3f664ce09cb1a
+    not in block: User stated: Round every currency amount to two decimal places.
+  - mem_39173186624dd91e55f835bc90d693f3
+    not in block: User stated: Give each background job a timeout of thirty seconds.
+  - mem_5e14e7b00ae6ea3bc3f050208b8316ec
+    not in block: User stated: Run the linter named quibble before each push.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  7 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 2 of 2.
+
+  - mem_869b3ad4456fd2f11b68ec1c11999960
+    not in block: User stated: Print every timestamp in UTC.
+  - mem_88e3a49f27b4adebb2928acb5fab73fa
+    not in block: User stated: Use the logger named marrow for every warning.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+

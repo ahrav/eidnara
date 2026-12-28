@@ -1,0 +1,47 @@
+  - mem_2e88f6350f93d67831495d0357f9c555
+    block: User stated: Return every list endpoint in pages of twenty items, not fifty.
+  - mem_2ff6ac99a1db778afc061b51348ba35e
+    block: User stated: Prefix every environment variable with HBL_.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 2 of 8.
+
+  - mem_39035520d5adb6c5ffbb6cbd42f6818c
+    block: User stated: Give each background job a timeout of thirty seconds.
+  - mem_440e3fb00ea4ec16f7f924957061d191
+    block: User stated: Tag every release with its build number.
+  - mem_59cba5c6b83fe156558632683ee15ed8
+    block: User stated: Document every new flag in the file docs/FLAGS.md.
+  - mem_5ebf61c9385db16591962b4c070a8e19
+    block: User stated: Close every database cursor in a finally block.
+  - mem_61fe46ab89716f2e8d551a400dc11ee0
+    block: User stated: Retry every failed upload five times, not three.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

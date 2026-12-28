@@ -1,0 +1,47 @@
+  - mem_6ff845a3ba3cd57bf1a3a62370f3bcd9
+    block: User stated: Print every timestamp in UTC.
+  - mem_7e94db491057146969c1dff2ddf3eff1
+    block: User stated: Deploy the service only from the branch named main.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 4
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 4 of 8.
+
+  - mem_85aa318d46dcd235dca7564e2b2e2862
+    block: User stated: Keep every public function under forty lines.
+  - mem_8f76055dfcce5954e99ad3fc903193a8
+    block: User stated: Wrap every network call in the helper named kelpnet.
+  - mem_973e8e3aaa7e1c8f752885b63c04d33b
+    block: User stated: Store every fixture under the folder named tidepool.
+  - mem_97cc1775faae87659cd6e69528a38de4
+    block: User stated: Pin every container image by its digest.
+  - mem_a713bd8ea46f8c378e9007ab1993601b
+    block: User stated: Keep the test database named gullwing.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 5
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

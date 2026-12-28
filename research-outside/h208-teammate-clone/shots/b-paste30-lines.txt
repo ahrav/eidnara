@@ -1,0 +1,47 @@
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ Use the queue named flotsam for every email job, not driftwood.
+ Retry every failed upload five times, not three.
+ Return every list endpoint in pages of twenty items, not fifty.
+ Cache the tide tables for two minutes, not ten.
+ Keep the staging port at 4777, not 4610.
+ Run the slow suite only on the nightly build.
+ Keep the changelog in the file CHANGES.md.
+ Name every feature flag with the prefix ff_.
+ Pin every container image by its digest.
+ Compress every log archive with zstd.
+ Keep the test database named gullwing.
+ Prefix every environment variable with HBL_.
+ Write every error message in lower case.
+ Review every schema change with a second engineer.
+ Deploy the service only from the branch named main.
+ Use tabs for indentation in every Makefile.
+ Sort every import block alphabetically.
+ Wrap every network call in the helper named kelpnet.
+ Document every new flag in the file docs/FLAGS.md.
+ Tag every release with its build number.
+ Give each background job a timeout of thirty seconds.
+ Close every database cursor in a finally block.
+ Round every currency amount to two decimal places.
+ Store every fixture under the folder named tidepool.
+ Use the logger named marrow for every warning.
+ Keep every public function under forty lines.
+ Run the linter named quibble before each push.
+ Name every migration file with a four-digit prefix.
+ Print every timestamp in UTC.
+ Write each commit message in the imperative mood.
+
+ Understood. (scripted answer 8)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

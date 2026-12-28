@@ -1,0 +1,43 @@
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  7 memories of /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/harborlight, page 2 of 2.
+
+  - mem_056c55e2ccd8a5738bd56db6704dc59a
+    not in block (written with the memory tool; a search finds it): Run the linter named quibble before each push.
+  - mem_228d4ece8d8544ee593be45e28d9e7e1
+    not in block: Print every timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  No memory of /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/harborlight has "release". A rejected memory is not listed, and one that a correction
+  replaced can be missing as well.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  mem_05c7e9b2402250014ce3ef0c19e402f9 is an earlier version of mem_2da75d07e6b8b124ebe93d15959a93a4; this answer is for the newest.
+  - mem_2da75d07e6b8b124ebe93d15959a93a4
+    block: User stated: Deploy the service only from the branch named main.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

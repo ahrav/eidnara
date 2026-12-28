@@ -1,0 +1,36 @@
+ Understood. (scripted answer 16)
+
+ Keep the staging port at 4610.
+
+ Understood. (scripted answer 17)
+
+ Deploy the service only from the branch named main.
+
+ Understood. (scripted answer 18)
+
+ List what the scripts folder holds
+
+ Understood. (scripted answer 19)
+
+ Review every schema change with a second engineer.
+
+ Understood. (scripted answer 20)
+
+ Write every error message in lower case.
+
+ Understood. (scripted answer 21)
+
+ Prefix every environment variable with HBL_.
+
+ Understood. (scripted answer 22)
+
+ Cache the tide tables for ten minutes.
+
+ Understood. (scripted answer 23)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑69k ↓230 $0.077 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,35 @@
+<project-memory>
+<PROJECT_RULES>
+mem_1565d1fdda200956ef3405e9ea752d39: User stated: Sort every import block alphabetically.
+mem_24349f29db59607fd0a4c5c52cacd61c: User stated: Keep every public function under forty lines.
+mem_26fd0c5f98dc34ddbc41099223497f36: User stated: Run the linter named quibble before each push.
+mem_2d8a1ed0e475c2e64f522062ad09f89a: User stated: Round every currency amount to two decimal places.
+mem_2e664e66d210dd20a2cd4c3317e5824c: User stated: Close every database cursor in a finally block.
+mem_2fdd1ca797223e30397fc7588df32ff5: User stated: Write each commit message in the imperative mood.
+mem_3d8733cf2551cc9c9666f37d8d09d259: User stated: Prefix every environment variable with HBL_.
+mem_3fbbe92a89abb45257166a823e5cf848: User stated: Return every list endpoint in pages of twenty items, not fifty.
+mem_46ef311c842f34ad70ec22b280e6f051: User stated: Retry every failed upload five times, not three.
+mem_4f0509c4912db251b86b360bf373202b: User stated: Use the queue named flotsam for every email job, not driftwood.
+mem_5b1223144bfd8c08011e485e7c7508dc: User stated: Keep the test database named gullwing.
+mem_6a53af829a9987a5df7c716d8983e66b: User stated: Print every timestamp in UTC.
+mem_723df84de0b7549a3854652604f9e700: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_7d6770e50a30f91a7af5c7b969642ff2: User stated: Keep the staging port at 4777, not 4610.
+mem_7f135f0109422be04d9cd5c6f5b15d0b: User stated: Review every schema change with a second engineer.
+mem_8094a3af4daa299ec2b876aa91048277: User stated: Wrap every network call in the helper named kelpnet.
+mem_86407a7d21f75c85647cd814b36b8214: User stated: Use tabs for indentation in every Makefile.
+mem_99c75df902d51607e10f2311353a1fbe: User stated: Run the slow suite only on the nightly build.
+mem_9bcb18476ae4a9cab7c82cc1cf12547b: User stated: Write every error message in lower case.
+mem_9e32cedc9692ddf789ac713bcdafc353: User stated: Name every migration file with a four-digit prefix.
+mem_a35d807d139b0b0e2dc7a258f9596e44: User stated: Use the logger named marrow for every warning.
+mem_bb9aa6b2763d1e275af7109f63a8a7f0: User stated: Cache the tide tables for two minutes, not ten.
+mem_ca870b52dd95c2eec8e2a5042860eab8: User stated: Store every fixture under the folder named tidepool.
+mem_d484dccb1ec0b34bd96fd113683542b4: User stated: Give each background job a timeout of thirty seconds.
+mem_d4b3d1e1c4805fa1bb6b480048be054e: User stated: Deploy the service only from the branch named main.
+mem_ec3c310bf1bafbf9136624f6a25b88d6: User stated: Compress every log archive with zstd.
+mem_fd71152bdab175cebf97ad9146995764: User stated: Keep the changelog in the file CHANGES.md.
+mem_fe36850ed86047142216ec4a6d182ed2: User stated: Name every feature flag with the prefix ff_.
+mem_fea1de84e5599b1c9cb2f54418a3d470: User stated: Pin every container image by its digest.
+mem_ffef9be184c24532b59cc44a0e962678: User stated: Tag every release with its build number.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

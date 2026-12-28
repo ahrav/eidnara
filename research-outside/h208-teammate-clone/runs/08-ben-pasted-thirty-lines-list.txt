@@ -1,0 +1,200 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 1 of 8.
+
+  - mem_0439df9bb5df061af5f2d5d3eba7145e
+    block: User stated: Run the linter named quibble before each push.
+  - mem_1dbf60e811cb537b74361e17b82c35f7
+    block: User stated: Compress every log archive with zstd.
+  - mem_2102bbf638115084d0bb9b8ecb504b4f
+    block: User stated: Use tabs for indentation in every Makefile.
+  - mem_2e88f6350f93d67831495d0357f9c555
+    block: User stated: Return every list endpoint in pages of twenty items, not fifty.
+  - mem_2ff6ac99a1db778afc061b51348ba35e
+    block: User stated: Prefix every environment variable with HBL_.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 2 of 8.
+
+  - mem_39035520d5adb6c5ffbb6cbd42f6818c
+    block: User stated: Give each background job a timeout of thirty seconds.
+  - mem_440e3fb00ea4ec16f7f924957061d191
+    block: User stated: Tag every release with its build number.
+  - mem_59cba5c6b83fe156558632683ee15ed8
+    block: User stated: Document every new flag in the file docs/FLAGS.md.
+  - mem_5ebf61c9385db16591962b4c070a8e19
+    block: User stated: Close every database cursor in a finally block.
+  - mem_61fe46ab89716f2e8d551a400dc11ee0
+    block: User stated: Retry every failed upload five times, not three.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 3 of 8.
+
+  - mem_62d6c5c37a321cc1ede526e46d10263f
+    block: User stated: Review every schema change with a second engineer.
+  - mem_686777690848de8d10c6f0e986698ba5
+    block: User stated: Use the queue named flotsam for every email job, not driftwood.
+  - mem_6da29d399dc7ee7fb2a0943accca035d
+    block: User stated: Name every migration file with a four-digit prefix.
+  - mem_6ff845a3ba3cd57bf1a3a62370f3bcd9
+    block: User stated: Print every timestamp in UTC.
+  - mem_7e94db491057146969c1dff2ddf3eff1
+    block: User stated: Deploy the service only from the branch named main.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 4
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 4 of 8.
+
+  - mem_85aa318d46dcd235dca7564e2b2e2862
+    block: User stated: Keep every public function under forty lines.
+  - mem_8f76055dfcce5954e99ad3fc903193a8
+    block: User stated: Wrap every network call in the helper named kelpnet.
+  - mem_973e8e3aaa7e1c8f752885b63c04d33b
+    block: User stated: Store every fixture under the folder named tidepool.
+  - mem_97cc1775faae87659cd6e69528a38de4
+    block: User stated: Pin every container image by its digest.
+  - mem_a713bd8ea46f8c378e9007ab1993601b
+    block: User stated: Keep the test database named gullwing.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 5
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 5 of 8.
+
+  - mem_b106ec5f7fcafb50e7f22b7d75098a9b
+    block: User stated: Run the slow suite only on the nightly build.
+  - mem_b5a80111a9fd9e0f0c1db60f66fc62d7
+    block: User stated: Round every currency amount to two decimal places.
+  - mem_c1d0fd3e9c9d65bb9d006b0be6f763b9
+    block: User stated: Name every feature flag with the prefix ff_.
+  - mem_cdc8a56afa86fa4b3619da833ef91e65
+    block: User stated: Write each commit message in the imperative mood.
+  - mem_d23aa1e5972c2b57eab382cb237295be
+    block: User stated: Keep the changelog in the file CHANGES.md.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 6
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 6 of 8.
+
+  - mem_d4326c14f83083bc813e47452daa511b
+    block: User stated: Sort every import block alphabetically.
+  - mem_e1af9eff1224a4266ab4df056e3bae7a
+    block: User stated: Write every error message in lower case.
+  - mem_e46020fbcb595a725740fc03445bb308
+    block: User stated: Use the logger named marrow for every warning.
+  - mem_e864221563f1c4437afa17cadbe9df3a
+    block: User stated: Cache the tide tables for two minutes, not ten.
+  - mem_ec4ea3176cfd7c4b33a76b1081054538
+    block: User stated: Keep the staging port at 4777, not 4610.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 7
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 7 of 8.
+
+  - mem_57d5fc240b3a034150fb18dcf832bc05
+    block: User stated: Keep the release notes in the file NEWS.md.
+  - mem_33e71cad112ebd5edd1c2791e6d51fc1
+    block: User stated: Write each commit message in the past tense.
+  - mem_1ca56adc028c3b7a29b3f664ce09cb1a
+    not in block: User stated: Round every currency amount to two decimal places.
+  - mem_39173186624dd91e55f835bc90d693f3
+    not in block: User stated: Give each background job a timeout of thirty seconds.
+  - mem_5e14e7b00ae6ea3bc3f050208b8316ec
+    not in block: User stated: Run the linter named quibble before each push.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 8
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight, page 8 of 8.
+
+  - mem_869b3ad4456fd2f11b68ec1c11999960
+    not in block: User stated: Print every timestamp in UTC.
+  - mem_88e3a49f27b4adebb2928acb5fab73fa
+    not in block: User stated: Use the logger named marrow for every warning.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+

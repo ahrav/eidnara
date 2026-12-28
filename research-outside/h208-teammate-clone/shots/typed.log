@@ -1,0 +1,176 @@
+18:13:19 ada p1 a-t01 typed: Write each commit message in the imperative mood.
+18:13:22 ada p1 a-t01 seq=1
+18:13:43 ada p1 a-t02 typed: Print every timestamp in UTC.
+18:13:45 ada p1 a-t02 seq=3
+18:13:45 ada p1 a-t03 typed: Name every migration file with a four-digit prefix.
+18:13:47 ada p1 a-t03 seq=5
+18:13:47 ada p1 a-t04 typed: Run the linter named quibble before each push.
+18:13:50 ada p1 a-t04 seq=7
+18:13:50 ada p1 a-t05 typed: Keep every public function under forty lines.
+18:13:52 ada p1 a-t05 seq=9
+18:13:52 ada p1 a-t06 typed: Use the logger named marrow for every warning.
+18:13:54 ada p1 a-t06 seq=11
+18:13:54 ada p1 a-t07 typed: Store every fixture under the folder named tidepool.
+18:13:56 ada p1 a-t07 seq=13
+18:13:56 ada p1 a-t08 typed: Round every currency amount to two decimal places.
+18:13:58 ada p1 a-t08 seq=15
+18:13:58 ada p1 a-t09 typed: Close every database cursor in a finally block.
+18:14:00 ada p1 a-t09 seq=17
+18:14:00 ada p1 a-t10 typed: Which file holds the tide table code
+18:14:02 ada p1 a-t10 seq=19
+18:14:02 ada p1 a-t11 typed: Give each background job a timeout of thirty seconds.
+18:14:05 ada p1 a-t11 seq=21
+18:14:05 ada p1 a-t12 typed: Tag every release with its build number.
+18:14:07 ada p1 a-t12 seq=23
+18:14:07 ada p1 a-t13 typed: Document every new flag in the file docs/FLAGS.md.
+18:14:09 ada p1 a-t13 seq=25
+18:14:09 ada p1 a-t14 typed: Wrap every network call in the helper named kelpnet.
+18:14:11 ada p1 a-t14 seq=27
+18:14:11 ada p1 a-t15 typed: Sort every import block alphabetically.
+18:14:13 ada p1 a-t15 seq=29
+18:14:13 ada p1 a-t16 typed: Use tabs for indentation in every Makefile.
+18:14:15 ada p1 a-t16 seq=31
+18:14:15 ada p1 a-t17 typed: Keep the staging port at 4610.
+18:14:17 ada p1 a-t17 seq=33
+18:14:17 ada p1 a-t18 typed: Deploy the service only from the branch named main.
+18:14:20 ada p1 a-t18 seq=35
+18:14:20 ada p1 a-t19 typed: List what the scripts folder holds
+18:14:22 ada p1 a-t19 seq=37
+18:14:22 ada p1 a-t20 typed: Review every schema change with a second engineer.
+18:14:24 ada p1 a-t20 seq=39
+18:14:24 ada p1 a-t21 typed: Write every error message in lower case.
+18:14:26 ada p1 a-t21 seq=41
+18:14:26 ada p1 a-t22 typed: Prefix every environment variable with HBL_.
+18:14:28 ada p1 a-t22 seq=43
+18:14:28 ada p1 a-t23 typed: Cache the tide tables for ten minutes.
+18:14:30 ada p1 a-t23 seq=45
+18:14:30 ada p1 a-t24 typed: Return every list endpoint in pages of fifty items.
+18:14:32 ada p1 a-t24 seq=47
+18:14:48 ada p1 a-list-p1 typed: /eidnara-memory-mark list
+18:15:26 ada p2 a-t25 typed: Keep the test database named gullwing.
+18:15:29 ada p2 a-t25 seq=49
+18:15:29 ada p2 a-t26 typed: Use the queue named driftwood for every email job.
+18:15:31 ada p2 a-t26 seq=51
+18:15:31 ada p2 a-t27 typed: Compress every log archive with zstd.
+18:15:33 ada p2 a-t27 seq=53
+18:15:33 ada p2 a-t28 typed: Pin every container image by its digest.
+18:15:35 ada p2 a-t28 seq=55
+18:15:35 ada p2 a-t29 typed: Retry every failed upload three times.
+18:15:37 ada p2 a-t29 seq=57
+18:15:37 ada p2 a-t30 typed: Name every feature flag with the prefix ff_.
+18:15:39 ada p2 a-t30 seq=59
+18:15:39 ada p2 a-t31 typed: Keep the changelog in the file CHANGES.md.
+18:15:41 ada p2 a-t31 seq=61
+18:15:41 ada p2 a-t32 typed: Run the slow suite only on the nightly build.
+18:15:44 ada p2 a-t32 seq=63
+18:16:12 ada p2 a-t33 typed: Keep the staging port at 4777, not 4610.
+18:16:14 ada p2 a-t33 seq=65
+18:16:16 ada p2 a-t34 typed: Cache the tide tables for two minutes, not ten.
+18:16:18 ada p2 a-t34 seq=67
+18:16:20 ada p2 a-t35 typed: Return every list endpoint in pages of twenty items, not fifty.
+18:16:22 ada p2 a-t35 seq=69
+18:16:24 ada p2 a-t36 typed: Retry every failed upload five times, not three.
+18:16:26 ada p2 a-t36 seq=71
+18:16:28 ada p2 a-t37 typed: Use the queue named flotsam for every email job, not driftwood.
+18:16:30 ada p2 a-t37 seq=73
+18:16:32 ada p2 a-t38 typed: We tried caching the ledger totals in Redis and dropped it because it double-counted refunds. Record that as a rejected approach.
+18:16:34 ada p2 a-t38 seq=75
+18:16:35 ada p2 a-t39 typed: We tried generating the client with squidgen and dropped it because it lost every nullable field. Record that as a rejected approach.
+18:16:38 ada p2 a-t39 seq=78
+18:16:39 ada p2 a-t40 typed: We tried running the migrations inside the application's start and dropped it because two replicas raced. Record that as a rejected approach.
+18:16:42 ada p2 a-t40 seq=81
+18:17:06 ada p3 a-check1 typed: Which rules hold for this project
+18:17:09 ada p3 a-check1 seq=84
+18:17:09 ada p3 a-list-final typed: /eidnara-memory-mark list
+18:19:33 ben b1 b-t1-q1 typed: Which rules hold for this project
+18:19:36 ben b1 b-t1-q1 seq=1
+18:19:36 ben b1 b-t1-list typed: /eidnara-memory-mark list
+18:19:50 ben b1 b-t1-status typed: /eidnara-status
+18:20:14 ben b1 b-own1 typed: Write each commit message in the past tense.
+18:20:17 ben b1 b-own1 seq=3
+18:20:17 ben b1 b-own2 typed: Keep the release notes in the file NEWS.md.
+18:20:20 ben b1 b-own2 seq=5
+18:20:22 ben b1 b-own-list typed: /eidnara-memory-mark list
+18:20:27 ben b1 b-help typed: /eidnara-memory-mark
+18:21:46 ada p3 a-list-page1 typed: /eidnara-memory-mark list 1
+18:21:50 ada p3 a-list-page2 typed: /eidnara-memory-mark list 2
+18:21:53 ada p3 a-list-page3 typed: /eidnara-memory-mark list 3
+18:21:57 ada p3 a-list-page4 typed: /eidnara-memory-mark list 4
+18:22:00 ada p3 a-list-page5 typed: /eidnara-memory-mark list 5
+18:22:03 ada p3 a-list-page6 typed: /eidnara-memory-mark list 6
+18:22:07 ada p3 a-list-page7 typed: /eidnara-memory-mark list 7
+18:22:51 ada p3 a-list-page2 typed: /eidnara-memory-mark list 2
+18:22:54 ada p3 a-list-page3 typed: /eidnara-memory-mark list 3
+18:22:58 ada p3 a-list-page4 typed: /eidnara-memory-mark list 4
+18:23:01 ada p3 a-list-page5 typed: /eidnara-memory-mark list 5
+18:23:05 ada p3 a-list-page6 typed: /eidnara-memory-mark list 6
+18:23:08 ada p3 a-list-page7 typed: /eidnara-memory-mark list 7
+18:23:23 ada p3 a-list-id typed: /eidnara-memory-mark list mem_7d6770e50a30f91a7af5c7b969642ff2
+18:23:27 ada p3 a-list-old-id typed: /eidnara-memory-mark list mem_758582a79e97001e9b1c7b86b45f5bbe
+18:23:51 ada p3 a-get1 typed: Show the whole record of the staging port rule and say who stated it and when
+18:23:54 ada p3 a-get1 seq=86
+18:23:56 ada p3 a-search1 typed: Search your memory for: staging port
+18:23:59 ada p3 a-search1 seq=89
+18:25:47 ben b2 b-copy-q1 typed: Which rules hold for this project
+18:25:50 ben b2 b-copy-q1 seq=7
+18:25:50 ben b2 b-copy-list typed: /eidnara-memory-mark list
+18:25:55 ben b2 b-copy-status typed: /eidnara-status
+18:27:12 ben b3 b-copy-samepath-q1 typed: Which rules hold for this project
+18:27:15 ben b3 b-copy-samepath-q1 seq=9
+18:27:15 ben b3 b-copy-samepath-list typed: /eidnara-memory-mark list
+18:28:54 ben b4 b-back-q1 typed: Which rules hold for this project
+18:28:57 ben b4 b-back-q1 seq=11
+18:30:39 ben b4 b-paste5-list pasted: /data/tsw/tmp/h208.Ni8ZSD/paste/five-as-list.txt (5 lines, 278 bytes)
+18:30:43 ben b4 b-paste5-list seq=13
+18:30:45 ben b4 b-paste5-list-list typed: /eidnara-memory-mark list
+18:30:59 ben b4 b-paste5-list-list2 typed: /eidnara-memory-mark list 2
+18:31:25 ben b4 b-paste30-lines pasted: /data/tsw/tmp/h208.Ni8ZSD/paste/ada-current-30.txt (30 lines, 1414 bytes)
+18:31:28 ben b4 b-paste30-lines seq=15
+18:31:30 ben b4 b-paste30-list1 typed: /eidnara-memory-mark list 1
+18:31:33 ben b4 b-paste30-list2 typed: /eidnara-memory-mark list 2
+18:31:36 ben b4 b-paste30-list3 typed: /eidnara-memory-mark list 3
+18:31:39 ben b4 b-paste30-list4 typed: /eidnara-memory-mark list 4
+18:31:42 ben b4 b-paste30-list5 typed: /eidnara-memory-mark list 5
+18:31:45 ben b4 b-paste30-list6 typed: /eidnara-memory-mark list 6
+18:31:48 ben b4 b-paste30-list7 typed: /eidnara-memory-mark list 7
+18:31:51 ben b4 b-paste30-list8 typed: /eidnara-memory-mark list 8
+18:32:17 ben b5 b-after-paste-q1 typed: Which rules hold for this project
+18:32:20 ben b5 b-after-paste-q1 seq=17
+18:32:45 ada p4 a-retire-find typed: /eidnara-memory-mark list slow suite
+18:32:49 ada p4 a-retire-ask typed: /eidnara-memory-mark mark_stale mem_99c75df902d51607e10f2311353a1fbe
+18:33:03 ada p4 a-retire-q typed: Which rules hold for this project
+18:33:06 ada p4 a-retire-q seq=92
+18:33:19 ben b6 b-after-retire-q typed: Which rules hold for this project
+18:33:22 ben b6 b-after-retire-q seq=19
+18:33:33 ben b6 b-retire-find typed: /eidnara-memory-mark list slow suite
+18:33:36 ben b6 b-retire-ask typed: /eidnara-memory-mark mark_stale mem_b106ec5f7fcafb50e7f22b7d75098a9b
+18:33:43 ben b6 b-retire-list-after typed: /eidnara-memory-mark list slow suite
+18:34:19 ada p4 a-retire-list-after typed: /eidnara-memory-mark list slow suite
+18:35:06 ada q1 a-private1 typed: Keep the payroll export out of every shared folder.
+18:35:09 ada q1 a-private1 seq=94
+18:35:09 ada q1 a-private2 typed: The payroll figures for March are in the sheet named quillfeather
+18:35:12 ada q1 a-private2 seq=96
+18:35:14 ada q1 a-private-list typed: /eidnara-memory-mark list
+18:36:35 cyd c1 c-first-q typed: Which rules hold for this project
+18:36:38 cyd c1 c-first-q seq=1
+18:36:38 cyd c1 c-first-list typed: /eidnara-memory-mark list
+18:37:01 cyd c1 c-seed-list typed: /eidnara-memory-mark list
+18:37:26 cyd c2 c-seed-q typed: Search your memory for: timestamp UTC
+18:37:29 cyd c2 c-seed-q seq=3
+18:38:59 cyd c2 c-own1 typed: Deploy the service only from the branch named release.
+18:39:02 cyd c2 c-own1 seq=6
+18:39:04 cyd c2 c-own-list typed: /eidnara-memory-mark list release
+18:39:07 cyd c2 c-paste5-plain pasted: /data/tsw/tmp/h208.Ni8ZSD/paste/five-plain.txt (4 lines, 238 bytes)
+18:39:11 cyd c2 c-paste5-plain seq=8
+18:39:13 cyd c2 c-paste5-plain-list typed: /eidnara-memory-mark list
+18:39:16 cyd c2 c-paste5-plain-list2 typed: /eidnara-memory-mark list 2
+18:39:39 cyd c2 c-own-after typed: /eidnara-memory-mark list release
+18:39:42 cyd c2 c-own-after-id typed: /eidnara-memory-mark list mem_05c7e9b2402250014ce3ef0c19e402f9
+18:41:10 ben b6 b-erase-find typed: /eidnara-memory-mark list timestamp UTC
+18:44:48 ada p5 a-search-every typed: Search your memory for: every
+18:44:51 ada p5 a-search-every seq=98
+18:44:53 ada p5 a-search-rejected typed: Search your memory for: ledger totals Redis
+18:44:56 ada p5 a-search-rejected seq=101
+18:45:49 ben b7 b-file-q typed: Which tense do I write a commit message in
+18:45:52 ben b7 b-file-q seq=21
+18:47:34 cyd c2 c-seed-retire-list typed: /eidnara-memory-mark list timestamp

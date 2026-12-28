@@ -1,0 +1,42 @@
+§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 10 results for "every":
+
+[1] [anti-memory warning] score=1.00 id=mem_32f9d4ddaf1b1a352ee12d8631836f10 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)
+⚠ Previously rejected: Generate the client from the OpenAPI file with the tool named squidgen.. Reason: It dropped every nullable field.. Verify before proceeding: confirm the rejection no longer applies to generating the API client. (see mem_32f9d4ddaf1b1a352ee12d8631836f10)
+
+[2] [memory] score=1.00 id=mem_4f0509c4912db251b86b360bf373202b category=PROJECT_RULES match=lexical
+User stated: Use the queue named flotsam for every email job, not driftwood.
+{"anchor":"anchored","citation":"source_capture_off","message":"1c13f768","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Use the queue named flotsam for every email job, not driftwood.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[3] [memory] score=1.00 id=mem_46ef311c842f34ad70ec22b280e6f051 category=PROJECT_RULES match=lexical
+User stated: Retry every failed upload five times, not three.
+{"anchor":"anchored","citation":"source_capture_off","message":"da1149a0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Retry every failed upload five times, not three.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[4] [memory] score=1.00 id=mem_3fbbe92a89abb45257166a823e5cf848 category=PROJECT_RULES match=lexical
+User stated: Return every list endpoint in pages of twenty items, not fifty.
+{"anchor":"anchored","citation":"source_capture_off","message":"dc159c0a","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Return every list endpoint in pages of twenty items, not fifty.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[5] [memory] score=1.00 id=mem_fe36850ed86047142216ec4a6d182ed2 category=PROJECT_RULES match=lexical
+User stated: Name every feature flag with the prefix ff_.
+{"anchor":"anchored","citation":"source_capture_off","message":"caf7b883","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Name every feature flag with the prefix ff_.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[6] [memory] score=1.00 id=mem_fea1de84e5599b1c9cb2f54418a3d470 category=PROJECT_RULES match=lexical
+User stated: Pin every container image by its digest.
+{"anchor":"anchored","citation":"source_capture_off","message":"13d8c4f6","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Pin every container image by its digest.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[7] [memory] score=1.00 id=mem_ec3c310bf1bafbf9136624f6a25b88d6 category=PROJECT_RULES match=lexical
+User stated: Compress every log archive with zstd.
+{"anchor":"anchored","citation":"source_capture_off","message":"202709c8","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Compress every log archive with zstd.","session":"01a2bddd-2b7a-7151-aede-ba7143a03960","source":"memory_capture","speaker":"user"}
+
+[8] [memory] score=1.00 id=mem_3d8733cf2551cc9c9666f37d8d09d259 category=PROJECT_RULES match=lexical
+User stated: Prefix every environment variable with HBL_.
+{"anchor":"anchored","citation":"source_capture_off","message":"1b95bec9","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Prefix every environment variable with HBL_.","session":"01a2bddb-1f81-73c8-bae2-319642efe331","source":"memory_capture","speaker":"user"}
+
+[9] [memory] score=1.00 id=mem_9bcb18476ae4a9cab7c82cc1cf12547b category=PROJECT_RULES match=lexical
+User stated: Write every error message in lower case.
+{"anchor":"anchored","citation":"source_capture_off","message":"c3d19c66","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Write every error message in lower case.","session":"01a2bddb-1f81-73c8-bae2-319642efe331","source":"memory_capture","speaker":"user"}
+
+[10] [memory] score=1.00 id=mem_7f135f0109422be04d9cd5c6f5b15d0b category=PROJECT_RULES match=lexical
+User stated: Review every schema change with a second engineer.
+{"anchor":"anchored","citation":"source_capture_off","message":"bc9525d4","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Review every schema change with a second engineer.","session":"01a2bddb-1f81-73c8-bae2-319642efe331","source":"memory_capture","speaker":"user"}

@@ -1,0 +1,180 @@
+{
+  "rules": [
+    {
+      "quote": "Write each commit message in the imperative mood."
+    },
+    {
+      "quote": "Print every timestamp in UTC."
+    },
+    {
+      "quote": "Name every migration file with a four-digit prefix."
+    },
+    {
+      "quote": "Run the linter named quibble before each push."
+    },
+    {
+      "quote": "Keep every public function under forty lines."
+    },
+    {
+      "quote": "Use the logger named marrow for every warning."
+    },
+    {
+      "quote": "Store every fixture under the folder named tidepool."
+    },
+    {
+      "quote": "Round every currency amount to two decimal places."
+    },
+    {
+      "quote": "Close every database cursor in a finally block."
+    },
+    {
+      "quote": "Give each background job a timeout of thirty seconds."
+    },
+    {
+      "quote": "Tag every release with its build number."
+    },
+    {
+      "quote": "Document every new flag in the file docs/FLAGS.md."
+    },
+    {
+      "quote": "Wrap every network call in the helper named kelpnet."
+    },
+    {
+      "quote": "Sort every import block alphabetically."
+    },
+    {
+      "quote": "Use tabs for indentation in every Makefile."
+    },
+    {
+      "quote": "Keep the staging port at 4610."
+    },
+    {
+      "quote": "Deploy the service only from the branch named main.",
+      "replacesKey": "Deploy the service only from the branch named release."
+    },
+    {
+      "quote": "Review every schema change with a second engineer."
+    },
+    {
+      "quote": "Write every error message in lower case."
+    },
+    {
+      "quote": "Prefix every environment variable with HBL_."
+    },
+    {
+      "quote": "Cache the tide tables for ten minutes."
+    },
+    {
+      "quote": "Return every list endpoint in pages of fifty items."
+    },
+    {
+      "quote": "Keep the test database named gullwing."
+    },
+    {
+      "quote": "Use the queue named driftwood for every email job."
+    },
+    {
+      "quote": "Compress every log archive with zstd."
+    },
+    {
+      "quote": "Pin every container image by its digest."
+    },
+    {
+      "quote": "Retry every failed upload three times."
+    },
+    {
+      "quote": "Name every feature flag with the prefix ff_."
+    },
+    {
+      "quote": "Keep the changelog in the file CHANGES.md."
+    },
+    {
+      "quote": "Run the slow suite only on the nightly build."
+    },
+    {
+      "quote": "Keep the staging port at 4777, not 4610.",
+      "replacesKey": "Keep the staging port at 4610."
+    },
+    {
+      "quote": "Cache the tide tables for two minutes, not ten.",
+      "replacesKey": "Cache the tide tables for ten minutes."
+    },
+    {
+      "quote": "Return every list endpoint in pages of twenty items, not fifty.",
+      "replacesKey": "Return every list endpoint in pages of fifty items."
+    },
+    {
+      "quote": "Retry every failed upload five times, not three.",
+      "replacesKey": "Retry every failed upload three times."
+    },
+    {
+      "quote": "Use the queue named flotsam for every email job, not driftwood.",
+      "replacesKey": "Use the queue named driftwood for every email job."
+    },
+    {
+      "quote": "Write each commit message in the past tense."
+    },
+    {
+      "quote": "Keep the release notes in the file NEWS.md."
+    },
+    {
+      "quote": "Keep the payroll export out of every shared folder."
+    },
+    {
+      "quote": "Deploy the service only from the branch named release."
+    }
+  ],
+  "tools": [
+    {
+      "when": "caching the ledger totals in Redis",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "REJECTED_APPROACH",
+        "antiMemory": {
+          "trigger": "speeding up the ledger totals",
+          "rejectedStrategy": "Cache the ledger totals in Redis.",
+          "rejectionReason": "It double-counted refunds."
+        }
+      }
+    },
+    {
+      "when": "generating the client with squidgen",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "REJECTED_APPROACH",
+        "antiMemory": {
+          "trigger": "generating the API client",
+          "rejectedStrategy": "Generate the client from the OpenAPI file with the tool named squidgen.",
+          "rejectionReason": "It dropped every nullable field."
+        }
+      }
+    },
+    {
+      "when": "running the migrations inside the application's start",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "REJECTED_APPROACH",
+        "antiMemory": {
+          "trigger": "running database migrations",
+          "rejectedStrategy": "Run the migrations inside the application's start.",
+          "rejectionReason": "Two replicas raced and one failed."
+        }
+      }
+    },
+    {
+      "when": "Show the whole record of the staging port rule",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "get",
+        "objectIds": [
+          "mem_7d6770e50a30f91a7af5c7b969642ff2"
+        ]
+      }
+    }
+  ],
+  "captureFails": false,
+  "reviews": []
+}

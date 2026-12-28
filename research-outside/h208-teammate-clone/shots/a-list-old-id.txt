@@ -1,0 +1,45 @@
+  - mem_32f9d4ddaf1b1a352ee12d8631836f10
+    not in block (written with the memory tool; a search finds it): Rejected approach: Generate the client from the OpenAPI file with the tool named
+  squidgen.
+  - mem_790e56b31a4ea2badc579968ffd7b8a4
+    not in block (written with the memory tool; a search finds it): Rejected approach: Cache the ledger totals in Redis.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 33 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ada/work/harborlight with "mem_7d6770e50a30f91a7af5c7b969642ff2".
+
+  - mem_7d6770e50a30f91a7af5c7b969642ff2
+    block: User stated: Keep the staging port at 4777, not 4610.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  mem_758582a79e97001e9b1c7b86b45f5bbe is an earlier version of mem_7d6770e50a30f91a7af5c7b969642ff2; this answer is for the newest.
+  - mem_7d6770e50a30f91a7af5c7b969642ff2
+    block: User stated: Keep the staging port at 4777, not 4610.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

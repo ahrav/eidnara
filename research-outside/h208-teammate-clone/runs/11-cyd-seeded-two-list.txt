@@ -1,0 +1,18 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 memories of /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/harborlight, page 1 of 1.
+
+  - mem_056c55e2ccd8a5738bd56db6704dc59a
+    not in block (written with the memory tool; a search finds it): Run the linter named quibble before each push.
+  - mem_228d4ece8d8544ee593be45e28d9e7e1
+    not in block: Print every timestamp in UTC.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+

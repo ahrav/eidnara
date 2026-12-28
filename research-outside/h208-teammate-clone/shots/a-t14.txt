@@ -1,0 +1,36 @@
+ Understood. (scripted answer 7)
+
+ Round every currency amount to two decimal places.
+
+ Understood. (scripted answer 8)
+
+ Close every database cursor in a finally block.
+
+ Understood. (scripted answer 9)
+
+ Which file holds the tide table code
+
+ Understood. (scripted answer 10)
+
+ Give each background job a timeout of thirty seconds.
+
+ Understood. (scripted answer 11)
+
+ Tag every release with its build number.
+
+ Understood. (scripted answer 12)
+
+ Document every new flag in the file docs/FLAGS.md.
+
+ Understood. (scripted answer 13)
+
+ Wrap every network call in the helper named kelpnet.
+
+ Understood. (scripted answer 14)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑42k ↓140 $0.047 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

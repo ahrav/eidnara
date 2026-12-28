@@ -1,0 +1,43 @@
+
+ Understood. (scripted answer 22)
+
+ Cache the tide tables for ten minutes.
+
+ Understood. (scripted answer 23)
+
+ Return every list endpoint in pages of fifty items.
+
+ Understood. (scripted answer 24)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  22 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ada/work/harborlight, page 1 of 5.
+
+  - mem_6d46be0f17253cbbcc6537bbdff673ec
+    block: User stated: Return every list endpoint in pages of fifty items.
+  - mem_3c222dc9b415a8e218a3754c091a0dc5
+    block: User stated: Cache the tide tables for ten minutes.
+  - mem_3d8733cf2551cc9c9666f37d8d09d259
+    block: User stated: Prefix every environment variable with HBL_.
+  - mem_9bcb18476ae4a9cab7c82cc1cf12547b
+    block: User stated: Write every error message in lower case.
+  - mem_7f135f0109422be04d9cd5c6f5b15d0b
+    block: User stated: Review every schema change with a second engineer.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑72k ↓240 $0.081 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,45 @@
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_b106ec5f7fcafb50e7f22b7d75098a9b
+  Receipt #28.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight with "slow suite".
+
+  - mem_b106ec5f7fcafb50e7f22b7d75098a9b
+    not in block: User stated: Run the slow suite only on the nightly build.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 of 37 memories of /data/tsw/tmp/h208.Ni8ZSD/home/ben/work/harborlight with "timestamp utc".
+
+  - mem_6ff845a3ba3cd57bf1a3a62370f3bcd9
+    block: User stated: Print every timestamp in UTC.
+  - mem_869b3ad4456fd2f11b68ec1c11999960
+    not in block: User stated: Print every timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
