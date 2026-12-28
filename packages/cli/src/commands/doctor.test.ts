@@ -73,11 +73,19 @@ describe("eidnara doctor", () => {
         );
     });
 
+    // Where no harness is found, the person may have one with tool access alone and nothing to name: the answer then
+    // goes on to the two things that person has. A message that said so beside two installed harnesses would send
+    // their owner to the tool mode, and one that ended at the flag would leave the first with a harness to name.
     test.each([
-        ["both harnesses", ["opencode", "pi"], "OpenCode and Pi are both installed, and"],
-        ["no harness", [], "No supported harness was detected on PATH (opencode, pi), and"],
-        ["one harness", ["pi"], undefined],
-    ] as const)("with no terminal and %s it checks the one there is, or fails and says how to name one", async (_name, kinds, said) => {
+        ["both harnesses", ["opencode", "pi"], "OpenCode and Pi are both installed, and", ""],
+        [
+            "no harness",
+            [],
+            "No supported harness was detected on PATH (opencode, pi), and",
+            " A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section \"The gateway's tool mode\" gives the launch.",
+        ],
+        ["one harness", ["pi"], undefined, ""],
+    ] as const)("with no terminal and %s it checks the one there is, or fails and says how to name one", async (_name, kinds, said, toolsAlone) => {
         const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
         Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
         const asked = [
@@ -96,7 +104,9 @@ describe("eidnara doctor", () => {
             if (said === undefined) expect(outcome).toBe(1);
             else {
                 expect(outcome).toStartWith(said);
-                expect(outcome).toEndWith("Name it with --harness opencode or --harness pi.");
+                expect(outcome).toEndWith(
+                    `Name it with --harness opencode or --harness pi.${toolsAlone}`,
+                );
             }
             expect(checked).toHaveBeenCalledTimes(said === undefined ? 1 : 0);
             for (const question of asked) expect(question).not.toHaveBeenCalled();

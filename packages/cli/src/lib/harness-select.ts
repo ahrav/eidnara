@@ -55,8 +55,13 @@ export async function resolveAdaptersForCommand(
             installed.length === 0
                 ? "No supported harness was detected on PATH (opencode, pi)"
                 : `${installed.map((adapter) => adapter.displayName).join(" and ")} are both installed`;
+        // A machine with neither harness can be one whose harness has tool access alone: it has no harness to name.
+        const toolsAlone =
+            installed.length === 0
+                ? " A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section \"The gateway's tool mode\" gives the launch."
+                : "";
         throw new Error(
-            `${found}, and with no terminal nobody can say which one to ${options.verb}. Nothing was done. Name it with --harness opencode or --harness pi.`,
+            `${found}, and with no terminal nobody can say which one to ${options.verb}. Nothing was done. Name it with --harness opencode or --harness pi.${toolsAlone}`,
         );
     }
 
