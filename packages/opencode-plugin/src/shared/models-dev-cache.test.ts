@@ -41,7 +41,7 @@ const refreshModelLimitsFromApi = ofInstance(cache.refreshModelLimitsFromApi);
 
 /**
  * Model context limits resolve from OpenCode's SDK only (`config.providers()`),
- * The cache bounds limits to [20k, 3M] and persists last-known-good values for cold start.
+ * The cache bounds limits to [16k, 3M] and persists last-known-good values for cold start.
  * The cache does not read OpenCode's `models.json` file.
  */
 describe("output-token reservation", () => {
@@ -324,10 +324,11 @@ describe("models-dev-cache (SDK-only)", () => {
         expect(getSdkInputLimit("ollama-cloud", "ns:model:tag")).toBe(150_000);
     });
 
-    describe("sanity bounds [20k, 3M]", () => {
+    describe("sanity bounds [16k, 3M]", () => {
         test.each([
             ["an implausibly small limit (torn-read garbage)", 6748],
             ["a below-floor num_ctx default", 8192],
+            ["the largest limit below the floor", 15_999],
             ["an impossibly large limit (> 3M)", 5_000_000],
         ])("rejects %s", async (_title, context) => {
             await refreshModelLimitsFromApi(
@@ -342,13 +343,13 @@ describe("models-dev-cache (SDK-only)", () => {
                     {
                         id: "p",
                         models: {
-                            lo: { limit: { context: 20000 } },
+                            lo: { limit: { context: 16000 } },
                             hi: { limit: { context: 3000000 } },
                         },
                     },
                 ]),
             );
-            expect(getSdkContextLimit("p", "lo")).toBe(20000);
+            expect(getSdkContextLimit("p", "lo")).toBe(16000);
             expect(getSdkContextLimit("p", "hi")).toBe(3000000);
         });
     });
