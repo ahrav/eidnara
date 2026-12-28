@@ -162,11 +162,12 @@ describe("a session whose requests are refused", () => {
     const shape = refusal("unrecognized_request_shape");
 
     // Rejects a word at a failure that passes, silence at one that stays, and a count of one request sent twice.
-    it.each<[string, Reply[], unknown[], number[]?]>([
+    it.each<[string, Reply[], unknown[], number[]]>([
         [
             "a form that the daemon does not read",
             [shape, shape, shape],
             [undefined, "form", "form"],
+            [],
         ],
         [
             "one request sent twice, and the next one",
@@ -178,16 +179,19 @@ describe("a session whose requests are refused", () => {
             "a failure three times in a row",
             Array.from({ length: 4 }, () => refusal("transform_failed")),
             [undefined, undefined, "failed", "failed"],
+            [],
         ],
         [
             "a failure that passes",
             [shape, foldReply(null), shape, refusal("transform_failed"), shape],
             [undefined, "applied", undefined, undefined, "form"],
+            [],
         ],
         [
             "a daemon that is full",
             Array.from({ length: 4 }, () => refusal("queue_full")),
             [undefined, undefined, undefined, undefined],
+            [],
         ],
     ])("says so of %s", async (_, answers, outcomes, again) => {
         const said = await told(answers, [], again);
