@@ -2851,6 +2851,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
     + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
+    + kernel_routes::read::SERVING_ORDER_RETAINED_BYTES_BOUND
     + kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND
     + served_text::RETAINED_BYTES_BOUND
     + SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED_BYTES_BOUND

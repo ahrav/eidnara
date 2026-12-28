@@ -641,12 +641,13 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
-        let mut response = read_other_sessions(
+        let mut response = read_other_sessions_replaying(
             &store,
             project,
             &[Some(session_id)],
             tip,
             read_caps(Capped::Facts, project),
+            Some((kernel.serving_order(), target.incarnation)),
         )?;
         #[cfg(test)]
         run_read_cut("facts");
@@ -825,7 +826,24 @@ pub(crate) fn read_other_sessions(
     project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    caps: (usize, usize),
+) -> Result<ReadResponse, kernel::KernelError> {
+    read_other_sessions_replaying(store, project, sessions, tip, caps, None)
+}
+
+/// [`read_other_sessions`] whose list of the project's visible rows comes from `order` where it is given: the
+/// memo of the daemon's passes and the history `tip` was captured under. The payloads are loaded from the store
+/// at each call.
+fn read_other_sessions_replaying(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    sessions: &[Option<&str>],
+    tip: i64,
     (max_rows, max_row_bytes): (usize, usize),
+    order: Option<(
+        &crate::kernel_routes::read::ServingOrderMemo,
+        kernel::CommitReadIncarnation,
+    )>,
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
     struct Allowance {
@@ -842,14 +860,23 @@ pub(crate) fn read_other_sessions(
         (max_rows / WORK_READ_DIVISOR).max(1),
         (max_row_bytes / WORK_READ_DIVISOR) as u64,
     );
-    let (known_as_of, tip, candidates) =
-        crate::kernel_routes::read::domain_decisions_in_serving_order(
+    let (known_as_of, tip, candidates) = match order {
+        Some((memo, incarnation)) => memo.decisions(
             store,
             project,
             Surface::AutoInject,
             tip,
             MEMORY_DOMAIN_ID,
-        )?;
+            incarnation,
+        )?,
+        None => crate::kernel_routes::read::domain_decisions_in_serving_order(
+            store,
+            project,
+            Surface::AutoInject,
+            tip,
+            MEMORY_DOMAIN_ID,
+        )?,
+    };
     let mut deliveries: Vec<Delivery<'_>> = sessions
         .iter()
         .map(|&session| Delivery {
