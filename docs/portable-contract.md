@@ -720,6 +720,7 @@ source.
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
   reads no record, and each searched source reports `complete` and `current` with no results, unless the deadline
   rules apply or the provider sees its store lost, as the coverage rule gives.
+- **No listing.** Find is a ranked search, not an enumeration interface: it answers at most `limit` results and no member of a request continues an earlier Find, so even a sequence of `complete` answers can miss a record that falls below the cut in each search in which it matches. A record of `memory` that matches none of the terms of a Find is absent from that Find's results; a host that already has its current key and revision can ask for its content by Read, subject to the usual Read rules.
 - **Coverage.** For a Find of one source, `complete` is answered only when the results for the source are those, the
   same source, key and revision in the same order, that the provider's own ranking of every record of the source that it serves and
   that is visible to the binding in that state would give at the request's limit, with the expiry rule applied before
@@ -837,10 +838,22 @@ The further fields, each required with its outcome:
 
 | Field | Type | Bounds and meaning | Required |
 | --- | --- | --- | --- |
-| `source_kind` | string | at most 4,096 bytes: the kind of writer that recorded the memory, as the writer named it | yes |
+| `source_kind` | string | at most 4,096 bytes: the kind of writer that recorded the memory, as the writer named it. It names the kind of writer and not the speaker | yes |
 | `lineage` | string | at most 4,096 bytes: the lineage name the writer chose | yes |
 | `label` | string | a label word, as in Find; left out where Find leaves it out | no |
 | `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals | yes |
+
+A Read does not carry what the next table lists. No member of its answer is for any of it, and where the text of `content` tells some of it, that is a word of the record's writer.
+
+| What a host might look for | What the answer says instead |
+| --- | --- |
+| Who spoke the words | The answer names the kind of writer that recorded the memory and no speaker; naming a principal for the write does not identify the speaker either. |
+| Whether the user approved the record | An absent `label` means that the record is served without a caution; it does not certify the user's approval. |
+| When the record was written and its place among other records | The revision gives neither a writing time nor a position in the store. |
+| Earlier texts of a corrected record and the records merged into it | A `changed` answer points to the current key and revision; it does not give earlier texts or a list of merged records. |
+| Who set a stale mark and when | The `outdated` label says the store holds the record as stale, not who marked it or when. |
+| The session and message that supplied the words | A Read can quote the words without identifying the capture's session or message in a field of its own. |
+| The cited source and how long it is kept | A Read can quote source words without supplying the cited source itself or its retention period. |
 
 `changed` names the current key and revision of the record the asked key leads to. The key may differ from the
 one asked for, and `changed` is answered also when the asked key is an earlier key of the record and its
@@ -1206,6 +1219,8 @@ host's own key, and not a name to trust.
 Version 1 defines no write. Bind, `reach`, `end`, Find and Read change no record, so the contract retains nothing a
 caller sends beyond the binding's life, and no request has an effect that a retry, a replay or a recovery could repeat.
 A request id is correlation alone.
+
+If a host uses a separate writer to make a new record from text it read here, the new record has the standing given by that write; Find and Read do not transfer the original record's approval, caution or history to it.
 
 A later version adds writes, further scopes such as one per principal, and retention classes that say how long
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
@@ -1583,7 +1598,7 @@ says so.
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
-  proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
+  proposals that wrote no revision of the record, or host copies such as backups. The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
   party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
