@@ -362,6 +362,7 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
             let _held = hold_behind(&root, || !batches(&root).is_empty());
             // Well behind the deadline, also where the call's budget began late.
             std::thread::sleep(Duration::from_millis(5_000).saturating_sub(begun.elapsed()));
+            batches(&root)
         }
     });
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
@@ -370,8 +371,8 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         erased(&daemon.call(request.clone()).await),
         &pending("records")
     );
-    holder.join().unwrap();
-    let (taken, rest) = (batches(root), left(root));
+    let (taken, rest) = (holder.join().unwrap(), left(root));
+    assert_eq!(batches(root), taken, "a batch behind the deadline");
     assert!(
         !taken.is_empty() && rest > 0,
         "{taken:?} batches, {rest} rows"
