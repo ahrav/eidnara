@@ -474,7 +474,8 @@ What a fresh install does:
   the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say it unasked, once per
   process, when the oldest has waited four days. They also say how many were given up, for that reason or because nine
   tries failed, once a day at most. With `memory.auto_capture` set to `false`, no turn is queued and nothing is said
-  unasked. What was queued before stays stored, also beyond the seven days, until you turn it on again or drop it.
+  unasked. What was queued before stays stored, also beyond the seven days, until you turn it on again, drop it or
+  delete the project's memory.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one counts as
   several there. A later session of the same project and harness sends what waits, under the key or the sign-in that
   this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the first account and
@@ -1148,22 +1149,24 @@ daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it repla
 revision in the store and retires the memory. It does the same for the list of files that your messages named. There
 is no way back. Run it as that section says, and for the memory of a project that a harness works in add `--directory`
 in the same way. The directory alone then says whose memory is deleted, and the id is not read, so check the directory
-before you run it. The delete also removes the messages that wait to be read for new memories. Close the project's
-harness sessions first: a session that runs goes on saving. `--operator` is stored with the delete, so put no text of
-a memory there. A workspace that holds no memory prints `done`, so check the id: a mistyped one prints `done` too.
+before you run it. The delete also removes the messages that it finds waiting to be read for new memories. Close the
+project's harness sessions first: a session that runs goes on saving. `--operator` is stored with the delete, so put
+no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule, so check the id: a
+mistyped one prints `done` too.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
-as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that it
-took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
+as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
+it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
-`--operator` takes what is left. It also deletes what was stored since the last run, so do not leave it in a script
-that runs again by itself.
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
+script that runs again by itself.
 
-A delete does not reach what an erase does not reach. It leaves the project's sessions, their histories and summaries,
-the project's notes, source messages stored where source capture or memory review was turned on, and the record of
-which memories each session was shown; deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these
-too.
+A delete does not reach what an erase does not reach. Of a message that waited it can leave a copy of the text in the
+Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
+histories and summaries, the project's notes, source messages stored where source capture or memory review was turned
+on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
+stored](#removing-what-eidnara-stored) says, removes these too.
 
 ## Configuration
 

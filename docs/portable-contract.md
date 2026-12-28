@@ -795,8 +795,9 @@ Read gives:
   the stored summary and rationale of every revision of the record and retires the record. An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
-  serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
-  folded into this record, and the record it was directly merged or folded into, keep their text.
+  serves, in which case Read answers `changed` with that survivor's key and revision. An erase of this record alone
+  leaves the text of the records directly merged or folded into it, and of the record it was directly merged or folded
+  into.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory
@@ -1470,10 +1471,13 @@ says so.
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
   where memory is turned off. A delete is an erase of every record of the workspace, the records that one principal
   alone reads among them: `done` and `pending` mean for all of them what they mean for one, and `done` means also that
-  no captured message of the workspace waits to become a record. `pending` with `records` means that the call ended
-  with records or such messages left, which a repeat of the same request takes. A workspace that holds no record
-  answers `done`, so an id that was never written answers `done` too. A delete leaves for every record what an erase
-  leaves. It does not take observations, captured source messages, or the records of which memories a session was
+  the call cleared the text of each captured message of the workspace that it found waiting to become a record, so
+  that none of these becomes one, and that it truncated the Memory Store's write-ahead log. `pending` with `records`
+  means that the call ended where records or such messages can be left, which a repeat of the same request goes on to
+  take. A workspace of which the store holds nothing answers `done`, unless a log could not be truncated, so an id
+  that was never written answers `done` too. A delete leaves for every record what an erase leaves. Of a captured
+  message whose text it cleared, it can leave a copy of that text in a gap left by a moved row in the Memory Store's
+  file. It does not take observations, captured source messages, or the records of which memories a session was
   served; and for a workspace mapped to a project it does not take what the harness's sessions stored outside the
   Kernel: their histories and summaries and the project's notes. It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it becomes a record as any other, and a write repeated

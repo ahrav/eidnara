@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{ClaimMaterializer, MaterializationEnd};
 use daemon::kernel_route_fixtures::{
-    decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, read_request,
-    route_identity, sha256_hex,
+    admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
+    memory_decision_spec, read_request, route_identity, sha256_hex,
 };
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
-use kernel::{ArtifactStorageStep, KernelStore, ProviderEgress};
+use kernel::{
+    ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, SourceClass,
+    TaintClass,
+};
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -696,6 +699,35 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     assert_eq!(longest["erase"], done());
 }
 
+/// A decision admitted as explicit user text, which a `retire_decision` of the same route may not retire, goes with the
+/// project's others.
+#[tokio::test]
+async fn a_delete_takes_a_decision_admitted_as_explicit_user_text() {
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    let stated = daemon.store().commit(intent("stated"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        envelope.insert_decision(DecisionSpec {
+            source_kind: "user".to_owned(),
+            ..memory_decision_spec("stated", &scope, "adr_accepted", &prose("stated", 12))
+        })?;
+        let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        let accepted = admission("stated", EventKind::AcceptedAdr, None, user);
+        envelope.record_admission(accepted)?;
+        Ok(String::new())
+    });
+    stated.unwrap();
+    let texts = needles(root, &["stated"]);
+    let refused = daemon
+        .commit("retire", vec![retire_decision("stated")])
+        .await;
+    assert_eq!(state_reason(&refused), Some("admission_policy"));
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&answer["erase"], left(root)), (&done(), 0));
+    assert_gone(root, &texts);
+}
+
 /// LC3 on the route: a deleted record takes no successor, and a write repeated under its operation key is answered
 /// from its receipt and stores nothing. The next write is one as any.
 #[tokio::test]
@@ -843,8 +875,8 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     daemon.shutdown();
 }
 
-const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, or a page that an earlier build freed\n";
-const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, or a page that an earlier build freed\n";
+const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
