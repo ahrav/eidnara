@@ -8525,7 +8525,8 @@ fn sel_item_from_flat<'a>(
 }
 
 /// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
-/// number, and an edit does not reach them, so a block with another text is counted anew.
+/// number, and an edit does not reach them, so a block with another text is counted anew. So is one whose row has no text,
+/// since the store had no room for it.
 fn tag_tokens_by_block<'a>(
     projection: &FlatProjection,
     tag_rows: &'a [Arc<TagRow>],
@@ -28076,7 +28077,7 @@ pub(crate) mod tests {
     }
 
     /// The row of a text that the store had no room for says how large that was. A block that was edited since, or one that
-    /// was empty when it got its number, takes no place among the newest by such a row.
+    /// was empty when it got its number, takes no place among the newest by such a row, nor does a block of another kind.
     #[test]
     fn a_row_without_its_text_speaks_for_a_block_of_its_size_alone() {
         let text = "a text of some words";
@@ -28084,21 +28085,26 @@ pub(crate) mod tests {
             item("same", 1, text),
             item("edited", 2, "another text, and a longer one than it was"),
             item("filled", 3, text),
+            item("other", 4, text),
         ];
         let projection = project_messages(&req("rows", "cfg0", messages).messages).unwrap();
         let size = tokenizer::estimate_tokens(text) as i64;
-        let rows = [("same#0", size), ("edited#0", size), ("filled#0", 0)].map(
-            |(block_id, token_count)| {
-                Arc::new(TagRow {
-                    tag_number: 1,
-                    block_id: block_id.to_string(),
-                    kind: "message".to_string(),
-                    token_count,
-                    created_at_ms: 0,
-                    source_bytes: Vec::new(),
-                })
-            },
-        );
+        let rows = [
+            ("same#0", "message", size),
+            ("edited#0", "message", size),
+            ("filled#0", "message", 0),
+            ("other#0", "tool_result", size),
+        ]
+        .map(|(block_id, kind, token_count)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: kind.to_string(),
+                token_count,
+                created_at_ms: 0,
+                source_bytes: Vec::new(),
+            })
+        });
         let (core, meta) = (CoreState::empty(), ModuleMeta::default());
         let newest = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 20);
         assert_eq!(newest, HashSet::from(["same#0".to_string()]));

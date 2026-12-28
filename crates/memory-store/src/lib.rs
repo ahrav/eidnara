@@ -495,7 +495,8 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 
 /// Sentinel row_version meaning "no row present" (COALESCE default inside the txn).
 const NO_ROW: i64 = -1;
-/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
+/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`. The text of a tagged block is
+/// the exception: its row is written without it, and the commit goes on (`PreparedWrite::tag_source`).
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
 /// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
 const OLD_TEXTS_AT_A_TIME: i64 = 8;
@@ -25284,6 +25285,35 @@ mod tests {
         ]));
         let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
         assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
+    }
+
+    /// The bound has an exception for a tagged text, and nothing else that is wrong with one has.
+    #[test]
+    fn a_tagged_text_that_is_no_utf_8_fails_its_commit_with_its_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let mints = [TagMintInput {
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 1,
+            source_bytes: b"\xff".to_vec(),
+        }];
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        let error = store.commit_transform("ses", commit).unwrap_err();
+        assert!(
+            matches!(&error, MemoryStoreError::Serde(text) if text.contains("not UTF-8")),
+            "{error:?}"
+        );
+        assert!(store.load_tags_for_session("ses").unwrap().is_empty());
+        assert_eq!(store.load("ses").unwrap().row_version, None);
     }
 
     #[test]
