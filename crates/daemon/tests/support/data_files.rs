@@ -32,7 +32,9 @@ const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 /// The scan does not see a truncated or keyed digest, one in capitals, the terms of an index, a vector, the base64 of the
 /// wire, a value that an escape breaks, or a compressed form other than a cell of raw DEFLATE. Of a deleted or replaced
 /// row it sees what stands whole in the file's or the log's bytes, and no deflated text or text split across pages. It does
-/// not see a value that two names spell together, and two names that are not UTF-8 can read as one place.
+/// not see a value that two names spell together, and two names that are not UTF-8 can read as one place. In a cell or in
+/// a file's bytes it does not see a digest that a separator splits, as the kernel writes an artifact's reference,
+/// `objects/<two digits>/<the rest>`.
 pub fn scan(root: &Path, value: &str, texts: &[&str]) -> Vec<String> {
     let mut needles = vec![("value", value.as_bytes().to_vec())];
     for text in [value].iter().chain(texts) {
