@@ -463,6 +463,13 @@ pub(crate) async fn answer<D: Daemon>(
             received
         }
     };
+    // The write prototype of seat h175: a line that is a `write` in shape and ranges; any other is the decoder's.
+    if let Some(request) = crate::write::decode(line) {
+        let outcome = gateway.write(&request, start(request.deadline_ms)).await;
+        let answer = outcome.answer(&request.request_id);
+        let request_id = Some(request.request_id.clone());
+        return Answered::of(&answer, request_id, outcome.word().to_owned());
+    }
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
         Ok(Request::Reach(request)) => {

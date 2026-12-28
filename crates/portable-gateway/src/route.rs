@@ -345,6 +345,19 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// One call of `method` whose body holds `members` beside the route's own, as the write prototype of seat h175 sends
+    /// a `kernel.commit` and reads the memory switch. The default, for an implementation whose callers send no `write`,
+    /// panics.
+    fn call(
+        &self,
+        _route: &Self::Route,
+        _method: &str,
+        _members: Value,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { panic!("{} sends no write", std::any::type_name::<Self>()) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -442,6 +455,20 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn call(
+        &self,
+        route: &Route,
+        method: &str,
+        members: Value,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body(method);
+        if let (Some(body), Value::Object(members)) = (body.as_object_mut(), members) {
+            body.extend(members);
+        }
         route.call(&body, limit).await
     }
 }

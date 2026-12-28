@@ -196,3 +196,26 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
         },
     }
 }
+
+/// For the write prototype of seat h175: what a Read of `request`'s pair answers within `budget`, from one lookup of
+/// the key and one read of its head, beside that head's object id where the lookup named a live one. A head that no
+/// read serves answers `missing`, and a lookup or a read that settles nothing `unavailable`.
+pub(crate) async fn pair<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    request: &ReadRequest,
+) -> (ReadOutcome, Option<String>) {
+    let head = match resolve(daemon, source, budget, &request.key).await {
+        None => return (ReadOutcome::Unavailable, None),
+        Some(Resolved::Missing) => return (ReadOutcome::Missing, None),
+        Some(Resolved::Head(head)) => head,
+    };
+    let id = head.id.clone();
+    let outcome = match head_row(daemon, source, budget, &id).await {
+        Some(Some(row)) => at_revision(request, head, row),
+        Some(None) => Some(ReadOutcome::Missing),
+        None => None,
+    };
+    (outcome.unwrap_or(ReadOutcome::Unavailable), Some(id))
+}
