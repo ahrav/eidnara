@@ -10605,6 +10605,11 @@ impl MemoryStore {
         let mut write = PreparedWrite::new(DurableWriteFamily::TransformDiagnostics);
         write.domain_owner("session", session_id, "pass_trace");
         write.existing_identity("session_id", session_id)?;
+        // The UPSERT below writes only for a session that a `cache_state` or a `pass_trace` row
+        // keys already, and the write that made that row kept the identity's receipt. A clean
+        // `session_id` read again skips the audit, as in `trace_pass_received`, so a session's
+        // audit rows do not grow by one batch, scan and copy with each pass.
+        write.skip_audit_when_only_clean_identities();
         let flagged = write.recorded_detections(&["session_id"]);
         #[cfg(any(test, feature = "test-support"))]
         let fail_upsert = self
@@ -22416,7 +22421,9 @@ mod tests {
     }
 
     /// The pass-trace receive write is one statement when the session identity is clean:
-    /// a preserved identity with no detection records no audit row.
+    /// a preserved identity with no detection records no audit row. The write of a settled
+    /// pass, which carries the receive of every pass that is neither rejected nor dropped,
+    /// records none either.
     #[test]
     fn a_clean_pass_trace_receive_records_no_scan_audit_rows() {
         let dir = tempfile::tempdir().unwrap();
@@ -22432,6 +22439,13 @@ mod tests {
             before,
             "a clean receive leaves the audit alone"
         );
+        store.trace_pass_settled("ses", Some(3), Some(4)).unwrap();
+        store.trace_pass_settled("ses", Some(5), None).unwrap();
+        assert_eq!(
+            scan_audit_rows(&store),
+            before,
+            "a clean settled pass leaves the audit alone"
+        );
         let received: i64 = store
             .inner
             .with_conn(|conn| {
@@ -22442,7 +22456,7 @@ mod tests {
                 )
             })
             .unwrap();
-        assert_eq!(received, 2);
+        assert_eq!(received, 4);
         // A detected identity on a known session is preserved and still audited.
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         raw.execute(
@@ -22456,9 +22470,17 @@ mod tests {
         .unwrap();
         drop(raw);
         store.trace_pass_received("password=legacy", 3).unwrap();
+        let detected = scan_audit_rows(&store);
         assert!(
-            scan_audit_rows(&store).0 > before.0,
+            detected.0 > before.0,
             "a detected identity keeps its audit row"
+        );
+        store
+            .trace_pass_settled("password=legacy", Some(4), Some(5))
+            .unwrap();
+        assert!(
+            scan_audit_rows(&store).0 > detected.0,
+            "a detected identity keeps the audit row of its settled pass"
         );
     }
 
