@@ -1439,9 +1439,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function captureStart(sessionId: string, reader: PiBranchReader): string | undefined {
         const branch = branchOf(sessionId);
         branch.sync(reader);
-        const at = (id = "") => branch.indexOf(id) ?? -1;
-        const stored = at(checkpointedLeafBySession.get(sessionId));
-        return branch.idAt(Math.max(stored, at(forkPointBySession.get(sessionId))));
+        const at = (ids: Map<string, string>) => branch.indexOf(ids.get(sessionId) ?? "") ?? -1;
+        return branch.idAt(Math.max(at(checkpointedLeafBySession), at(forkPointBySession)));
     }
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
@@ -1847,8 +1846,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the last 48 hours, so that its queue takes the messages in the branch's order: the entries
      * behind `captureStart`, or from the branch's start where there is none, up to the one the pairing last read. The daemon can still extract out of that order: a source
      * that waits for a retry lets later ones pass, and its clock, which dates each source, can step
-     * back between two. Where the branch no longer holds the stored leaf or that last entry, the offer is
-     * the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
+     * back between two. Where the branch no longer holds the stored leaf, or a fork's point where
+     * none is stored, or that last entry, the offer is the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
      * put past 48 hours. Where the daemon refuses an offer for what it holds, the new entries go
      * alone, so that an entry it never takes holds back no newly typed statement; a full queue, a
      * failed store or a lost call keeps the order for a later offer. The offer does not wait for
@@ -1865,7 +1864,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const stored = checkpointedLeafBySession.get(sessionId);
+            const stored =
+                checkpointedLeafBySession.get(sessionId) ?? forkPointBySession.get(sessionId);
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;

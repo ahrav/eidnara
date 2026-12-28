@@ -7127,8 +7127,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await handlerOf(registrations, "agent_end")({}, ctx);
                 await __test.settleMemoryCapture();
             };
+            /** A run on what the user typed: its early offer goes out ahead of the model call. */
             const type = async (text: string) => {
+                await handlerOf(registrations, "input")(
+                    { type: "input", text, source: "interactive" },
+                    ctx,
+                );
                 manager.appendMessage(user(text));
+                const { messages } = manager.buildSessionContext();
+                await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
                 await endRun();
             };
             const quit = () => shutdown({ reason: "quit" }, ctx);
@@ -7237,13 +7244,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const { type } = await started(fork, "startup");
                 fork.branch(first);
                 await type("Releases need two reviews.");
+                // The typed message goes out ahead of the model call, and the inherited one at the run's end.
+                const at = {
+                    sessionId: fork.getSessionId(),
+                    projectRoot: other,
+                    state: "accepted",
+                };
                 expect(requests).toEqual([
-                    {
-                        sessionId: fork.getSessionId(),
-                        projectRoot: other,
-                        texts: [PARENT[0], "Releases need two reviews."],
-                        state: "accepted",
-                    },
+                    { ...at, texts: ["Releases need two reviews."] },
+                    { ...at, texts: [PARENT[0]] },
                 ]);
             } finally {
                 call.mockRestore();
