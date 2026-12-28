@@ -21598,10 +21598,11 @@ async fn one_answer_says_how_many_were_given_up_and_what_they_waited_for() {
 }
 
 /// Before the user has named a model, messages wait for whichever it will be. A session with another key than the
-/// daemon leaves none there then, so the first session that asks the model sends nothing of it.
+/// daemon, or another address than the kept one, leaves none there then, so the first session that asks the model sends
+/// nothing of it.
 #[tokio::test]
 async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later() {
-    use host_runtime::CredentialDifference::Differs;
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
     const NAMED_LATER: &str = "openai";
     let unnamed = DaemonConfig {
         model_chain: Vec::new(),
@@ -21612,34 +21613,47 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         ..unnamed.clone()
     };
     let (handler, store, _dir, project) = delivery_handler(unnamed.clone()).await;
-    let open = |channel, session, differences: &[&'static str], config: &DaemonConfig| {
+    let open = |channel, session, differences: &RouteDifferences, config: &DaemonConfig| {
         handler.bind_session(
             test_route(channel),
             kernel_route_fixtures::route_identity(&project, "pi", session),
-            Some(&keys_found(differences.iter().map(|name| (*name, Differs)))),
+            Some(differences),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
             ),
         );
     };
-    open(FIRST, "s1", &[NAMED_LATER], &unnamed);
-    open(SECOND, "s2", &[], &unnamed);
-    let offer = json!({
-        "method": "memory.capture",
-        "session_id": "s1",
-        "messages": [{"id": "m1", "role": "user", "text": PNPM}],
-    });
-    let offered = body(
-        handler
-            .handle_memory_capture(test_route(FIRST), &offer)
-            .await,
-    );
-    assert_eq!(offered["state"], "disabled", "{offered}");
+    let addresses = |of: &[(&'static str, AddressDifference)]| RouteDifferences {
+        addresses: of.iter().copied().collect(),
+        ..Default::default()
+    };
+    let offer = async |channel, session: &str| {
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": session,
+            "messages": [{"id": format!("{session}-m1"), "role": "user", "text": PNPM}],
+        });
+        body(
+            handler
+                .handle_memory_capture(test_route(channel), &offer)
+                .await,
+        )
+    };
+    let none = &RouteDifferences::default();
+    for differs in [
+        keys_found([(NAMED_LATER, CredentialDifference::Differs)]),
+        addresses(&[(NAMED_LATER, AddressDifference::Differs)]),
+    ] {
+        open(FIRST, "s1", &differs, &unnamed);
+        let offered = offer(FIRST, "s1").await;
+        assert_eq!(offered["state"], "disabled", "{differs:?}: {offered}");
+    }
+    open(SECOND, "s2", none, &unnamed);
     enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
     assert_eq!(queue_counts(&store, &project).0, 1);
 
-    open(THIRD, "s3", &[], &named);
+    open(THIRD, "s3", none, &named);
     let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
     let taken = body(
         handler
@@ -21652,6 +21666,13 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         prompt.contains(THURSDAY) && !prompt.contains(PNPM),
         "{prompt}"
     );
+
+    // No harness has each of the four providers, so an address that is not stated holds nothing back while none is asked.
+    let unstated = ["amazon-bedrock", "anthropic", "google", NAMED_LATER];
+    let unstated = unstated.map(|name| (name, AddressDifference::AbsentOnRoute));
+    open(FIRST, "s4", &addresses(&unstated), &unnamed);
+    let offered = offer(FIRST, "s4").await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
 }
 
 /// A session with another key than the daemon, for a provider that the configuration asks, leaves its messages in no
