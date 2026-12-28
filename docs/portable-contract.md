@@ -1480,6 +1480,11 @@ says so.
   the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
   gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
+- Where the path of the directory under which the daemon looks for the user's file, its absolute `XDG_CONFIG_HOME`,
+  else the `.config` of its absolute `HOME`, holds U+FFFD or goes up with `..` from a directory that is not there,
+  the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
+  whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
+  [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
 
 ## Deployment
 
