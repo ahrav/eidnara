@@ -519,15 +519,15 @@ What a fresh install does:
   store for up to that long, and longer where the daemon does not run for an hour at a time;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
-  again only once it was in use for an hour. While you are away, a run that a timer starts, as with `pi -p`, can get the
+  again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, can get the
   only notice of what was dropped in your other projects, in its output or in the log of the plugin. The status,
   `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
   reason or because nine tries failed, once a day at most. With `memory.auto_capture` set to `false`, no turn is queued
-  and nothing is said unasked. What was queued before stays stored until its days are over, you turn it on again
-  or you drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
+  and nothing is said unasked. What was queued before stays stored for up to 30 days, or until you turn it on
+  again or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
@@ -1274,7 +1274,8 @@ To turn it off everywhere, write the same into your own file. If the file has a 
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued and is read. OpenCode's terminal or Pi tells you once that Eidnara
+it in by then; what it had taken in stays queued until its days are over, and is read if capture is on again by
+then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk that hangs, costs
 nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be passed
