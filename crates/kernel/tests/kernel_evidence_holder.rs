@@ -5,9 +5,10 @@ use std::os::unix::ffi::OsStrExt as _;
 
 use kernel::source_identity::Occurrence;
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, CommitIntent, DomainSpec, Envelope,
-    KernelError, KernelStore, ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress,
-    ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
+    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent,
+    DomainSpec, Envelope, KernelError, KernelStore, ObservationPayload, ObservationSpec,
+    ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy,
+    SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -371,15 +372,34 @@ fn only_a_writers_own_words_name_a_holder() {
 }
 
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent
-/// again. Rejects a batch that names what refused the bytes alone.
+/// again. Rejects a batch that names what refused the bytes alone, or the reservation and not what is owed ahead of it.
 #[test]
 fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
     // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the built-in
     // names for the life of each test process.
     unsafe { install_log_sync_faults() }
-    for behind_the_reservation in [false, true] {
+    for at in ["an owed removal", "the reservation", "the batch"] {
+        let behind_the_reservation = at == "the batch";
         let fixture = Fixture::open();
         let ours = ProjectScope::new(&fixture.ours).unwrap();
+        if at == "an owed removal" {
+            // An ingest whose cleanup is refused as well leaves its reservation to the next write of the store.
+            let steps = [
+                ArtifactStorageStep::PublishSync,
+                ArtifactStorageStep::CleanupCommit,
+            ];
+            let full = rustix::io::Errno::NOSPC.raw_os_error();
+            for errno in [Some(full), None] {
+                for step in steps {
+                    fixture.store.on_storage_step_for_test(step, move || errno);
+                }
+                if errno.is_some() {
+                    let refused = fixture.store.ingest_artifact(request("owed", "owed"));
+                    refused.unwrap_err();
+                }
+            }
+            assert_eq!(fixture.counts()[3], 1);
+        }
         let ingest = |fault: &mut Option<LogSyncFault>, arm: &dyn Fn() -> Option<LogSyncFault>| {
             let batch = vec![(request("source-evidence:unit", "held"), Some(ours.clone()))];
             let mut refused = None;
@@ -404,7 +424,7 @@ fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
         let refused = ingest(&mut fault, &arm);
         assert!(fault.expect("an armed fault").failed() > 0);
         let full = Some(ArtifactErrorKind::StorageExhausted);
-        assert_eq!(refused, (Err(KernelError::Io), full));
+        assert_eq!(refused, (Err(KernelError::Io), full), "{at}");
         assert_eq!(fixture.counts()[..3], standing[..3]);
 
         assert_eq!(ingest(&mut None, &|| None), (Ok(()), None));

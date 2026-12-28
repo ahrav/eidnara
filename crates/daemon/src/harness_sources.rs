@@ -919,7 +919,7 @@ impl SourcePublisher<'_> {
         self.publish_within(unit, observed_at, None)
     }
 
-    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller. The evidence stands in a commit of its own, ahead of the descriptor's, and until that one no project is read for it; production calls [`Self::publish_in_one_commit`].
+    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller. The evidence stands in a commit of its own, ahead of the descriptor's, and until that one no project is read for it; production calls `publish_in_one_commit`.
     ///
     /// # Errors
     ///
