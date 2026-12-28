@@ -711,7 +711,7 @@ export interface MemoryOptOutTier {
     raw: Record<string, unknown>;
     /** The tier's file, for the warnings that name it. A parse on the way to a load leaves it out, and the load warns. */
     path?: string;
-    /** Whether the file is there and gave no object. */
+    /** Whether the daemon gets no object from the tier: its file gives none as it is written, or none was read. */
     unread?: boolean;
     /** The file that gave no object, where `path` is that of the `eidnara.json` beside it, whose values `raw` holds. */
     unreadPath?: string;
