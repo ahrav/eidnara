@@ -71,6 +71,7 @@ import {
     ANSWER_WAIT_MS,
     answerSession,
     dropWaitingAnswers,
+    isTuiConnected,
     notifySession,
 } from "../../shared/rpc-notifications";
 import { resendDeletions } from "../../shared/session-deletions";
@@ -401,8 +402,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether an editor runs this host. `opencode acp` sets the variable once its plugins have loaded, so it is read at
      * each message and each command, and never when the hook is made. */
     const servesEditor = (): boolean => process.env.OPENCODE_CLIENT === "acp";
-    /** Whether nobody sees a toast of this process. A run and an editor draw none, whatever OpenCode answers to one. */
-    const isUnattended = (): boolean => untypedRun || servesEditor();
+    /** Whether nobody sees a toast of this process, whatever OpenCode answers to one. A run draws none. A server can be
+     * without a terminal, also under a run that attaches to it, so there a terminal has to be connected now. */
+    const isUnattended = (): boolean => untypedRun || (isServer() && !isTuiConnected());
     /** How capture reads user messages, at their arrival and at the idle checkpoint. */
     const captureSources = () => ({ commands: knownCommands, editor: servesEditor() });
     const listCommands = async (directory: string): Promise<void> => {
@@ -498,6 +500,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
     // and the answer together.
+    let isUnreadLogged = false;
     const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
             if (result === "pending") return;
@@ -509,13 +512,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         // This comes by itself. A row of the session would make an undo final that still waits, and a
         // dialog would take the keys from a user who types, so it is a toast that waits for the session.
-        onRepeats: ({ sessionId }, memories) => {
+        onRepeats: ({ sessionId }, memories, isAskedUnattended) => {
             const text = rejectedRepeatNotice(memories);
             sessionLog(sessionId, text);
             if (deletedSessions.has(sessionId)) return;
             const earlier = rejectedRepeats.get(sessionId) ?? [];
             const named = [...new Set([...memories, ...earlier])].slice(0, MAX_LISTED_REPEATS);
             rejectedRepeats.set(sessionId, named);
+            // The daemon tells the next terminal of it.
+            if (isAskedUnattended) return;
             const list = `/${MEMORY_MARK_COMMAND}`;
             let isShown = false;
             const holds = () => !isShown && rejectedRepeats.has(sessionId);
@@ -569,20 +574,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 holds,
             );
         },
-        onGivenUp: (scope, count, unopened, elsewhere) => {
+        onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
             const notice = givenUpNotice(count, unopened, elsewhere, cause);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            // The daemon tells the next terminal of it.
+            if (isAskedUnattended) return;
             // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
             // ends, so this comes at once, and it stays long enough for its length.
             holdScreen(20_000);
             void showCaptureWarning(() => notice, undefined, 20_000);
         },
-        onUnread: (scope, unread) =>
+        onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(
                 { ...unread, isTurnedOff: isSummarizerTurnedOff(deps.config) },
                 async (message) => {
-                    log.warn(`[eidnara] ${message}`);
+                    // Each later answer says it again.
+                    if (!isAskedUnattended || !isUnreadLogged) log.warn(`[eidnara] ${message}`);
+                    isUnreadLogged = true;
+                    if (isAskedUnattended) return false;
                     // It says more than the warning of the third failure, which is not told beside it.
                     const { failed, holds } = failuresOf(scope.projectRoot);
                     const earlier = failed.count;
@@ -916,7 +926,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model, isUnattended: isUnattended() };
+            scope = { sessionId, projectRoot, model, isUnattended };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1490,7 +1500,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // The process's own command, read once. In OpenCode 1.19.6 a `run` hosts its own server and
     // posts the prompt of its command line, joined to any piped input, as the user's message,
     // which nobody typed; the terminal client's server, a worker thread, reads no command word.
-    const untypedRun = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) === "run";
+    const hostWord = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) ?? "";
+    const untypedRun = hostWord === "run";
+    /** Whether this host can run without a terminal: a server of `opencode serve` or `web`, an editor's, the desktop's. */
+    const isServer = (): boolean =>
+        ["serve", "web", "acp"].includes(hostWord) ||
+        ["acp", "desktop"].includes(process.env.OPENCODE_CLIENT ?? "");
 
     const eventHook = createEventHook({
         eventHandler,

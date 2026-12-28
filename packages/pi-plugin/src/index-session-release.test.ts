@@ -6562,7 +6562,12 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("stops an in-flight capture drain on session_shutdown so nothing dials the disconnected transport", async () => {
         const next = Promise.withResolvers<unknown>();
-        const calls: Array<{ method: string; afterDisconnect: boolean; error?: unknown }> = [];
+        const calls: Array<{
+            method: string;
+            afterDisconnect: boolean;
+            error?: unknown;
+            unattended?: unknown;
+        }> = [];
         let disconnected = false;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
@@ -6570,8 +6575,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                     method: input.method,
                     afterDisconnect: disconnected,
                     error: (input.body as { error?: unknown } | undefined)?.error,
+                    unattended: (input.body as { unattended?: unknown } | undefined)?.unattended,
                 });
                 if (input.method === "memory.capture.next") return next.promise;
+                if (input.method === "memory.capture.submit")
+                    return { state: "pending", given_up: 1 };
                 return { state: "accepted" };
             },
         );
@@ -6606,8 +6614,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(
                 calls
                     .filter((entry) => entry.method === "memory.capture.submit")
-                    .map((e) => e.error),
-            ).toEqual(["cancelled"]);
+                    .map((e) => [e.error, e.unattended]),
+            ).toEqual([["cancelled", true]]);
+            // The daemon keeps the number of that answer for the next terminal.
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
             expect(setStatus).not.toHaveBeenCalledWith(
                 "eidnara-capture",
                 "Memory capture: unconfirmed",

@@ -1374,11 +1374,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const deps = resolveCurrentProjectDeps(ctx);
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        const isUnattended = !ctx.hasUI;
         return {
             sessionId,
             projectRoot: deps.projectDir,
             model: captureModelHint(ctx.model),
-            isUnattended: !ctx.hasUI,
+            isUnattended: () => isUnattended,
         };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
@@ -1891,13 +1892,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                               ),
                     );
                 },
-                onRepeats: (asked, memories) => {
+                onRepeats: (asked, memories, isUnattended) => {
                     const text = rejectedRepeatNotice(memories);
                     info(text);
                     // A session can go on in another folder under its id, and the contexts of a
                     // session left behind keep answering.
                     const ctx = contextInUse;
-                    if (!ctx?.hasUI) return;
+                    if (isUnattended || !ctx?.hasUI) return;
                     const shown = captureScope(ctx);
                     if (
                         shown?.sessionId === asked.sessionId &&
@@ -1918,14 +1919,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         return latest.ctx.hasUI;
                     });
                 },
-                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     const cause = emptyChainCause(config.history_summarizer);
                     const notice = givenUpNotice(count, unopened, elsewhere, cause);
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
-                    if (hasUI) latest.ctx.ui.notify(notice, "warning");
-                    // The next terminal hears of it too. Who runs Pi by scripts alone opens none.
+                    // The next terminal hears of what an unattended call was told. Who runs Pi by scripts alone opens none.
+                    if (hasUI && !isUnattended) latest.ctx.ui.notify(notice, "warning");
                     else if (mode === "print" || mode === "json")
                         console.error(`[eidnara] ${notice}`);
                 },

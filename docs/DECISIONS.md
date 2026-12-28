@@ -2405,8 +2405,10 @@ exception and no precedent.
   more of a session's history than an earlier notice says that still waits, the later one alone is told. One that says
   where text goes, or that nothing is kept, goes ahead of the others that wait. There is one queue for the process,
   since a notice without a session reaches every terminal of it, whichever directory it is about. A plugin's instance
-  that ends takes its own notices out of it, untold. A run and an editor draw no toast, so there the word that capture
-  came on again, and the one on a settings file that cannot be read, stay untold, with one line in the log.
+  that ends takes its own notices out of it, untold. A run draws no toast, and a server none while no terminal is
+  connected to it: that of `opencode serve` or `web`, an editor's or the desktop's. So there the word that capture came on
+  again, and the one on a settings file that cannot be read, stay untold, with one line in the log, and what the daemon
+  answers a call of capture goes to the log alone.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages

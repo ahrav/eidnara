@@ -2166,15 +2166,19 @@ plan the allowance does not reach stays frozen for the next call. An
 abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
-work, and is not revived by a new store owner. The answer to `memory.capture.next`
-or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
-many sources, of any project and harness, were abandoned or expired since the
-last answer that carried it. A part of a split message is one source. To calls
-without `unattended` (below) the host gives out each number once, and one in 24
-hours at most; what is given up in between counts toward the next. It keeps the
-count in the memory of its process, so a restart forgets what no answer has
-carried, and an error carries none.
-`given_up_unopened` stands beside it with how many of these expired while they
+work, and is not revived by a new store owner.
+
+The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
+sources, of any project and harness, were abandoned or expired. A part of a split message is one source. The host keeps
+two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
+A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
+One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
+One to an unattended call leaves the count of the users as it is, so they are still told of the same sources. Each
+audience gets a number once in 24 hours at most, by an interval of its own, and what is given up in between stays in its
+count. An error carries no number and leaves both counts. Both counts and both intervals are in the memory of the host's
+process, and a restart forgets them. What no answer has carried is told to nobody then. What an unattended answer alone
+has carried stands in that log, and no user is told of it any more. The next number can come at once.
+`given_up_unopened` stands beside `given_up` with how many of its sources expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
@@ -2184,18 +2188,19 @@ stands beside the two with how many others expired by an enqueue of another
 project or of the other harness, behind their 30 days. It names no project. Each
 of the two is absent where there is none.
 
-Both methods take the optional boolean `unattended`, absent for false. A client
-sends it as true where nobody sees a notice: in `opencode run`, in an editor that
-runs OpenCode, and in Pi's print and JSON mode. Such an answer carries `given_up`
-and `rejected_repeats` as far as no other such answer has carried them, the count
-one in 24 hours at most by an interval of its own, and takes nothing from what a
-call without the member is still answered with. What an answer to a call without
-it has carried comes in no unattended one. Any other value of the member is
-`invalid_params`.
+Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
+notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
+`opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
+call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
+the count of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
+the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
+to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
 
-The harness tells its user of each number: OpenCode in a toast, Pi in a
-notification where it has a UI and on stderr in print and JSON mode, and both in
-the plugin log. The native drain processes at most 160 work items per
+The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
+print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
+log alone, and its list of memories still names a rule stated again.
+
+The native drain processes at most 160 work items per
 invocation, readings and extraction batches alike. No reading or extraction runs
 in the daemon after a harness exits; unfinished sources await a later connected
 harness or expire (`memory.capture`, above). Where capture is on and a
