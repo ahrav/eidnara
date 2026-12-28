@@ -625,7 +625,7 @@ describe("eidnara_memory lifecycle and merge", () => {
             { action: "archive", objectId: "mem_a", reason: "the user asked to forget it" },
             "call-archive-refused",
         );
-        expect(text).toBe(ONE_RULE("mem_a"));
+        expect(text).toBe(ARCHIVED_RULE("mem_a"));
     });
 
     test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
@@ -2194,6 +2194,10 @@ const CAPTURED_RULE = { source_id: "memory_capture", labeled: false } as const;
 const ONE_RULE = (id: string) =>
     `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id} to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 
+/** The answer to a refused archive of one such rule. An archive asks for no new rule, so its two ways are the user's marks, and the one that hides the memory is named. */
+const ARCHIVED_RULE = (id: string) =>
+    `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale ${id} takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject ${id} hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+
 describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     const SEVERAL_RULES = (ids: string) =>
         `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
@@ -2238,8 +2242,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
 
     test.each([
         ["revise", { objectId: "mem_a", ...written }, ONE_RULE("mem_a")],
-        ["archive", { objectId: "my rule" }, ONE_RULE("--id=my%20rule")],
-        ["archive", { objectId: "mem_name" }, ONE_RULE("mem_name")],
+        ["archive", { objectId: "my rule" }, ARCHIVED_RULE("--id=my%20rule")],
+        ["archive", { objectId: "mem_name" }, ARCHIVED_RULE("mem_name")],
         // The labeled target may be the user's too, which the tool cannot tell, so the answer names the other two.
         [
             "merge",

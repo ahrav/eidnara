@@ -677,10 +677,13 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_a to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
     const TWO_RULES =
         "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    // An archive asks for no new rule, so its two ways are the user's marks.
+    const ARCHIVED_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_a takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_a hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.";
 
     it.each([
         ["revise", { objectId: "mem_a", ...written }, ONE_RULE],
-        ["archive", { objectId: "mem_a" }, ONE_RULE],
+        ["archive", { objectId: "mem_a" }, ARCHIVED_RULE],
         ["merge", { objectIds: ["mem_a", "mem_b"], ...written }, TWO_RULES],
     ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args, answer) => {
         const kernel = new FakeKernel();
