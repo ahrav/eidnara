@@ -3549,26 +3549,29 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // The refusal that brings the plan count to nine abandons the source, the last of 40 plans
     // behind more than a window of them whose retry delay runs.
     let last = plans[39].as_str();
-    store
-        .execute_tag_sql_for_test(&format!(
-            "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            now_ms() + 60_000
-        ))
-        .unwrap();
-    handler.native_capture.lock().unwrap().expire_all_for_test();
-    body(
-        handler
-            .handle_native_capture_next(test_route(SECOND), &next)
-            .await,
-    );
+    for _ in 0..8 {
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END WHERE prepared_json IS NOT NULL",
+                now_ms() + 60_000
+            ))
+            .unwrap();
+        assert_eq!(queue_row(&store, last).3, None, "an earlier one keeps it");
+        handler.native_capture.lock().unwrap().expire_all_for_test();
+        body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+    }
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, last);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
@@ -13262,8 +13265,8 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
 
 /// A frozen plan decodes and names a replacement target it was never
 /// offered, which the Kernel refuses as invalid input. Each drain that
-/// commits it records one dispatch and doubles the wait, and the refusal on
-/// the ninth dispatch abandons the source and releases its text and plan.
+/// commits it records one dispatch and doubles the wait, and the refusal that
+/// brings the plan count to nine abandons the source and releases its text and plan.
 #[tokio::test]
 async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned_at_the_cap() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -13323,15 +13326,19 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "the wait doubles with the dispatch count: {retry_at} from {before}"
     );
 
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,attempts=8")
-        .unwrap();
+    let due = "UPDATE memory_capture_jobs SET retry_at_ms=0";
+    for dispatches in 4..=8 {
+        store.execute_tag_sql_for_test(due).unwrap();
+        assert_eq!(drain_once().await["state"], "pending");
+        assert_eq!(queue_row(&store, job).0, dispatches);
+    }
+    store.execute_tag_sql_for_test(due).unwrap();
     assert_eq!(drain_once().await["state"], "ready");
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("kernel_write_refused"));
     assert_eq!(
@@ -13346,6 +13353,51 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
             .await
             .is_empty()
     );
+}
+
+/// A plan that is frozen across a restart of the daemon and that the Kernel then refuses is given up by the refusal
+/// that makes nine dispatches of its source. Seven dispatches that nobody reported lie ahead of the one that froze
+/// it, so the first publication behind the restart ends the source: the status counts it as given up, and it holds
+/// the refusal's word. With no restart the same refusal leaves the plan waiting.
+#[tokio::test]
+async fn a_plan_frozen_across_a_restart_is_given_up_by_the_refusal_that_makes_nine_dispatches() {
+    for is_restarted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let digest = kernel_routes::ProjectBinding::new(&project)
+            .digest()
+            .to_owned();
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        let job = jobs[0].as_str();
+        let row = store.capture_row_for_test(&digest, job);
+        for _ in 0..8 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        }
+        let plan = json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(THURSDAY),
+            "quote": THURSDAY,
+            "speaker": "user",
+            "replaces": "mem_never_offered",
+        }]})
+        .to_string();
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
+        if is_restarted {
+            store.restart_memory_capture_for_test();
+        }
+        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+        let answer = handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await;
+        let state = if is_restarted { "ready" } else { "pending" };
+        assert_eq!(body(answer)["state"], state);
+        let (attempts, _, error, abandoned, ..) = queue_row(&store, job);
+        let refused = (9, Some("kernel_write_refused"));
+        assert_eq!((attempts, error.as_deref()), refused);
+        assert_eq!(abandoned.is_some(), is_restarted);
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        assert_eq!(queue["given_up"], u64::from(is_restarted), "{queue}");
+    }
 }
 
 /// One user message states as many facts as one extraction may return. Each

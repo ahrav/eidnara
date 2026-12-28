@@ -933,7 +933,7 @@ abandonment, or when one is deleted with its session. `stored`, `ended` and
 | `oldest_pending_age_ms` | unsigned integer | milliseconds from the earliest first enqueue among pending sources to `sampled_at_ms`, floored at 0; 0 with none pending |
 | `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
 | `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
-| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by a refused or conflicting frozen plan at or beyond the dispatch limit, or by expiry without a frozen plan more than seven days after first enqueue |
+| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by the refused publication of a frozen plan that brings the plan count (Section 7.9) to nine or more, by a conflict of a frozen plan met at a plan count of nine or more, or by expiry without a frozen plan more than seven days after first enqueue |
 | `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
 | `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
 | `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
@@ -2185,8 +2185,8 @@ model/output failure of that source, so later sources are not held behind it.
 Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
-the nine. It is still counted as a dispatch, for the retry delay and for the two
-bounds of a frozen plan that follow. An extraction submitted as
+the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It moves the failure stage of each of its
 sources as a recorded failure does, in the daemon's memory: the next extraction of
@@ -2209,16 +2209,16 @@ that these ends cost. `cancelled` and a lapsed lease move no stage. A
 frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
-retry delay doubles with the count, and the refusal that brings the count to
+retry delay doubles with the dispatch count, and the refusal that brings the plan count to
 nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
 that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
 other Kernel conflict, which means a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
-the delay of its count, and a conflict met at nine dispatches or more abandons
+the delay of its dispatch count, and a conflict met at a plan count of nine or more abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
-and retries after the delay of the current count. Each of the three
+and retries after the delay of the current dispatch count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
 bytes and the dispatch count read beside them name, so a late answer about an
 earlier plan, or about an earlier freeze of the same bytes, leaves the newer
