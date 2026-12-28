@@ -615,8 +615,15 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!(capture(&daemon, "m-planned", planned).await, jobs[0]);
     assert_eq!(daemon.call(status.clone()).await, counts(0));
     assert_eq!(rows_holding(&memory, "4321zq"), []);
-    capture(&daemon, "m-later", "Said behind the delete.").await;
-    assert_eq!(daemon.call(status).await, counts(1));
+    let later = "Said behind the delete.";
+    capture(&daemon, "m-later", later).await;
+    assert_eq!(daemon.call(status.clone()).await, counts(1));
+    // The same request again takes it, with no commit.
+    let tip = daemon.tip();
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+    assert_eq!(daemon.call(status).await, counts(0));
+    assert_eq!(rows_holding(&memory, later), []);
 }
 
 /// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though
