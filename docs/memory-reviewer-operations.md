@@ -60,7 +60,7 @@ pass behind a call of that session, and for a root that closed, behind a new ses
 classifier" says), also for a root that closed with the switch on (a root that closed with the switch off is listed
 again at its next bind). Where the user's file does not load within two seconds, the pass lists no root, reviews
 nothing and logs `daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s`; the next
-pass asks again, and a change takes effect at the first one that has an answer. A switch that is turned off counts in
+pass asks again, and a change takes effect at the first one that has an answer. The recorded review lists again ahead of each job and each request (section 1). A listing that the file holds up counts there as a no, with the same line in the log, and the rest of the pass goes on. A switch that is turned off counts in
 the pass under way as well: a session review asks the
 user's file ahead of each request and ahead of what it writes, and the review of single memories asks it ahead of each
 memory, so one that has begun still ends. The review of single memories rests while memory is off for the project: ahead

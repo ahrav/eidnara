@@ -1116,7 +1116,7 @@ impl Worker {
         settled
     }
 
-    /// Whether the calls under the owner's record may go to `provider` for `project` as its open routes and the daemon's start have it now ([`ProjectRoute::states_unmoved`]). It lists the projects anew, with all that a listing reads and writes.
+    /// Whether the calls under the owner's record may go to `provider` for `project` as its open routes and the daemon's start have it now ([`ProjectRoute::states_unmoved`]). It lists the projects anew, with all that a listing reads and writes. One that the user's file or the store does not answer is a no, also for a run under way.
     fn may_call_for(&self, project: &str, provider: &str) -> bool {
         let goes_elsewhere = provider == BEDROCK_PROVIDER && self.host.names_bedrock_endpoint;
         let admits = |route: &ProjectRoute| {
