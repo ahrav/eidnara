@@ -4,7 +4,7 @@
 # and a configuration directory of the seat's own. `start+` stands for start with the build's payload and digest.
 S=$(cat /home/tsw/h184-scratch-path)
 build=$1; root=$2; shift 2
-case $build in pin) dir=$S/pin/build;; tip) dir=$S/tipbuild;; *) echo "unknown build $build"; exit 2;; esac
+case $build in pin) dir=$S/pin/build;; tip) dir=$S/tipbuild;; d18) dir=$S/d18build;; *) echo "unknown build $build"; exit 2;; esac
 . /home/tsw/research/outside/proxy/env.sh
 mkdir -p "$S/home/.config"
 digest=$(head -c -1 "$dir/payload-manifest.json" | sha256sum | cut -d ' ' -f 1)

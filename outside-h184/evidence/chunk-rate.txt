@@ -1,0 +1,17 @@
+restored 456164180 bytes to k
+10 s: 387 rows, store.db-wal 379072 bytes
+20 s: 371 rows, store.db-wal 758112 bytes
+30 s: 355 rows, store.db-wal 1137152 bytes
+40 s: 339 rows, store.db-wal 1516192 bytes
+50 s: 323 rows, store.db-wal 1919952 bytes
+60 s: 307 rows, store.db-wal 2311352 bytes
+70 s: 291 rows, store.db-wal 2690392 bytes
+80 s: 275 rows, store.db-wal 3069432 bytes
+90 s: 259 rows, store.db-wal 3493792 bytes
+100 s: 243 rows, store.db-wal 3959352 bytes
+110 s: 227 rows, store.db-wal 4148872 bytes
+120 s: 211 rows, store.db-wal 4148872 bytes
+130 s: 195 rows, store.db-wal 4148872 bytes
+140 s: 179 rows, store.db-wal 4148872 bytes
+150 s: 163 rows, store.db-wal 4148872 bytes
+behind the stop: 163 rows, store.db 13754368 bytes

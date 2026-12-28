@@ -1,0 +1,23 @@
+## files under eidnara/: d18base2 -> td18 (< gone or changed, > new or changed)
+< context/98cd9ba2453a56b5.lease 20 720c1731450d7d8c
+> context/98cd9ba2453a56b5.lease 20 fd3c88d4e5c271f9
+> context/kernel/acknowledged-commits 32 c176406df00f7cb0
+< context/kernel/kernel.sqlite 2580480 b08411d50a1f2c71
+< context/kernel/leases/668a306215d86862.lease 20 720c1731450d7d8c
+> context/kernel/kernel.sqlite 2580480 09fbc0ed87d9e6ba
+> context/kernel/leases/668a306215d86862.lease 20 fd3c88d4e5c271f9
+< context/store.db 1253376 a6b365dbc62cd20c
+> context/store.db 1253376 d87c8cfea66b21da
+< lifecycle/current-profile.json 89 727b613d0e652475
+> lifecycle/current-profile.json 89 ae3d845abe93a810
+> lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/manifest.json 467 297f372fe6503877
+> lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/payload/bin/eidnara-host 76082896 4ffb1c3d9539696d
+> sqlite-tmp/ [empty dir]
+## context/store.db: table rows(d18base2) rows(td18) only-in-d18base2 only-in-td18 (tables with a difference)
+fence 1 1 1 1
+## context/kernel/kernel.sqlite: table rows(d18base2) rows(td18) only-in-d18base2 only-in-td18 (tables with a difference)
+change_event 409 411 0 2
+commit_log 67 69 0 2
+operation_receipts 256 258 0 2
+outbox 409 411 0 2
+writer_fence 1 1 1 1
