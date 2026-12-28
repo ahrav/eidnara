@@ -3641,22 +3641,38 @@ mod tests {
     /// decision whose texts the masks make longer than that payload without its names has no count of terms, and a page
     /// with one among
     /// its candidates gives way, also where it would not hold it. For a query that it does not match it is no candidate.
-    /// The names that a payload stores are served too, so they make no room for a longer mask.
+    /// The names that a payload stores are served too, with the words ahead of them, so neither makes room for a longer
+    /// mask. Each mask here puts 19 bytes for 7. The stored payload holds 27 bytes beside its summary's token and its
+    /// names, where the served texts hold 2 beside theirs: two masks fit and three do not, whatever names stand behind
+    /// the texts. A count that took a name's value alone from the room would take three masks beside an `applies_to`.
     #[test]
     fn a_decision_that_its_masks_make_longer_than_its_stored_payload_has_no_count() {
         let author = "a".repeat(256);
-        for (secrets, counted, name) in [(1, true, ""), (4, false, ""), (4, false, &*author)] {
+        let rows: [(usize, bool, &[(&str, &str)]); 7] = [
+            (1, true, &[]),
+            (4, false, &[]),
+            (4, false, &[("author", &*author)]),
+            (2, true, &[("author", "alice"), ("applies_to", "alice")]),
+            (3, false, &[("author", "alice")]),
+            (3, false, &[("applies_to", "alice")]),
+            (3, false, &[("author", "alice"), ("applies_to", "alice")]),
+        ];
+        for (secrets, counted, names) in rows {
             let line = ["sign with GPG_PASSPHRASE=Zx9", "!kq7 set\n"].concat();
             let mut old = decision("memory-longer");
             old.payload.summary = line.repeat(secrets);
             old.payload.rationale = String::new();
-            old.attribution.author = Some(name.to_owned()).filter(|name| !name.is_empty());
+            let mut turned = json!({"rationale": "", "summary": old.payload.summary});
+            for (member, name) in names {
+                turned[*member] = json!(name);
+                let name = Some((*name).to_owned());
+                match *member {
+                    "author" => old.attribution.author = name,
+                    _ => old.attribution.applies_to = name,
+                }
+            }
             let payload = stored(&old).text;
             let spaced = [&b" "[..], &payload].concat();
-            let mut turned = json!({"rationale": "", "summary": old.payload.summary});
-            if !name.is_empty() {
-                turned["author"] = json!(name);
-            }
             let turned = turned.to_string().into_bytes();
             for (payload, top) in [&payload, &spaced, &turned]
                 .into_iter()
@@ -3667,7 +3683,11 @@ mod tests {
                     matching.top = top;
                     matching.count(payload, &mut Vec::new())
                 };
-                assert_eq!(count("sign"), counted.then_some((true, 1)), "{secrets}");
+                assert_eq!(
+                    count("sign"),
+                    counted.then_some((true, 1)),
+                    "{secrets} {names:?}"
+                );
                 assert_eq!(count("kq7"), Some((false, 0)), "{secrets}");
             }
         }
