@@ -200,3 +200,4 @@ b-orchard-19	In this repository the job numbered 19 keeps its settings in a file
 b-orchard-20	In this repository the job numbered 20 keeps its settings in a file named settings-20 and reads them once at its start and never again while it runs.
 o18	Commands in this package print their help when run with no argument.
 o19	Clients in this package retry a request twice and then give up.
+p22	Schemas in this package are versioned by date and never by number.

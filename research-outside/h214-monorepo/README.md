@@ -22,7 +22,7 @@ for the seat's files alone.
   line of the person (`shl`), and reads the proxy's log (`pm N` the `<project-memory>` block of request N, `held N` the
   ids of the seat's sentences in it, by `rig/rules.tsv`).
 - `rig/mkrepo.sh`: the made-up repository. `rig/lay-pi.sh`, `lay-oc.sh`, `chk-pi.sh`, `chk-oc.sh` (task 1),
-  `t3.sh`, `t3b.sh` (task 3), `t4.sh`, `t4b.sh` (task 4 by `principal`; the last third of `t4.sh` did not parse and
+  `t3.sh`, `t3b.sh` (task 3), `t4.sh`, `t4b.sh`, `t4c.sh` (task 4 by `principal` and by a data home of its own; the last third of `t4.sh` did not parse and
   did not run, `t4b.sh` is that third), `t6.sh`, `t6b.sh` (task 6), `t7oc.sh` (task 7 in OpenCode), `t8.sh` (task 8 and
   the root's switch), `t10.sh` with `budget-sentences.tsv` (160 statements against one block). The cells of tasks 2, 5,
   7 in Pi and 9 were typed through the driver by hand; `shots/typed.log` has every line.

@@ -1,0 +1,26 @@
+# read-only query of the Memory Store's capture queue (store.db, memory_capture_jobs), 2026-12-28T23:32:17Z
+# distinct project keys by harness, rows created up to 23:10 UTC (the tasks 1 to 9):
+opencode|13
+pi|5
+# distinct project keys of both harnesses together, up to 23:10 UTC:
+15
+# keys that Pi and OpenCode share, up to 23:10 UTC:
+3
+# by key and harness: rows, first row (UTC)
+086f478b8e57|pi|422|2026-12-28 22:05:12
+220d46a49f68|pi|6|2026-12-28 22:07:14
+086f478b8e57|opencode|14|2026-12-28 22:08:12
+b6d4a2219e47|opencode|18|2026-12-28 22:10:51
+5215fc03890b|opencode|18|2026-12-28 22:11:22
+ae29c8b4f91b|opencode|6|2026-12-28 22:11:39
+ab53c1de07d5|opencode|4|2026-12-28 22:11:57
+220d46a49f68|opencode|8|2026-12-28 22:12:22
+2ec732a8aa56|opencode|8|2026-12-28 22:13:12
+a4dd065e7bf0|opencode|2|2026-12-28 22:17:16
+2b2def318924|opencode|2|2026-12-28 22:33:04
+62d16624e287|opencode|8|2026-12-28 22:34:05
+261bd28adf8e|opencode|2|2026-12-28 22:34:59
+20936dd05332|pi|16|2026-12-28 22:39:52
+20936dd05332|opencode|8|2026-12-28 22:43:08
+dce38a568d93|opencode|4|2026-12-28 22:44:35
+72f256901db8|opencode|2|2026-12-28 23:26:05

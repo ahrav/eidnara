@@ -45,8 +45,8 @@ Counts:
 - o2, a rule of `web-ui` typed at the root ("In the web-ui package ..."): given at the root, and not in `packages/web-ui` nor in `packages/web-ui/src/components`, the two places it is about.
 - o3, a rule for the whole repository typed inside `web-ui`: given in `packages/web-ui` alone, 1 of 9 places.
 - o4 and o7, rules of `web-ui` typed in `packages/web-ui`: not given in `packages/web-ui/src/components`, two levels below.
-- `packages/api-client` and `packages/reports`: an empty block, with 12 statements stored one and two levels above.
-- The root session holds ten sentences that were typed in Pi below the root (p2 to p8, p10, p11 name a package or "this folder") and none of the eight typed in OpenCode below the root.
+- `packages/api-client` and `packages/reports`: an empty block, with 12 statements stored for the root two levels above.
+- The root session holds the ten sentences that were typed in Pi, two at the root and eight below it (p2, p4 to p8, p10 and p11 name a package or "this folder"), and none of the eight typed in OpenCode below the root.
 - `<project-docs>` follows the same rule: the session in `packages/web-ui` was given `packages/web-ui/ARCHITECTURE.md` ("# Architecture of web-ui"), the root session the root's, and the Pi session in `packages/web-ui` the root's (seq 54).
 
 **Task 1 in OpenCode ("state a rule for the whole repository"): no way but to type it once in every directory I ever start OpenCode in.** For this tree that is the root, eight packages and each folder below them that I start in. What I tried, by the documents alone:

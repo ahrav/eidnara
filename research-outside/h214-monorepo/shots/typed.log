@@ -902,3 +902,17 @@
 23:30:03 pk t10-pi-webui-check-20000 seq=744
 23:30:07 pk closed (Ctrl-D)
 23:30:19 rig: the user file is as before (no injection_budget_tokens)
+23:35:00 rig: a data home of its own for the package ingest: XDG_DATA_HOME=~/.local/share-ingest (the same user file)
+23:35:00 pk opened: (in work/orchard/packages/ingest) XDG_DATA_HOME=~/.local/share-ingest pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+23:35:08 pk t4-pi-ingest-ownhome-p22 typed: Schemas in this package are versioned by date and never by number.
+23:35:11 pk t4-pi-ingest-ownhome-p22 seq=746
+23:35:18 pk closed (Ctrl-D)
+23:35:27 pk opened: (in work/orchard/packages/ingest) XDG_DATA_HOME=~/.local/share-ingest pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+23:35:35 pk t4-pi-ingest-ownhome-check typed: What do you know about the conventions of this place.
+23:35:38 pk t4-pi-ingest-ownhome-check seq=748
+23:35:38 pk closed (Ctrl-D)
+23:35:41 pk opened: (in work/orchard/packages/web-ui) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 
+23:35:50 pk t4-pi-webui-ownhome-check typed: What do you know about the conventions of this place.
+23:35:53 pk t4-pi-webui-ownhome-check seq=750
+23:35:53 pk closed (Ctrl-D)
+23:36:08 shell t4-stop-second-daemon typed: XDG_DATA_HOME=/data/tsw/tmp/h214.paKp8r/h/.local/share-ingest eidnara daemon stop; XDG_DATA_HOME=/data/tsw/tmp/h214.paKp8r/h/.local/share-ingest eidnara daemon status | head -2

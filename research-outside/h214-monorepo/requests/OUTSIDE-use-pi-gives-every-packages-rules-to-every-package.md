@@ -39,7 +39,7 @@ pi reports (packages/reports) seq=66 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o
 pi monthly (packages/reports/templates/monthly) seq=68 holds: p1 p2 p3 p4 p5 p6 p7 p8 p10 p11 o1 o2
 ```
 
-Count: 12 of 12 sentences in each of the 8 places below the root; of the 8 package or folder sentences (p2, p4 to p8, p10, p11), each was given in 7 places where it does not hold. The block of the session that works in the Python package `ingest` (seq 60, `runs/t1-pi-block-in-ingest-seq60.txt`) reads, word for word and with nothing between the lines:
+Count: 12 of 12 sentences at the root and at each of the 7 places below it; each of the 8 package or folder sentences (p2, p4 to p8, p10, p11) was given in 6 or 7 of those 8 places where it does not hold (6 for a package that has a folder of the walk below it). The block of the session that works in the Python package `ingest` (seq 60, `runs/t1-pi-block-in-ingest-seq60.txt`) reads, word for word and with nothing between the lines:
 
 ```
 mem_b640ec9a4d22ecae78eb99711a56161d: User stated: In this package the tests live beside the component in a file ending in spec.tsx.
@@ -68,6 +68,8 @@ pi root (user file: no name) seq=252 holds: [p20 ]
 ```
 
 3 of 3 as wanted, and `/eidnara-memory-mark list` under the name `ingest` shows the package's one and the repository's one ("2 memories of .../work/orchard, page 1 of 1."). What it costs, by the README and the run: a user file for each package, kept alike by hand (the summarizer model and every switch stand in each); `XDG_CONFIG_HOME=...` typed at every start, and a start without it captures the package's sentences for everybody again; "Named statements are not indexed for ranked `eidnara_search`" and "get no background memory review or contradiction candidate"; "A session that was captured under one name, or under none, is not captured under another"; a teammate has to build the same files; and no surface of the session says under which name it runs (`/eidnara-status` under `ingest`: "Memory of /data/tsw/tmp/h214.paKp8r/h/work/orchard", no name; `shots/t4-pi-ingest-named-status.txt`). The README does not offer it for this; I found it by asking what else keeps statements apart.
+
+**A third road, the README's own for keeping two configurations apart: a data home of its own for the package** ("give each an `XDG_DATA_HOME` of its own as well, and so a daemon of its own"; `runs/t4-data-home-of-its-own.txt`). Pi started in `packages/ingest` as `XDG_DATA_HOME=~/.local/share-ingest pi`, the same user file: 11 s from the start of Pi to the answer of the first message; the sentence typed there was given to the next session under that data home and to no session under my own (`pi packages/ingest under its own data home, seq=748 holds: [p22 ] (statements in the block: 1)`; `pi packages/web-ui under the person's own data home, seq=750: statements in the block 52; holds p22: 0`). It keeps the package apart from everything: none of the repository's own rules came along either. Its cost in this run: 890 MB under the second data home, a second daemon (163,336 KiB resident a minute after its start, beside the first one's 250,008), the variable at every start, and `eidnara daemon stop` once more with that variable.
 
 **Where in the code.** `packages/pi-plugin` resolves the session's project to the Git worktree root (README line 46; the status dialog prints it); the store has one project column and no directory of origin on a memory (`memory_capture_jobs.project`, the kernel's workspace); the block composer takes every eligible statement of the project.
 

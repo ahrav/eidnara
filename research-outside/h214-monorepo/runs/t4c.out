@@ -1,0 +1,31 @@
+t4-pi-ingest-ownhome-p22 seq=746
+t4-pi-ingest-ownhome-check seq=748
+t4-pi-webui-ownhome-check seq=750
+first session under the new data home: 11 s from the start of Pi to the answer of the first message (seq 746); block holds: []
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/orchard/packages/ingest (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
+pi packages/ingest under its own data home, seq=748 holds: [p22 ] (statements in the block: 1)
+pi packages/web-ui under the person's own data home, seq=750: statements in the block 52; holds p22: 0
+bytes under the second data home:
+890M	/data/tsw/tmp/h214.paKp8r/h/.local/share-ingest
+bytes under the first data home (eidnara):
+1.1G	/data/tsw/tmp/h214.paKp8r/h/.local/share/eidnara
+daemon status, second data home:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 22 s ago
+daemon status, first data home:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 4, paused 0, prepared 0; oldest 1 h; sampled 18 s ago
+daemons of this person (eidnara-host serve):
+3
+t4c done 23:35:57

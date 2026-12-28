@@ -607,6 +607,9 @@
     },
     {
       "quote": "Clients in this package retry a request twice and then give up."
+    },
+    {
+      "quote": "Schemas in this package are versioned by date and never by number."
     }
   ],
   "reviews": [],

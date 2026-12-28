@@ -1,4 +1,4 @@
-OUTSIDE use: "Which project is this session, and why?": one package directory is two projects by harness and a third for OpenCode's tools, each surface names one of them, and none gives the rule
+OUTSIDE use: "Which project is this session, and why?": one package directory is one project in Pi and two in OpenCode (the directory for its block, the root for its tools), each surface names one of them, and none gives the rule
 
 ## What I need
 
@@ -21,7 +21,7 @@ Seat h214 (use, usability), bet "My repository is a monorepo". Build: default br
 | OpenCode, `/eidnara-memory-mark list` | "3 memories of /data/tsw/tmp/h214.paKp8r/h/work/orchard/packages/web-ui, page 1 of 1." |
 | OpenCode, the agent's `eidnara_search` answer | "Memory search and the memory tool go by the memories of .../work/orchard; this session's block, capture and list go by .../work/orchard/packages/web-ui." |
 
-**Which.** Three answers for one directory: Pi's project is the root; OpenCode's block, capture and list are the directory; OpenCode's tools and its count are the root. Each surface is true for what it names. A person with both harnesses who runs the one command the README gives for looking (`eidnara doctor`) is first asked which harness, and the answer to "which project is this directory" changes with that choice. 6 typed lines to see all of it; 1 dead end (`eidnara doctor` alone).
+**Which.** Two projects for one directory, in three roles: Pi's project is the root; OpenCode's block, capture and list are the directory; OpenCode's tools and its count are the root again. Each surface is true for what it names. A person with both harnesses who runs the one command the README gives for looking (`eidnara doctor`) is first asked which harness, and the answer to "which project is this directory" changes with that choice. 6 typed lines to see all of it; 1 dead end (`eidnara doctor` alone).
 
 **Why.** 0 of 8 surfaces say why. "Memory is kept under this path" and "Memory is kept by path" name a path and not the rule that chose it: the Git worktree root for Pi, the directory OpenCode was started in for OpenCode. "another worktree or clone has its own" is about other checkouts; here the same checkout has two. The rule stands in the README alone ("Scope and lifetime", lines 46 to 48, and the Search paragraph, lines 114 to 117), in two places, and a person who meets the two paths on a screen is given no pointer there.
 
