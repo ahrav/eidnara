@@ -703,6 +703,27 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     assert_eq!(longest["erase"], done());
 }
 
+/// A route that was opened through a link is pinned to what the link led to then. A delete that names the link is
+/// refused, since it can lead elsewhere by now; one that names the pinned root is taken.
+#[tokio::test]
+async fn a_delete_names_the_root_that_its_route_is_pinned_to() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let route = daemon.bind_root(9, &link).await;
+    let asked = async |root: &Path| {
+        let request = commit_request(root, "delete", "delete", vec![delete()]);
+        daemon.call_on(route, request).await
+    };
+    let tip = daemon.tip();
+    let refused = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    assert_eq!(asked(&link).await, refused);
+    assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
+    assert_eq!(erased(&asked(daemon.project()).await), &done());
+}
+
 /// A decision admitted as explicit user text, which a `retire_decision` of the same route may not retire, goes with the
 /// project's others.
 #[tokio::test]

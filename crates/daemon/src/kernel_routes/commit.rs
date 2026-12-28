@@ -1485,6 +1485,9 @@ impl HandlerCore {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
+        let named_root = (request.get("project_root").and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_owned();
         let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
             channel,
             request,
@@ -1529,6 +1532,12 @@ impl HandlerCore {
         };
         if parsed.operations.iter().any(refused) {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+        }
+        // The spelling that the route was opened with can lead to another project than the caller resolved it to, and
+        // a delete has no way back.
+        let deletes = matches!(parsed.operations[..], [Operation::EraseProject { .. }]);
+        if deletes && scope.project.root().as_os_str() != named_root.as_str() {
+            return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         let classes = match resolve_classes(
             &parsed.source_kind,
