@@ -12,7 +12,8 @@
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
-//! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`.
+//! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
+//! `workspace delete-memory` does so where the delete has begun.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -393,6 +394,8 @@ enum Command {
     Gateway(GatewayMode),
     /// Erases one memory of a workspace or an existing project through the running daemon.
     EraseRecord(portable_gateway::RecordErase),
+    /// Deletes the memory of a workspace or an existing project through the running daemon.
+    DeleteMemory(portable_gateway::MemoryDelete),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -515,9 +518,13 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
 
 /// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
 /// of the four names in a value's place is a value left out, since an erase has no way back.
-fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, String> {
-    let ["erase-record", rest @ ..] = args else {
-        return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>".to_owned());
+fn parse_workspace(args: &[&str]) -> Result<Command, String> {
+    let rest = match args {
+        ["erase-record", rest @ ..] => rest,
+        ["delete-memory", rest @ ..] => {
+            return parse_delete_memory(rest).map(Command::DeleteMemory);
+        }
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
     };
     let names = ["--workspace", "--directory", "--key", "--operator"];
     let mut values: [Option<String>; 4] = Default::default();
@@ -553,7 +560,45 @@ fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, Strin
     if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
         return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
     }
-    Ok(erase)
+    Ok(Command::EraseRecord(erase))
+}
+
+/// The arguments of `workspace delete-memory`, each held to what [`parse_workspace`] holds an erase's to.
+fn parse_delete_memory(args: &[&str]) -> Result<portable_gateway::MemoryDelete, String> {
+    let names = ["--workspace", "--directory", "--operator"];
+    let mut values: [Option<String>; 3] = Default::default();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let at = names.iter().position(|name| name == arg);
+        let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
+        let value = (rest.next())
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .ok_or_else(|| format!("{} requires a value", names[at]))?;
+        if values[at].replace((*value).to_owned()).is_some() {
+            return Err(format!("duplicate {}", names[at]));
+        }
+    }
+    let [workspace, directory, operator] = values;
+    let required = |value: Option<String>, name| {
+        value.ok_or_else(|| format!("workspace delete-memory requires {name}"))
+    };
+    let delete = portable_gateway::MemoryDelete {
+        workspace: required(workspace, "--workspace")?,
+        directory,
+        operator: required(operator, "--operator")?,
+    };
+    if delete.workspace.len() > portable_contract::NAME_BYTES.1 {
+        return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if (delete.directory.as_deref()).is_some_and(|directory| {
+        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
+    }) {
+        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
+    }
+    if delete.operator.trim().is_empty() || delete.operator.len() > MAX_OPERATOR_ID_BYTES {
+        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
+    }
+    Ok(delete)
 }
 
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
@@ -969,6 +1014,35 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
 const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
 
+/// Deletes the memory of a workspace, with the lines and the status of [`erase_record`]: a line on standard output
+/// where the delete has begun.
+fn delete_memory(delete: &portable_gateway::MemoryDelete) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let answer = runtime.inner.block_on(delete.send(&config));
+        runtime.inner.shutdown_background();
+        let answer = answer?;
+        print_line(&answer).map_err(|error| {
+            let kind = error.kind();
+            format!("the delete has begun, and its line was not printed: {kind}")
+        })?;
+        Ok(answer["state"] == "done")
+    })();
+    let (status, line) = match done {
+        Ok(true) => (0, DELETE_DONE.to_owned()),
+        Ok(false) => (1, DELETE_PENDING.to_owned()),
+        Err(line) => (1, line),
+    };
+    errln!("eidnara-host workspace: {line}");
+    status
+}
+
+const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, or a page that an earlier build freed";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, or a page that an earlier build freed";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
@@ -1064,6 +1138,9 @@ usage: eidnara-host <command>
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
       (erases one memory's text; --directory names an existing project, which is then meant)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1169,7 +1246,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
-            ("workspace", rest) => parse_workspace(rest).map(Command::EraseRecord),
+            ("workspace", rest) => parse_workspace(rest),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
             (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
@@ -1547,7 +1624,7 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes, of `workspace erase-record` and of `status`'s query:
+    /// The runtime of the `gateway` subcommand's two modes, of the two acts of `workspace` and of `status`'s query:
     /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
@@ -3587,6 +3664,7 @@ fn real_main() -> i32 {
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::EraseRecord(erase) => erase_record(&erase),
+        Command::DeleteMemory(delete) => delete_memory(&delete),
         Command::BuildProfile => {
             println!(
                 "{}",

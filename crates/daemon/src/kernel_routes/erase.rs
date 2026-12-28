@@ -1,32 +1,39 @@
-//! The erase of one record's text: which rows make the record, and what of it stands outside them behind the commit.
+//! The erase of one record's text: which rows make the record, and what of it stands outside them behind the commit;
+//! and the same for every record of a project.
 //!
-//! `docs/host-wire-protocol.md` states the operation, its refusals and its answers in Section 7.16.
+//! `docs/host-wire-protocol.md` states the two operations, their refusals and their answers in Sections 7.16 and 7.17.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
 
+use host_runtime::CancelSignal;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
     CommitIntent, Envelope, KernelError, KernelStore, ObjectRow, ObjectState, RemediationTarget,
     SupersessionPredecessor, SupersessionPredecessors,
 };
+use memory_store::MemoryStore;
 use serde_json::{Value, json};
 
-use super::commit::{caller_target, names_bound_project, scoped_object_state};
+use super::commit::{ERASE_FAMILY, caller_target, names_bound_project, scoped_object_state};
 use super::project::{ProjectBinding, ScopeFilter};
+use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
-use crate::claim_sources::{CLAIM_CONSUMER, published_ids};
+use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::retire_descriptors;
-use crate::memory_capture::{STATEMENT_DOMAIN_ID, approving_statement};
+use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement};
+use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
 const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
 const READ_WAIT: Duration = Duration::from_secs(5);
+/// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
+const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]
@@ -209,8 +216,40 @@ pub(super) fn settle(
     let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
     })?;
+    let decisions: Vec<_> = (record.revisions.into_iter())
+        .chain(record.copies)
+        .collect();
+    // One commit for the record, whatever its length.
+    let width = usize::MAX;
+    let until: Until = (deadline, &|| false);
+    let cause = left_outside(store, &decisions, width, commit_seq, data_home, until);
+    Ok(erase_member(cause, &record.joined))
+}
+
+fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
+    match cause {
+        None => json!({"state": "done", "joined": joined}),
+        Some(cause) => json!({"state": "pending", "cause": cause, "joined": joined}),
+    }
+}
+
+/// The deadline of the waits behind the commit, and whether to end between two of their steps.
+type Until<'a> = (Instant, &'a dyn Fn() -> bool);
+
+/// Clears what the overwritten `decisions` left outside their rows, the claims of `width` of them a commit, and names
+/// the first cause for which a file may still hold a text of theirs. `commit_seq` is the commit
+/// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
+/// step ends early and no checkpoint runs.
+fn left_outside(
+    store: &KernelStore,
+    decisions: &[ObjectRow],
+    width: usize,
+    commit_seq: i64,
+    data_home: Option<&Path>,
+    (deadline, stopped): Until,
+) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
-    // the record. Read the other way round, a late publication could land between the two.
+    // the decisions. Read the other way round, a late publication could land between the two.
     let budget = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
     let consumer = store
         .capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)
@@ -222,34 +261,209 @@ pub(super) fn settle(
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
     let (artifacts_gone, clean_from) =
-        clear_claims(store, &record, commit_seq, deadline).unwrap_or((false, commit_seq));
-    let log_is_empty = store.checkpoint_truncate(deadline) == Ok(true);
+        clear_claims(store, decisions, width, commit_seq, (deadline, stopped))
+            .unwrap_or((false, commit_seq));
+    let log_is_empty = !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
     let projection_is_clean = data_home
         .zip(consumer)
         .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
-    let cause = if !projection_is_clean {
-        "search_projection"
+    if !projection_is_clean {
+        Some("search_projection")
     } else if !passed || !artifacts_gone {
-        "claim_artifacts"
+        Some("claim_artifacts")
     } else if !log_is_empty {
-        "write_ahead_log"
+        Some("write_ahead_log")
     } else {
-        return Ok(json!({"state": "done", "joined": record.joined}));
-    };
-    Ok(json!({"state": "pending", "cause": cause, "joined": record.joined}))
+        None
+    }
 }
 
-/// Retires the source descriptors and the evidence that the claim materializer published from the record, and has the
-/// collector reclaim each artifact that evidence names. The flag it returns is set where each artifact that is left is
-/// named by other live evidence. The number is the first commit that a clean projection can be built from: the later of
-/// `commit_seq` and the last commit that ended a descriptor of the record.
+/// The queue of captured messages that wait to become records, and the gate that its publications take.
+pub(super) struct WaitingMessages {
+    pub(super) store: Option<Arc<MemoryStore>>,
+    pub(super) gate: Arc<CommitGate>,
+    pub(super) cancel: CancelSignal,
+}
+
+impl WaitingMessages {
+    /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
+    /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
+    /// or no store is open.
+    fn abandon(&self, project: &str, budget: &SharedBudget) -> Option<(bool, bool)> {
+        let store = self.store.as_ref()?;
+        let found = {
+            // An enqueue and a publication hold the gate too: a message stands whole ahead of this or behind it.
+            let _gate = wait_write_gate(&self.cancel, || {
+                if budget.is_exhausted() {
+                    return Some(None);
+                }
+                match self.gate.try_lock() {
+                    Ok(guard) => Some(Some(guard)),
+                    Err(TryLockError::Poisoned(error)) => Some(Some(error.into_inner())),
+                    Err(TryLockError::WouldBlock) => None,
+                }
+            })
+            .flatten()?;
+            store
+                .abandon_captures_of_project(project, crate::now_ms())
+                .ok()?
+        };
+        (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
+    }
+}
+
+/// The key of a batch of the project's delete, or with no `batch` the prefix of every one.
+fn batch_key(project: &ProjectBinding, batch: &str) -> String {
+    let key = project.operation_key(ERASE_FAMILY, &format!("batch:{batch}"));
+    key.expect("a batch's key is not blank")
+}
+
+/// Takes one batch of the project's decisions in a commit of its own. Answers `false` where none was left to take; that
+/// commit is rolled back, since a later one would be what the claim consumer has to pass.
+fn take_batch(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    (operator_id, commit_seq): (&str, i64),
+    budget: &SharedBudget,
+) -> Result<bool, KernelError> {
+    let tip = store.snapshot_tip_within_budget(budget.eval())?;
+    let operation_key = batch_key(project, &format!("{commit_seq}@{tip}"));
+    let intent = CommitIntent {
+        producer: PRODUCER.to_owned(),
+        request_digest: identity_digest(operation_key.as_bytes()),
+        operation_key,
+        actor: "daemon".to_owned(),
+        cause: "deleted project's records".to_owned(),
+    };
+    let mut none_left = false;
+    let stopped = || budget.is_exhausted();
+    let taken = store.commit_with_cancellable_wait(budget.eval(), stopped, intent, |envelope| {
+        let at = crate::now_ms();
+        none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
+        if none_left {
+            return Err(KernelError::NotFound);
+        }
+        Ok(String::new())
+    });
+    if none_left {
+        return Ok(false);
+    }
+    taken.map(|_| true)
+}
+
+/// Takes every record of the project, those of each principal among them, and answers the reply's `erase` member. It
+/// runs behind the request's commit `commit_seq` on each call, a replay among them.
+pub(super) fn erase_project(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    by @ (_, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
+    data_home: Option<&Path>,
+    budget: &SharedBudget,
+) -> Result<Value, KernelError> {
+    // Every delete of the project keys its batches alike, whatever principal its route names.
+    let project = &project.clone().read_by(None);
+    let answer = |cause| Ok(erase_member(cause, &BTreeSet::new()));
+    let abandoned = waiting.abandon(project.digest(), budget);
+    loop {
+        // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
+        match take_batch(store, project, by, budget) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(KernelError::Deadline) => return answer(Some("records")),
+            // The request's commit stands, so no answer may say that the request was rejected.
+            Err(
+                KernelError::Conflict
+                | KernelError::InvalidInput
+                | KernelError::NotFound
+                | KernelError::AdmissionPolicy,
+            ) => return Err(KernelError::Io),
+            Err(error) => return Err(error),
+        }
+    }
+    let Some((found, log_is_truncated)) = abandoned else {
+        return answer(Some("records"));
+    };
+    let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+        let decisions = preview.remediated_decisions(project.scope())?;
+        let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
+        Ok((decisions, newest))
+    })?;
+    let deadline = budget.deadline();
+    // Of a project that the store holds nothing of, nothing was removed, so no file is asked for its text.
+    let outside = if decisions.is_empty() && newest.is_none() && !found {
+        (store.checkpoint_truncate(deadline) != Ok(true)).then_some("write_ahead_log")
+    } else {
+        // A record that an erase of its own retired behind the newest batch is in no batch, and the consumer can still
+        // publish what it read of it ahead of that.
+        let retired = decisions
+            .iter()
+            .filter_map(|row| row.invalidated_commit_seq);
+        let ended = retired.chain(newest).fold(commit_seq, i64::max);
+        let until: Until = (deadline, &|| budget.is_exhausted());
+        let width = CLAIMED_DECISIONS;
+        left_outside(store, &decisions, width, ended, data_home, until)
+    };
+    answer(outside.or((!log_is_truncated).then_some("write_ahead_log")))
+}
+
+/// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of
+/// `width` decisions a commit, and has the collector reclaim each artifact that evidence names. The flag it returns is
+/// set where each artifact that is left is named by other live evidence. The number is the first commit that a clean
+/// projection can be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
 fn clear_claims(
     store: &KernelStore,
-    record: &Record,
+    decisions: &[ObjectRow],
+    width: usize,
+    commit_seq: i64,
+    (deadline, stopped): Until,
+) -> Result<(bool, i64), KernelError> {
+    let mut digests = BTreeSet::new();
+    for decisions in decisions.chunks(width) {
+        if stopped() {
+            return Err(KernelError::Deadline);
+        }
+        digests.extend(retire_claims(store, decisions, commit_seq, deadline)?);
+    }
+    let mut held = BTreeSet::new();
+    for digest in digests {
+        if stopped() {
+            return Err(KernelError::Deadline);
+        }
+        if store.reclaim_artifact(&digest, crate::now_ms(), deadline) != Ok(true) {
+            held.insert(digest);
+        }
+    }
+    let (descriptors, evidence) = published_ids(decisions.iter())?;
+    let own: HashSet<&String> = evidence.iter().collect();
+    let (_, (stands, end)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+        let mut stands = false;
+        for id in &evidence {
+            stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
+                held.contains(&standing.artifact_digest)
+                    && standing.live_evidence.iter().all(|id| own.contains(id))
+            });
+        }
+        let mut end = commit_seq;
+        for id in &descriptors {
+            if let Some(state) = preview.object_state(id)? {
+                end = end.max(state.object.invalidated_commit_seq.unwrap_or(i64::MAX));
+            }
+        }
+        Ok((stands, end))
+    })?;
+    Ok((!stands, end))
+}
+
+/// The retirement of [`clear_claims`], in one commit where any is owed. Returns the digests of the artifacts that the
+/// evidence names.
+fn retire_claims(
+    store: &KernelStore,
+    decisions: &[ObjectRow],
     commit_seq: i64,
     deadline: Instant,
-) -> Result<(bool, i64), KernelError> {
-    let (descriptors, evidence) = published_ids(record.revisions.iter().chain(&record.copies))?;
+) -> Result<BTreeSet<String>, KernelError> {
+    let (descriptors, evidence) = published_ids(decisions.iter())?;
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
@@ -285,28 +499,73 @@ fn clear_claims(
             Ok(String::new())
         })?;
     }
-    let held: BTreeSet<String> = digests
-        .into_iter()
-        .filter(|digest| store.reclaim_artifact(digest, crate::now_ms(), deadline) != Ok(true))
-        .collect();
-    let (_, (stands, end)) = store.preview(Instant::now() + READ_WAIT, |preview| {
-        let mut stands = false;
-        for id in &evidence {
-            stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                held.contains(&standing.artifact_digest)
-                    && standing
-                        .live_evidence
-                        .iter()
-                        .all(|id| evidence.contains(id))
-            });
-        }
-        let mut end = commit_seq;
-        for id in &descriptors {
-            if let Some(state) = preview.object_state(id)? {
-                end = end.max(state.object.invalidated_commit_seq.unwrap_or(i64::MAX));
+    Ok(digests)
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio_util::sync::CancellationToken;
+
+    use super::*;
+    use crate::request_budget::RequestBudget;
+
+    /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With
+    /// one, a call that waits for the gate ends with its deadline or its cancel, and leaves the message and the gate.
+    #[test]
+    fn a_step_that_cannot_reach_the_queue_leaves_the_delete_pending_with_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let queue = Arc::new(MemoryStore::open_for_test(dir.path(), "queue"));
+        let source = memory_store::memory_capture::CaptureSource {
+            project: project.digest(),
+            harness: "pi",
+            session_id: "session",
+            message_id: "m-1",
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        queue.enqueue_memory_capture(source, 1).unwrap();
+        let gate = Arc::<CommitGate>::default();
+        let asked = |store: Option<&Arc<MemoryStore>>, within_ms: u64, cancelled: bool| {
+            let token = CancellationToken::new();
+            let budget = RequestBudget::derive(
+                CancelSignal::observing(token.clone()),
+                Some(within_ms),
+                Some(Duration::from_secs(30)),
+            )
+            .unwrap();
+            if cancelled {
+                token.cancel();
             }
-        }
-        Ok((stands, end))
-    })?;
-    Ok((!stands, end))
+            let waiting = WaitingMessages {
+                store: store.cloned(),
+                gate: Arc::clone(&gate),
+                cancel: CancelSignal::observing(token),
+            };
+            let by = ("operator", 1);
+            erase_project(&kernel, &project, by, &waiting, None, budget.shared()).unwrap()
+        };
+        let records = json!({"state": "pending", "cause": "records", "joined": []});
+        assert_eq!(asked(None, 30_000, false), records);
+        let pending = || {
+            queue
+                .memory_capture_status(project.digest())
+                .unwrap()
+                .pending
+        };
+        let held = gate.lock().unwrap();
+        let asked_at = Instant::now();
+        assert_eq!(asked(Some(&queue), 100, false), records);
+        assert_eq!(asked(Some(&queue), 30_000, true), records);
+        assert!(asked_at.elapsed() < Duration::from_secs(20));
+        assert_eq!(pending(), 1);
+        drop(held);
+        // No data home is named here, so a call that asks for the projection cannot tell of one: the call that found the
+        // message asks, and the next one finds nothing of the project.
+        let found = asked(Some(&queue), 30_000, false);
+        assert_eq!(found["cause"], "search_projection");
+        assert_eq!(pending(), 0);
+        assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
+    }
 }

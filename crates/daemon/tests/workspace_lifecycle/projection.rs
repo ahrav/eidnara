@@ -25,7 +25,7 @@ const SEEDS: &str = "eidnara/lifecycle/generations/";
 const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
-async fn start() -> KernelDaemon {
+pub async fn start() -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let context = data.path().join("eidnara").join("context");
     drop(KernelStore::open(context.join("kernel")).unwrap());
@@ -57,7 +57,7 @@ async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
 }
 
 /// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
-async fn rebuild(daemon: &KernelDaemon) {
+pub async fn rebuild(daemon: &KernelDaemon) {
     current(daemon, None).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;

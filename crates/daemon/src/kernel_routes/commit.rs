@@ -68,6 +68,7 @@
 //! reports the subject's visibility only.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use context_core::canonical_json::is_lower_hex;
@@ -98,13 +99,14 @@ const OPERATION: &str = "kernel.commit";
 const RECEIPT_FAMILY: &str = "commit";
 /// Namespace of an erase's receipts: the steps behind its commit act on the object the request names, so no receipt of
 /// another operation may answer it.
-const ERASE_FAMILY: &str = "erase";
+pub(super) const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
 /// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
 /// the operation count bounds that work, but for an erase, which rewrites each revision of
-/// its record.
+/// its record. The erase of a project takes its rows in further commits, and starts none
+/// behind the deadline.
 const MAX_OPERATIONS: usize = 256;
 /// Each token is one registry lookup inside the same writer transaction.
 const MAX_TOKENS: usize = 1024;
@@ -161,6 +163,10 @@ enum Operation {
     /// Overwrites the text of the record `object_id` names in every revision; it stands alone in its commit.
     EraseDecision {
         object_id: String,
+        operator_id: String,
+    },
+    /// Overwrites the text of every record of the bound project; it stands alone in its commit, which changes no row.
+    EraseProject {
         operator_id: String,
     },
     InsertObservation {
@@ -1320,6 +1326,8 @@ fn apply(
                 let retired = super::erase::erase(envelope, filter, object_id, operator_id)?;
                 result.touched.extend(retired);
             }
+            // Its rows are taken behind this commit, in commits of their own.
+            Operation::EraseProject { .. } => {}
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
                 result.dispositions.push(record_disposition(
@@ -1411,21 +1419,23 @@ fn run(
 
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again.
+/// again. For the erase of a project it takes the project's rows there too.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
+    waiting: &super::erase::WaitingMessages,
     data_home: Option<&std::path::Path>,
     budget: &SharedBudget,
 ) -> Result<(CommitReceipt, Option<Value>), CommitFailure> {
-    let [
-        Operation::EraseDecision {
-            object_id,
-            operator_id,
-        },
-    ] = plan.operations.as_slice()
-    else {
-        return Ok((run(store, &plan, budget)?, None));
+    let (object_id, operator_id) = match plan.operations.as_slice() {
+        [
+            Operation::EraseDecision {
+                object_id,
+                operator_id,
+            },
+        ] => (Some(object_id), operator_id),
+        [Operation::EraseProject { operator_id }] => (None, operator_id),
+        _ => return Ok((run(store, &plan, budget)?, None)),
     };
     if budget.is_exhausted() {
         return Err(CommitFailure::Kernel(KernelError::Deadline));
@@ -1441,14 +1451,24 @@ fn run_and_settle(
                 .as_bytes(),
         );
     }
-    super::erase::refuse_target(store, &plan.project, object_id, deadline)
-        .map_err(CommitFailure::Kernel)?;
+    if let Some(object_id) = object_id {
+        super::erase::refuse_target(store, &plan.project, object_id, deadline)
+            .map_err(CommitFailure::Kernel)?;
+    }
     let receipt = run(store, &plan, budget)?;
-    let record = (object_id.as_str(), receipt.commit_seq);
-    // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
-    let erase = super::erase::settle(store, &plan.project, record, data_home, deadline)
-        .map_err(CommitFailure::Kernel)?;
-    Ok((receipt, Some(erase)))
+    let erase = match object_id {
+        // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
+        Some(object_id) => {
+            let record = (object_id.as_str(), receipt.commit_seq);
+            super::erase::settle(store, &plan.project, record, data_home, deadline)
+        }
+        // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
+        None => {
+            let by = (operator_id.as_str(), receipt.commit_seq);
+            super::erase::erase_project(store, &plan.project, by, waiting, data_home, budget)
+        }
+    };
+    Ok((receipt, Some(erase.map_err(CommitFailure::Kernel)?)))
 }
 
 impl HandlerCore {
@@ -1504,7 +1524,7 @@ impl HandlerCore {
         }
         let lone = !parsed.preview && parsed.operations.len() == 1;
         let refused = |operation: &Operation| {
-            matches!(operation, Operation::EraseDecision { operator_id, .. }
+            matches!(operation, Operation::EraseDecision { operator_id, .. } | Operation::EraseProject { operator_id }
                 if !lone || operator_id.trim().is_empty() || operator_id.len() > MAX_OPERATOR_ID_BYTES)
         };
         if parsed.operations.iter().any(refused) {
@@ -1526,7 +1546,7 @@ impl HandlerCore {
             }
         }
         let family = match parsed.operations.as_slice() {
-            [Operation::EraseDecision { .. }] => ERASE_FAMILY,
+            [Operation::EraseDecision { .. } | Operation::EraseProject { .. }] => ERASE_FAMILY,
             _ => RECEIPT_FAMILY,
         };
         let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
@@ -1605,8 +1625,13 @@ impl HandlerCore {
         };
         let shared = budget.shared().clone();
         let data_home = self.memory_reviewer_home();
+        let waiting = super::erase::WaitingMessages {
+            store: self.store(),
+            gate: Arc::clone(&self.capture_commit_gate),
+            cancel: runner.cancel_signal(),
+        };
         let write = write_unit(runner, move || {
-            match run_and_settle(&store, plan, data_home.as_deref(), &shared) {
+            match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {
                 Ok((receipt, erase)) => commit_response(receipt, erase),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
@@ -1825,9 +1850,10 @@ impl Operation {
             Self::InsertObservation { spec } => {
                 reserved(&spec.object_id) || reserved(&spec.observation_id)
             }
-            Self::RetireDecision { .. } | Self::EraseDecision { .. } | Self::Disposition { .. } => {
-                false
-            }
+            Self::RetireDecision { .. }
+            | Self::EraseDecision { .. }
+            | Self::EraseProject { .. }
+            | Self::Disposition { .. } => false,
         }
     }
 }

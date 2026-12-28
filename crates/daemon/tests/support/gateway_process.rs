@@ -285,9 +285,18 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
 
 /// `eidnara-host workspace erase-record` with `args` under `data_root`, in an environment that holds nothing else.
 pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "erase-record", args)
+}
+
+/// `eidnara-host workspace delete-memory`, as [`erase_command`].
+pub fn delete_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "delete-memory", args)
+}
+
+fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
     command
-        .args(["workspace", "erase-record"])
+        .args(["workspace", act])
         .args(args)
         .env_clear()
         .env("XDG_DATA_HOME", data_root);

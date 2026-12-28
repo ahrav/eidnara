@@ -2449,3 +2449,57 @@ async fn a_file_named_in_a_commands_comment_is_recorded_and_the_note_says_named(
         "{block}"
     );
 }
+
+/// The delete of the project's memory overwrites a record of a file, and a fresh block does not name it. The commit
+/// that wrote the record, repeated behind the delete as a pass that was queued ahead of it repeats it, is a replay
+/// and stores nothing.
+#[tokio::test]
+async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_nothing() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let store = handler.kernel.kernel_store().unwrap();
+    let binding = session_binding(&project, "s1");
+    let record = || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(
+            &store,
+            &binding.kernel_project,
+            "s1",
+            NOTES,
+            1_000,
+            deadline,
+        )
+        .unwrap();
+    };
+    record();
+    assert_eq!(delivered_paths(&handler, &project, "reader"), [NOTES]);
+    let request = kernel_route_fixtures::commit_request(
+        &project,
+        "writer",
+        "delete",
+        vec![json!({"op": "erase_project", "operator_id": "operator-1"})],
+        Vec::new(),
+    );
+    let answer = handler
+        .dispatch_value_for_test(test_route(WRITER), request)
+        .await;
+    // This handler has no data home, so it cannot tell of a projection.
+    assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
+    let tip = store.tip().unwrap();
+    record();
+    assert_eq!(store.tip().unwrap(), tip);
+    assert!(delivered_paths(&handler, &project, "reader").is_empty());
+    let rows: Vec<(String, String)> = rusqlite::Connection::open(store.db_path_for_test())
+        .unwrap()
+        .prepare("SELECT object_id,CAST(decision_payload AS TEXT) FROM decisions")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        rows[0].0.starts_with("nfu_") && !rows[0].1.contains("release-notes"),
+        "{rows:?}"
+    );
+}

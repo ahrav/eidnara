@@ -1465,6 +1465,27 @@ says so.
   party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
   digest too, over the text it was taken from among other members.
+- On builds that support it, an operator deletes the memory of one workspace with
+  `eidnara-host workspace delete-memory`, as [Deleting one project's
+  memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
+  where memory is turned off. A delete is an erase of every record of the workspace, the records that one principal
+  alone reads among them: `done` and `pending` mean for all of them what they mean for one, and `done` means also that
+  no captured message of the workspace waits to become a record. `pending` with `records` means that the call ended
+  with records or such messages left, which a repeat of the same request takes. A workspace that holds no record
+  answers `done`, so an id that was never written answers `done` too. A delete leaves for every record what an erase
+  leaves. It does not take observations, captured source messages, or the records of which memories a session was
+  served; and for a workspace mapped to a project it does not take what the harness's sessions stored outside the
+  Kernel: their histories and summaries and the project's notes. It stops no writer: a write that lands behind it is
+  stored as any first write, a message that is captured behind it becomes a record as any other, and a write repeated
+  under an operation key that was used before the delete is answered from its stored receipt and stores nothing. The
+  workspace's id stays in use.
+
+  The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
+  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
+  reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
+  rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
+  daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
+  project keeps its path.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
