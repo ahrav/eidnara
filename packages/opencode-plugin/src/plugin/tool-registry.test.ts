@@ -318,6 +318,9 @@ function providerParameters(definition: ToolDefinition): Record<string, unknown>
     );
 }
 
+const readGuidanceAsset = (asset: string) =>
+    readFileSync(join(import.meta.dir, "../../../../crates/daemon/assets", asset), "utf8");
+
 describe("A1 prompt-surface golden", () => {
     it("matches current daemon guidance assets and their hash baselines", () => {
         const document = readA1GoldenDocument();
@@ -328,10 +331,7 @@ describe("A1 prompt-surface golden", () => {
         expect(Object.keys(guidance)).toEqual(expectedVariants);
         expect(Object.keys(baselines)).toEqual(expectedVariants);
         for (const [variant, asset] of DAEMON_GUIDANCE_ASSETS) {
-            const source = readFileSync(
-                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
-                "utf8",
-            );
+            const source = readGuidanceAsset(asset);
             expect(
                 source.endsWith("\n") && !source.endsWith("\n\n"),
                 `${asset} must end with exactly one source newline`,
@@ -370,10 +370,7 @@ describe("A1 prompt-surface golden", () => {
         expect(searchSources).toEqual(["memory", "session"]);
 
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
-            const guidance = readFileSync(
-                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
-                "utf8",
-            );
+            const guidance = readGuidanceAsset(asset);
             expect(guidance).toContain(`\`${objectIdShape}\``);
             expect(guidance).toContain("`objectId`/`objectIds`");
             expect(guidance).toMatch(/No other ID form exists\./);
@@ -399,20 +396,16 @@ describe("A1 prompt-surface golden", () => {
 });
 
 describe("createToolRegistry — what serves a memory that the tool wrote", () => {
-    const DESCRIBED =
-        "A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.";
-
     it("the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for", () => {
-        expect(buildRegistry({}).eidnara_memory.description.split("\n\n").at(-1)).toBe(DESCRIBED);
+        expect(buildRegistry({}).eidnara_memory.description.split("\n\n").at(-1)).toBe(
+            "A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.",
+        );
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
-            const lines = readFileSync(
-                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
-                "utf8",
-            ).split("\n");
-            expect(lines, asset).toContain(
+            const guidance = readGuidanceAsset(asset);
+            expect(guidance.split("\n"), asset).toContain(
                 "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
             );
-            expect(lines.join("\n"), asset).not.toContain("every new session starts with them");
+            expect(guidance, asset).not.toContain("every new session starts with them");
         }
     });
 
@@ -420,8 +413,9 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         const described = (prompt_surface: object) =>
             buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory
                 .description;
-        expect(described({ default: "full" })).toContain(DESCRIBED);
-        expect(described({ default: "light" })).toBe(LIGHT_TOOL_DESCRIPTIONS.eidnara_memory);
+        expect(described({ default: "light" })).toBe(
+            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access.",
+        );
         for (const preset of ["full", "light"]) {
             expect(
                 described({

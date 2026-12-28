@@ -45,6 +45,15 @@ function harness(enabled = true, projectRoot = PROJECT) {
             rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...rationale }),
             source_id: "memory_capture",
         });
+    const byTool = (n: number, summary: string, labeled = true, decision_kind = "PROJECT_RULES") =>
+        kernel.seedDecision({
+            object_id: id(n),
+            projectRoot,
+            decision_kind,
+            summary,
+            labeled,
+            source_id: "eidnara_memory",
+        });
     const answer = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
         const request = parseMemoryListArgs(args);
         if (!request) throw new Error(`not a list: ${args}`);
@@ -53,7 +62,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, client, capture, answer, list };
+    return { kernel, transport, client, capture, byTool, answer, list };
 }
 
 describe("countMemories", () => {
@@ -176,6 +185,7 @@ describe("listedMemory", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Hidden.",
                 labeled: false,
+                source_id: "memory_capture",
                 ...hidden,
             });
         h.capture(7, "User stated: Shown.", false);
@@ -317,24 +327,16 @@ describe("renderMemoryList", () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "User stated: Always run clippy.", false);
-        const byTool = (n: number, summary: string, labeled: boolean, decision_kind: string) =>
-            h.kernel.seedDecision({
-                object_id: id(n),
-                decision_kind,
-                summary,
-                labeled,
-                source_id: "eidnara_memory",
-            });
         // Neither row is labeled, so the tool's lineage is not what keeps the second one out.
-        byTool(3, "Use tabs.", false, "PROJECT_RULES");
-        byTool(4, "The build fails.", false, "PASTED_TEXT");
+        h.byTool(3, "Use tabs.", false);
+        h.byTool(4, "The build fails.", false, "PASTED_TEXT");
         const without = await h.list();
         expect(without).toContain("  not in block: Assistant reported: The limit is 500.");
         expect(without).toContain("  not in block: The build fails.");
         expect(without).toContain("  block: Use tabs.");
         expect(without).not.toContain("memory tool");
 
-        byTool(5, "Cut releases on Tuesdays.", true, "PROJECT_RULES");
+        h.byTool(5, "Cut releases on Tuesdays.");
         const row = `- ${id(5)}\n  not in block${reason}: Cut releases on Tuesdays.`;
         const page = (await h.list()).split("\n");
         expect(page.join("\n")).toContain(row);
@@ -346,13 +348,15 @@ describe("renderMemoryList", () => {
         expect(await h.list("list clippy")).not.toContain("memory tool");
         expect(await h.list("list 1", undefined, { pageRows: 2 })).not.toContain("memory tool");
         // A mark's confirmation names the row as the list does, and a rejected approach has the reason as well.
+        h.transport.calls.length = 0;
         expect(await listedMemory(h.client, id(5))).toBe(row);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         const rejected = renderAntiMemoryContent({
             trigger: "caching",
             rejectedStrategy: "Redis",
             rejectionReason: "split ownership",
         });
-        byTool(6, rejected, true, ANTI_MEMORY_CATEGORY);
+        h.byTool(6, rejected, true, ANTI_MEMORY_CATEGORY);
         expect(await listedMemory(h.client, id(6))).toBe(
             `- ${id(6)}\n  not in block${reason}: Rejected approach: Redis`,
         );
@@ -360,16 +364,11 @@ describe("renderMemoryList", () => {
 
     test("gives no reason for a row of the memory tool that is marked stale, or that no answer says is not", async () => {
         const h = harness();
-        const byTool = (n: number, summary: string) =>
-            h.kernel.seedDecision({
-                object_id: id(n),
-                decision_kind: "PROJECT_RULES",
-                summary,
-                source_id: "eidnara_memory",
-            });
-        byTool(1, "Cut releases on Tuesdays.");
-        byTool(2, "Use tabs.");
+        h.byTool(1, "Cut releases on Tuesdays.");
+        h.byTool(2, "Use tabs.");
         expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
         const marked = await h.client.commit({
             actor: "user",
             cause: "mark",
@@ -627,7 +626,12 @@ describe("renderMemoryList", () => {
         const h = harness();
         const stored = ["my rule", "-dash", "42", "id:x", "mem_1"];
         for (const object_id of stored)
-            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary: "Rule." });
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "Rule.",
+                source_id: "memory_capture",
+            });
         const listed = ids(await h.list());
         expect(listed).toHaveLength(stored.length);
         const taken = listed.map((word) => parseMemoryMarkArgs(`mark_stale ${word}`));
@@ -640,7 +644,12 @@ describe("renderMemoryList", () => {
     test("finds an id as it is stored and as it is listed, and pages for a number that stands alone", async () => {
         const h = harness();
         const seed = (object_id: string, summary: string) =>
-            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                source_id: "memory_capture",
+            });
         for (const object_id of ["café", "id:rule", "42"]) seed(object_id, "Always run clippy.");
         for (let n = 1; n <= 5; n += 1) seed(`mem_${n}`, "Use tabs.");
         for (const [word, listed] of [
@@ -672,12 +681,7 @@ describe("renderMemoryList", () => {
         const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
         h.capture(3, "User stated: The limit is 300.", false, contest(1));
         h.capture(4, "User stated: The port is 90.", false, contest(2));
-        h.kernel.seedDecision({
-            object_id: id(5),
-            decision_kind: "PROJECT_RULES",
-            summary: "Use tabs.",
-            source_id: "eidnara_memory",
-        });
+        h.byTool(5, "Use tabs.");
         h.kernel.readRowCap = 3;
         // Two contesting memories do not fit in one reply, so each is asked for by itself.
         h.kernel.filteredReadRowCap = 1;

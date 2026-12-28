@@ -190,6 +190,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(

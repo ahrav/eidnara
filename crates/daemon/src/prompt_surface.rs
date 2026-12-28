@@ -400,6 +400,13 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
 mod tests {
     use super::*;
 
+    const BUILT_IN_GUIDANCE: [&str; 4] = [
+        GUIDANCE_FULL_PRIMARY,
+        GUIDANCE_FULL_NO_REDUCE,
+        GUIDANCE_LIGHT_PRIMARY_TEXT,
+        GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+    ];
+
     /// The hand-written decode accepts exactly what the derive accepted: a variant name as a
     /// string or as the only key of an object whose value is `null`.
     #[test]
@@ -493,12 +500,7 @@ mod tests {
         assert!(!memory_schema.to_string().contains("Claim"));
         assert!(!memory_properties.contains_key("mutationToken"));
 
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             assert!(guidance.contains("`objectId`/`objectIds`"));
             assert!(guidance.contains("`mem_<32hex>`"));
             assert!(
@@ -517,13 +519,8 @@ mod tests {
     }
 
     #[test]
-    fn the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for() {
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+    fn every_guidance_file_says_what_a_tool_write_is_served_for() {
+        for guidance in BUILT_IN_GUIDANCE {
             assert!(
                 guidance.lines().any(|line| line
                     == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
@@ -549,12 +546,7 @@ mod tests {
             shape("value", MarkerForm::Entry),
             shape("", MarkerForm::Entry),
         ]);
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             let paragraph = guidance
                 .lines()
                 .find(|line| line.contains(&shape("value", MarkerForm::Splice)))
@@ -584,12 +576,7 @@ mod tests {
     #[test]
     fn no_guidance_holds_text_the_secret_scanner_flags() {
         let redactor = context_core::redaction::Redactor::new().unwrap();
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             assert_eq!(redactor.redact(guidance).unwrap().detections, []);
         }
     }

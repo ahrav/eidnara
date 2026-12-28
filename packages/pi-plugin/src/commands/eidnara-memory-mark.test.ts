@@ -338,6 +338,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const printed = async (line: string) => {
                 stderr.mockClear();
@@ -438,9 +439,15 @@ describe("Pi /eidnara-memory-mark", () => {
         const hex = "58543811d6f363858f368626007af796";
         for (const rest of ["1", hex.toUpperCase(), `g${hex.slice(1)}`])
             for (const object_id of [`nfu_${rest}`, `dnf_${rest}`]) {
-                const summary = "User stated: Use tabs.";
-                h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
-                expect((await h.run(`list ${object_id}`)).text).toContain(`- ${object_id}\n`);
+                h.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: "User stated: Use tabs.",
+                    source_id: "memory_capture",
+                });
+                expect((await h.run(`list ${object_id}`)).text).toContain(
+                    `- ${object_id}\n  not in block: User stated: Use tabs.\n`,
+                );
                 const marked = await h.run(`explicit_reject ${object_id} --yes`);
                 expect(marked.text).toContain(`by explicit_reject on ${object_id}\n`);
                 expect(h.kernel.objects.get(object_id)?.disposition).toBe("rejected");
@@ -457,6 +464,7 @@ describe("Pi /eidnara-memory-mark", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         expect((await h.run("list")).text).toContain("Always run clippy");
         for (const title of ["Applied", "Unchanged"]) {
@@ -511,6 +519,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const row = "- mem_rule\n  block: User stated: Always run clippy.";
             const listed = await h.run("list", mode === "tui" || mode === "rpc");
@@ -542,6 +551,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             await h.run("mark_stale mem_rule", false);
             expect(h.notified).toEqual([]);
@@ -599,6 +609,7 @@ describe("Pi /eidnara-memory-mark", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const evidence = "--path src/private.rs@0123456789abcdef0123456789abcdef01234567";
         for (const [args, kept, hasUI] of [
@@ -639,6 +650,7 @@ describe("Pi /eidnara-memory-mark", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         await h.run("list");
         await h.run("mark_stale mem_rule");
