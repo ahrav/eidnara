@@ -9899,6 +9899,27 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
+    /// The session's `meta` where the store holds no block identity and no history segment of it, so nothing of what was
+    /// said but the ids that the row names; `None` where it holds either, or no row. One statement reads the three, so
+    /// no commit stands between them.
+    pub fn load_meta_if_no_content(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<ModuleMeta>, MemoryStoreError> {
+        let meta = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT meta FROM cache_state WHERE session_id = ?1
+                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
+            )?
+            .query_row(params![session_id], |row| row.get::<_, String>(0))
+            .optional()
+        })?;
+        meta.map(|meta| serde_json::from_str(&meta))
+            .transpose()
+            .map_err(|error| MemoryStoreError::Serde(error.to_string()))
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn all_block_identities_for_test(
         &self,

@@ -1070,6 +1070,25 @@ pub struct TransformRequest {
     pub compaction_observed: bool,
 }
 
+impl TransformRequest {
+    /// The edge that a pass with `lineage_switched` names does not say what to copy, so nothing is copied for it.
+    fn descent_edge_is_malformed(&self) -> bool {
+        self.descent_edge_id == 0
+            || self.prior_conversation_key.is_empty()
+            || self.constituents.len() > 5
+            || (self.constituents.last()).is_some_and(|(_, new_key, _)| *new_key != self.session_id)
+    }
+
+    /// The conversations that the pass's descent can copy from; none where the pass descends from nothing.
+    pub(crate) fn descent_sources(&self) -> BTreeSet<&str> {
+        if !self.lineage_switched || self.is_subagent || self.descent_edge_is_malformed() {
+            return BTreeSet::new();
+        }
+        let hops = self.constituents.iter().map(|(prior, _, _)| prior.as_str());
+        hops.chain([self.prior_conversation_key.as_str()]).collect()
+    }
+}
+
 fn default_clear_reasoning_age() -> u64 {
     DEFAULT_CLEAR_REASONING_AGE
 }
@@ -3393,6 +3412,47 @@ fn normalize_synthetic_todo_ingress(req: &TransformRequest) -> TransformIngress<
     normalized
 }
 
+/// Whether the window `messages` is of the conversation that the store holds as `session_id`: one of its messages has a
+/// stored identity, equal block by block to the one that the daemon makes of it from the request alone. A pass forgives
+/// a changed identity in some cases, and this does not. A session with no stored identity and no history segment, as
+/// under the harness's own folds, is shown by each message that its cache row names, the first live one and the newest; a
+/// row that names neither is shown by nothing. A message with no block shows nothing. Nor does a window that does not
+/// project, which the pass refuses; the first message may answer a call of the history ahead of it, as in a window that
+/// begins behind a fold.
+/// The messages and their projection are given back ahead of the first read: a dropped request takes back the charge for
+/// their bytes, and the read can wait for the store.
+pub(crate) fn window_shows_session(
+    store: &MemoryStore,
+    session_id: &str,
+    messages: wire::IngressMessages,
+) -> Result<bool, MemoryStoreError> {
+    let window = wire::MessageProjection::new(&messages).with_covered_head();
+    let Ok(mut shown) = window.project().map(|window| window.identity_by_mid) else {
+        return Ok(false);
+    };
+    drop(messages);
+    shown.retain(|_, blocks| !blocks.is_empty());
+    let mids: Vec<&str> = shown.keys().map(String::as_str).collect();
+    let stored = store.load_block_identities(session_id, &mids)?;
+    if stored
+        .iter()
+        .any(|(mid, blocks)| shown.get(mid) == Some(blocks))
+    {
+        return Ok(true);
+    }
+    let Some(meta) = store.load_meta_if_no_content(session_id)? else {
+        return Ok(false);
+    };
+    let first = meta.first_message_digest.as_deref();
+    let newest = meta.newest_live_block_id.as_deref();
+    let shows_first = first.is_none_or(|digest| shown.keys().any(|mid| id_digest(mid) == digest));
+    let shows_newest = newest.is_none_or(|id| {
+        split_block_id(id)
+            .is_some_and(|(mid, index)| shown.get(mid).is_some_and(|blocks| index < blocks.len()))
+    });
+    Ok((first.is_some() || newest.is_some()) && shows_first && shows_newest)
+}
+
 /// A message carrying the daemon's synthetic todo arc is synthetic whatever its ingress flag.
 fn carries_synthetic_todo(message: &IngressMessage) -> bool {
     message.ck.content().iter().any(|block| match block.kind() {
@@ -4285,16 +4345,7 @@ fn apply_once(
     let mut lineage_state = LineagePassState::default();
     let mut rebased_req = None;
     if ingress_req.lineage_switched && !ingress_req.is_subagent {
-        if ingress_req.descent_edge_id == 0
-            || ingress_req.prior_conversation_key.is_empty()
-            || ingress_req.constituents.len() > 5
-            || ingress_req.session_id
-                != ingress_req
-                    .constituents
-                    .last()
-                    .map(|(_, new_key, _)| new_key.as_str())
-                    .unwrap_or(ingress_req.session_id.as_str())
-        {
+        if ingress_req.descent_edge_is_malformed() {
             reportln! {
                 "daemon: lineage protocol error for {}: malformed edge {} or target mismatch",
                 ingress_req.session_id, ingress_req.descent_edge_id

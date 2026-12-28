@@ -1530,3 +1530,108 @@ async fn a_retained_answer_replays_to_no_route_of_another_root() {
     assert_eq!(tool_body(call(31, last).await), applied);
     runner.join_all().await;
 }
+
+/// A pass that is refused at a root without the session's lineage takes no capture checkpoint, whole or as a series: the answer that its window holds stands in no queue. The control: the same window at the session's own root is queued.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_pass_queues_none_of_its_answers() {
+    let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+    for (route, root) in [(7, &roots[0]), (8, &roots[1])] {
+        handler.bind_route(test_route(route), capture_binding(root, "pi"));
+    }
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, input: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let answer = json!({
+        "role": "assistant",
+        "content": [{ "type": "text", "text": "The port is 4321." }],
+        "timestamp": 1_001,
+    });
+    let rows = [json!({ "type": "message", "id": "x1", "parentId": null, "message": answer })];
+    let window = || {
+        let mut window = source_capture_tests::pi_request(&rows, "base-1");
+        window.as_object_mut().unwrap().remove("messages");
+        window
+    };
+    let mut pages = [0, 1].map(|index| page_of_two(&window(), "theirs", index));
+    for (page, shown) in pages.iter_mut().zip([&rows[..], &[]]) {
+        page.as_object_mut().unwrap().remove("messages");
+        page["native_messages"] = json!(shown);
+        page["transform_page_digest"] = json!(transform_page_content_digest(page));
+    }
+    let queued = || {
+        let jobs = "SELECT count(*) FROM memory_capture_jobs";
+        let count =
+            store.with_conn_for_test(|conn| conn.query_row(jobs, [], |row| row.get::<_, i64>(0)));
+        count.unwrap()
+    };
+    let settled = async || {
+        passes_settled(&handler).await;
+        queued()
+    };
+    assert_eq!(error_code(call(8, window()).await), "session_unresolved");
+    let [first, last] = pages;
+    assert_eq!(tool_body(call(8, first).await)["staged"], true);
+    assert_eq!(error_code(call(8, last).await), "session_unresolved");
+    assert_eq!(settled().await, 0);
+    assert_eq!(tool_body(call(7, window()).await)["status"], "ok");
+    assert_eq!(settled().await, 1);
+    runner.join_all().await;
+}
+
+/// On a root without the session's lineage, what a request or its route lacks is answered ahead of the refusal, and the refusal ahead of a series that the session's own root collects. A series is decided on its assembled request: refused, it leaves no staged page and changes nothing that `held` reads, and one whose first page alone shows a stored message is let in.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series() {
+    let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, input: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let staged = || {
+        let pages = handler.transform_pages.lock().unwrap();
+        (pages.total_staged_bytes, pages.pending_transform_count)
+    };
+    let refusal = |outcome| {
+        let (code, message) = error_frame(outcome);
+        assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+    };
+    let theirs = request(vec![ck("x1", 1, "another conversation")]);
+    let mut mismatched = theirs.clone();
+    mismatched["session_id"] = json!("other-ses");
+    let mut broken = theirs.clone();
+    broken["messages"] = json!("no list");
+    for (route, input, code) in [
+        (10, theirs.clone(), "route_unbound"),
+        (8, mismatched, "session_mismatch"),
+        (8, broken, "bad_request"),
+    ] {
+        assert_eq!(error_code(call(route, input).await), code);
+    }
+
+    passes_settled(&handler).await;
+    let before = held(&handler, &store);
+    let last = page_of_two(&request(vec![ck("x2", 2, "its answer")]), "theirs", 1);
+    let first = call(8, page_of_two(&theirs, "theirs", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    refusal(call(8, last).await);
+    assert_eq!(staged(), (0, 0));
+
+    let own = request(vec![ck("m1", 1, "a")]);
+    let first = call(7, page_of_two(&own, "own", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    let collected = staged();
+    refusal(call(8, theirs.clone()).await);
+    bind_ses(&handler, 9, &roots[0]);
+    let sibling = error_code(call(9, theirs).await);
+    assert_eq!(sibling, "authority_transform_page_in_progress");
+    assert_eq!(staged(), collected);
+    assert_eq!(held(&handler, &store), before);
+    assert_eq!(tool_body(call(7, own.clone()).await)["status"], "ok");
+    assert_eq!(staged(), (0, 0));
+
+    let first = call(8, page_of_two(&own, "joins", 0)).await;
+    assert_eq!(tool_body(first)["staged"], true);
+    let last = page_of_two(&request(vec![ck("x2", 2, "its answer")]), "joins", 1);
+    assert_eq!(tool_body(call(8, last).await)["committed"], true);
+    runner.join_all().await;
+}
