@@ -8435,9 +8435,8 @@ fn sel_item_from_flat<'a>(
             outcome: None,
         },
         wire::BlockKind::Reasoning { .. } => SelKind::Reasoning,
-        // A request carries no blank text to a provider, so it is no text beside reasoning either.
         wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {
-            SelKind::Opaque
+            SelKind::BlankText
         }
         wire::BlockKind::Text { .. } => SelKind::Text,
         wire::BlockKind::RedactedReasoning { .. } => SelKind::RedactedReasoning,
@@ -12480,7 +12479,7 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
             // Opaque blocks carry harness metadata, so the provider sees the reasoning alone
             // once the arc is gone.
             wire::BlockKind::Opaque(_) => {}
-            // As in `sel_item_from_flat`.
+            // `SelKind::BlankText`.
             wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {}
             _ => message.has_durable_non_tool_sibling = true,
         }
@@ -33788,6 +33787,41 @@ pub(crate) mod tests {
             assert_eq!(served[0], request.messages[0].ck, "{serialized}");
             assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
         }
+    }
+
+    /// A blank text is no text beside reasoning, and yet an agent's request to drop it is taken and does not wait.
+    #[test]
+    fn an_agents_drop_of_a_blank_text_beside_reasoning_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut call = reasoning_tool_shell_message("thought", 1, "thought-id", false);
+        let text = " ".to_string();
+        let blank = WireBlock::bare(wire::BlockKind::Text { text });
+        call.ck.content_mut().insert(1, blank);
+        // The latest answer is exempt, and the newest 20 tags are protected.
+        let mut messages = vec![
+            call,
+            tool_result("said", 2, "thought-id", "spent output"),
+            assistant_form("answer", 3, &["an answer"]),
+        ];
+        messages.extend((4..=26).map(|n| item(&format!("u{n}"), n, "later words")));
+        let active = |cfg: &str| active_cc_req("blank-drop", cfg, messages.clone());
+        run(&store, &active("cfg0"), &spine());
+        run(&store, &active("cfg0"), &spine());
+        store
+            .append_pending_agent_drops("blank-drop", &["thought#1".to_string()], 1)
+            .unwrap();
+
+        let busted = run(&store, &active("cfg1"), &spine());
+
+        assert_eq!(busted.action, "HARD");
+        let queued = store.load_pending_agent_drops("blank-drop").unwrap();
+        assert!(queued.is_empty(), "{queued:?}");
+        let served = serde_json::to_string(busted.messages()).unwrap();
+        assert!(
+            served.contains("transition.txt"),
+            "the call stays: {served}"
+        );
     }
 
     /// An older build that healed a step left its reduction in the store. The kind tells it from a release.

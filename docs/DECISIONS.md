@@ -2393,9 +2393,10 @@ exception and no precedent.
   drop writes more of the request anew once.
 - What falls: the count of these steps at a full window, `emergency_reasoning_exclusions` in the timing line of a pass
   and in its `timings`, since nothing leaves them out any more.
-- What counts: at a full window, neither a call that stays nor a protected output counts as freed. A call that stays
-  takes none of the twenty places for calls that are cut to their shape. A blank text is no text beside the reasoning,
-  since a request carries none to a provider.
+- What counts: at a full window, a call that stays counts for nothing, and a protected output only where it goes with
+  its call. A step of which nothing goes opens no pass for superseded output. A call that stays takes none of the twenty
+  places for calls that are cut to their shape. A blank text is no text beside the reasoning, since a request carries
+  none to a provider.
 - An older build: it takes a reduced output in such a step for one of its own faults, writes the request anew once,
   and shows the output again. This build stores the output that it drops in such a step as a `release`. Any other
   reduction there comes from a build ahead of this rule: the step is healed as before, and it stays whole until a

@@ -95,6 +95,8 @@ pub enum SelKind<'a> {
     },
     Reasoning,
     Text,
+    /// A text of white space alone. A request carries none to a provider, so it is no text beside reasoning.
+    BlankText,
     RedactedReasoning,
     Media,
     Opaque,
@@ -204,8 +206,11 @@ struct ToolArc<'a> {
     call_inputs: Vec<(&'a str, &'a serde_json::Value)>,
     /// FlatBlock ids of paired ToolResult blocks (absent when a result has not arrived).
     result_ids: Vec<&'a str>,
-    /// Bytes that a full drop of the arc takes from the wire: those of its calls and results that do not stay.
-    reclaim_bytes: usize,
+    /// Bytes of its calls and results.
+    bytes: usize,
+    /// Of these the bytes that a decision can reach: of no call that stays and of no protected block. `None` where it
+    /// can reach nothing.
+    loose_bytes: Option<usize>,
     /// Persisted tag-token total; legacy arcs with no estimate remain reclaimable.
     reclaim_tokens: Option<usize>,
     /// True once ANY block of the arc is already frozen/reduced (arc is inactive).
@@ -216,6 +221,13 @@ impl<'a> ToolArc<'a> {
     /// The first ToolCall block's input (`None` for result-only arcs).
     fn input(&self) -> Option<&'a serde_json::Value> {
         self.call_inputs.first().map(|&(_, input)| input)
+    }
+
+    /// Bytes that a drop of the arc takes from the wire, `None` where nothing goes. A dropped call takes its result
+    /// along, also a protected one. Where the call stays, whole or cut short (`is_apart`), each half counts for itself.
+    fn reclaim_bytes(&self, is_apart: bool) -> Option<usize> {
+        let loose = self.loose_bytes?;
+        Some(if is_apart { loose } else { self.bytes })
     }
 }
 
@@ -241,7 +253,8 @@ fn group_arcs<'a>(
             provider_executed: false,
             call_inputs: Vec::new(),
             result_ids: Vec::new(),
-            reclaim_bytes: 0,
+            bytes: 0,
+            loose_bytes: None,
             reclaim_tokens: None,
             reduced: false,
         });
@@ -260,9 +273,11 @@ fn group_arcs<'a>(
         if matches!(
             item.kind,
             SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
-        ) && !stays(&item.id)
-        {
-            entry.reclaim_bytes += item.byte_size;
+        ) {
+            entry.bytes += item.byte_size;
+            if !stays(&item.id) {
+                *entry.loose_bytes.get_or_insert(0) += item.byte_size;
+            }
         }
         match &item.kind {
             SelKind::ToolCall { name, input } => {
@@ -418,7 +433,7 @@ pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String>
             }
             // Opaque blocks carry harness metadata, so the provider sees the reasoning alone
             // once the arc is gone.
-            SelKind::Opaque => {}
+            SelKind::Opaque | SelKind::BlankText => {}
             _ => message.has_durable_non_tool_sibling = true,
         }
     }
@@ -737,8 +752,13 @@ fn two_pass_batch_can_apply(ctx: &SelectionContext) -> bool {
 }
 
 /// 1.4 Age-based two-pass: tool arcs whose age (ToolCall ordinal) is at/under the
-/// last-execute watermark. Add-only (the watermark advances forward). Returns arc ids.
-fn select_two_pass<'a>(arcs: &[&ToolArc<'a>], ctx: &SelectionContext) -> HashSet<&'a str> {
+/// last-execute watermark. Add-only (the watermark advances forward). Returns the ids of those in `reclaimable`: an arc
+/// of which nothing goes would pass for a batch, and supersession would ride on it.
+fn select_two_pass<'a>(
+    arcs: &[&ToolArc<'a>],
+    reclaimable: &HashMap<&str, usize>,
+    ctx: &SelectionContext,
+) -> HashSet<&'a str> {
     if !two_pass_batch_can_apply(ctx) || ctx.last_execute_ordinal == 0 {
         return HashSet::new();
     }
@@ -760,6 +780,7 @@ fn select_two_pass<'a>(arcs: &[&ToolArc<'a>], ctx: &SelectionContext) -> HashSet
         })
         .filter(|arc| Some(arc.arc_id) != newest_todowrite)
         .filter(|arc| !protected_eidnara_reduce_arcs.contains(arc.arc_id))
+        .filter(|arc| reclaimable.contains_key(arc.arc_id))
         .map(|arc| arc.arc_id)
         .collect()
 }
@@ -843,6 +864,7 @@ fn active_floor_tokens(items: &[SelItem], frozen_keys: &HashSet<String>) -> f64 
 /// live tag class, while candidates remain active tool arcs. Returns the arc ids to full-drop.
 fn select_emergency<'a>(
     arcs: &[&ToolArc<'a>],
+    reclaimable: &HashMap<&str, usize>,
     ctx: &SelectionContext,
     all_active_floor_tokens: f64,
 ) -> HashSet<&'a str> {
@@ -903,7 +925,9 @@ fn select_emergency<'a>(
         if arc.ordinal > ctx.protected_cutoff_ordinal && ctx.protected_cutoff_ordinal > 0 {
             continue; // global protected tail
         }
-        if protected_eidnara_reduce_arcs.contains(arc.arc_id) {
+        if protected_eidnara_reduce_arcs.contains(arc.arc_id)
+            || !reclaimable.contains_key(arc.arc_id)
+        {
             continue;
         }
         let tier = resolve_tool_tier(arc.name);
@@ -925,7 +949,7 @@ fn select_emergency<'a>(
             });
             for arc in group.iter() {
                 selected.insert(arc.arc_id);
-                reclaimed += bytes_to_tokens(arc.reclaim_bytes);
+                reclaimed += bytes_to_tokens(reclaimable[arc.arc_id]);
                 if reclaimed >= reclaim_tokens {
                     break 'outer;
                 }
@@ -991,17 +1015,43 @@ pub fn select_reductions_with_outcome(
         .collect();
     let arc_by_id: HashMap<&str, &ToolArc> =
         active_arcs.iter().map(|arc| (arc.arc_id, *arc)).collect();
+    let keeps_call =
+        |arc: &ToolArc| (arc.call_inputs.iter()).any(|&(call_id, _)| kept_calls.contains(call_id));
+    // A call that stays whole is cut in no window, so it takes no place in this one.
+    let mut newest_arcs: Vec<&ToolArc> = active_arcs.to_vec();
+    newest_arcs.retain(|arc| !keeps_call(arc));
+    newest_arcs.sort_by(|a, b| {
+        b.ordinal
+            .cmp(&a.ordinal)
+            .then_with(|| b.arc_id.cmp(a.arc_id))
+    });
+    let skeleton_window: HashSet<&str> = newest_arcs
+        .iter()
+        .take(RECENT_TOOL_SKELETON_WINDOW)
+        .map(|a| a.arc_id)
+        .collect();
+    let is_cut_short = |arc_id: &str| {
+        reasoning_adjacency_collapse_arcs.contains(arc_id) || skeleton_window.contains(arc_id)
+    };
+    let reclaimable: HashMap<&str, usize> = active_arcs
+        .iter()
+        .filter_map(|arc| {
+            let is_apart = keeps_call(arc) || is_cut_short(arc.arc_id);
+            Some((arc.arc_id, arc.reclaim_bytes(is_apart)?))
+        })
+        .collect();
 
     // Per-arc reduction intents (arc_id → shape), assembled in TS precedence order.
     let mut arc_shapes: HashMap<&str, ArcShape> = HashMap::new();
-    let two_pass_arc_ids = select_two_pass(&active_arcs, ctx);
+    let two_pass_arc_ids = select_two_pass(&active_arcs, &reclaimable, ctx);
     let mut eligible_supersession_arc_ids = None;
 
     match ctx.pass_class {
         PassClass::EmergencyForce => {
             // System-prefix and opaque metadata do not contribute to the fixed floor.
             let all_active_floor_tokens = active_floor_tokens(items, frozen_keys);
-            let emergency_arc_ids = select_emergency(&active_arcs, ctx, all_active_floor_tokens);
+            let emergency_arc_ids =
+                select_emergency(&active_arcs, &reclaimable, ctx, all_active_floor_tokens);
             // The force-band edge admits a waiting age batch without changing emergency's
             // own candidate accounting or tiered selection.
             for &arc_id in &two_pass_arc_ids {
@@ -1088,21 +1138,7 @@ pub fn select_reductions_with_outcome(
     // FullDrop resolves to Skeleton when reasoning adjacency or the skeleton window requires a result shell.
     // The resolver decides before expand_arc; frozen_keys excludes replayed arcs.
     // Frozen arcs cannot change when an aging window advances or a new adjacency is detected.
-    // EditMarker is window-independent. A call that stays whole is cut in no window, so it takes no place in this one.
-    let mut newest_arcs: Vec<&ToolArc> = active_arcs.to_vec();
-    newest_arcs
-        .retain(|arc| !(arc.call_inputs.iter()).any(|(call_id, _)| kept_calls.contains(call_id)));
-    newest_arcs.sort_by(|a, b| {
-        b.ordinal
-            .cmp(&a.ordinal)
-            .then_with(|| b.arc_id.cmp(a.arc_id))
-    });
-    let skeleton_window: HashSet<&str> = newest_arcs
-        .iter()
-        .take(RECENT_TOOL_SKELETON_WINDOW)
-        .map(|a| a.arc_id)
-        .collect();
-
+    // EditMarker is window-independent.
     let mut out: Vec<ReductionDecision> = Vec::new();
     for (&arc_id, shape) in &arc_shapes {
         let Some(arc) = arc_by_id.get(arc_id) else {
@@ -1120,12 +1156,7 @@ pub fn select_reductions_with_outcome(
         let resolved = match shape {
             ArcShape::EditMarker => ArcShape::EditMarker,
             ArcShape::Skeleton => ArcShape::Skeleton,
-            ArcShape::FullDrop
-                if reasoning_adjacency_collapse_arcs.contains(arc_id)
-                    || skeleton_window.contains(arc_id) =>
-            {
-                ArcShape::Skeleton
-            }
+            ArcShape::FullDrop if is_cut_short(arc_id) => ArcShape::Skeleton,
             ArcShape::FullDrop => ArcShape::FullDrop,
         };
         expand_arc(arc, resolved, frozen_keys, &mut out);
@@ -1977,6 +2008,69 @@ mod tests {
 
         let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
         assert_eq!(targets, ["said-1#0", "said-2#0", "said-3#0"]);
+    }
+
+    /// Behind the newest calls the pair goes whole, so a protected output counts with its call.
+    #[test]
+    fn emergency_reclaim_counts_a_protected_output_that_goes_with_its_call() {
+        let mut items = Vec::new();
+        for n in 0..4 {
+            let (mid, input) = (format!("old-{n}"), serde_json::json!({}));
+            items.push(tool_call(&mid, n + 1, "bash", input, 4_000));
+            items.push(tool_result(&mid, n + 1, "bash", 40_000));
+        }
+        for n in 0..RECENT_TOOL_SKELETON_WINDOW as u64 {
+            let (mid, input) = (format!("new-{n}"), serde_json::json!({}));
+            items.push(tool_call(&mid, n + 5, "bash", input, 4));
+            items.push(tool_result(&mid, n + 5, "bash", 4));
+        }
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+        ctx.tag_window_protected_block_ids
+            .insert(result_block_id("old-0"));
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        // Each pair frees 11,000 tokens, and three of them are enough.
+        let arcs = arc_decisions(&items, &out);
+        let mut dropped: Vec<_> = arcs.keys().cloned().collect();
+        dropped.sort();
+        assert_eq!(dropped, ["old-0", "old-1", "old-2"].map(call_block_id));
+    }
+
+    /// Supersession waits for a pass that writes the request anew in any case.
+    #[test]
+    fn a_step_of_which_nothing_goes_lets_no_supersession_ride() {
+        let edit = |text: &str| serde_json::json!({ "filePath": "a.ts", "oldString": text });
+        let items = vec![
+            reasoning_with_id("asked#0", "asked#1", 1, 400),
+            tool_call_with_ids("asked#1", "asked#1", 1, "bash", serde_json::json!({}), 50),
+            tool_result_with_ids("said#0", "asked#1", 2, "bash", 4_000),
+            tool_call("c1", 3, "edit", edit("one"), 500),
+            tool_result("c1", 3, "edit", 100),
+            tool_call("c2", 4, "edit", edit("two"), 500),
+            tool_result("c2", 4, "edit", 100),
+        ];
+        for pass in [PassClass::Execute, PassClass::EmergencyForce] {
+            for is_protected in [true, false] {
+                let mut ctx = base_ctx(pass);
+                ctx.last_execute_ordinal = 2;
+                ctx.scheduler_pressure_execute = true;
+                ctx.pass_already_busting = true;
+                if is_protected {
+                    ctx.tag_window_protected_block_ids
+                        .insert("said#0".to_string());
+                }
+                let config = SelectionConfig { smart_drops: true };
+
+                let out = select_reductions_with_outcome(&items, &HashSet::new(), &ctx, &config);
+
+                let rides = out.eligible_supersession_count.is_some();
+                assert_eq!(rides, !is_protected, "{pass:?}: {out:?}");
+                assert_eq!(out.decisions.is_empty(), is_protected, "{pass:?}: {out:?}");
+            }
+        }
     }
 
     #[test]

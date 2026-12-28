@@ -125,6 +125,7 @@ mod reference {
         },
         Reasoning,
         Text,
+        BlankText,
         RedactedReasoning,
         Media,
         Opaque,
@@ -248,13 +249,8 @@ mod reference {
         reclaim_tokens: Option<usize>,
         /// True once ANY block of the arc is already frozen/reduced (arc is inactive).
         reduced: bool,
-    }
-
-    impl ToolArc {
-        /// Bytes a full arc drop actually removes from the wire. Signed reasoning stays verbatim.
-        fn reclaim_bytes(&self) -> usize {
-            self.call_bytes + self.result_bytes
-        }
+        /// Bytes a drop of the arc removes from the wire, `None` where nothing goes.
+        goes: Option<usize>,
     }
 
     /// Group the flat blocks into tool arcs (by `arc_id`), collecting the call/result
@@ -280,6 +276,7 @@ mod reference {
                 result_bytes: 0,
                 reclaim_tokens: None,
                 reduced: false,
+                goes: None,
             });
             entry.ordinal = entry.ordinal.min(item.ordinal);
             if let Some(token_count) = item.token_count {
@@ -452,7 +449,7 @@ mod reference {
                 SelKind::ToolCall { .. } | SelKind::ToolResult { .. } => {
                     message.has_durable_non_tool_sibling = true;
                 }
-                SelKind::Opaque => {}
+                SelKind::Opaque | SelKind::BlankText => {}
                 _ => message.has_durable_non_tool_sibling = true,
             }
         }
@@ -790,6 +787,7 @@ mod reference {
             })
             .filter(|arc| Some(arc.arc_id.as_str()) != newest_todowrite)
             .filter(|arc| !protected_eidnara_reduce_arcs.contains(&arc.arc_id))
+            .filter(|arc| arc.goes.is_some())
             .map(|arc| arc.arc_id.clone())
             .collect()
     }
@@ -946,7 +944,7 @@ mod reference {
             if arc.ordinal > ctx.protected_cutoff_ordinal && ctx.protected_cutoff_ordinal > 0 {
                 continue; // global protected tail
             }
-            if protected_eidnara_reduce_arcs.contains(&arc.arc_id) {
+            if protected_eidnara_reduce_arcs.contains(&arc.arc_id) || arc.goes.is_none() {
                 continue;
             }
             let tier = resolve_tool_tier(&arc.name);
@@ -968,7 +966,7 @@ mod reference {
                 });
                 for arc in group.iter() {
                     selected.insert(arc.arc_id.clone());
-                    reclaimed += bytes_to_tokens(arc.reclaim_bytes());
+                    reclaimed += bytes_to_tokens(arc.goes.unwrap_or(0));
                     if reclaimed >= reclaim_tokens {
                         break 'outer;
                     }
@@ -1039,17 +1037,46 @@ mod reference {
             .collect();
         let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
         let is_kept_call = |id: &str| strands_reasoning(items, &reasoning_ineligible_arcs, id);
-        // A call that stays frees nothing, and neither does a protected block.
-        let counted: Vec<SelItem> = (items.iter().cloned())
-            .map(|mut item| {
-                if is_kept_call(&item.id) || ctx.block_is_protected(&item.id) {
-                    item.byte_size = 0;
-                }
-                item
-            })
-            .collect();
-        let arcs = group_arcs(&counted, frozen_keys);
+        let mut arcs = group_arcs(items, frozen_keys);
         let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
+        let keeps_call = |arc: &ToolArc| arc.call_inputs.iter().any(|(id, _)| is_kept_call(id));
+        // The newest calls that can be cut. One that stays whole takes no place among them.
+        let mut newest_arcs: Vec<(u64, String)> = arcs
+            .iter()
+            .filter(|arc| !arc.reduced && !arc.provider_executed && !keeps_call(arc))
+            .map(|arc| (arc.ordinal, arc.arc_id.clone()))
+            .collect();
+        newest_arcs.sort();
+        let skeleton_window: HashSet<String> = newest_arcs
+            .into_iter()
+            .rev()
+            .take(RECENT_TOOL_SKELETON_WINDOW)
+            .map(|(_, arc_id)| arc_id)
+            .collect();
+        // A pair goes whole where its call goes. Where the call stays, whole or as a skeleton, each block is counted
+        // for itself, and one that is protected or a call that stays whole frees nothing.
+        for arc in &mut arcs {
+            let loose: Vec<usize> = items
+                .iter()
+                .filter(|item| item.arc_id.as_ref() == Some(&arc.arc_id))
+                .filter(|item| {
+                    matches!(
+                        item.kind,
+                        SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+                    )
+                })
+                .filter(|item| !is_kept_call(&item.id) && !ctx.block_is_protected(&item.id))
+                .map(|item| item.byte_size)
+                .collect();
+            let is_whole = !keeps_call(arc)
+                && !skeleton_window.contains(&arc.arc_id)
+                && !reasoning_adjacency_collapse_arcs.contains(&arc.arc_id);
+            arc.goes = match loose.len() {
+                0 => None,
+                _ if is_whole => Some(arc.call_bytes + arc.result_bytes),
+                _ => Some(loose.iter().sum()),
+            };
+        }
         // The COMPOSED candidate pool: active (non-reduced), client-executed arcs only.
         // frozen_keys is applied per-block at emit time (expand_arc skips frozen ids); an
         // arc is "reduced/inactive" once ANY of its blocks is frozen — excluded here so it
@@ -1180,22 +1207,6 @@ mod reference {
         // requires a result shell. Decided ONCE here (freeze-time): frozen_keys excludes replayed
         // arcs, so neither an aging window nor a newly detected adjacency can change frozen bytes.
         // EditMarker is window-independent.
-        // A call that stays whole takes no place in the window.
-        let mut newest_arcs: Vec<&&ToolArc> = active_arcs
-            .iter()
-            .filter(|arc| !arc.call_inputs.iter().any(|(id, _)| is_kept_call(id)))
-            .collect();
-        newest_arcs.sort_by(|a, b| {
-            b.ordinal
-                .cmp(&a.ordinal)
-                .then_with(|| b.arc_id.cmp(&a.arc_id))
-        });
-        let skeleton_window: HashSet<String> = newest_arcs
-            .iter()
-            .take(RECENT_TOOL_SKELETON_WINDOW)
-            .map(|a| a.arc_id.clone())
-            .collect();
-
         let mut out: Vec<ReductionDecision> = Vec::new();
         for (arc_id, shape) in &arc_shapes {
             let Some(arc) = arc_by_id.get(arc_id.as_str()) else {
@@ -1329,6 +1340,7 @@ const KIND_REDACTED_REASONING: u8 = 3;
 const KIND_MEDIA: u8 = 4;
 const KIND_OPAQUE: u8 = 5;
 const KIND_TEXT: u8 = 6;
+const KIND_BLANK_TEXT: u8 = 7;
 
 const ROLE_ASSISTANT: u8 = 0;
 const ROLE_SYSTEM: u8 = 1;
@@ -1348,6 +1360,7 @@ fn kind_index(kind: &SelKind) -> u8 {
         SelKind::Media => KIND_MEDIA,
         SelKind::Opaque => KIND_OPAQUE,
         SelKind::Text => KIND_TEXT,
+        SelKind::BlankText => KIND_BLANK_TEXT,
     }
 }
 
@@ -1371,7 +1384,7 @@ fn pass_class_index(pass_class: &PassClass) -> u8 {
 
 fn item_spec() -> impl Strategy<Value = ItemSpec> {
     (
-        (0u8..12, 0u8..32, 0u8..3, 0u8..7),
+        (0u8..12, 0u8..32, 0u8..3, 0u8..8),
         (
             0u8..TOOL_COUNT,
             0u8..INPUT_VARIANTS,
@@ -1559,6 +1572,7 @@ macro_rules! build_inputs {
                     KIND_MEDIA => K::Media,
                     KIND_OPAQUE => K::Opaque,
                     KIND_TEXT => K::Text,
+                    KIND_BLANK_TEXT => K::BlankText,
                     other => unreachable!("unmapped kind index {other}"),
                 };
                 let role = match s.role {
@@ -2519,6 +2533,7 @@ fn every_production_variant_is_generated() {
         SelKind::Media,
         SelKind::Opaque,
         SelKind::Text,
+        SelKind::BlankText,
     ] {
         let index = kind_index(&kind);
         assert!(
