@@ -1539,7 +1539,8 @@ fn every_member_of_the_request_types_can_be_named() {
             source: Some(text()),
         }),
     ];
-    for request in requests {
+    let writes = write_forms().map(|form| decoded(&write(&form)));
+    for request in requests.into_iter().chain(writes) {
         let whole = serde_json::to_value(&request).unwrap();
         let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();
         for member in body.as_object().unwrap().keys() {

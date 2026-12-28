@@ -514,7 +514,8 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
 /// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
 /// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
-/// of its range, names that value's member there, and a `write` written as one that holds no form is `out_of_range`.
+/// of its range, names that value's member there, and a `write` written as one that holds no form or more than one is
+/// `out_of_range`.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
