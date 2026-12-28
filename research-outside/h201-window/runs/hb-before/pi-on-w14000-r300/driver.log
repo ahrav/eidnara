@@ -1,0 +1,11 @@
+[pi-on-w14000-r300] 2026-12-28T17:38:44.942Z scripted model at http://127.0.0.1:40533, window 14000, enforce true
+[pi-on-w14000-r300] 2026-12-28T17:38:45.111Z daemon up, data root /data/tsw/tmp/h201b.E5hB0m/t/pi-e2e-1798479524943-vfbcrw/host (61 bytes)
+[pi-on-w14000-r300] 2026-12-28T17:38:47.783Z seeded 300 rules in 2672 ms; rule 1 has 92 bytes, 22 tokens
+[pi-on-w14000-r300] 2026-12-28T17:38:48.559Z session 01a2bdbb-c1ad-702c-b7c3-69c9b80b4bf6; 300 turns
+[pi-on-w14000-r300] 2026-12-28T17:39:09.599Z turn 50 done
+[pi-on-w14000-r300] 2026-12-28T17:39:35.244Z turn 100 done
+[pi-on-w14000-r300] 2026-12-28T17:40:00.994Z turn 150 done
+[pi-on-w14000-r300] 2026-12-28T17:40:26.813Z turn 200 done
+[pi-on-w14000-r300] 2026-12-28T17:40:52.624Z turn 250 done
+[pi-on-w14000-r300] 2026-12-28T17:41:18.452Z turn 300 done
+[pi-on-w14000-r300] 2026-12-28T17:41:21.046Z done 300 of 300 turns; first failed none; first lost none; first cut 7; first refused none; 0 refused of 826

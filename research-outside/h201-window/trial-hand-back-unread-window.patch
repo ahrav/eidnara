@@ -1,0 +1,27 @@
+diff --git a/packages/pi-plugin/src/index.ts b/packages/pi-plugin/src/index.ts
+index 87fb16e50..945e60bde 100644
+--- a/packages/pi-plugin/src/index.ts
++++ b/packages/pi-plugin/src/index.ts
+@@ -2367,6 +2367,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
+             "tokensBefore",
+         );
+         if (reason === "overflow") logFact("overflow", {}, sessionId);
++        // A model whose window the plugin cannot read is counted against an assumed window and so
++        // is never folded in time: its threshold compaction is Pi's to make.
++        const unreadWindow =
++            ctx.model !== undefined &&
++            resolvePiWindowGeometry({
++                rawContextWindow: ctx.model.contextWindow,
++                model: ctx.model,
++            }) === undefined;
+         const answer = await handlePiSessionBeforeCompact({
+             compactionOff: compactionOff || (!ownEviction && !foldsIn(ctx)),
+             // An overflow proceeds whether or not the last pass folded: the provider refused
+@@ -2378,6 +2386,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
+                 !ownEviction &&
+                 sessionId !== undefined &&
+                 (reason === "overflow" ||
++                    unreadWindow ||
+                     (piTransform.folds(sessionId) === false &&
+                         !piTransform.committedEviction(sessionId, ctx.sessionManager))),
+             eviction: () =>

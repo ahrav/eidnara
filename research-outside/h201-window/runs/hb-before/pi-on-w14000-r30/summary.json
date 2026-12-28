@@ -1,0 +1,15 @@
+{
+  "cell": "pi-on-w14000-r30",
+  "harness": "pi",
+  "arm": "on",
+  "window": 14000,
+  "rules": 30,
+  "turns": 300,
+  "done": 300,
+  "enforce": true,
+  "outputLimit": 4096,
+  "firstCut": 17,
+  "requests": 514,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h201b.E5hB0m/t/pi-e2e-1798479524952-gq3krl"
+}

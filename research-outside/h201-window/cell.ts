@@ -36,6 +36,8 @@ const [switchTurn, switchWindow] = arg("model-switch", "0:0").split(":").map(Num
 const noteCount = Number(arg("notes", "0"));
 // A cell ends at so many turns in a row with no answer.
 const giveUp = Number(arg("give-up", "5"));
+// Pi's `compaction.reserveTokens` for a small window, where the output limit is not what is wanted.
+const piReserve = Number(arg("pi-reserve", "0"));
 const todoCount = Number(arg("todos", "0"));
 const toolPlan = new Map<number, { name: string; input: Record<string, unknown> }>();
 const todoList = (done: number) =>
@@ -313,7 +315,7 @@ const piEnv = harness === "pi" ? createPiIsolatedEnv() : undefined;
 async function startPi(window: number): Promise<Session> {
     const env = piEnv as NonNullable<typeof piEnv>;
     const compaction = smallWindow(window)
-        ? { enabled: true, reserveTokens: outputLimit, keepRecentTokens: Math.floor(window / 4) }
+        ? { enabled: true, reserveTokens: piReserve || outputLimit, keepRecentTokens: Math.floor(window / 4) }
         : { enabled: true };
     const opts = {
         mockProviderURL: modelURL,

@@ -61,3 +61,6 @@ to-do list, and other sizes of turn were not run. The spread between two runs of
   `<project-docs>` block against the window.
 - `long`: three of the tip's dead cells of OpenCode again, with the driver told to go on for 60 turns without an
   answer (`--give-up 60`): every one of the 60 messages is refused.
+- `hb-before`, `hb-after`: Pi at 12,000 and 14,000 tokens with `--pi-reserve 5120`, on the branch's build and with
+  the trial of `trial-hand-back-unread-window.patch` (Pi's threshold compaction handed back where the model's
+  window is unread). The trial made the cells worse and is no part of the branch's product code.

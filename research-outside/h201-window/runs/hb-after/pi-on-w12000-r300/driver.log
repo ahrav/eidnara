@@ -1,0 +1,7 @@
+[pi-on-w12000-r300] 2026-12-28T17:42:01.351Z scripted model at http://127.0.0.1:46229, window 12000, enforce true
+[pi-on-w12000-r300] 2026-12-28T17:42:01.521Z daemon up, data root /data/tsw/tmp/h201b.E5hB0m/t/pi-e2e-1798479721351-unf682/host (61 bytes)
+[pi-on-w12000-r300] 2026-12-28T17:42:04.202Z seeded 300 rules in 2681 ms; rule 1 has 92 bytes, 22 tokens
+[pi-on-w12000-r300] 2026-12-28T17:42:04.975Z session 01a2bdbe-c0ed-7518-bad7-92d6e635fae4; 300 turns
+[pi-on-w12000-r300] 2026-12-28T17:42:26.113Z turn 50 done
+[pi-on-w12000-r300] 2026-12-28T17:42:35.332Z turn 68: not answered (2 refused of 3) 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 12019 tokens > 12000 maximum"}}
+[pi-on-w12000-r300] 2026-12-28T17:42:39.982Z done 72 of 300 turns; first failed 68; first lost none; first cut 1; first refused 66; 12 refused of 144
