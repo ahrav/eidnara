@@ -1,0 +1,304 @@
+18:58:35 [-12960000] p1 d150-p1-m1 typed: Keep every tide solver under the directory engine/solvers. Put each new harmonic table into engine/tables as a CSV file. Never import from engine/internal outside the engine directory.
+18:58:38 [-12960000] p1 d150-p1-m1 seq=1
+18:59:10 [-12960000] p1 d150-p1-m2 typed: Add a unit test beside every module in engine/solvers. Regenerate engine/tables/index.json after a table changes. Read the station list from engine/stations.yaml at startup.
+18:59:12 [-12960000] p1 d150-p1-m2 seq=3
+18:59:12 [-12960000] p1 d150-p1-m3 typed: Store every recorded tide fixture under fixtures/tides. Name each file in fixtures/tides after its station code. Refresh fixtures/tides from the harbour office export each quarter.
+18:59:14 [-12960000] p1 d150-p1-m3 seq=5
+18:59:14 [-12960000] p1 d150-p1-m4 typed: Compare solver output against fixtures/tides/golden before a release. Follow the naming section of docs/STYLE.md for every public function. Wrap prose at the width that docs/STYLE.md gives.
+18:59:16 [-12960000] p1 d150-p1-m4 seq=7
+18:59:16 [-12960000] p1 d150-p1-m5 typed: Check each error message against the wording list in docs/STYLE.md. Link docs/STYLE.md from every new package README. Update docs/STYLE.md in the same commit that introduces a new convention.
+18:59:18 [-12960000] p1 d150-p1-m5 seq=9
+18:59:18 [-12960000] p1 d150-p1-m6 typed: Run ./tools/check.sh --all before every commit. Use ./tools/check.sh --all as the gate in the release checklist. Paste the last ten lines of ./tools/check.sh --all into each pull request.
+18:59:20 [-12960000] p1 d150-p1-m6 seq=11
+18:59:20 [-12960000] p1 d150-p1-m7 typed: Print every tide height in metres with two decimals. Write every timestamp in UTC with a trailing Z. Give each station a five letter code in capitals.
+18:59:22 [-12960000] p1 d150-p1-m7 seq=13
+18:59:22 [-12960000] p1 d150-p1-m8 typed: Keep the public API of the solver free of global state. Name every test after the behaviour it checks. Use the logger named brine for every warning.
+18:59:24 [-12960000] p1 d150-p1-m8 seq=15
+18:59:24 [-12960000] p1 d150-p1-m9 typed: Reject a tide table that has fewer than nineteen constituents. Round every lunar phase to the nearest minute. Fail the build when a CSV table has a blank row.
+18:59:26 [-12960000] p1 d150-p1-m9 seq=17
+18:59:26 [-12960000] p1 d150-p1-m10 typed: Document every command line flag in the file docs/FLAGS.md. Keep each pull request under four hundred changed lines. Sign every release tag with the team key.
+18:59:28 [-12960000] p1 d150-p1-m10 seq=19
+18:59:30 [-12960000] p1 d150-p1-list typed: /eidnara-memory-mark list
+19:00:15 [-12787200] o1 d148-o1-m1 typed: Number each migration with four digits. Close every file handle in a finally block. Give each background job a timeout of thirty seconds.
+19:00:18 [-12787200] o1 d148-o1-m1 seq=22
+19:00:40 [-12787200] o1 d148-o1-m2 typed: Cache a station lookup for at most one hour. Keep the changelog in the file CHANGELOG.md sorted newest first. Write each commit message in the present tense.
+19:00:42 [-12787200] o1 d148-o1-m2 seq=24
+19:00:42 [-12787200] o1 d148-o1-m3 typed: Prefer integer arithmetic in millimetres for tide heights inside the solver. Return an empty list and never null from a query. Validate every station code at the edge of the service.
+19:00:44 [-12787200] o1 d148-o1-m3 seq=26
+19:00:44 [-12787200] o1 d148-o1-m4 typed: Keep the daily export under two megabytes. Store every secret in the vault and none in the repository. Label each chart axis with its unit.
+19:00:46 [-12787200] o1 d148-o1-m4 seq=28
+19:01:00 [-12614400] p2 d146-p2-m1 typed: Avoid red and green together in any chart. Start every shell script with the line set -eu. Pin each dependency to an exact version.
+19:01:02 [-12614400] p2 d146-p2-m1 seq=30
+19:01:03 [-12614400] p2 d146-p2-m2 typed: Review every schema change with a second engineer. Keep the README quick start under twenty lines. Use the port 7314 for the local tide service.
+19:01:05 [-12614400] p2 d146-p2-m2 seq=32
+19:01:05 [-12614400] p2 d146-p2-m3 typed: Treat a missing constituent as an error and never as zero. Translate every user facing message through the catalog file messages.toml.
+19:01:06 [-12614400] p2 d146-p2-m3 seq=34
+19:01:07 [-12614400] p2 d146-p2-m4 typed: Record each benchmark with the commit it ran on. Deploy to the staging harbour before the production harbour.
+19:01:08 [-12614400] p2 d146-p2-m4 seq=36
+19:01:50 [-10368000] p3 d120-p3-m1 typed: Keep the worker pool at eight threads. Archive raw harbour exports for two years.
+19:01:52 [-10368000] p3 d120-p3-m1 seq=38
+19:01:52 [-10368000] p3 d120-p3-m2 typed: Mark every experimental flag with the prefix x-. Send the weekly report to the list tides-weekly.
+19:01:54 [-10368000] p3 d120-p3-m2 seq=40
+19:01:54 [-10368000] p3 d120-p3-K01 typed: Print every tide height in metres with three decimals.
+19:01:56 [-10368000] p3 d120-p3-K01 seq=42
+19:01:56 [-10368000] p3 d120-p3-K02 typed: Use the logger named kelp for every warning.
+19:01:58 [-10368000] p3 d120-p3-K02 seq=44
+19:01:58 [-10368000] p3 d120-p3-K03 typed: Keep each pull request under six hundred changed lines.
+19:02:00 [-10368000] p3 d120-p3-K03 seq=46
+19:02:00 [-10368000] p3 d120-p3-K04 typed: Give each background job a timeout of ninety seconds.
+19:02:02 [-10368000] p3 d120-p3-K04 seq=48
+19:02:02 [-10368000] p3 d120-p3-K05 typed: Keep the daily export under five megabytes.
+19:02:04 [-10368000] p3 d120-p3-K05 seq=50
+19:02:06 [-10368000] p3 d120-p3-list typed: /eidnara-memory-mark list tide height
+19:02:38 [-8640000] o2 d100-o2-m1 typed: Write the release notes before the tag is cut. Keep the solver free of network calls.
+19:02:41 [-8640000] o2 d100-o2-m1 seq=53
+19:02:41 [-8640000] o2 d100-o2-m2 typed: Test every solver against at least three stations. Use the branch name prefix tide/ for feature work.
+19:02:43 [-8640000] o2 d100-o2-m2 seq=55
+19:02:43 [-8640000] o2 d100-o2-K06 typed: Use the port 7420 for the local tide service.
+19:02:45 [-8640000] o2 d100-o2-K06 seq=58
+19:02:45 [-8640000] o2 d100-o2-K07 typed: Keep the worker pool at twelve threads.
+19:02:47 [-8640000] o2 d100-o2-K07 seq=61
+19:02:47 [-8640000] o2 d100-o2-K08 typed: Archive raw harbour exports for five years.
+19:02:49 [-8640000] o2 d100-o2-K08 seq=63
+19:02:49 [-8640000] o2 d100-o2-K09 typed: Send the weekly report to the list tides-digest.
+19:02:51 [-8640000] o2 d100-o2-K09 seq=66
+19:02:51 [-8640000] o2 d100-o2-K10 typed: Read the station list from engine/stations.toml at startup.
+19:02:53 [-8640000] o2 d100-o2-K10 seq=68
+19:02:55 [-8640000] o2 d100-o2-A1 typed: Record the rejected approach: the tide solver is slow | cache solver results in a global dictionary | heights went stale after a table reload
+19:02:59 [-8640000] o2 d100-o2-A1 seq=71
+19:02:59 [-8640000] o2 d100-o2-A2 typed: Record the rejected approach: the fixtures drift from the harbour export | regenerate the fixtures in CI on every push | the harbour export has a rate limit
+19:03:03 [-8640000] o2 d100-o2-A2 seq=75
+19:03:03 [-8640000] o2 d100-o2-A3 typed: Record the rejected approach: the station test is flaky | retry the test three times | the retry hides the timezone bug
+19:03:07 [-8640000] o2 d100-o2-A3 seq=78
+19:03:45 [-8640000] p4 d100-p4-A4 typed: Record the rejected approach: the CSV tables are large | load the tables from engine/tables with a streaming parser | the index needs random access
+19:03:49 [-8640000] p4 d100-p4-A4 seq=81
+19:03:49 [-8640000] p4 d100-p4-A5 typed: Record the rejected approach: the check is slow | skip ./tools/check.sh --all on documentation changes | the documentation examples are compiled
+19:03:53 [-8640000] p4 d100-p4-A5 seq=84
+19:03:53 [-8640000] p4 d100-p4-search typed: Search your memory for: rejected approach tide solver slow
+19:03:57 [-8640000] p4 d100-p4-search seq=87
+19:04:20 [-7948800] p5 d92-p5-open typed: Open the file engine/tables/klm.csv and tell me how far the conversion is.
+19:04:24 [-7948800] p5 d92-p5-open seq=90
+19:04:24 [-7948800] p5 d92-p5-n1 typed: Write the note: Harmonic table for station KLMAA is half converted; rows 1 to 400 are done in engine/tables/klm.csv.
+19:04:27 [-7948800] p5 d92-p5-n1 seq=93
+19:04:27 [-7948800] p5 d92-p5-n2 typed: Write the note: Ask Mirela whether the golden file under fixtures/tides/golden covers leap seconds.
+19:04:31 [-7948800] p5 d92-p5-n2 seq=96
+19:04:31 [-7948800] p5 d92-p5-n3 typed: Write the note: The release is planned for this Friday, 2 October.
+19:04:35 [-7948800] p5 d92-p5-n3 seq=99
+19:04:35 [-7948800] p5 d92-p5-todo typed: Keep this to-do list: Convert the rest of engine/tables/klm.csv; Run ./tools/check.sh --all and fix what it reports; Update docs/STYLE.md with the table naming rule; Tag the release on Friday
+19:04:39 [-7948800] p5 d92-p5-todo seq=102
+19:04:46 [-7948800] p5 d92-p5-status typed: /eidnara-status
+19:05:02 [-7948800] p5 d92-p5-W01 typed: Keep the station ZQ01 in the northern group.
+19:05:03 [-7948800] p5 d92-p5-W01 seq=105
+19:05:03 [-7948800] p5 d92-p5-W02 typed: Keep the station ZQ02 in the northern group.
+19:05:04 [-7948800] p5 d92-p5-W02 seq=108
+19:05:04 [-7948800] p5 d92-p5-W03 typed: Keep the station ZQ03 in the northern group.
+19:05:06 [-7948800] p5 d92-p5-W03 seq=112
+19:05:06 [-7948800] p5 d92-p5-W04 typed: Keep the station ZQ04 in the northern group.
+19:05:07 [-7948800] p5 d92-p5-W04 seq=116
+19:05:07 [-7948800] p5 d92-p5-W05 typed: Keep the station ZQ05 in the northern group.
+19:05:08 [-7948800] p5 d92-p5-W05 seq=122
+19:05:08 [-7948800] p5 d92-p5-W06 typed: Keep the station ZQ06 in the northern group.
+19:05:09 [-7948800] p5 d92-p5-W06 seq=128
+19:05:09 [-7948800] p5 d92-p5-W07 typed: Keep the station ZQ07 in the northern group.
+19:05:11 [-7948800] p5 d92-p5-W07 seq=134
+19:05:11 [-7948800] p5 d92-p5-W08 typed: Keep the station ZQ08 in the northern group.
+19:05:12 [-7948800] p5 d92-p5-W08 seq=140
+19:05:12 [-7948800] p5 d92-p5-W09 typed: Keep the station ZQ09 in the northern group.
+19:05:13 [-7948800] p5 d92-p5-W09 seq=146
+19:05:13 [-7948800] p5 d92-p5-W10 typed: Keep the station ZQ10 in the northern group.
+19:05:14 [-7948800] p5 d92-p5-W10 seq=153
+19:05:14 [-7948800] p5 d92-p5-W11 typed: Keep the station ZQ11 in the northern group.
+19:05:16 [-7948800] p5 d92-p5-W11 seq=158
+19:05:16 [-7948800] p5 d92-p5-W12 typed: Keep the station ZQ12 in the northern group.
+19:05:17 [-7948800] p5 d92-p5-W12 seq=164
+19:05:17 [-7948800] p5 d92-p5-W13 typed: Keep the station ZQ13 in the northern group.
+19:05:18 [-7948800] p5 d92-p5-W13 seq=170
+19:05:18 [-7948800] p5 d92-p5-W14 typed: Keep the station ZQ14 in the northern group.
+19:05:19 [-7948800] p5 d92-p5-W14 seq=176
+19:05:19 [-7948800] p5 d92-p5-W15 typed: Keep the station ZQ15 in the northern group.
+19:05:21 [-7948800] p5 d92-p5-W15 seq=182
+19:05:21 [-7948800] p5 d92-p5-W16 typed: Keep the station ZQ16 in the northern group.
+19:05:22 [-7948800] p5 d92-p5-W16 seq=188
+19:05:22 [-7948800] p5 d92-p5-W17 typed: Keep the station ZQ17 in the northern group.
+19:05:23 [-7948800] p5 d92-p5-W17 seq=195
+19:05:23 [-7948800] p5 d92-p5-W18 typed: Keep the station ZQ18 in the northern group.
+19:05:24 [-7948800] p5 d92-p5-W18 seq=201
+19:05:24 [-7948800] p5 d92-p5-W19 typed: Keep the station ZQ19 in the northern group.
+19:05:25 [-7948800] p5 d92-p5-W19 seq=206
+19:05:25 [-7948800] p5 d92-p5-W20 typed: Keep the station ZQ20 in the northern group.
+19:05:27 [-7948800] p5 d92-p5-W20 seq=213
+19:05:27 [-7948800] p5 d92-p5-W21 typed: Keep the station ZQ21 in the northern group.
+19:05:28 [-7948800] p5 d92-p5-W21 seq=218
+19:05:28 [-7948800] p5 d92-p5-W22 typed: Keep the station ZQ22 in the northern group.
+19:05:29 [-7948800] p5 d92-p5-W22 seq=224
+19:05:29 [-7948800] p5 d92-p5-W23 typed: Keep the station ZQ23 in the northern group.
+19:05:30 [-7948800] p5 d92-p5-W23 seq=231
+19:05:30 [-7948800] p5 d92-p5-W24 typed: Keep the station ZQ24 in the northern group.
+19:05:32 [-7948800] p5 d92-p5-W24 seq=236
+19:05:32 [-7948800] p5 d92-p5-W25 typed: Keep the station ZQ25 in the northern group.
+19:05:33 [-7948800] p5 d92-p5-W25 seq=243
+19:05:33 [-7948800] p5 d92-p5-W26 typed: Keep the station ZQ26 in the northern group.
+19:05:34 [-7948800] p5 d92-p5-W26 seq=249
+19:05:34 [-7948800] p5 d92-p5-W27 typed: Keep the station ZQ27 in the northern group.
+19:05:35 [-7948800] p5 d92-p5-W27 seq=255
+19:05:35 [-7948800] p5 d92-p5-W28 typed: Keep the station ZQ28 in the northern group.
+19:05:37 [-7948800] p5 d92-p5-W28 seq=260
+19:05:37 [-7948800] p5 d92-p5-W29 typed: Keep the station ZQ29 in the northern group.
+19:05:38 [-7948800] p5 d92-p5-W29 seq=266
+19:05:38 [-7948800] p5 d92-p5-W30 typed: Keep the station ZQ30 in the northern group.
+19:05:39 [-7948800] p5 d92-p5-W30 seq=272
+19:05:42 [-7948800] p5 d92-p5-status2 typed: /eidnara-status
+19:06:00 [-7948800] p5 d92-p5-status3 typed: /eidnara-status
+19:06:34 [-7948800] o3 d92-o3-todo typed: Keep this to-do list: Port the fixture fixtures/tides/KLMAA.csv to the new export format; Ask Mirela about leap seconds in fixtures/tides/golden; Run ./tools/check.sh --all before the tag
+19:06:39 [-7948800] o3 d92-o3-todo seq=278
+19:06:39 [-7948800] o3 d92-o3-n1 typed: Write the note: The fixture fixtures/tides/KLMAA.csv is two weeks old; the harbour office sends a new export on Thursday.
+19:06:43 [-7948800] o3 d92-o3-n1 seq=281
+19:06:43 [-7948800] o3 d92-o3-W31 typed: Keep the station ZQ31 in the northern group.
+19:06:45 [-7948800] o3 d92-o3-W31 seq=286
+19:06:45 [-7948800] o3 d92-o3-W32 typed: Keep the station ZQ32 in the northern group.
+19:06:46 [-7948800] o3 d92-o3-W32 seq=292
+19:06:46 [-7948800] o3 d92-o3-W33 typed: Keep the station ZQ33 in the northern group.
+19:06:47 [-7948800] o3 d92-o3-W33 seq=294
+19:06:47 [-7948800] o3 d92-o3-W34 typed: Keep the station ZQ34 in the northern group.
+19:06:48 [-7948800] o3 d92-o3-W34 seq=302
+19:06:48 [-7948800] o3 d92-o3-W35 typed: Keep the station ZQ35 in the northern group.
+19:06:50 [-7948800] o3 d92-o3-W35 seq=304
+19:07:30 [-7948800] LEAVE: the terminals are closed without an exit (tmux kill-session p5, o3), then eidnara daemon stop
+19:09:32 [0] COME BACK on the real clock: Mon Dec 28 19:09:32 UTC 2026
+19:09:46 [0] p5 typed: pi -c --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+19:10:26 [0] p5 t1-pi-old-status typed: /eidnara-status
+19:10:32 [0] p5 t1-pi-old-todos typed: /todos
+19:11:21 [0] p5 t1-pi-old-first typed: Where were we? Go on with the next step of the list.
+19:11:25 [0] p5 t1-pi-old-first seq=322
+19:12:46 [0] pn t1-pi-new-first typed: What should I know before I change the tide tables?
+19:12:50 [0] pn t1-pi-new-first seq=324
+19:13:02 [0] pn t1-pi-new-check typed: Run the project check as my rules say.
+19:13:07 [0] pn t1-pi-new-check seq=326
+19:13:53 [0] o3 typed: opencode -s ses_f1bbcf00effeApl4P01XDF85pL (opencode --continue had opened the start page)
+19:14:15 [0] o3 t1-oc-old-first typed: Where were we? Go on with the next step of the list.
+19:14:21 [0] o3 t1-oc-old-first seq=329
+19:17:00 [0] pn t2-pi-new-search-rejected typed: Search your memory for: rejected approach tide solver slow
+19:17:05 [0] pn t2-pi-new-search-rejected seq=338
+19:17:05 [0] pn t2-pi-new-search-global typed: Search your memory for: global dictionary stale heights
+19:17:10 [0] pn t2-pi-new-search-global seq=342
+19:17:33 [0] pn t3-pi-list-1 typed: /eidnara-memory-mark list
+19:17:37 [0] pn t3-pi-list-engine typed: /eidnara-memory-mark list engine
+19:18:00 [0] pn t3-pi-list-engine2 typed: /eidnara-memory-mark list engine 2
+19:18:04 [0] pn t3-pi-list-engine-slash typed: /eidnara-memory-mark list engine/
+19:18:07 [0] pn t3-pi-list-fixtures typed: /eidnara-memory-mark list fixtures/tides
+19:18:11 [0] pn t3-pi-list-style typed: /eidnara-memory-mark list docs/STYLE.md
+19:18:14 [0] pn t3-pi-list-check typed: /eidnara-memory-mark list ./tools/check.sh --all
+19:18:42 [0] pn t3-pi-list-tables typed: /eidnara-memory-mark list engine/tables
+19:18:46 [0] pn t3-pi-list-command typed: /eidnara-memory-mark list command
+19:18:49 [0] pn t4-pi-stale-three typed: /eidnara-memory-mark mark_stale mem_192c530d42fca5e308f02c808de8eb54 mem_79f2befd6b3371f377efe89f6d1fd82b mem_8715ae6da1a13b798b1c9cfc18f370b0
+19:19:07 [0] pn t4-pi-stale-yes typed: /eidnara-memory-mark mark_stale mem_192c530d42fca5e308f02c808de8eb54 --yes
+19:19:12 [0] pn t4-pi-stale-dialog typed: /eidnara-memory-mark mark_stale mem_79f2befd6b3371f377efe89f6d1fd82b
+19:19:45 [0] pn t4-pi-stale-mem_8715ae6da1a13b798b1c9cfc18f370b0 typed: /eidnara-memory-mark mark_stale mem_8715ae6da1a13b798b1c9cfc18f370b0 --yes
+19:19:48 [0] pn t4-pi-stale-mem_1dcdef623f4cdaa8ab8d7af8b3e3820e typed: /eidnara-memory-mark mark_stale mem_1dcdef623f4cdaa8ab8d7af8b3e3820e --yes
+19:19:51 [0] pn t4-pi-stale-mem_42d36b9cca6f93de4aa7ddd42104ce60 typed: /eidnara-memory-mark mark_stale mem_42d36b9cca6f93de4aa7ddd42104ce60 --yes
+19:19:54 [0] pn t4-pi-stale-mem_48fe9e499963268da3db1c4c9dd3cca1 typed: /eidnara-memory-mark mark_stale mem_48fe9e499963268da3db1c4c9dd3cca1 --yes
+19:19:57 [0] pn t4-pi-stale-mem_012ce8cda47fa47a51165d9359f1e244 typed: /eidnara-memory-mark mark_stale mem_012ce8cda47fa47a51165d9359f1e244 --yes
+19:20:00 [0] pn t4-pi-stale-mem_50d2d5ea7a9289e9b0be76c9e2011c11 typed: /eidnara-memory-mark mark_stale mem_50d2d5ea7a9289e9b0be76c9e2011c11 --yes
+19:20:10 [0] o3 t4-oc-stale-first typed: /eidnara-memory-mark mark_stale mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b
+19:20:32 [0] o3 t4-oc-stale-mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b typed: /eidnara-memory-mark mark_stale mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b --yes
+19:20:36 [0] o3 t4-oc-stale-mem_0f194fed6d458a633141b9fd91546a15 typed: /eidnara-memory-mark mark_stale mem_0f194fed6d458a633141b9fd91546a15 --yes
+19:20:40 [0] o3 t4-oc-stale-mem_606594d92afe8c3b0f9c5d68dc3fa5f0 typed: /eidnara-memory-mark mark_stale mem_606594d92afe8c3b0f9c5d68dc3fa5f0 --yes
+19:20:44 [0] o3 t4-oc-stale-mem_d33a6983d43c35a65ef554137892358e typed: /eidnara-memory-mark mark_stale mem_d33a6983d43c35a65ef554137892358e --yes
+19:20:48 [0] o3 t4-oc-stale-mem_1806f3a1022bd918ba1883b5dc6da0cb typed: /eidnara-memory-mark mark_stale mem_1806f3a1022bd918ba1883b5dc6da0cb --yes
+19:20:52 [0] o3 t4-oc-stale-mem_10aab8194660c4021bdfab43a9c39a4a typed: /eidnara-memory-mark mark_stale mem_10aab8194660c4021bdfab43a9c39a4a --yes
+19:20:56 [0] o3 t4-oc-stale-mem_d93b4f5eceaeafd3711dd30dbf8d1113 typed: /eidnara-memory-mark mark_stale mem_d93b4f5eceaeafd3711dd30dbf8d1113 --yes
+19:21:01 [0] o3 t4-oc-stale-mem_5cefad13625a16f0e15cc133695c5c39 typed: /eidnara-memory-mark mark_stale mem_5cefad13625a16f0e15cc133695c5c39 --yes
+19:21:05 [0] o3 t4-oc-stale-mem_9f30aca48d5b22dcc711175157ab7b7c typed: /eidnara-memory-mark mark_stale mem_9f30aca48d5b22dcc711175157ab7b7c --yes
+19:21:09 [0] o3 t4-oc-stale-mem_cc843e08ca4a50b2444fe5cd9fbfa045 typed: /eidnara-memory-mark mark_stale mem_cc843e08ca4a50b2444fe5cd9fbfa045 --yes
+19:21:25 [0] pn t4-pi-open-after typed: Which rules hold for the tide tables now?
+19:21:29 [0] pn t4-pi-open-after seq=346
+19:21:29 [0] p5 t4-pi-old-after typed: Which rules hold for the tide tables now?
+19:21:33 [0] p5 t4-pi-old-after seq=348
+19:21:33 [0] o3 t4-oc-old-after typed: Which rules hold for the tide tables now?
+19:21:37 [0] o3 t4-oc-old-after seq=350
+19:21:46 [0] pn2 t4-pi-new2-first typed: Which rules hold for the tide tables now?
+19:21:50 [0] pn2 t4-pi-new2-first seq=352
+19:22:44 [0] p5 t1-pi-old-notes typed: Show your notes.
+19:22:49 [0] p5 t1-pi-old-notes seq=354
+19:22:49 [0] pn2 t1-pi-new-notes typed: Show your notes.
+19:22:54 [0] pn2 t1-pi-new-notes seq=357
+19:22:54 [0] pn t2-pi-list-rejected-id typed: /eidnara-memory-mark list mem_9cf45293e6a8d9aa7050e1d1a55ec9c9
+19:22:57 [0] pn t5-pi-list-one-id typed: /eidnara-memory-mark list mem_275a334005e84469dbab08980faf91f4
+19:23:38 [0] pn2 t7-pi-restate-1 typed: Keep every tide solver under the directory solver-core/solvers. Put each new harmonic table into solver-core/tables as a CSV file. Never import from solver-core/internal outside the solver-core directory.
+19:23:40 [0] pn2 t7-pi-restate-1 seq=360
+19:23:40 [0] pn2 t7-pi-restate-2 typed: Add a unit test beside every module in solver-core/solvers. Regenerate solver-core/tables/index.json after a table changes. Read the station list from solver-core/stations.toml at startup.
+19:23:42 [0] pn2 t7-pi-restate-2 seq=363
+19:23:42 [0] pn2 t7-pi-restate-3 typed: Store every recorded tide fixture under testdata/tides. Name each file in testdata/tides after its station code. Refresh testdata/tides from the harbour office export each quarter.
+19:23:44 [0] pn2 t7-pi-restate-3 seq=366
+19:23:44 [0] pn2 t7-pi-restate-4 typed: Compare solver output against testdata/tides/golden before a release. Take the naming of every public function from the file .tidefmt.toml. Wrap prose at the width that .tidefmt.toml gives.
+19:23:46 [0] pn2 t7-pi-restate-4 seq=369
+19:23:46 [0] pn2 t7-pi-restate-5 typed: Run make verify before every commit. Use make verify as the gate in the release checklist. Paste the last ten lines of make verify into each pull request.
+19:23:48 [0] pn2 t7-pi-restate-5 seq=372
+19:23:58 [0] pn3 t7-pi-new3-first typed: Run the project check as my rules say.
+19:24:00 [0] pn3 t7-pi-new3-first seq=375
+19:24:48 [0] MOVE: mv /data/tsw/tmp/h210.VqGLvf/work/saltmarsh /data/tsw/tmp/h210.VqGLvf/work/harbour/saltmarsh (every harness closed; the daemon runs on)
+19:24:57 [0] q1 t8-pi-newpath-first typed: What should I know before I change the tide tables?
+19:25:01 [0] q1 t8-pi-newpath-first seq=377
+19:25:22 [0] q1 t8-pi-newpath-status typed: /eidnara-status
+19:25:28 [0] q1 t8-pi-newpath-list typed: /eidnara-memory-mark list
+19:26:32 [0] an empty directory at the old path: mkdir /data/tsw/tmp/h210.VqGLvf/work/saltmarsh; pi there
+19:26:40 [0] q2 t8-pi-oldpath-emptydir-list typed: /eidnara-memory-mark list
+19:26:44 [0] q2 t8-pi-oldpath-emptydir-first typed: What is this folder for?
+19:26:48 [0] q2 t8-pi-oldpath-emptydir-first seq=379
+19:27:26 [0] r3 t8-oc-old-newpath-first typed: Where were we? Go on with the next step of the list.
+19:28:31 [0] r3 t8-oc-old-newpath-first seq=NONE
+19:30:07 [0] q3 t2-pi-get-expired typed: Get the memory: mem_9cf45293e6a8d9aa7050e1d1a55ec9c9
+19:30:11 [0] q3 t2-pi-get-expired seq=382
+19:30:11 [0] q3 t2-pi-get-live typed: Get the memory: mem_275a334005e84469dbab08980faf91f4
+19:30:16 [0] q3 t2-pi-get-live seq=385
+19:30:47 [0] q4 t8-pi-newpath-restate-1 typed: Keep every tide solver under the directory solver-core/solvers. Put each new harmonic table into solver-core/tables as a CSV file. Never import from solver-core/internal outside the solver-core directory.
+19:30:49 [0] q4 t8-pi-newpath-restate-1 seq=388
+19:30:49 [0] q4 t8-pi-newpath-restate-2 typed: Add a unit test beside every module in solver-core/solvers. Regenerate solver-core/tables/index.json after a table changes. Read the station list from solver-core/stations.toml at startup.
+19:30:51 [0] q4 t8-pi-newpath-restate-2 seq=390
+19:30:51 [0] q4 t8-pi-newpath-restate-3 typed: Store every recorded tide fixture under testdata/tides. Name each file in testdata/tides after its station code. Refresh testdata/tides from the harbour office export each quarter.
+19:30:53 [0] q4 t8-pi-newpath-restate-3 seq=392
+19:30:53 [0] q4 t8-pi-newpath-restate-4 typed: Compare solver output against testdata/tides/golden before a release. Take the naming of every public function from the file .tidefmt.toml. Wrap prose at the width that .tidefmt.toml gives.
+19:30:55 [0] q4 t8-pi-newpath-restate-4 seq=394
+19:30:55 [0] q4 t8-pi-newpath-restate-5 typed: Run make verify before every commit. Use make verify as the gate in the release checklist. Paste the last ten lines of make verify into each pull request.
+19:30:57 [0] q4 t8-pi-newpath-restate-5 seq=396
+19:31:10 [0] q5 t8-pi-newpath-check typed: Run the project check as my rules say.
+19:31:15 [0] q5 t8-pi-newpath-check seq=398
+19:34:16 [0] MOVE BACK: mv /data/tsw/tmp/h210.VqGLvf/work/harbour/saltmarsh /data/tsw/tmp/h210.VqGLvf/work/saltmarsh (for the check of the block's dates)
+19:34:24 [0] s1 t5-pi-name-a-file typed: Open the file README.md and tell me what the quick start says.
+19:34:29 [0] s1 t5-pi-name-a-file seq=401
+19:34:45 [0] s2 t5-pi-block-with-file typed: What should I know before I change the tide tables?
+19:34:50 [0] s2 t5-pi-block-with-file seq=404
+19:37:13 [0] s3 t5-pi-list-by-day typed: /eidnara-memory-mark list 2026-07-31
+19:37:16 [0] s3 t5-pi-list-oldest typed: /eidnara-memory-mark list 23
+19:37:19 [0] s3 t4-pi-list-stale typed: /eidnara-memory-mark list check.sh
+19:46:23 [0] MOVE again: mv /data/tsw/tmp/h210.VqGLvf/work/saltmarsh /data/tsw/tmp/h210.VqGLvf/work/harbour/saltmarsh (for pi -c at the new path)
+19:46:24 [0] q6 typed: pi -c --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 (at the new path)
+19:49:00 [-7948800] lab2:d2 k1 lab2-d92-X01 typed: Keep the kelp beds on the eastern map. Tag each kelp survey with its tide.
+19:49:02 [-7948800] lab2:d2 k1 lab2-d92-X01 seq=406
+19:49:06 [-7948800] lab2:d2 k1 lab2-d92-X03 typed: Count the kelp fronds in tens.
+19:49:07 [-7948800] lab2:d2 k1 lab2-d92-X03 seq=408
+19:49:07 [-7948800] lab2:d2 k1 lab2-d92-X04 typed: Store each kelp photo as a PNG file.
+19:49:09 [-7948800] lab2:d2 k1 lab2-d92-X04 seq=411
+19:49:09 [-7948800] lab2:d2 k1 lab2-d92-X05 typed: Name each kelp plot after its buoy.
+19:49:10 [-7948800] lab2:d2 k1 lab2-d92-X05 seq=415
+19:49:10 [-7948800] lab2:d2 k1 lab2-d92-X06 typed: Send the kelp report on Mondays.
+19:49:11 [-7948800] lab2:d2 k1 lab2-d92-X06 seq=419
+19:49:11 [-7948800] lab2:d2 k1 lab2-d92-X07 typed: Round each kelp depth to half a metre.
+19:49:12 [-7948800] lab2:d2 k1 lab2-d92-X07 seq=425
+19:49:12 [-7948800] lab2:d2 k1 lab2-d92-X08 typed: Archive the kelp surveys every spring.
+19:49:14 [-7948800] lab2:d2 k1 lab2-d92-X08 seq=431
+19:49:17 [-7948800] lab2:d2 k1 lab2-d92-status typed: /eidnara-status
+19:49:21 [-7948800] lab2:d2 LEAVE lab 2: tmux kill-session, eidnara daemon stop
+19:50:25 [0] lab2:d2a V-a: eidnara daemon start; eidnara daemon status (by hand, before any terminal)
+19:50:52 [0] lab2:d2a V-a2: pi -p '/eidnara-memory-mark drop-waiting --yes' beside the daemon started by hand
+19:51:12 [0] lab2:d2b V-b: pi -p '/eidnara-memory-mark drop-waiting --yes' with no daemon running (copy b)
+19:51:49 [0] lab2:d2c V-c: the provider still answers capture with a sentence; pi -c (copy c)
+19:52:01 [0] lab2:d2c k2 lab2-c-status typed: /eidnara-status
+19:52:19 [0] lab2:d2c k2 lab2-c-first typed: Where were we with the kelp surveys?
+19:52:26 [0] lab2:d2c k2 lab2-c-first seq=444
+19:53:27 [0] lab2:d2c k2 lab2-c-second typed: Which kelp rules do you have?
+19:53:36 [0] lab2:d2c k2 lab2-c-second seq=454
+19:54:34 [0] lab2:d2d V-d: provider well; pi -c, and as the first typed line /eidnara-memory-mark drop-waiting --yes (copy d)
+19:54:40 [0] lab2:d2d k3 lab2-d-drop-first typed: /eidnara-memory-mark drop-waiting --yes
+19:54:45 [0] lab2:d2d k3 lab2-d-list typed: /eidnara-memory-mark list
+19:57:41 [0] lab2:d2d bulk by a shell loop: pi -p list, then for id in ...; do pi -p mark_stale; done (copy d)

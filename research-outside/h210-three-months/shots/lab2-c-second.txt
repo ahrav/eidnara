@@ -1,0 +1,37 @@
+
+ Store each kelp photo as a PNG file.
+
+ Understood. (scripted answer 17)
+
+ Name each kelp plot after its buoy.
+
+ Understood. (scripted answer 18)
+
+ Send the kelp report on Mondays.
+
+ Understood. (scripted answer 19)
+
+ Round each kelp depth to half a metre.
+
+ Understood. (scripted answer 20)
+
+ Archive the kelp surveys every spring.
+
+ Understood. (scripted answer 21)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Where were we with the kelp surveys?
+
+ Understood. (scripted answer 22)
+
+ Which kelp rules do you have?
+
+ Understood. (scripted answer 23)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work2/kelp (main)
+↑27k ↓90 $0.030 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: pending

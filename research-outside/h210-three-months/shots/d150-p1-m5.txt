@@ -1,0 +1,39 @@
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Keep every tide solver under the directory engine/solvers. Put each new harmonic table into engine/tables as a CSV file. Never import from engine/internal
+ outside the engine directory.
+
+ Understood. (scripted answer 1)
+
+ Add a unit test beside every module in engine/solvers. Regenerate engine/tables/index.json after a table changes. Read the station list from
+ engine/stations.yaml at startup.
+
+ Understood. (scripted answer 2)
+
+ Store every recorded tide fixture under fixtures/tides. Name each file in fixtures/tides after its station code. Refresh fixtures/tides from the harbour
+ office export each quarter.
+
+ Understood. (scripted answer 3)
+
+ Compare solver output against fixtures/tides/golden before a release. Follow the naming section of docs/STYLE.md for every public function. Wrap prose at the
+ width that docs/STYLE.md gives.
+
+ Understood. (scripted answer 4)
+
+ Check each error message against the wording list in docs/STYLE.md. Link docs/STYLE.md from every new package README. Update docs/STYLE.md in the same commit
+ that introduces a new convention.
+
+ Understood. (scripted answer 5)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑15k ↓50 $0.017 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

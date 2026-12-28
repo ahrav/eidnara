@@ -1,0 +1,7 @@
+§81§ ## Session Notes
+
+- **#3**: The release is planned for this Friday, 2 October.
+- **#2**: Ask Mirela whether the golden file under fixtures/tides/golden covers leap seconds.
+- **#1**: Harmonic table for station KLMAA is half converted; rows 1 to 400 are done in engine/tables/klm.csv.
+
+To dismiss a stale note: eidnara_note(action="dismiss", note_id=N)

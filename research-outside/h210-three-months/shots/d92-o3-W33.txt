@@ -1,0 +1,50 @@
+  ┃  [ ] Run ./tools/check.sh --all before the tag
+  ┃                                                                                                                     Saltmarsh notes
+
+     Understood. (scripted answer 90)                                                                                   Context
+                                                                                                                        3,010 tokens
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s                                                                            2% used
+                                                                                                                        $0.02 spent
+  ┃
+  ┃  Write the note: The fixture fixtures/tides/KLMAA.csv is two weeks old; the harbour office sends a new export
+  ┃  on Thursday.                                                                                                         ▼ Eidnara                   v0.1.0
+  ┃
+                                                                                                                         2.0% / 65%                3K / 150K
+     ⚙ eidnara_note [action=write, content=The fixture fixtures/tides/KLMAA.csv is two weeks old; the harbour
+       office sends a new export on Thursday.]                                                                           HistorySegments              9 (0%)
+                                                                                                                         Everything else*          3K (100%)
+     Understood. (scripted answer 92)                                                                                    * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 165ms                                                                            Hygiene excludes reasoning.
+                                                                                                                         Hygiene          0.0% · 0 / 271 tok
+  ┃
+  ┃  Keep the station ZQ31 in the northern group.                                                                        HistorySummarizer              idle
+  ┃                                                                                                                      HistorySegments                   0
+
+     Understood. (scripted answer 93)                                                                                    Memory
+                                                                                                                         Memories      65, 5 by search alone
+     ▣  Build · Claude Haiku 4.5 (US) · 76ms                                                                             Count of  …10.VqGLvf/work/saltmarsh
+
+  ┃                                                                                                                      Stats
+  ┃  Keep the station ZQ32 in the northern group.                                                                        Total tokens                     3K
+  ┃
+
+     Understood. (scripted answer 94)                                                                                   LSP
+                                                                                                                        LSPs are disabled
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms
+                                                                                                                        ▼ Todo
+  ┃                                                                                                                     [•] Port the fixture fixtures/tides/
+  ┃  Keep the station ZQ33 in the northern group.                                                                           KLMAA.csv to the new export
+  ┃                                                                                                                         format
+                                                                                                                        [ ] Ask Mirela about leap seconds in
+     Understood. (scripted answer 95)                                                                                       fixtures/tides/golden
+                                                                                                                        [ ] Run ./tools/check.sh --all
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms                                                                                before the tag
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       saltmarsh:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                                       3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

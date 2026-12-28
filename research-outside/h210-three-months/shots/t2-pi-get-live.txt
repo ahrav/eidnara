@@ -1,0 +1,38 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Get the memory: mem_9cf45293e6a8d9aa7050e1d1a55ec9c9
+
+ eidnara_memory action="get" objectIds=["mem_9cf45293e6a8d9aa7050e1d1a55ec9c9"]
+ {"action":"get","knownAsOf":410,"memories":[],"missingObjectIds":["mem_9cf45293e6a8d9aa7050e1d1a55ec9c9"]}
+
+ Understood. (scripted answer 2)
+
+ Get the memory: mem_275a334005e84469dbab08980faf91f4
+
+ eidnara_memory action="get" objectIds=["mem_275a334005e84469dbab08980faf91f4"]
+ {"action":"get","knownAsOf":414,"memories":[{"objectId":"mem_275a334005e84469dbab08980faf91f4","category":"PROJECT_RULES","content":"User stated: Document
+ every command line flag in the file
+ docs/FLAGS.md.","rationale":"{\"anchor\":\"anchored\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"src
+ ev:aef00a47e71d790d5384918330d5d2b0cec5750f0fe2c2b85b26326e637eb833\"],\"message\":\"8587a242\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251
+ 001-v1:0\",\"quote\":\"Document every command line flag in the file
+ docs/FLAGS.md.\",\"session\":\"019fb98a-739d-734d-a8f6-0784f343ad58\",\"source\":\"memory_capture\",\"speaker\":\"user\"}","labeled":false,"sensitivity":"norm
+ al","knownAsOf":414}],"missingObjectIds":[]}
+
+ Understood. (scripted answer 4)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

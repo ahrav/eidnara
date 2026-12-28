@@ -1,0 +1,47 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 of 96 memories of /data/tsw/tmp/h210.VqGLvf/work/saltmarsh with "command".
+
+  - mem_275a334005e84469dbab08980faf91f4
+    block: User stated: Document every command line flag in the file docs/FLAGS.md.
+  - mem_1b76194acc570f24eeadde88fdd056ac
+    not in block: Tool failure recorded from the result of bash at 2026-12-28T19:13:02.798Z: the harness mar…
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be
+  given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Invalid Arguments
+
+  Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id>
+  [--evidence <id>] [--path <path>@<oid>] [--yes]
+  Or /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.
+  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16
+  words and any search while ranked search is not available, can still find it, behind the others.
+  mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.
+  explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when
+  you state them again.
+  contradict: evidence shows that it is wrong. No list and no search shows it.
+  quarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out
+  when you state them again.
+  For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not
+  into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.
+  mark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.
+  --evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git
+  object id.
+  Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the
+  daemon has memory off for this project), class_over_declared, operation_key_reused.
+  The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑21k ↓70 $0.023 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 165ms                                                                           Saltmarsh notes
+
+  ┃                                                                                                                     Context
+  ┃  Keep the station ZQ31 in the northern group.                                                                       3,010 tokens
+  ┃                                                                                                                     2% used
+                                                                                                                        $0.03 spent
+     Understood. (scripted answer 93)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 76ms                                                                              ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                                      2.0% / 65%                3K / 150K
+  ┃  Keep the station ZQ32 in the northern group.
+  ┃                                                                                                                      HistorySegments              9 (0%)
+                                                                                                                         Everything else*          3K (100%)
+     Understood. (scripted answer 94)                                                                                    * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms                                                                             Hygiene excludes reasoning.
+                                                                                                                         Hygien0.0% · 0 / 271 tok · held
+  ┃                                                                                                                            until baseline refresh
+  ┃  Keep the station ZQ33 in the northern group.
+  ┃                                                                                                                      HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+     Understood. (scripted answer 95)
+                                                                                                                         Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms                                                                             Memories      91, 1 by search alone
+                                                                                                                         Count of  …10.VqGLvf/work/saltmarsh
+  ┃
+  ┃  Keep the station ZQ34 in the northern group.                                                                        Stats
+  ┃                                                                                                                      Total tokens                     3K
+
+     Understood. (scripted answer 96)
+                                                                                                                        LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 76ms                                                                            LSPs are disabled
+
+  ┃                                                                                                                     ▼ Todo
+  ┃  Keep the station ZQ35 in the northern group.                                                                       [•] Port the fixture fixtures/tides/
+  ┃                                                                                                                         KLMAA.csv to the new export
+                                                                                                                            format
+     Understood. (scripted answer 97)                                                                                   [ ] Ask Mirela about leap seconds in
+                                                                                                                            fixtures/tides/golden
+     ▣  Build · Claude Haiku 4.5 (US) · 73ms                                                                            [ ] Run ./tools/check.sh --all
+                                                                                                                            before the tag
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       saltmarsh:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                                       3.0K (2%) · $0.03  ctrl+p commands    • OpenCode 1.19.6
+

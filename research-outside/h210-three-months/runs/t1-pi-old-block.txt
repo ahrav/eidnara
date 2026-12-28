@@ -1,0 +1,68 @@
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+README.md (changed 2026-12-05)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_012ce8cda47fa47a51165d9359f1e244: User stated: Wrap prose at the width that docs/STYLE.md gives.
+mem_0795a8414091ecff91db3ed9423dccfc: User stated: Number each migration with four digits.
+mem_0df51736d576d302ac88a645e475cf5d: User stated: Mark every experimental flag with the prefix x-.
+mem_0efa0afb7393c00c0148a071b7839548: User stated: Keep each pull request under six hundred changed lines.
+mem_0f194fed6d458a633141b9fd91546a15: User stated: Name each file in fixtures/tides after its station code.
+mem_10aab8194660c4021bdfab43a9c39a4a: User stated: Regenerate engine/tables/index.json after a table changes.
+mem_1806f3a1022bd918ba1883b5dc6da0cb: User stated: Read the station list from engine/stations.toml at startup.
+mem_192c530d42fca5e308f02c808de8eb54: User stated: Run ./tools/check.sh --all before every commit.
+mem_1dcdef623f4cdaa8ab8d7af8b3e3820e: User stated: Link docs/STYLE.md from every new package README.
+mem_1f30e8a05b6b242dc7fb21f289f82b1d: User stated: Write every timestamp in UTC with a trailing Z.
+mem_228603e661581899914ec9e0003c498d: User stated: Fail the build when a CSV table has a blank row.
+mem_275a334005e84469dbab08980faf91f4: User stated: Document every command line flag in the file docs/FLAGS.md.
+mem_2b3cab615490fe2deb5657b05ba86271: User stated: Cache a station lookup for at most one hour.
+mem_325dc18b079abfab7f0c7551252fec3c: User stated: Start every shell script with the line set -eu.
+mem_32fa4e9b998e3de61711b657e2ee60f4: User stated: Archive raw harbour exports for five years.
+mem_38125d4d5b54bd8137c2a8b39827b457: User stated: Test every solver against at least three stations.
+mem_3a3d3bc2a0b6e7b6897f3456df45e00b: User stated: Keep the changelog in the file CHANGELOG.md sorted newest first.
+mem_42d36b9cca6f93de4aa7ddd42104ce60: User stated: Update docs/STYLE.md in the same commit that introduces a new convention.
+mem_4520affd7a76184d5642c12f36649a24: User stated: Store every secret in the vault and none in the repository.
+mem_48b1036816cc9b2a007ab311f3d33c10: User stated: Keep the daily export under five megabytes.
+mem_48fe9e499963268da3db1c4c9dd3cca1: User stated: Check each error message against the wording list in docs/STYLE.md.
+mem_4c56d0ca0fb96b70f18a7a099dd2d108: User stated: Reject a tide table that has fewer than nineteen constituents.
+mem_50d2d5ea7a9289e9b0be76c9e2011c11: User stated: Follow the naming section of docs/STYLE.md for every public function.
+mem_55326cfed271d867a3eff83916b392b7: User stated: Avoid red and green together in any chart.
+mem_57b2341cbba00e650c2c61140bc1dad9: User stated: Record each benchmark with the commit it ran on.
+mem_5cefad13625a16f0e15cc133695c5c39: User stated: Never import from engine/internal outside the engine directory.
+mem_606594d92afe8c3b0f9c5d68dc3fa5f0: User stated: Refresh fixtures/tides from the harbour office export each quarter.
+mem_632e185931247e4c276549ac251056b6: User stated: Review every schema change with a second engineer.
+mem_658f3fde407f940900c075529ec21ae0: User stated: Validate every station code at the edge of the service.
+mem_79f2befd6b3371f377efe89f6d1fd82b: User stated: Use ./tools/check.sh --all as the gate in the release checklist.
+mem_82a71f3b0ddb73179ae28fed62f7b9fe: User stated: Close every file handle in a finally block.
+mem_83fd746c1e5c1d339abc10e9452dbb8a: User stated: Use the logger named kelp for every warning.
+mem_84a1cbdb193927990fee696ed93b3cde: User stated: Name every test after the behaviour it checks.
+mem_8512bee8529902b1ff054d7b7cc8ec69: User stated: Return an empty list and never null from a query.
+mem_85b5d0bbd41d50d0142fd6b9d4061dbe: User stated: Pin each dependency to an exact version.
+mem_8715ae6da1a13b798b1c9cfc18f370b0: User stated: Paste the last ten lines of ./tools/check.sh --all into each pull request.
+mem_89f4325227615c7c820cf9f65a92e5ae: User stated: Round every lunar phase to the nearest minute.
+mem_8ac8ddac8a33617c1c2f9fa15c323532: User stated: Keep the worker pool at twelve threads.
+mem_8d00d6bdec44e96be65c873910f09a32: User stated: Translate every user facing message through the catalog file messages.toml.
+mem_92ded0594c064cd3ba6a9ca7babd3700: User stated: Print every tide height in metres with three decimals.
+mem_93148daa10c744231f796029c3cca8c3: User stated: Send the weekly report to the list tides-digest.
+mem_95d08e323cf26e5c71ef55686f6bb0b9: User stated: Use the port 7420 for the local tide service.
+mem_999977e10703260831879ab07ffe8e20: User stated: Sign every release tag with the team key.
+mem_9e9553da67b108de31c99fd7f94bbc38: User stated: Give each background job a timeout of ninety seconds.
+mem_9f30aca48d5b22dcc711175157ab7b7c: User stated: Keep every tide solver under the directory engine/solvers.
+mem_aa7cc27b29513133c1c2543ca3a28ce4: User stated: Write the release notes before the tag is cut.
+mem_aaf38eed876d26582f9ae53235c91e00: User stated: Label each chart axis with its unit.
+mem_b788d44d3446a6c3123dc82a58f57ad5: User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+mem_bb0a091a323b782153dc8a8459664479: User stated: Keep the README quick start under twenty lines.
+mem_c7e62d777aff695fe1a68593777fde1c: User stated: Keep the public API of the solver free of global state.
+mem_cb71cc11eec091febe7253871a40c70f: User stated: Deploy to the staging harbour before the production harbour.
+mem_cba7e5dab322beeff5182e7e9a74bf42: User stated: Use the branch name prefix tide/ for feature work.
+mem_cc843e08ca4a50b2444fe5cd9fbfa045: User stated: Put each new harmonic table into engine/tables as a CSV file.
+mem_d244d6055866e6a44ffe76e61cd6fddd: User stated: Write each commit message in the present tense.
+mem_d33a6983d43c35a65ef554137892358e: User stated: Store every recorded tide fixture under fixtures/tides.
+mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b: User stated: Compare solver output against fixtures/tides/golden before a release.
+mem_d93b4f5eceaeafd3711dd30dbf8d1113: User stated: Add a unit test beside every module in engine/solvers.
+mem_d9f88f8929f122438ac566ecaaddbc6d: User stated: Give each station a five letter code in capitals.
+mem_e99f1d24c161d598e5b7cffbcd9238cb: User stated: Keep the solver free of network calls.
+mem_f45fe8e467018210a112de638889b9e6: User stated: Treat a missing constituent as an error and never as zero.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

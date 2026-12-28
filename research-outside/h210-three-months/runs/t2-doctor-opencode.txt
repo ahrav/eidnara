@@ -1,0 +1,45 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 f06995e9e569a513c57ecfddcf1ca258a8c316d83984ac9eb2c138f8c5856ee6)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h210.VqGLvf/h/.config/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h210.VqGLvf/h/.config/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h210.VqGLvf/inst/node_modules/@eidnara/opencode)
+│
+●  Project: /data/tsw/tmp/h210.VqGLvf/work/saltmarsh. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+◆  PASS No conflicts detected (compaction, DCP, OMO hooks)
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h210.VqGLvf/inst/node_modules/@eidnara/opencode)
+│
+●  Log file: /data/tsw/tmp/h210.VqGLvf/t/eidnara-1001/opencode/eidnara.log (107 KB)
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+
+│
+│  Summary: PASS 11 / WARN 0 / FAIL 0
+│
+└  Everything looks good! ✨
+

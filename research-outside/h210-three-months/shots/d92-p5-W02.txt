@@ -1,0 +1,38 @@
+
+ Write the note: The release is planned for this Friday, 2 October.
+
+ eidnara_note action="write" content="The release is planned for this Friday, 2 October."
+ Saved session note #3.
+
+ Understood. (scripted answer 56)
+
+ Keep this to-do list: Convert the rest of engine/tables/klm.csv; Run ./tools/check.sh --all and fix what it reports; Update docs/STYLE.md with the table
+ naming rule; Tag the release on Friday
+
+ Todos — 4 active
+ ◐ #t1 Convert the rest of engine/tables/klm.csv
+ ○ #t2 Run ./tools/check.sh --all and fix what it reports
+ ○ #t3 Update docs/STYLE.md with the table naming rule
+ ○ #t4 Tag the release on Friday
+
+ Understood. (scripted answer 58)
+
+ Keep the station ZQ01 in the northern group.
+
+ Understood. (scripted answer 59)
+
+ Keep the station ZQ02 in the northern group.
+
+ Understood. (scripted answer 60)
+
+● Todos — 0/4 completed · 1 in progress · 3 pending
+├─ ◐ #t1 Convert the rest of engine/tables/klm.csv
+├─ ○ #t2 Run ./tools/check.sh --all and fix what it reports
+├─ ○ #t3 Update docs/STYLE.md with the table naming rule
+└─ ○ #t4 Tag the release on Friday
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑36k ↓120 $0.040 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: pending

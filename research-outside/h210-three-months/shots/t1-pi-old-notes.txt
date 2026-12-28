@@ -1,0 +1,39 @@
+ Keep the station ZQ29 in the northern group.
+
+ Understood. (scripted answer 87)
+
+ Keep the station ZQ30 in the northern group.
+
+ Understood. (scripted answer 88)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ No todos yet.
+
+ Where were we? Go on with the next step of the list.
+
+ Understood. (scripted answer 98)
+
+ Which rules hold for the tide tables now?
+
+ Understood. (scripted answer 111)
+
+ Show your notes.
+
+ eidnara_note action="read"
+ ## Session Notes
+
+ - **#3**: The release is planned for this Friday, 2 October.
+ - **#2**: Ask Mirela whether the golden file under fixtures/tides/golden covers leap seconds.
+ - **#1**: Harmonic table for station KLMAA is half converted; rows 1 to 400 are done in engine/tables/klm.csv.
+
+ To dismiss a stale note: eidnara_note(action="dismiss", note_id=N)
+
+ Understood. (scripted answer 115)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑132k ↓440 $0.148 1.5%/200k (auto)                                                                          us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

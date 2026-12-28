@@ -1,0 +1,19 @@
+# what ran out: read-only queries on the Kernel store at 2026-12-28T19:44:28Z
+## source records (evidence_meta, retention_class harness_capture) by the commit that retired them
+# invalidated_commit_seq | producer | recorded_at | cause | rows
+||||122
+98|eidnara-kernel/harness-capture-expiry|2026-08-30 19:02:10|harness capture retention expired|9
+110|eidnara-kernel/harness-capture-expiry|2026-09-19 19:02:45|harness capture retention expired|6
+290|eidnara-kernel/harness-capture-expiry|2026-12-28 19:10:18|harness capture retention expired|48
+292|eidnara-kernel/harness-capture-expiry|2026-12-28 19:10:23|harness capture retention expired|37
+293|eidnara-kernel/harness-capture-expiry|2026-12-28 19:10:28|harness capture retention expired|4
+## source records made before commit 291 (the first expiry of the return): total | retired
+165|104
+## serving records (use_outcomes) by the commit that retired them
+||||16
+99|eidnara-kernel/use-outcome-expiry|2026-08-30 19:02:10|use outcome retention expired|1
+111|eidnara-kernel/use-outcome-expiry|2026-09-19 19:02:45|use outcome retention expired|2
+291|eidnara-kernel/use-outcome-expiry|2026-12-28 19:10:18|use outcome retention expired|14
+## artifact files under context/kernel/artifacts: 457 (301 when I left)
+## rejected approaches: decisions whose payload holds 'Rejected strategy'
+decision_id object_id proposition_id scope_id anchor_id evidence_id decision_kind decision_payload created_commit_seq invalidated_commit_seq superseded_by sensitivity_class 

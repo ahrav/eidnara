@@ -1,0 +1,41 @@
+  quarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out
+  when you state them again.
+  For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not
+  into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.
+  mark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.
+  --evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git
+  object id.
+  Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the
+  daemon has memory off for this project), class_over_declared, operation_key_reused.
+  The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_192c530d42fca5e308f02c808de8eb54
+  Receipt #335.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_79f2befd6b3371f377efe89f6d1fd82b
+  Receipt #336.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_8715ae6da1a13b798b1c9cfc18f370b0
+  Receipt #337.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_1dcdef623f4cdaa8ab8d7af8b3e3820e
+  Receipt #338.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑21k ↓70 $0.023 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

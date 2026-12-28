@@ -1,0 +1,45 @@
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  111 memories of /data/tsw/tmp/h210.VqGLvf/work/saltmarsh, page 1 of 23.
+
+  - mem_50301ab835e26889f65b7eda2ee79d3b
+    block: User stated: Run make verify before every commit.
+  - mem_adb9fee87b7df9303414df815b7b58cb
+    block: User stated: Paste the last ten lines of make verify into each pull request.
+  - mem_be2eb9f870456dd609e7970161a3c44b
+    block: User stated: Use make verify as the gate in the release checklist.
+  - mem_540e01b8720287f421caa285bf7d64c2
+    block: User stated: Compare solver output against testdata/tides/golden before a release.
+  - mem_c8db2ed280fc4bd6b259afac32e58357
+    block: User stated: Wrap prose at the width that .tidefmt.toml gives.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ What is this folder for?
+
+ Understood. (scripted answer 130)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

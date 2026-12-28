@@ -1,0 +1,26 @@
+# lab 2 copy d, 2026-12-28T19:57:41Z: the list and two marks from a shell, in Pi's print mode
+$ pi -p --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 '/eidnara-memory-mark list'
+## Eidnara Memory
+
+8 memories of /data/tsw/tmp/h210.VqGLvf/work2/kelp, page 1 of 2.
+
+- mem_25f14875c9fffbd4f781187d7171eff8
+  block: User stated: Archive the kelp surveys every spring.
+- mem_01d4d91f0efe3c9e30d793348b0b6cd8
+  block: User stated: Round each kelp depth to half a metre.
+- mem_475c2bdc55ad380547824407ed022b66
+  block: User stated: Send the kelp report on Mondays.
+- mem_27f2ae7795cb6f91e6e6f30fa2824a5c
+  block: User stated: Name each kelp plot after its buoy.
+- mem_be6402b083d4f40fb0768cb0bcef4d31
+  block: User stated: Store each kelp photo as a PNG file.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+exit status 0

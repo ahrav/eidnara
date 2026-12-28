@@ -1,0 +1,47 @@
+
+ Keep the station ZQ24 in the northern group.
+
+ Understood. (scripted answer 82)
+
+ Keep the station ZQ25 in the northern group.
+
+ Understood. (scripted answer 83)        ╭────────────────────────────────────────────────────────────────────────────╮
+                                         │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                         │                                                                            │
+ Keep the station ZQ26 in the northern gr│ Context  2.0% · 3K / 150K tokens                                           │
+                                         │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                         │ Hygiene 0.0% · 0 / 20 tok · held until baseline refresh                    │
+ Understood. (scripted answer 84)        │ ██████████████████████████████████████████████████████████████████████████ │
+                                         │ System   498 (16.6%)                                                       │
+                                         │ HistorySegments (0)   5 (0.2%)                                             │
+ Keep the station ZQ27 in the northern gr│ Tool Defs   2.5K (83.2%)                                                   │
+                                         │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                         │                                                                            │
+ Understood. (scripted answer 85)        │ Counts: 0 history_segments · memories 90                                   │
+                                         │ Memory of /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                         │
+                                         │ This checkout was made today. Memory is kept by path: anything that was    │
+ Keep the station ZQ28 in the northern gr│ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                         │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                         │ out of the block.                                                          │
+ Understood. (scripted answer 86)        │ HistorySummarizer: idle                                                    │
+                                         │ Pending drops: 0                                                           │
+                                         │ AWS credentials: environment ready                                         │
+ Keep the station ZQ29 in the northern gr│ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                         │                                                                            │
+                                         │ Context                                                                    │
+ Understood. (scripted answer 87)        │ Execute threshold 65%                                                      │
+                                         │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                         │ History compression budget ~14.6K tok (0% used)                            │
+ Keep the station ZQ30 in the northern gr│                                                                            │
+                                         │ Press Escape to close                                                      │
+                                         ╰────────────────────────────────────────────────────────────────────────────╯
+ Understood. (scripted answer 88)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑120k ↓400 $0.134 1.5%/200k (auto)                                                                          us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%)

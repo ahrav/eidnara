@@ -1,0 +1,30 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  111 memories of /data/tsw/tmp/h210.VqGLvf/work/saltmarsh, page 1 of 23.
+
+  - mem_50301ab835e26889f65b7eda2ee79d3b
+    block: User stated: Run make verify before every commit.
+  - mem_adb9fee87b7df9303414df815b7b58cb
+    block: User stated: Paste the last ten lines of make verify into each pull request.
+  - mem_be2eb9f870456dd609e7970161a3c44b
+    block: User stated: Use make verify as the gate in the release checklist.
+  - mem_540e01b8720287f421caa285bf7d64c2
+    block: User stated: Compare solver output against testdata/tides/golden before a release.
+  - mem_c8db2ed280fc4bd6b259afac32e58357
+    block: User stated: Wrap prose at the width that .tidefmt.toml gives.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh
+0.0%/200k (auto)                                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

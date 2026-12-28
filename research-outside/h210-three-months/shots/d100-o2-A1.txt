@@ -1,0 +1,50 @@
+  ┃
+  ┃  Keep the worker pool at twelve threads.                                                                            Saltmarsh notes
+  ┃
+                                                                                                                        Context
+     Understood. (scripted answer 30)                                                                                   3,010 tokens
+                                                                                                                        2% used
+     ▣  Build · Claude Haiku 4.5 (US) · 77ms                                                                            $0.03 spent
+
+  ┃
+  ┃  Archive raw harbour exports for five years.                                                                          ▼ Eidnara                   v0.1.0
+  ┃
+                                                                                                                         2.0% / 65%                3K / 150K
+     Understood. (scripted answer 31)
+                                                                                                                         HistorySegments              9 (0%)
+     ▣  Build · Claude Haiku 4.5 (US) · 81ms                                                                             Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+  ┃                                                                                                                      conversation, not measured apart.
+  ┃  Send the weekly report to the list tides-digest.                                                                    Hygiene excludes reasoning.
+  ┃                                                                                                                      Hygiene          0.0% · 0 / 180 tok
+
+     Understood. (scripted answer 33)                                                                                    HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms
+                                                                                                                         Memory
+  ┃                                                                                                                      Memories      61, 1 by search alone
+  ┃  Read the station list from engine/stations.toml at startup.                                                         Count of  …10.VqGLvf/work/saltmarsh
+  ┃
+                                                                                                                         Stats
+     Understood. (scripted answer 34)                                                                                    Total tokens                     3K
+
+     ▣  Build · Claude Haiku 4.5 (US) · 81ms
+                                                                                                                        LSP
+  ┃                                                                                                                     LSPs are disabled
+  ┃  Record the rejected approach: the tide solver is slow | cache solver results in a global dictionary | heights
+  ┃  went stale after a table reload
+  ┃
+
+     ⚙ eidnara_memory [action=create, category=REJECTED_APPROACH]
+
+     Understood. (scripted answer 37)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 166ms
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       saltmarsh:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                                       3.0K (2%) · $0.03  ctrl+p commands    • OpenCode 1.19.6
+

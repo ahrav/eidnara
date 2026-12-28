@@ -1,0 +1,44 @@
+
+  ┃                                                                                                                     Saltmarsh notes
+  ┃  Number each migration with four digits. Close every file handle in a finally block. Give each background job a
+  ┃  timeout of thirty seconds.                                                                                         Context
+  ┃                                                                                                                     3,010 tokens
+                                                                                                                        2% used
+     Understood. (scripted answer 11)                                                                                   $0.01 spent
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.9s
+                                                                                                                          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  Cache a station lookup for at most one hour. Keep the changelog in the file CHANGELOG.md sorted newest first.       2.0% / 65%                3K / 150K
+  ┃  Write each commit message in the present tense.
+  ┃                                                                                                                      HistorySegments              9 (0%)
+                                                                                                                         Everything else*          3K (100%)
+     Understood. (scripted answer 12)                                                                                    * System prompt, tools, memory and
+                                                                                                                         conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 89ms                                                                             Hygiene excludes reasoning.
+                                                                                                                         Hygiene           0.0% · 0 / 67 tok
+  ┃
+  ┃  Prefer integer arithmetic in millimetres for tide heights inside the solver. Return an empty list and never         HistorySummarizer              idle
+  ┃  null from a query. Validate every station code at the edge of the service.                                          HistorySegments                   0
+  ┃
+                                                                                                                         Memory
+     Understood. (scripted answer 13)                                                                                    Memories                         42
+                                                                                                                         Count of  …10.VqGLvf/work/saltmarsh
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+                                                                                                                         Stats
+  ┃                                                                                                                      Total tokens                     3K
+  ┃  Keep the daily export under two megabytes. Store every secret in the vault and none in the repository. Label
+  ┃  each chart axis with its unit.
+  ┃                                                                                                                     LSP
+                                                                                                                        LSPs are disabled
+     Understood. (scripted answer 14)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 72ms
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       saltmarsh:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                                       3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+

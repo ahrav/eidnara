@@ -1,0 +1,43 @@
+§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 10 results for "rejected approach tide solver slow":
+
+[1] [memory] score=0.40 id=mem_b788d44d3446a6c3123dc82a58f57ad5 category=PROJECT_RULES match=lexical
+User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:cb8fbf02c664bb2f1b083084b55748d373dbcc62dc70a79d6c2a2f404e41377a"],"message":"msg_fc3d98ddf001c1m0sXKjwLxzPI","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Prefer integer arithmetic in millimetres for tide heights inside the solver.","session":"ses_03c26db4dffeJljddBUSAfyvck","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.40 id=mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b category=PROJECT_RULES match=lexical
+User stated: Compare solver output against fixtures/tides/golden before a release.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:0844a80a2bceba549ee395f56d5a835c698365f7e9dfb6629f6beed3b5f9b343"],"message":"5fade27f","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Compare solver output against fixtures/tides/golden before a release.","session":"019fb98a-739d-734d-a8f6-0784f343ad58","source":"memory_capture","speaker":"user"}
+
+[3] [memory] score=0.40 id=mem_9f30aca48d5b22dcc711175157ab7b7c category=PROJECT_RULES match=lexical
+User stated: Keep every tide solver under the directory engine/solvers.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:c6d9aa465b1307ccc474dee264ea0028224186780aff0f39fc969a5162c772fe"],"message":"130e5587","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep every tide solver under the directory engine/solvers.","session":"019fb98a-739d-734d-a8f6-0784f343ad58","source":"memory_capture","speaker":"user"}
+
+[4] [memory] score=0.20 id=mem_93148daa10c744231f796029c3cca8c3 category=PROJECT_RULES match=lexical
+User stated: Send the weekly report to the list tides-digest.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:28ed943d909e0267e75ecb15cf8c2c54acd5638e97f6cf149d265c0aee27e147"],"message":"msg_0bb0cbff7001PhxshwOGiDEztl","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Send the weekly report to the list tides-digest.","session":"ses_f44f369d4ffefkj3pUD8nxZWWl","source":"memory_capture","speaker":"user"}
+
+[5] [memory] score=0.20 id=mem_95d08e323cf26e5c71ef55686f6bb0b9 category=PROJECT_RULES match=lexical
+User stated: Use the port 7420 for the local tide service.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:2d62233bcb2f90076adc5e6478a6494c3513bbe7b183b5e64b56af095a9b734d"],"message":"msg_0bb0ca948001trPrPfkstwNhIG","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Use the port 7420 for the local tide service.","session":"ses_f44f369d4ffefkj3pUD8nxZWWl","source":"memory_capture","speaker":"user"}
+
+[6] [memory] score=0.20 id=mem_38125d4d5b54bd8137c2a8b39827b457 category=PROJECT_RULES match=lexical
+User stated: Test every solver against at least three stations.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:69978f19c59001a42460d48b239775080dd0b0c6488a57f591d291a125381598"],"message":"msg_0bb0ca2e90016zSogHNr2xUupP","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Test every solver against at least three stations.","session":"ses_f44f369d4ffefkj3pUD8nxZWWl","source":"memory_capture","speaker":"user"}
+
+[7] [memory] score=0.20 id=mem_cba7e5dab322beeff5182e7e9a74bf42 category=PROJECT_RULES match=lexical
+User stated: Use the branch name prefix tide/ for feature work.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:69978f19c59001a42460d48b239775080dd0b0c6488a57f591d291a125381598"],"message":"msg_0bb0ca2e90016zSogHNr2xUupP","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Use the branch name prefix tide/ for feature work.","session":"ses_f44f369d4ffefkj3pUD8nxZWWl","source":"memory_capture","speaker":"user"}
+
+[8] [memory] score=0.20 id=mem_e99f1d24c161d598e5b7cffbcd9238cb category=PROJECT_RULES match=lexical
+User stated: Keep the solver free of network calls.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:7f644209ef6c85de12ccbbd2dc4b3375f4ede6fcc375af46a130f873a2894c23"],"message":"msg_0bb0c9639001zsYRHseXRbUEuI","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep the solver free of network calls.","session":"ses_f44f369d4ffefkj3pUD8nxZWWl","source":"memory_capture","speaker":"user"}
+
+[9] [memory] score=0.20 id=mem_92ded0594c064cd3ba6a9ca7babd3700 category=PROJECT_RULES match=lexical
+User stated: Print every tide height in metres with three decimals.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:0255c8bdbb2fcdd40ecde7e1277c556d45b0675d8db0f6a36f8082c12a53f540"],"message":"1c40c905","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Print every tide height in metres with three decimals.","session":"01a0540c-895a-72e7-be76-7194b3548a31","source":"memory_capture","speaker":"user"}
+
+[10] [memory] score=0.20 id=mem_4c56d0ca0fb96b70f18a7a099dd2d108 category=PROJECT_RULES match=lexical
+User stated: Reject a tide table that has fewer than nineteen constituents.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:b2800efb66b18139f64a920c45cacb9f667aa5eee342b69f443d7221890d0d8e"],"message":"fd64213e","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Reject a tide table that has fewer than nineteen constituents.","session":"019fb98a-739d-734d-a8f6-0784f343ad58","source":"memory_capture","speaker":"user"}

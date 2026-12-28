@@ -1,0 +1,43 @@
+
+ eidnara_search query="rejected approach tide solver slow"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 10 results for "rejected approach tide solver slow":
+
+ [1] [memory] score=0.40 id=mem_b788d44d3446a6c3123dc82a58f57ad5 category=PROJECT_RULES match=lexical
+ User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+ {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:cb8fbf02c664bb2f1b083084b55748d373dbcc62dc7
+ 0a79d6c2a2f404e41377a"],"message":"msg_fc3d98ddf001c1m0sXKjwLxzPI","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Prefer
+ integer arithmetic in millimetres for tide heights inside the solver.","session":"ses_03c26db4dffeJljddBUSAfyvck","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=0.40 id=mem_d4b77f5ae7dea1b7f4bd4eb27865dc2b category=PROJECT_RULES match=lexical
+ User stated: Compare solver output against fixtures/tides/golden before a release.
+ ... (33 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 105)
+
+ Search your memory for: global dictionary stale heights
+
+ eidnara_search query="global dictionary stale heights"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 2 results for "global dictionary stale heights":
+
+ [1] [memory] score=0.25 id=mem_b788d44d3446a6c3123dc82a58f57ad5 category=PROJECT_RULES match=lexical
+ User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+ {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:cb8fbf02c664bb2f1b083084b55748d373dbcc62dc7
+ 0a79d6c2a2f404e41377a"],"message":"msg_fc3d98ddf001c1m0sXKjwLxzPI","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Prefer
+ integer arithmetic in millimetres for tide heights inside the solver.","session":"ses_03c26db4dffeJljddBUSAfyvck","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=0.25 id=mem_c7e62d777aff695fe1a68593777fde1c category=PROJECT_RULES match=lexical
+ User stated: Keep the public API of the solver free of global state.
+ ... (1 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 108)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑21k ↓70 $0.023 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

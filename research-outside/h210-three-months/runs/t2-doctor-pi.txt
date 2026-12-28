@@ -1,0 +1,43 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /home/tsw/.local/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them
+│
+◆  PASS Pi runs on Node.js 24.24.0, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f06995e9e569a513c57ecfddcf1ca258a8c316d83984ac9eb2c138f8c5856ee6)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h210.VqGLvf/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h210.VqGLvf/inst/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h210.VqGLvf/h/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h210.VqGLvf/work/saltmarsh/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h210.VqGLvf/work/saltmarsh. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h210.VqGLvf/t/eidnara-1001/pi/eidnara.log (199 KB)
+│
+●  INFO Last plugin log line: [2026-12-28T19:13:02.830Z] [eidnara][01a2be11-ac71-703e-b409-78da2356306d] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":31,"daemon_ms":21,"messages":5}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+
+│
+│  Summary: PASS 10 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+

@@ -1,0 +1,10 @@
+# V-a2, lab 2 copy a, 2026-12-28T19:50:52Z: print mode, the drop, beside the daemon started by hand
+$ pi -p --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 '/eidnara-memory-mark drop-waiting --yes'
+## Eidnara Memory: Dropped
+
+12 messages of this project in Pi ("/data/tsw/tmp/h210.VqGLvf/work2/kelp") dropped. A long one counts as several. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.
+
+A message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.
+
+Pi still has its sessions: one that you open again sends its history to the model that you then use.
+exit status 0

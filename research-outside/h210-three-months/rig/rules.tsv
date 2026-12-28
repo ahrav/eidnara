@@ -1,0 +1,133 @@
+E1	Keep every tide solver under the directory engine/solvers.
+E2	Put each new harmonic table into engine/tables as a CSV file.
+E3	Never import from engine/internal outside the engine directory.
+E4	Add a unit test beside every module in engine/solvers.
+E5	Regenerate engine/tables/index.json after a table changes.
+E6	Read the station list from engine/stations.yaml at startup.
+F1	Store every recorded tide fixture under fixtures/tides.
+F2	Name each file in fixtures/tides after its station code.
+F3	Refresh fixtures/tides from the harbour office export each quarter.
+F4	Compare solver output against fixtures/tides/golden before a release.
+S1	Follow the naming section of docs/STYLE.md for every public function.
+S2	Wrap prose at the width that docs/STYLE.md gives.
+S3	Check each error message against the wording list in docs/STYLE.md.
+S4	Link docs/STYLE.md from every new package README.
+S5	Update docs/STYLE.md in the same commit that introduces a new convention.
+C1	Run ./tools/check.sh --all before every commit.
+C2	Use ./tools/check.sh --all as the gate in the release checklist.
+C3	Paste the last ten lines of ./tools/check.sh --all into each pull request.
+T01	Print every tide height in metres with two decimals.
+T02	Write every timestamp in UTC with a trailing Z.
+T03	Give each station a five letter code in capitals.
+T04	Keep the public API of the solver free of global state.
+T05	Name every test after the behaviour it checks.
+T06	Use the logger named brine for every warning.
+T07	Reject a tide table that has fewer than nineteen constituents.
+T08	Round every lunar phase to the nearest minute.
+T09	Fail the build when a CSV table has a blank row.
+T10	Document every command line flag in the file docs/FLAGS.md.
+T11	Keep each pull request under four hundred changed lines.
+T12	Sign every release tag with the team key.
+T13	Number each migration with four digits.
+T14	Close every file handle in a finally block.
+T15	Give each background job a timeout of thirty seconds.
+T16	Cache a station lookup for at most one hour.
+T17	Keep the changelog in the file CHANGELOG.md sorted newest first.
+T18	Write each commit message in the present tense.
+T19	Prefer integer arithmetic in millimetres for tide heights inside the solver.
+T20	Return an empty list and never null from a query.
+T21	Validate every station code at the edge of the service.
+T22	Keep the daily export under two megabytes.
+T23	Store every secret in the vault and none in the repository.
+T24	Label each chart axis with its unit.
+T25	Avoid red and green together in any chart.
+T26	Start every shell script with the line set -eu.
+T27	Pin each dependency to an exact version.
+T28	Review every schema change with a second engineer.
+T29	Keep the README quick start under twenty lines.
+T30	Use the port 7314 for the local tide service.
+T31	Treat a missing constituent as an error and never as zero.
+T32	Translate every user facing message through the catalog file messages.toml.
+T33	Record each benchmark with the commit it ran on.
+T34	Deploy to the staging harbour before the production harbour.
+T35	Keep the worker pool at eight threads.
+T36	Archive raw harbour exports for two years.
+T37	Mark every experimental flag with the prefix x-.
+T38	Send the weekly report to the list tides-weekly.
+T39	Write the release notes before the tag is cut.
+T40	Keep the solver free of network calls.
+T41	Test every solver against at least three stations.
+T42	Use the branch name prefix tide/ for feature work.
+K01	Print every tide height in metres with three decimals.	metres with two decimals
+K02	Use the logger named kelp for every warning.	logger named brine
+K03	Keep each pull request under six hundred changed lines.	under four hundred
+K04	Give each background job a timeout of ninety seconds.	timeout of thirty seconds
+K05	Keep the daily export under five megabytes.	under two megabytes
+K06	Use the port 7420 for the local tide service.	port 7314
+K07	Keep the worker pool at twelve threads.	pool at eight threads
+K08	Archive raw harbour exports for five years.	exports for two years
+K09	Send the weekly report to the list tides-digest.	list tides-weekly
+K10	Read the station list from engine/stations.toml at startup.	engine/stations.yaml
+W01	Keep the station ZQ01 in the northern group.
+W02	Keep the station ZQ02 in the northern group.
+W03	Keep the station ZQ03 in the northern group.
+W04	Keep the station ZQ04 in the northern group.
+W05	Keep the station ZQ05 in the northern group.
+W06	Keep the station ZQ06 in the northern group.
+W07	Keep the station ZQ07 in the northern group.
+W08	Keep the station ZQ08 in the northern group.
+W09	Keep the station ZQ09 in the northern group.
+W10	Keep the station ZQ10 in the northern group.
+W11	Keep the station ZQ11 in the northern group.
+W12	Keep the station ZQ12 in the northern group.
+W13	Keep the station ZQ13 in the northern group.
+W14	Keep the station ZQ14 in the northern group.
+W15	Keep the station ZQ15 in the northern group.
+W16	Keep the station ZQ16 in the northern group.
+W17	Keep the station ZQ17 in the northern group.
+W18	Keep the station ZQ18 in the northern group.
+W19	Keep the station ZQ19 in the northern group.
+W20	Keep the station ZQ20 in the northern group.
+W21	Keep the station ZQ21 in the northern group.
+W22	Keep the station ZQ22 in the northern group.
+W23	Keep the station ZQ23 in the northern group.
+W24	Keep the station ZQ24 in the northern group.
+W25	Keep the station ZQ25 in the northern group.
+W26	Keep the station ZQ26 in the northern group.
+W27	Keep the station ZQ27 in the northern group.
+W28	Keep the station ZQ28 in the northern group.
+W29	Keep the station ZQ29 in the northern group.
+W30	Keep the station ZQ30 in the northern group.
+W31	Keep the station ZQ31 in the northern group.
+W32	Keep the station ZQ32 in the northern group.
+W33	Keep the station ZQ33 in the northern group.
+W34	Keep the station ZQ34 in the northern group.
+W35	Keep the station ZQ35 in the northern group.
+W36	Keep the station ZQ36 in the northern group.
+W37	Keep the station ZQ37 in the northern group.
+W38	Keep the station ZQ38 in the northern group.
+W39	Keep the station ZQ39 in the northern group.
+W40	Keep the station ZQ40 in the northern group.
+N01	Keep every tide solver under the directory solver-core/solvers.
+N02	Put each new harmonic table into solver-core/tables as a CSV file.
+N03	Never import from solver-core/internal outside the solver-core directory.
+N04	Add a unit test beside every module in solver-core/solvers.
+N05	Regenerate solver-core/tables/index.json after a table changes.
+N06	Read the station list from solver-core/stations.toml at startup.
+N07	Store every recorded tide fixture under testdata/tides.
+N08	Name each file in testdata/tides after its station code.
+N09	Refresh testdata/tides from the harbour office export each quarter.
+N10	Compare solver output against testdata/tides/golden before a release.
+N11	Take the naming of every public function from the file .tidefmt.toml.
+N12	Wrap prose at the width that .tidefmt.toml gives.
+N13	Run make verify before every commit.
+N14	Use make verify as the gate in the release checklist.
+N15	Paste the last ten lines of make verify into each pull request.
+X01	Keep the kelp beds on the eastern map.
+X02	Tag each kelp survey with its tide.
+X03	Count the kelp fronds in tens.
+X04	Store each kelp photo as a PNG file.
+X05	Name each kelp plot after its buoy.
+X06	Send the kelp report on Mondays.
+X07	Round each kelp depth to half a metre.
+X08	Archive the kelp surveys every spring.

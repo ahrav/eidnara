@@ -1,0 +1,11 @@
+# lab 2 copy d: $ for id in mem_25f14875c9fffbd4f781187d7171eff8 mem_01d4d91f0efe3c9e30d793348b0b6cd8 ; do pi -p --model … "/eidnara-memory-mark mark_stale $id --yes"; done
+## Eidnara Memory: Applied
+
+Disposition active -> stale, by mark_stale on mem_25f14875c9fffbd4f781187d7171eff8
+Receipt #31.
+exit status 0
+## Eidnara Memory: Applied
+
+Disposition active -> stale, by mark_stale on mem_01d4d91f0efe3c9e30d793348b0b6cd8
+Receipt #32.
+exit status 0

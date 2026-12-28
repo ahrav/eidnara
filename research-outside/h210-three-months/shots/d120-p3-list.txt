@@ -1,0 +1,40 @@
+ Understood. (scripted answer 21)
+
+ Use the logger named kelp for every warning.
+
+ Understood. (scripted answer 22)
+
+ Keep each pull request under six hundred changed lines.
+
+ Understood. (scripted answer 23)
+
+ Give each background job a timeout of ninety seconds.
+
+ Understood. (scripted answer 24)
+
+ Keep the daily export under five megabytes.
+
+ Understood. (scripted answer 25)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 of 56 memories of /data/tsw/tmp/h210.VqGLvf/work/saltmarsh with "tide height".
+
+  - mem_92ded0594c064cd3ba6a9ca7babd3700
+    block: User stated: Print every tide height in metres with three decimals.
+  - mem_b788d44d3446a6c3123dc82a58f57ad5
+    block: User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑21k ↓70 $0.023 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

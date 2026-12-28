@@ -1,0 +1,11 @@
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "global dictionary stale heights":
+
+[1] [memory] score=0.25 id=mem_b788d44d3446a6c3123dc82a58f57ad5 category=PROJECT_RULES match=lexical
+User stated: Prefer integer arithmetic in millimetres for tide heights inside the solver.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:cb8fbf02c664bb2f1b083084b55748d373dbcc62dc70a79d6c2a2f404e41377a"],"message":"msg_fc3d98ddf001c1m0sXKjwLxzPI","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Prefer integer arithmetic in millimetres for tide heights inside the solver.","session":"ses_03c26db4dffeJljddBUSAfyvck","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.25 id=mem_c7e62d777aff695fe1a68593777fde1c category=PROJECT_RULES match=lexical
+User stated: Keep the public API of the solver free of global state.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:dadda394a322cef72644b858581a7418f639593c827efaf21fc7d123742d6786"],"message":"d7771388","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep the public API of the solver free of global state.","session":"019fb98a-739d-734d-a8f6-0784f343ad58","source":"memory_capture","speaker":"user"}

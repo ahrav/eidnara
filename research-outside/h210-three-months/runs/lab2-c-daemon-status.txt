@@ -1,0 +1,1 @@
+Capture queue: waiting 0, leased 0, retrying 4, paused 12 (next pause ends 5 h after the sample), prepared 0; oldest 92 d; sampled 7 s ago

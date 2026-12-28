@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                     Saltmarsh notes
+  ┃  Keep this to-do list: Port the fixture fixtures/tides/KLMAA.csv to the new export format; Ask Mirela about
+  ┃  leap seconds in fixtures/tides/golden; Run ./tools/check.sh --all before the tag                                   Context
+  ┃                                                                                                                     3,010 tokens
+                                                                                                                        2% used
+  ┃                                                                                                                     $0.02 spent
+  ┃  # Todos
+  ┃
+  ┃  [•] Port the fixture fixtures/tides/KLMAA.csv to the new export format                                               ▼ Eidnara                   v0.1.0
+  ┃  [ ] Ask Mirela about leap seconds in fixtures/tides/golden
+  ┃  [ ] Run ./tools/check.sh --all before the tag                                                                       2.0% / 65%                3K / 150K
+  ┃
+                                                                                                                         HistorySegments              9 (0%)
+     Understood. (scripted answer 90)                                                                                    Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s                                                                             conversation, not measured apart.
+                                                                                                                         Hygiene excludes reasoning.
+  ┃                                                                                                                      Hygiene          0.0% · 0 / 271 tok
+  ┃  Write the note: The fixture fixtures/tides/KLMAA.csv is two weeks old; the harbour office sends a new export
+  ┃  on Thursday.                                                                                                        HistorySummarizer              idle
+  ┃                                                                                                                      HistorySegments                   0
+
+     ⚙ eidnara_note [action=write, content=The fixture fixtures/tides/KLMAA.csv is two weeks old; the harbour            Memory
+       office sends a new export on Thursday.]                                                                           Memories      65, 5 by search alone
+                                                                                                                         Count of  …10.VqGLvf/work/saltmarsh
+     Understood. (scripted answer 92)
+                                                                                                                         Stats
+     ▣  Build · Claude Haiku 4.5 (US) · 165ms                                                                            Total tokens                     3K
+
+  ┃
+  ┃  Keep the station ZQ31 in the northern group.                                                                       LSP
+  ┃                                                                                                                     LSPs are disabled
+
+     Understood. (scripted answer 93)                                                                                   ▼ Todo
+                                                                                                                        [•] Port the fixture fixtures/tides/
+     ▣  Build · Claude Haiku 4.5 (US) · 76ms                                                                                KLMAA.csv to the new export
+                                                                                                                            format
+                                                                                                                        [ ] Ask Mirela about leap seconds in
+                                                                                                                            fixtures/tides/golden
+                                                                                                                        [ ] Run ./tools/check.sh --all
+                                                                                                                            before the tag
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       saltmarsh:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work/saltmarsh                                       3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

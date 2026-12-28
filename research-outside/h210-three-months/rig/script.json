@@ -1,0 +1,547 @@
+{
+  "captureFails": false,
+  "rules": [
+    {
+      "id": "E1",
+      "quote": "Keep every tide solver under the directory engine/solvers."
+    },
+    {
+      "id": "E2",
+      "quote": "Put each new harmonic table into engine/tables as a CSV file."
+    },
+    {
+      "id": "E3",
+      "quote": "Never import from engine/internal outside the engine directory."
+    },
+    {
+      "id": "E4",
+      "quote": "Add a unit test beside every module in engine/solvers."
+    },
+    {
+      "id": "E5",
+      "quote": "Regenerate engine/tables/index.json after a table changes."
+    },
+    {
+      "id": "E6",
+      "quote": "Read the station list from engine/stations.yaml at startup."
+    },
+    {
+      "id": "F1",
+      "quote": "Store every recorded tide fixture under fixtures/tides."
+    },
+    {
+      "id": "F2",
+      "quote": "Name each file in fixtures/tides after its station code."
+    },
+    {
+      "id": "F3",
+      "quote": "Refresh fixtures/tides from the harbour office export each quarter."
+    },
+    {
+      "id": "F4",
+      "quote": "Compare solver output against fixtures/tides/golden before a release."
+    },
+    {
+      "id": "S1",
+      "quote": "Follow the naming section of docs/STYLE.md for every public function."
+    },
+    {
+      "id": "S2",
+      "quote": "Wrap prose at the width that docs/STYLE.md gives."
+    },
+    {
+      "id": "S3",
+      "quote": "Check each error message against the wording list in docs/STYLE.md."
+    },
+    {
+      "id": "S4",
+      "quote": "Link docs/STYLE.md from every new package README."
+    },
+    {
+      "id": "S5",
+      "quote": "Update docs/STYLE.md in the same commit that introduces a new convention."
+    },
+    {
+      "id": "C1",
+      "quote": "Run ./tools/check.sh --all before every commit."
+    },
+    {
+      "id": "C2",
+      "quote": "Use ./tools/check.sh --all as the gate in the release checklist."
+    },
+    {
+      "id": "C3",
+      "quote": "Paste the last ten lines of ./tools/check.sh --all into each pull request."
+    },
+    {
+      "id": "T01",
+      "quote": "Print every tide height in metres with two decimals."
+    },
+    {
+      "id": "T02",
+      "quote": "Write every timestamp in UTC with a trailing Z."
+    },
+    {
+      "id": "T03",
+      "quote": "Give each station a five letter code in capitals."
+    },
+    {
+      "id": "T04",
+      "quote": "Keep the public API of the solver free of global state."
+    },
+    {
+      "id": "T05",
+      "quote": "Name every test after the behaviour it checks."
+    },
+    {
+      "id": "T06",
+      "quote": "Use the logger named brine for every warning."
+    },
+    {
+      "id": "T07",
+      "quote": "Reject a tide table that has fewer than nineteen constituents."
+    },
+    {
+      "id": "T08",
+      "quote": "Round every lunar phase to the nearest minute."
+    },
+    {
+      "id": "T09",
+      "quote": "Fail the build when a CSV table has a blank row."
+    },
+    {
+      "id": "T10",
+      "quote": "Document every command line flag in the file docs/FLAGS.md."
+    },
+    {
+      "id": "T11",
+      "quote": "Keep each pull request under four hundred changed lines."
+    },
+    {
+      "id": "T12",
+      "quote": "Sign every release tag with the team key."
+    },
+    {
+      "id": "T13",
+      "quote": "Number each migration with four digits."
+    },
+    {
+      "id": "T14",
+      "quote": "Close every file handle in a finally block."
+    },
+    {
+      "id": "T15",
+      "quote": "Give each background job a timeout of thirty seconds."
+    },
+    {
+      "id": "T16",
+      "quote": "Cache a station lookup for at most one hour."
+    },
+    {
+      "id": "T17",
+      "quote": "Keep the changelog in the file CHANGELOG.md sorted newest first."
+    },
+    {
+      "id": "T18",
+      "quote": "Write each commit message in the present tense."
+    },
+    {
+      "id": "T19",
+      "quote": "Prefer integer arithmetic in millimetres for tide heights inside the solver."
+    },
+    {
+      "id": "T20",
+      "quote": "Return an empty list and never null from a query."
+    },
+    {
+      "id": "T21",
+      "quote": "Validate every station code at the edge of the service."
+    },
+    {
+      "id": "T22",
+      "quote": "Keep the daily export under two megabytes."
+    },
+    {
+      "id": "T23",
+      "quote": "Store every secret in the vault and none in the repository."
+    },
+    {
+      "id": "T24",
+      "quote": "Label each chart axis with its unit."
+    },
+    {
+      "id": "T25",
+      "quote": "Avoid red and green together in any chart."
+    },
+    {
+      "id": "T26",
+      "quote": "Start every shell script with the line set -eu."
+    },
+    {
+      "id": "T27",
+      "quote": "Pin each dependency to an exact version."
+    },
+    {
+      "id": "T28",
+      "quote": "Review every schema change with a second engineer."
+    },
+    {
+      "id": "T29",
+      "quote": "Keep the README quick start under twenty lines."
+    },
+    {
+      "id": "T30",
+      "quote": "Use the port 7314 for the local tide service."
+    },
+    {
+      "id": "T31",
+      "quote": "Treat a missing constituent as an error and never as zero."
+    },
+    {
+      "id": "T32",
+      "quote": "Translate every user facing message through the catalog file messages.toml."
+    },
+    {
+      "id": "T33",
+      "quote": "Record each benchmark with the commit it ran on."
+    },
+    {
+      "id": "T34",
+      "quote": "Deploy to the staging harbour before the production harbour."
+    },
+    {
+      "id": "T35",
+      "quote": "Keep the worker pool at eight threads."
+    },
+    {
+      "id": "T36",
+      "quote": "Archive raw harbour exports for two years."
+    },
+    {
+      "id": "T37",
+      "quote": "Mark every experimental flag with the prefix x-."
+    },
+    {
+      "id": "T38",
+      "quote": "Send the weekly report to the list tides-weekly."
+    },
+    {
+      "id": "T39",
+      "quote": "Write the release notes before the tag is cut."
+    },
+    {
+      "id": "T40",
+      "quote": "Keep the solver free of network calls."
+    },
+    {
+      "id": "T41",
+      "quote": "Test every solver against at least three stations."
+    },
+    {
+      "id": "T42",
+      "quote": "Use the branch name prefix tide/ for feature work."
+    },
+    {
+      "id": "K01",
+      "quote": "Print every tide height in metres with three decimals.",
+      "replacesKey": "metres with two decimals"
+    },
+    {
+      "id": "K02",
+      "quote": "Use the logger named kelp for every warning.",
+      "replacesKey": "logger named brine"
+    },
+    {
+      "id": "K03",
+      "quote": "Keep each pull request under six hundred changed lines.",
+      "replacesKey": "under four hundred"
+    },
+    {
+      "id": "K04",
+      "quote": "Give each background job a timeout of ninety seconds.",
+      "replacesKey": "timeout of thirty seconds"
+    },
+    {
+      "id": "K05",
+      "quote": "Keep the daily export under five megabytes.",
+      "replacesKey": "under two megabytes"
+    },
+    {
+      "id": "K06",
+      "quote": "Use the port 7420 for the local tide service.",
+      "replacesKey": "port 7314"
+    },
+    {
+      "id": "K07",
+      "quote": "Keep the worker pool at twelve threads.",
+      "replacesKey": "pool at eight threads"
+    },
+    {
+      "id": "K08",
+      "quote": "Archive raw harbour exports for five years.",
+      "replacesKey": "exports for two years"
+    },
+    {
+      "id": "K09",
+      "quote": "Send the weekly report to the list tides-digest.",
+      "replacesKey": "list tides-weekly"
+    },
+    {
+      "id": "K10",
+      "quote": "Read the station list from engine/stations.toml at startup.",
+      "replacesKey": "engine/stations.yaml"
+    },
+    {
+      "id": "W01",
+      "quote": "Keep the station ZQ01 in the northern group."
+    },
+    {
+      "id": "W02",
+      "quote": "Keep the station ZQ02 in the northern group."
+    },
+    {
+      "id": "W03",
+      "quote": "Keep the station ZQ03 in the northern group."
+    },
+    {
+      "id": "W04",
+      "quote": "Keep the station ZQ04 in the northern group."
+    },
+    {
+      "id": "W05",
+      "quote": "Keep the station ZQ05 in the northern group."
+    },
+    {
+      "id": "W06",
+      "quote": "Keep the station ZQ06 in the northern group."
+    },
+    {
+      "id": "W07",
+      "quote": "Keep the station ZQ07 in the northern group."
+    },
+    {
+      "id": "W08",
+      "quote": "Keep the station ZQ08 in the northern group."
+    },
+    {
+      "id": "W09",
+      "quote": "Keep the station ZQ09 in the northern group."
+    },
+    {
+      "id": "W10",
+      "quote": "Keep the station ZQ10 in the northern group."
+    },
+    {
+      "id": "W11",
+      "quote": "Keep the station ZQ11 in the northern group."
+    },
+    {
+      "id": "W12",
+      "quote": "Keep the station ZQ12 in the northern group."
+    },
+    {
+      "id": "W13",
+      "quote": "Keep the station ZQ13 in the northern group."
+    },
+    {
+      "id": "W14",
+      "quote": "Keep the station ZQ14 in the northern group."
+    },
+    {
+      "id": "W15",
+      "quote": "Keep the station ZQ15 in the northern group."
+    },
+    {
+      "id": "W16",
+      "quote": "Keep the station ZQ16 in the northern group."
+    },
+    {
+      "id": "W17",
+      "quote": "Keep the station ZQ17 in the northern group."
+    },
+    {
+      "id": "W18",
+      "quote": "Keep the station ZQ18 in the northern group."
+    },
+    {
+      "id": "W19",
+      "quote": "Keep the station ZQ19 in the northern group."
+    },
+    {
+      "id": "W20",
+      "quote": "Keep the station ZQ20 in the northern group."
+    },
+    {
+      "id": "W21",
+      "quote": "Keep the station ZQ21 in the northern group."
+    },
+    {
+      "id": "W22",
+      "quote": "Keep the station ZQ22 in the northern group."
+    },
+    {
+      "id": "W23",
+      "quote": "Keep the station ZQ23 in the northern group."
+    },
+    {
+      "id": "W24",
+      "quote": "Keep the station ZQ24 in the northern group."
+    },
+    {
+      "id": "W25",
+      "quote": "Keep the station ZQ25 in the northern group."
+    },
+    {
+      "id": "W26",
+      "quote": "Keep the station ZQ26 in the northern group."
+    },
+    {
+      "id": "W27",
+      "quote": "Keep the station ZQ27 in the northern group."
+    },
+    {
+      "id": "W28",
+      "quote": "Keep the station ZQ28 in the northern group."
+    },
+    {
+      "id": "W29",
+      "quote": "Keep the station ZQ29 in the northern group."
+    },
+    {
+      "id": "W30",
+      "quote": "Keep the station ZQ30 in the northern group."
+    },
+    {
+      "id": "W31",
+      "quote": "Keep the station ZQ31 in the northern group."
+    },
+    {
+      "id": "W32",
+      "quote": "Keep the station ZQ32 in the northern group."
+    },
+    {
+      "id": "W33",
+      "quote": "Keep the station ZQ33 in the northern group."
+    },
+    {
+      "id": "W34",
+      "quote": "Keep the station ZQ34 in the northern group."
+    },
+    {
+      "id": "W35",
+      "quote": "Keep the station ZQ35 in the northern group."
+    },
+    {
+      "id": "W36",
+      "quote": "Keep the station ZQ36 in the northern group."
+    },
+    {
+      "id": "W37",
+      "quote": "Keep the station ZQ37 in the northern group."
+    },
+    {
+      "id": "W38",
+      "quote": "Keep the station ZQ38 in the northern group."
+    },
+    {
+      "id": "W39",
+      "quote": "Keep the station ZQ39 in the northern group."
+    },
+    {
+      "id": "W40",
+      "quote": "Keep the station ZQ40 in the northern group."
+    },
+    {
+      "id": "N01",
+      "quote": "Keep every tide solver under the directory solver-core/solvers."
+    },
+    {
+      "id": "N02",
+      "quote": "Put each new harmonic table into solver-core/tables as a CSV file."
+    },
+    {
+      "id": "N03",
+      "quote": "Never import from solver-core/internal outside the solver-core directory."
+    },
+    {
+      "id": "N04",
+      "quote": "Add a unit test beside every module in solver-core/solvers."
+    },
+    {
+      "id": "N05",
+      "quote": "Regenerate solver-core/tables/index.json after a table changes."
+    },
+    {
+      "id": "N06",
+      "quote": "Read the station list from solver-core/stations.toml at startup."
+    },
+    {
+      "id": "N07",
+      "quote": "Store every recorded tide fixture under testdata/tides."
+    },
+    {
+      "id": "N08",
+      "quote": "Name each file in testdata/tides after its station code."
+    },
+    {
+      "id": "N09",
+      "quote": "Refresh testdata/tides from the harbour office export each quarter."
+    },
+    {
+      "id": "N10",
+      "quote": "Compare solver output against testdata/tides/golden before a release."
+    },
+    {
+      "id": "N11",
+      "quote": "Take the naming of every public function from the file .tidefmt.toml."
+    },
+    {
+      "id": "N12",
+      "quote": "Wrap prose at the width that .tidefmt.toml gives."
+    },
+    {
+      "id": "N13",
+      "quote": "Run make verify before every commit."
+    },
+    {
+      "id": "N14",
+      "quote": "Use make verify as the gate in the release checklist."
+    },
+    {
+      "id": "N15",
+      "quote": "Paste the last ten lines of make verify into each pull request."
+    },
+    {
+      "id": "X01",
+      "quote": "Keep the kelp beds on the eastern map."
+    },
+    {
+      "id": "X02",
+      "quote": "Tag each kelp survey with its tide."
+    },
+    {
+      "id": "X03",
+      "quote": "Count the kelp fronds in tens."
+    },
+    {
+      "id": "X04",
+      "quote": "Store each kelp photo as a PNG file."
+    },
+    {
+      "id": "X05",
+      "quote": "Name each kelp plot after its buoy."
+    },
+    {
+      "id": "X06",
+      "quote": "Send the kelp report on Mondays."
+    },
+    {
+      "id": "X07",
+      "quote": "Round each kelp depth to half a metre."
+    },
+    {
+      "id": "X08",
+      "quote": "Archive the kelp surveys every spring."
+    }
+  ]
+}

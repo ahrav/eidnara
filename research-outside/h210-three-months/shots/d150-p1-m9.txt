@@ -1,0 +1,37 @@
+ office export each quarter.
+
+ Understood. (scripted answer 3)
+
+ Compare solver output against fixtures/tides/golden before a release. Follow the naming section of docs/STYLE.md for every public function. Wrap prose at the
+ width that docs/STYLE.md gives.
+
+ Understood. (scripted answer 4)
+
+ Check each error message against the wording list in docs/STYLE.md. Link docs/STYLE.md from every new package README. Update docs/STYLE.md in the same commit
+ that introduces a new convention.
+
+ Understood. (scripted answer 5)
+
+ Run ./tools/check.sh --all before every commit. Use ./tools/check.sh --all as the gate in the release checklist. Paste the last ten lines of ./tools/check.sh
+ --all into each pull request.
+
+ Understood. (scripted answer 6)
+
+ Print every tide height in metres with two decimals. Write every timestamp in UTC with a trailing Z. Give each station a five letter code in capitals.
+
+ Understood. (scripted answer 7)
+
+ Keep the public API of the solver free of global state. Name every test after the behaviour it checks. Use the logger named brine for every warning.
+
+ Understood. (scripted answer 8)
+
+ Reject a tide table that has fewer than nineteen constituents. Round every lunar phase to the nearest minute. Fail the build when a CSV table has a blank row.
+
+ Understood. (scripted answer 9)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work/saltmarsh (main)
+↑27k ↓90 $0.030 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

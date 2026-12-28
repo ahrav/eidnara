@@ -1,0 +1,37 @@
+
+ Keep the kelp beds on the eastern map. Tag each kelp survey with its tide.
+
+ Understood. (scripted answer 15)
+
+ Count the kelp fronds in tens.
+
+ Understood. (scripted answer 16)
+
+ Store each kelp photo as a PNG file.
+
+ Understood. (scripted answer 17)
+
+ Name each kelp plot after its buoy.
+
+ Understood. (scripted answer 18)
+
+ Send the kelp report on Mondays.
+
+ Understood. (scripted answer 19)
+
+ Round each kelp depth to half a metre.
+
+ Understood. (scripted answer 20)
+
+ Archive the kelp surveys every spring.
+
+ Understood. (scripted answer 21)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work2/kelp (main)
+↑21k ↓70 $0.023 1.5%/200k (auto)                                                                            us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) Memory capture: pending
