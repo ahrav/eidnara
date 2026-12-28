@@ -187,6 +187,7 @@ not defined once:
 | `rawResultPart` | Eidnara-owned | extras key holding the native result part | - | `codec/pi.rs:942, 1725, 1785` |
 | `read` | Eidnara-owned | `eidnara_note` action whose call carries no value once read | - | `tool_vocabulary.rs:37` |
 | `reduced` | Eidnara-owned | key of the reduced call input | - | `wire.rs:485` |
+| `release` | Eidnara-owned | reduction kind of an output whose call stays | - | `selection.rs:62, 71` |
 | `skeleton` | Eidnara-owned | reduction kind | - | `selection.rs:66, 1127` |
 | `summary` | Eidnara-owned | key of the reduced call input | - | `wire.rs:486` |
 | `synthetic_todo_` | Eidnara-owned | reserved prefix of a synthetic to-do call id | - | `injection.rs:20`; `codec/opencode.rs:1074` |

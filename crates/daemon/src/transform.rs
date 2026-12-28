@@ -8435,6 +8435,10 @@ fn sel_item_from_flat<'a>(
             outcome: None,
         },
         wire::BlockKind::Reasoning { .. } => SelKind::Reasoning,
+        // A request carries no blank text to a provider, so it is no text beside reasoning either.
+        wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {
+            SelKind::Opaque
+        }
         wire::BlockKind::Text { .. } => SelKind::Text,
         wire::BlockKind::RedactedReasoning { .. } => SelKind::RedactedReasoning,
         wire::BlockKind::Media(_) => SelKind::Media,
@@ -12476,6 +12480,8 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
             // Opaque blocks carry harness metadata, so the provider sees the reasoning alone
             // once the arc is gone.
             wire::BlockKind::Opaque(_) => {}
+            // As in `sel_item_from_flat`.
+            wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {}
             _ => message.has_durable_non_tool_sibling = true,
         }
     }
@@ -12486,19 +12492,25 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
         .collect()
 }
 
-/// Those of `kept_arcs` whose call holds a reduction. The selection gives such a call none, so an older build did.
-fn arcs_with_a_reduced_call<'a>(
+/// Those of `kept_arcs` in which something is reduced that is no release. This build reduces nothing else in them, so a
+/// build ahead of D113 did, and one behind it healed the step or this one has to.
+fn arcs_with_a_leftover<'a>(
     projection: &'a FlatProjection,
     kept_arcs: &HashSet<&str>,
-    is_reduced: impl Fn(&str) -> bool,
+    frozen_units: &FrozenUnitLookup<'_>,
 ) -> HashSet<&'a str> {
+    let release = crate::selection::RedKind::Release.as_str();
     projection
         .blocks
         .iter()
-        .filter(|block| matches!(block.wire.kind(), wire::BlockKind::ToolCall { .. }))
-        .filter(|block| is_reduced(block.id()))
-        .filter_map(|block| block.arc_id.as_deref())
-        .filter(|arc_id| kept_arcs.contains(arc_id))
+        .filter_map(|block| Some((block.id(), block.arc_id.as_deref()?)))
+        .filter(|(block_id, arc_id)| {
+            kept_arcs.contains(arc_id)
+                && frozen_units
+                    .red_by_block_id(block_id)
+                    .is_some_and(|unit| unit.kind != release)
+        })
+        .map(|(_, arc_id)| arc_id)
         .collect()
 }
 
@@ -12687,15 +12699,14 @@ fn renderer_transition_shapes(
     }
 
     let reasoning_ineligible_arcs = projection_reasoning_ineligible_arc_ids(projection);
+    let units = FrozenUnitLookup::Indexed(FrozenUnitIndex::new(frozen_units));
     let poisoned_reasoning_arc_ids =
-        arcs_with_a_reduced_call(projection, &reasoning_ineligible_arcs, |block_id| {
-            frozen_targets.contains(block_id)
-        })
-        .into_iter()
-        .map(str::to_string)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+        arcs_with_a_leftover(projection, &reasoning_ineligible_arcs, &units)
+            .into_iter()
+            .map(str::to_string)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
 
     let unmatched_tool_pair_call_ids = projection
         .blocks
@@ -13496,10 +13507,9 @@ fn build_output_with_tags(
     {
         kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
     }
-    // What an older build froze on such a call is served as it was until the transition, and the whole arc in full behind it.
-    let mut healed_arcs = arcs_with_a_reduced_call(projection, &kept_arcs, |block_id| {
-        frozen_units.red_by_block_id(block_id).is_some()
-    });
+    // What a build ahead of D113 froze in such an arc is served as it was until the transition, and the whole arc in
+    // full behind it.
+    let mut healed_arcs = arcs_with_a_leftover(projection, &kept_arcs, &frozen_units);
     if !renderer_transition_active {
         kept_arcs.retain(|arc_id| !healed_arcs.contains(arc_id));
         healed_arcs.clear();
@@ -33758,22 +33768,63 @@ pub(crate) mod tests {
 
     #[test]
     fn a_step_of_reasoning_and_a_call_loses_its_result_and_stays_separated() {
-        let request = cc_req(
-            "reasoning-adjacency-reasoning-only",
-            "cfg0",
-            reasoning_adjacency_fixture(true, false, true),
-        );
-        let (decisions, served) = fresh_age_reduction_and_render(&request);
-        assert!(
-            decisions
-                .iter()
-                .all(|decision| !decision.target_id.starts_with("reasoning-adjacency-left#")),
-            "the call stays, or its reasoning would stand by itself: {decisions:?}"
-        );
-        let serialized = serde_json::to_string(&served).unwrap();
-        assert!(!serialized.contains("reasoning-adjacency-bulk-output"));
-        assert_eq!(served[0], request.messages[0].ck, "{serialized}");
-        assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
+        for blank in [None, Some(""), Some(" \n")] {
+            let mut messages = reasoning_adjacency_fixture(true, false, true);
+            if let Some(text) = blank {
+                let text = text.to_string();
+                let block = WireBlock::bare(wire::BlockKind::Text { text });
+                messages[0].ck.content_mut().insert(1, block);
+            }
+            let request = cc_req("reasoning-adjacency-reasoning-only", "cfg0", messages);
+            let (decisions, served) = fresh_age_reduction_and_render(&request);
+            assert!(
+                decisions
+                    .iter()
+                    .all(|decision| !decision.target_id.starts_with("reasoning-adjacency-left#")),
+                "the call stays, or its reasoning would stand by itself: {decisions:?}"
+            );
+            let serialized = serde_json::to_string(&served).unwrap();
+            assert!(!serialized.contains("reasoning-adjacency-bulk-output"));
+            assert_eq!(served[0], request.messages[0].ck, "{serialized}");
+            assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
+        }
+    }
+
+    /// An older build that healed a step left its reduction in the store. The kind tells it from a release.
+    #[test]
+    fn a_healed_step_keeps_its_output_and_a_released_one_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        for (kind, is_shown) in [("drop", true), ("release", false)] {
+            let mut messages = vec![
+                reasoning_tool_shell_message("asked", 1, "asked-id", false),
+                tool_result("said", 2, "asked-id", "healed output"),
+                item("tail", 3, "stable tail"),
+            ];
+            let text = " ".to_string();
+            let blank = WireBlock::bare(wire::BlockKind::Text { text });
+            messages[0].ck.content_mut().insert(1, blank);
+            let request = opencode_req(kind, "cfg0", messages);
+            assert_eq!(run(&store, &request, &spine()).action, "HARD");
+            append_historical_frozen_reductions(
+                &store,
+                kind,
+                &[
+                    red_unit("said#0", kind, "[dropped]"),
+                    boolean_v1_transition_consumed_unit(),
+                ],
+            );
+            for _ in 0..2 {
+                let pass = run(&store, &request, &spine());
+                assert_ne!(pass.action, "HARD", "{kind}");
+                let served = serde_json::to_string(pass.messages()).unwrap();
+                assert_eq!(
+                    served.contains("healed output"),
+                    is_shown,
+                    "{kind}: {served}"
+                );
+            }
+        }
     }
 
     #[test]

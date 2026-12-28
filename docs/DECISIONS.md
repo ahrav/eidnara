@@ -2392,8 +2392,13 @@ exception and no precedent.
 - The cache: the reductions run in the same passes as before and choose by the same rules. A pass that has more to
   drop writes more of the request anew once.
 - What falls: the count of these steps at a full window, `emergency_reasoning_exclusions` in the timing line of a pass
-  and in its `timings`, since nothing leaves them out any more. The room at a full window counts no call that stays.
+  and in its `timings`, since nothing leaves them out any more.
+- What counts: at a full window, neither a call that stays nor a protected output counts as freed. A call that stays
+  takes none of the twenty places for calls that are cut to their shape. A blank text is no text beside the reasoning,
+  since a request carries none to a provider.
 - An older build: it takes a reduced output in such a step for one of its own faults, writes the request anew once,
-  and shows the output again. What a build ahead of this rule froze on such a call is healed as before.
+  and shows the output again. This build stores the output that it drops in such a step as a `release`. Any other
+  reduction there comes from a build ahead of this rule: the step is healed as before, and it stays whole until a
+  summary covers it.
 - Known limits: OpenAI's own address was not asked, nor a provider beside these two. A large input of a call, such as
   a file that it writes, stays until a summary covers it.

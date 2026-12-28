@@ -51,20 +51,24 @@ pub(crate) const RECENT_TOOL_SKELETON_WINDOW: usize = 20;
 
 /// The reduction kind emitted per block. `drop` = `[dropped]` placeholder;
 /// `skeleton` = a name-preserving ToolCall shell (newest window, pairing context);
-/// `edit_marker` = filePath verbatim + region-hinted diff for a superseded edit.
+/// `edit_marker` = filePath verbatim + region-hinted diff for a superseded edit;
+/// `release` = the `[dropped]` of an output whose call stays. The store keeps the kind, which tells it from an output
+/// that a build ahead of D113 dropped in such a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RedKind {
+pub(crate) enum RedKind {
     Drop,
     Skeleton,
     EditMarker,
+    Release,
 }
 
 impl RedKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             RedKind::Drop => "drop",
             RedKind::Skeleton => "skeleton",
             RedKind::EditMarker => "edit_marker",
+            RedKind::Release => "release",
         }
     }
 }
@@ -198,11 +202,10 @@ struct ToolArc<'a> {
     /// Malformed providers can repeat a call id inside one assistant message; TS treats
     /// those blocks as one drop target, so Rust keeps one composite arc with many blocks.
     call_inputs: Vec<(&'a str, &'a serde_json::Value)>,
-    /// Of the calls that go with the arc.
-    call_bytes: usize,
     /// FlatBlock ids of paired ToolResult blocks (absent when a result has not arrived).
     result_ids: Vec<&'a str>,
-    result_bytes: usize,
+    /// Bytes that a full drop of the arc takes from the wire: those of its calls and results that do not stay.
+    reclaim_bytes: usize,
     /// Persisted tag-token total; legacy arcs with no estimate remain reclaimable.
     reclaim_tokens: Option<usize>,
     /// True once ANY block of the arc is already frozen/reduced (arc is inactive).
@@ -210,11 +213,6 @@ struct ToolArc<'a> {
 }
 
 impl<'a> ToolArc<'a> {
-    /// Bytes a full arc drop actually removes from the wire. Signed reasoning stays verbatim.
-    fn reclaim_bytes(&self) -> usize {
-        self.call_bytes + self.result_bytes
-    }
-
     /// The first ToolCall block's input (`None` for result-only arcs).
     fn input(&self) -> Option<&'a serde_json::Value> {
         self.call_inputs.first().map(|&(_, input)| input)
@@ -227,7 +225,7 @@ impl<'a> ToolArc<'a> {
 fn group_arcs<'a>(
     items: &'a [SelItem],
     frozen: &HashSet<String>,
-    kept_calls: &HashSet<&str>,
+    stays: impl Fn(&str) -> bool,
 ) -> Vec<ToolArc<'a>> {
     let mut arcs: HashMap<&'a str, ToolArc<'a>> = HashMap::new();
     // Deterministic arc order = first-appearance order (by min ordinal), applied at
@@ -242,9 +240,8 @@ fn group_arcs<'a>(
             ordinal: u64::MAX,
             provider_executed: false,
             call_inputs: Vec::new(),
-            call_bytes: 0,
             result_ids: Vec::new(),
-            result_bytes: 0,
+            reclaim_bytes: 0,
             reclaim_tokens: None,
             reduced: false,
         });
@@ -260,13 +257,17 @@ fn group_arcs<'a>(
         if frozen.contains(&item.id) {
             entry.reduced = true;
         }
+        if matches!(
+            item.kind,
+            SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+        ) && !stays(&item.id)
+        {
+            entry.reclaim_bytes += item.byte_size;
+        }
         match &item.kind {
             SelKind::ToolCall { name, input } => {
                 entry.name = name.as_str();
                 entry.call_inputs.push((item.id.as_str(), input.as_ref()));
-                if !kept_calls.contains(item.id.as_str()) {
-                    entry.call_bytes += item.byte_size;
-                }
                 entry.provider_executed = item.provider_executed;
             }
             SelKind::ToolResult { tool_name, .. } => {
@@ -274,7 +275,6 @@ fn group_arcs<'a>(
                     entry.name = tool_name.as_str();
                 }
                 entry.result_ids.push(item.id.as_str());
-                entry.result_bytes += item.byte_size;
                 if item.provider_executed {
                     entry.provider_executed = true;
                 }
@@ -448,13 +448,25 @@ fn kept_call_ids<'a>(items: &'a [SelItem]) -> HashSet<&'a str> {
 }
 
 #[doc(hidden)]
-/// Decision order is preserved while the decisions on calls that would leave reasoning by itself are removed.
+/// Decision order is preserved while the decisions on calls that would leave reasoning by itself are removed. Those on
+/// the results of these calls become releases.
 pub fn filter_reasoning_ineligible_decisions(
     items: &[SelItem],
     mut decisions: Vec<ReductionDecision>,
 ) -> Vec<ReductionDecision> {
-    let kept_calls = kept_call_ids(items);
-    decisions.retain(|decision| !kept_calls.contains(decision.target_id.as_str()));
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    let kinds: HashMap<&str, &SelKind> = items
+        .iter()
+        .filter(|item| (item.arc_id.as_ref()).is_some_and(|arc_id| kept_arcs.contains(arc_id)))
+        .map(|item| (item.id.as_str(), &item.kind))
+        .collect();
+    decisions.retain_mut(|decision| {
+        let kind = kinds.get(decision.target_id.as_str());
+        if matches!(kind, Some(SelKind::ToolResult { .. })) {
+            decision.kind = RedKind::Release.as_str().to_string();
+        }
+        !matches!(kind, Some(SelKind::ToolCall { .. }))
+    });
     decisions
 }
 
@@ -617,11 +629,10 @@ fn expand_arc(
     arc: &ToolArc<'_>,
     shape: ArcShape,
     frozen: &HashSet<String>,
-    kept_calls: &HashSet<&str>,
     out: &mut Vec<ReductionDecision>,
 ) {
     for &(call_id, input) in &arc.call_inputs {
-        if !frozen.contains(call_id) && !kept_calls.contains(call_id) {
+        if !frozen.contains(call_id) {
             let (kind, payload) = match shape {
                 ArcShape::Skeleton => (RedKind::Skeleton, skeleton_payload(input)),
                 ArcShape::FullDrop => (RedKind::Drop, DROPPED_PLACEHOLDER.to_string()),
@@ -914,7 +925,7 @@ fn select_emergency<'a>(
             });
             for arc in group.iter() {
                 selected.insert(arc.arc_id);
-                reclaimed += bytes_to_tokens(arc.reclaim_bytes());
+                reclaimed += bytes_to_tokens(arc.reclaim_bytes);
                 if reclaimed >= reclaim_tokens {
                     break 'outer;
                 }
@@ -970,7 +981,9 @@ pub fn select_reductions_with_outcome(
         .map(|item| item.id.as_str())
         .collect();
     let kept_calls = kept_call_ids(items);
-    let arcs = group_arcs(items, frozen_keys, &kept_calls);
+    let arcs = group_arcs(items, frozen_keys, |id| {
+        kept_calls.contains(id) || ctx.block_is_protected(id)
+    });
     let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
     let active_arcs: Vec<&ToolArc> = arcs
         .iter()
@@ -1075,8 +1088,10 @@ pub fn select_reductions_with_outcome(
     // FullDrop resolves to Skeleton when reasoning adjacency or the skeleton window requires a result shell.
     // The resolver decides before expand_arc; frozen_keys excludes replayed arcs.
     // Frozen arcs cannot change when an aging window advances or a new adjacency is detected.
-    // EditMarker is window-independent.
+    // EditMarker is window-independent. A call that stays whole is cut in no window, so it takes no place in this one.
     let mut newest_arcs: Vec<&ToolArc> = active_arcs.to_vec();
+    newest_arcs
+        .retain(|arc| !(arc.call_inputs.iter()).any(|(call_id, _)| kept_calls.contains(call_id)));
     newest_arcs.sort_by(|a, b| {
         b.ordinal
             .cmp(&a.ordinal)
@@ -1113,18 +1128,14 @@ pub fn select_reductions_with_outcome(
             }
             ArcShape::FullDrop => ArcShape::FullDrop,
         };
-        expand_arc(arc, resolved, frozen_keys, &kept_calls, &mut out);
+        expand_arc(arc, resolved, frozen_keys, &mut out);
     }
 
     // eidnara_reduce agent drops stay block-granular, and Media and Opaque cannot become reduction targets because pass-through carriers are absent from live_ids.
     select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
 
-    // Agent-directed ids can name either half of a tool arc, so the guard of the kept calls runs after block-granular decisions.
     // Protection removes protected targets from automatic and agent-directed decisions before the stable merge.
-    out.retain(|decision| {
-        !kept_calls.contains(decision.target_id.as_str())
-            && !ctx.block_is_protected(&decision.target_id)
-    });
+    out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
     let arc_by_block_id: HashMap<&str, &str> = items
         .iter()
         .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
@@ -1132,7 +1143,8 @@ pub fn select_reductions_with_outcome(
 
     // The merge emits one decision per target, prioritizing drop over edit_marker over skeleton.
     // The merge orders output by target_id.
-    let decisions = dedupe_and_sort(out);
+    // Agent-directed ids can name either half of a tool arc, so the guard of the kept calls runs on what is left.
+    let decisions = filter_reasoning_ineligible_decisions(items, dedupe_and_sort(out));
     let applied_supersession_arcs = eligible_supersession_arc_ids.as_ref().map(|eligible| {
         decisions
             .iter()
@@ -1911,9 +1923,10 @@ mod tests {
         );
     }
 
-    /// A call that stays beside its reasoning frees no room, however large it is.
-    #[test]
-    fn emergency_reclaim_does_not_count_a_call_that_stays() {
+    fn four_steps_of_reasoning_and_a_call(
+        call_bytes: usize,
+        result_bytes: usize,
+    ) -> (Vec<SelItem<'static>>, SelectionContext) {
         let mut items = Vec::new();
         for step in 0..4 {
             let (call, ordinal) = (format!("asked-{step}#1"), 2 * step + 1);
@@ -1925,25 +1938,78 @@ mod tests {
             ));
             let input = serde_json::json!({ "command": format!("make part-{step}") });
             items.push(tool_call_with_ids(
-                &call, &call, ordinal, "bash", input, 40_000,
+                &call, &call, ordinal, "bash", input, call_bytes,
             ));
             items.push(tool_result_with_ids(
                 &format!("said-{step}#0"),
                 &call,
                 ordinal + 1,
                 "bash",
-                4_000,
+                result_bytes,
             ));
         }
         let mut ctx = base_ctx(PassClass::EmergencyForce);
         ctx.current_total_input_tokens = 90_000.0;
         ctx.ceiling_tokens = 100_000.0;
+        (items, ctx)
+    }
+
+    /// A call that stays beside its reasoning frees no room, however large it is.
+    #[test]
+    fn emergency_reclaim_does_not_count_a_call_that_stays() {
+        let (items, ctx) = four_steps_of_reasoning_and_a_call(40_000, 4_000);
 
         let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
 
         // With its call each step would free 11,000 tokens, and three of them would be enough.
         let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
         assert_eq!(targets, ["said-0#0", "said-1#0", "said-2#0", "said-3#0"]);
+    }
+
+    /// Three outputs of 10,000 tokens are enough here, so the protected one must not count as one of them.
+    #[test]
+    fn emergency_reclaim_does_not_count_a_protected_output() {
+        let (items, mut ctx) = four_steps_of_reasoning_and_a_call(4_000, 40_000);
+        ctx.tag_window_protected_block_ids
+            .insert("said-0#0".to_string());
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
+        assert_eq!(targets, ["said-1#0", "said-2#0", "said-3#0"]);
+    }
+
+    #[test]
+    fn a_call_that_stays_takes_no_place_in_the_skeleton_window() {
+        let mut items = Vec::new();
+        let last = RECENT_TOOL_SKELETON_WINDOW as u64;
+        for n in 1..=last {
+            let mid = format!("cut-{n}");
+            items.push(tool_call(&mid, n, "bash", serde_json::json!({}), 50));
+            items.push(tool_result(&mid, n, "bash", 300));
+        }
+        items.push(text_with_id("asked#0", last + 1, 20));
+        let (call, ordinal) = ("whole#1", last + 2);
+        items.push(reasoning_with_id("whole#0", call, ordinal, 400));
+        let input = serde_json::json!({});
+        items.push(tool_call_with_ids(call, call, ordinal, "bash", input, 50));
+        items.push(tool_result_with_ids(
+            "said#0",
+            call,
+            ordinal + 1,
+            "bash",
+            300,
+        ));
+        let mut ctx = base_ctx(PassClass::Execute);
+        ctx.last_execute_ordinal = ordinal + 1;
+        ctx.pass_already_busting = true;
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        let oldest = out.iter().find(|it| it.target_id == call_block_id("cut-1"));
+        assert_eq!(oldest.unwrap().kind, "skeleton", "{out:?}");
+        assert!(out.iter().any(|it| it.target_id == "said#0"), "{out:?}");
+        assert!(out.iter().all(|it| it.target_id != call), "{out:?}");
     }
 
     #[test]
@@ -2459,7 +2525,7 @@ mod tests {
             })
             .map(|decision| (&*decision.target_id, &*decision.kind, &*decision.payload))
             .collect();
-        assert_eq!(of_the_step, [("tool-result#0", "drop", "[dropped]")]);
+        assert_eq!(of_the_step, [("tool-result#0", "release", "[dropped]")]);
     }
 
     #[test]

@@ -481,9 +481,25 @@ mod reference {
         decisions: Vec<ReductionDecision>,
     ) -> Vec<ReductionDecision> {
         let ineligible_arcs = reasoning_ineligible_arc_ids(items);
+        let is_released = |target: &str| {
+            items.iter().any(|item| {
+                item.id == target
+                    && matches!(item.kind, SelKind::ToolResult { .. })
+                    && item
+                        .arc_id
+                        .as_ref()
+                        .is_some_and(|arc_id| ineligible_arcs.contains(arc_id))
+            })
+        };
         decisions
             .into_iter()
             .filter(|decision| !strands_reasoning(items, &ineligible_arcs, &decision.target_id))
+            .map(|mut decision| {
+                if is_released(&decision.target_id) {
+                    decision.kind = "release".to_string();
+                }
+                decision
+            })
             .collect()
     }
 
@@ -1021,14 +1037,18 @@ mod reference {
             })
             .map(|item| item.id.as_str())
             .collect();
-        let mut arcs = group_arcs(items, frozen_keys);
         let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
-        // The calls of such an arc stay, so they free nothing.
-        for arc in &mut arcs {
-            if reasoning_ineligible_arcs.contains(&arc.arc_id) {
-                arc.call_bytes = 0;
-            }
-        }
+        let is_kept_call = |id: &str| strands_reasoning(items, &reasoning_ineligible_arcs, id);
+        // A call that stays frees nothing, and neither does a protected block.
+        let counted: Vec<SelItem> = (items.iter().cloned())
+            .map(|mut item| {
+                if is_kept_call(&item.id) || ctx.block_is_protected(&item.id) {
+                    item.byte_size = 0;
+                }
+                item
+            })
+            .collect();
+        let arcs = group_arcs(&counted, frozen_keys);
         let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
         // The COMPOSED candidate pool: active (non-reduced), client-executed arcs only.
         // frozen_keys is applied per-block at emit time (expand_arc skips frozen ids); an
@@ -1160,7 +1180,11 @@ mod reference {
         // requires a result shell. Decided ONCE here (freeze-time): frozen_keys excludes replayed
         // arcs, so neither an aging window nor a newly detected adjacency can change frozen bytes.
         // EditMarker is window-independent.
-        let mut newest_arcs: Vec<&&ToolArc> = active_arcs.iter().collect();
+        // A call that stays whole takes no place in the window.
+        let mut newest_arcs: Vec<&&ToolArc> = active_arcs
+            .iter()
+            .filter(|arc| !arc.call_inputs.iter().any(|(id, _)| is_kept_call(id)))
+            .collect();
         newest_arcs.sort_by(|a, b| {
             b.ordinal
                 .cmp(&a.ordinal)
@@ -1204,23 +1228,18 @@ mod reference {
         // from live_ids so Media and Opaque can never become reduction targets.
         select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
 
-        // Agent-directed ids can name either half of a tool arc, so apply the same whole-message
-        // guard after their block-granular decisions have been added.
         let arc_by_block_id: HashMap<&str, &str> = items
             .iter()
             .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
             .collect();
-        out.retain(|decision| {
-            !strands_reasoning(items, &reasoning_ineligible_arcs, &decision.target_id)
-        });
-
         // Protection is block-specific, not an ordinal cutoff: remove protected targets from
         // both automatic arc decisions and agent-directed decisions before the stable merge.
         out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
 
         // Deterministic merge: exactly one decision per target (drop > edit_marker >
         // skeleton), stable output order (by target_id).
-        let decisions = dedupe_and_sort(out);
+        // Agent-directed ids can name either half of a tool arc, so the whole-message guard comes last.
+        let decisions = filter_reasoning_ineligible_decisions(items, dedupe_and_sort(out));
         let applied_supersession_arcs = eligible_supersession_arc_ids.as_ref().map(|eligible| {
             decisions
                 .iter()
@@ -2383,6 +2402,7 @@ fn reasoning_guard_matches_frozen_reference_on_unfiltered_decisions() {
         let [result] = &optimized[..] else {
             panic!("the call stays and its result alone goes: {specs:?}: {optimized:?}");
         };
+        assert_eq!(result.1, "release", "{specs:?}");
         let of_result = items
             .iter()
             .find(|item| matches!(item.kind, SelKind::ToolResult { .. }));
