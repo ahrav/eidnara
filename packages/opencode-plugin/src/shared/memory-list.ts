@@ -231,7 +231,8 @@ export async function projectMemoryReach(
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    if (client.person() === undefined) return undefined;
+    const person = client.person();
+    if (person === undefined) return undefined;
     const read = await client.read({
         surface: "explicit_search",
         gated: false,
@@ -239,9 +240,7 @@ export async function projectMemoryReach(
         cacheTokens: false,
         ...(signal ? { signal } : {}),
     });
-    // The read can have opened the route anew, under the name of now.
-    const person = client.person();
-    if (!isAvailable(read) || person === undefined) return undefined;
+    if (!isAvailable(read)) return undefined;
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
     if (row === undefined || keptFor(row) !== "project") return undefined;
     return `This memory is kept for the project and not under the name "${shownPersonName(person)}": a mark on it holds for every session of this project, whatever name it has.`;
