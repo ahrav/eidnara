@@ -100,7 +100,7 @@ function fakeTransport(replies: Record<string, Reply[]>): {
 let outputCounter = 0;
 
 /** An `ok` response that keeps the submitted window after one synthetic summary value. */
-function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
+function foldReply(boundary: { mid: string; sequence: number } | null, text = "summary"): Reply {
     return (body) => {
         outputCounter += 1;
         const window = body.native_messages as unknown[];
@@ -111,7 +111,7 @@ function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
             base_revision: body.base_revision,
             output_revision: `out-${outputCounter}`,
             operations: [
-                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text: "summary" }] },
+                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text }] },
                 { op: "keep", source: "input", start: 0, count: window.length },
             ],
         };
@@ -1525,6 +1525,19 @@ describe("a request that would pass the model's limit", () => {
         expect(told).toEqual(["begins", "without"]);
     });
 
+    it("says of the memory block also beside the advice behind a wait in vain", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const memory = "<project-memory>\nA rule.\n</project-memory>";
+        const { send, told } = edge(host, [whole(BUSY), withBlock(FAILED, memory)], [alive, over]);
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        // The plugin's notice of it waits for its turn behind that advice.
+        expect(await send({ textAhead })).toMatchObject({ kind: "applied", hasMemoryBlock: true });
+        expect(told).toEqual(["begins", "without"]);
+    });
+
     it("leaves the array of the harness as it is where the last pass gets no answer, or puts what it served last there", async () => {
         const lost: Reply = () => {
             throw new Error("the connection is gone");
@@ -2480,7 +2493,7 @@ describe("a request that the daemon does not answer", () => {
         return host;
     }
 
-    function lone(host: PlainHost & { values: Row[] }, wait = NOW) {
+    function lone(host: PlainHost & { values: Row[] }, wait = NOW, isServed?: boolean) {
         const looks: Reply[] = [];
         const passes: Reply[] = [];
         const times: (number | undefined)[] = [];
@@ -2499,6 +2512,7 @@ describe("a request that the daemon does not answer", () => {
                 endBackoff() {
                     backoffs += 1;
                 },
+                ...(isServed === undefined ? {} : { hasSessionRoute: () => isServed }),
             },
             summaryWait: wait,
         });
@@ -2808,6 +2822,78 @@ describe("a request that the daemon does not answer", () => {
         absent();
         await send();
         expect(told).toEqual(["absent", "unanswered", "absent", "unanswered"]);
+    });
+
+    it("says of a daemon that is not up by the outcome, also behind a wait that told of no answer", async () => {
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        for (const isServed of [false, true]) {
+            const host = longHost(11);
+            // The second try is the last one, and begins well ahead of the end of the wait, which would cut it off.
+            const wait = { forMs: 500, everyMs: 300, lastMs: 0 };
+            const { send, told, looks } = lone(host, wait, isServed);
+            looks.push(lost, lost, lost, lost);
+            const said = isServed ? bare : { ...bare, isNotUp: true };
+            expect(await send()).toEqual(said);
+            expect(told).toEqual(["absent", "unanswered"]);
+            // The next request waits no more, and the harness's own summary is no request of the session.
+            expect(await send()).toEqual(said);
+            expect(await send({ summarizes: true })).toEqual(bare);
+            // A look that the daemon had, and that was lost behind it, says nothing of a start.
+            looks.push(() => {
+                throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+            });
+            expect(await send()).toEqual(bare);
+            expect(told).toHaveLength(2);
+            // A last try that is under way when the wait ends says what the try ahead of it said.
+            const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
+            cut.looks.push(lost, () => new Promise(() => {}));
+            expect(await cut.send()).toEqual(said);
+            expect(cut.told).toEqual(["absent", "unanswered"]);
+        }
+        // A request that has the daemon's last answer once more can hold the memory block.
+        const warm = lone(longHost(9), NOW, false);
+        warm.looks.push(page);
+        warm.passes.push(foldReply(null), lost);
+        expect((await warm.send()).kind).toBe("applied");
+        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
+    });
+
+    it("says of the memory block only for a request of the session that has it", async () => {
+        const block =
+            "<session-history>\nIt began.\n</session-history>\n\n<project-memory>\nA rule.\n</project-memory>";
+        const withBlock =
+            (more: object = {}): Reply =>
+            (body) => ({
+                ...(foldReply({ mid: "m8", sequence: 1 }, block)(body) as object),
+                ...more,
+            });
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        const refusedStore = {
+            project_memory: { kind: "withheld", state: "unavailable:store_unavailable" },
+        };
+        for (const [name, reply, changes, waits, expected] of [
+            ["a request", withBlock(), {}, false, true],
+            ["the harness's own summary", withBlock(), { summarizes: true }, false, undefined],
+            ["a store that the daemon refused", withBlock(refusedStore), {}, false, undefined],
+            ["a request that waited for the daemon", withBlock(), {}, true, true],
+            // Its request is never sent.
+            ["a turn that was stopped while the daemon answered", "stops", {}, false, undefined],
+        ] as const) {
+            const { send, looks, passes, told, turn } = lone(longHost(waits ? 11 : 9));
+            looks.push(...(waits ? [lost, page] : [page]));
+            passes.push((body) => {
+                if (reply !== "stops") return reply(body);
+                turn.abort();
+                return withBlock()(body);
+            });
+            const outcome = await send({ textAhead, ...changes });
+            expect([name, outcome.kind]).toEqual([name, "applied"]);
+            const { hasMemoryBlock } = outcome as { hasMemoryBlock?: true };
+            expect([name, hasMemoryBlock, told.length]).toEqual([name, expected, waits ? 1 : 0]);
+        }
     });
 
     it("ends a try that gets no answer when the time is over", async () => {
@@ -3809,6 +3895,7 @@ const CLIENT_MODULES = [
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
     "shared/bounded-session-map.ts",
+    "shared/capture-queue.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
@@ -3868,6 +3955,7 @@ const CLIENT_MODULES = [
     "shared/source-health.ts",
     "shared/stable-json.ts",
     "shared/summarizer-failure.ts",
+    "shared/with-timeout.ts",
     "shared/write-all.ts",
 ];
 

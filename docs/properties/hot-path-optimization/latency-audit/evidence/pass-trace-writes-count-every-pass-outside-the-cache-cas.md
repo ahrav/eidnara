@@ -153,7 +153,7 @@ channel, the authority route read, and memory_classifier tasks only.
 [commit-init]: https://github.com/ahrav/eidnara/blob/9132344/crates/memory-store/src/lib.rs#L8441
 [t-secret]: https://github.com/ahrav/eidnara/blob/9132344/crates/memory-store/src/lib.rs#L15376
 [t-upserts]: https://github.com/ahrav/eidnara/blob/9132344/crates/memory-store/src/lib.rs#L17545
-[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L372-L374
+[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L374-L376
 
 ## Receive-cost evidence
 

@@ -38,6 +38,7 @@ const saved = {
 };
 let root: string;
 let harness: TestAgentSession | undefined;
+let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
@@ -57,12 +58,15 @@ function writeUserConfig(config: Json): void {
 
 function unresolvedProject(): string {
     const project = join(root, "unresolved");
+    // A checkout of its own, so that no entry above the scratch directory makes another one the project.
+    mkdirSync(join(project, ".git"), { recursive: true });
     mkdirSync(join(project, ".eidnara"), { recursive: true });
     writeFileSync(join(project, ".eidnara", "eidnara.jsonc"), "{ not json");
     return project;
 }
 
 beforeEach(() => {
+    serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -73,6 +77,7 @@ beforeEach(() => {
 afterEach(async () => {
     await harness?.dispose();
     harness = undefined;
+    serves.mockRestore();
     __test.clearPiEidnaraActive();
     __setProjectIdentityTestHooks({});
     for (const [key, value] of Object.entries(saved)) {
@@ -359,6 +364,7 @@ describe("Pi context handler in compaction-off mode", () => {
             }
         };
         const unresolved = unresolvedProject();
+        mkdirSync(join(root, ".git"));
 
         writeUserConfig(CHAIN);
         const foldingProject = await firstPass(root);
@@ -379,7 +385,16 @@ describe("Pi context handler in compaction-off mode", () => {
             Object.fromEntries(Object.entries(sent).filter(([key]) => !perSession.has(key)));
         expect(Object.keys(withdrawnProject).sort()).toEqual(Object.keys(foldingProject).sort());
         expect(Object.keys(compactionOff).sort()).toEqual(Object.keys(foldingProject).sort());
-        expect(shared(withdrawnProject)).toEqual(shared(foldingProject));
+        // That project's file gives no object, which turns memory and the search hint off besides.
+        expect(shared(withdrawnProject)).toEqual({
+            ...shared(foldingProject),
+            auto_search_enabled: false,
+            memory_enabled: false,
+        });
+        expect(shared(foldingProject)).toMatchObject({
+            auto_search_enabled: true,
+            memory_enabled: true,
+        });
         expect(shared(compactionOff)).toEqual(shared(foldingProject));
         const capabilities = (sent: Json) => [sent.tool_present, sent.todo_tool_present];
         expect(capabilities(foldingProject)).toEqual([true, true]);

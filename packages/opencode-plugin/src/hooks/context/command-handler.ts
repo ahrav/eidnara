@@ -60,6 +60,7 @@ import {
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -193,7 +194,7 @@ interface LostPrompt {
  */
 function reply(
     deps: ReplyDeps,
-    target: { command: string; sessionId: string },
+    target: { command: string; sessionId: string; isPassing?: boolean },
     text: string,
     dialog?: ReplyDialog,
     lost?: LostPrompt,
@@ -216,6 +217,7 @@ function reply(
         type: toast ? "toast" : "action",
         payload: toast ? { ...toast } : { action, title, message },
         prompt: lost?.text,
+        isPassing: target.isPassing,
         onUnshown: (waits) => {
             if (lost) return;
             const next = waits ? " The next terminal that opens its session shows it." : "";
@@ -607,6 +609,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    memoryOffUnread?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -802,12 +806,17 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             session_id: sessionId,
                             looks: true,
                         },
-                        undefined,
+                        statusTimeoutMs(deps.moduleClient, sessionId),
                         projectRoot,
                     );
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     sessionLog(sessionId, "rust session.status failed:", error);
+                    // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
+                    if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
+                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
+                    }
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;
@@ -879,6 +888,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [
+                    deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice),

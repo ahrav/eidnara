@@ -4,6 +4,7 @@
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     type KernelMemorySearchResult,
     memoryResultFromRow,
@@ -23,7 +24,7 @@ import {
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import { ownProjectLines } from "./memory-project";
+import { memoryRoots, ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -82,6 +83,27 @@ function entersBlock(row: ReadRow): boolean {
     );
 }
 
+/**
+ * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
+ * lineage, so it is none of them. A row in `stale` is left out, as the ranked search leaves it out. The set is empty where
+ * `readStaleMarks` got no answer, and below a checkout's root, where a session of OpenCode searches the memories of
+ * the checkout and not these.
+ */
+function keptForSearchByTool(
+    client: KernelClient,
+    rows: readonly ReadRow[],
+    stale: ReadonlySet<string> | undefined,
+): ReadonlySet<ReadRow> {
+    const written = rows.filter(
+        ({ labeled, object }) =>
+            labeled &&
+            object.source_id === EIDNARA_MEMORY_SOURCE_ID &&
+            stale?.has(object.object_id) === false,
+    );
+    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
+    return new Set(written);
+}
+
 /** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
 export function blockMemoryCount(rows: readonly ReadRow[]): number {
     return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
@@ -135,8 +157,16 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
 }
 
 /** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
-function listedRow(row: ReadRow, result: KernelMemorySearchResult, isStale: boolean): string {
-    const state = [entersBlock(row) ? "block" : "not in block"];
+function listedRow(
+    row: ReadRow,
+    result: KernelMemorySearchResult,
+    isStale: boolean,
+    keptForSearch: ReadonlySet<ReadRow>,
+): string {
+    const outside = keptForSearch.has(row)
+        ? "not in block (written with the memory tool; a search finds it)"
+        : "not in block";
+    const state = [entersBlock(row) ? "block" : outside];
     if (isStale) state.unshift("stale");
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
@@ -172,11 +202,12 @@ export async function listedMemory(
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
     if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
     const result = memoryResultFromRow(row, 0, "exact");
-    const isStale = (await readStaleMarks(client, [row], signal))?.has(objectId) === true;
+    const stale = await readStaleMarks(client, [row], signal);
+    const isStale = stale?.has(objectId) === true;
     const asOf = read.known_as_of;
     const results = isStale ? [] : [result];
     await resolveContests({ client, results, rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result, isStale);
+    return listedRow(row, result, isStale, keptForSearchByTool(client, [row], stale));
 }
 
 interface MemoryListInput {
@@ -261,6 +292,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
+    const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
@@ -278,7 +310,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     return [
         place,
         "",
-        ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale)),
+        ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale, keptForSearch)),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
@@ -289,6 +321,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             ? ['"stale": you marked it so. To have it back, state the rule again.']
             : []),
         ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
+        ...(keptForSearch.size > 0
+            ? [
+                  "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
+              ]
+            : []),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',

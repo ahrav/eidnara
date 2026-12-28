@@ -9,8 +9,10 @@ import {
     NO_KEY,
     NOT_TOLD,
     OTHER_LIBRARY,
+    OTHER_THAN_FIRST,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
+    UNSTATED_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
@@ -96,7 +98,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     credential_missing: {
         short: (model) => `no credential for ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session. A login of ${host} does not serve for summaries.`,
+            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
         restart: true,
         otherModel: "first",
@@ -286,7 +288,9 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
         short: (model) =>
             address === OTHER_LIBRARY
                 ? `OpenCode calls ${model} through another client library`
-                : `the daemon does not call ${model} at your address`,
+                : address === UNSTATED_ADDRESS || address === OTHER_THAN_FIRST
+                  ? `the daemon does not call ${model} for this session`
+                  : `the daemon does not call ${model} at your address`,
         fact: (model) => `${why}, so it does not call ${model}.`,
         step: (host) =>
             movedRemedy(provider, address, host === "Pi", isNamedDaemon) +
