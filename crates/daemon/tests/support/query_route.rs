@@ -221,14 +221,7 @@ impl Fixture {
             matches!(report.end, MaterializationEnd::ReachedTarget),
             "{report:?}"
         );
-        let dir = tempfile::tempdir().unwrap();
-        let projection = SearchProjection::open(dir.path()).unwrap();
-        projection
-            .write(|conn| {
-                install_identity(conn, &projection_identity(&kernel_incarnation), 1)?;
-                register_generation(conn, &generation(), 1).map(|_| ())
-            })
-            .unwrap();
+        let (projection, dir) = Self::empty_projection(&kernel_incarnation);
         let fixture = Self {
             daemon,
             store,
@@ -239,6 +232,27 @@ impl Fixture {
         };
         fixture.project_snapshot(2);
         fixture
+    }
+
+    fn empty_projection(kernel_incarnation: &str) -> (SearchProjection, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let projection = SearchProjection::open(dir.path()).unwrap();
+        projection
+            .write(|conn| {
+                install_identity(conn, &projection_identity(kernel_incarnation), 1)?;
+                register_generation(conn, &generation(), 1).map(|_| ())
+            })
+            .unwrap();
+        (projection, dir)
+    }
+
+    /// Publishes what the kernel holds now and builds the projection from it anew.
+    pub fn rebuild_projection(&mut self) {
+        ClaimMaterializer::new(&self.store, ProviderEgress::LocalOnly)
+            .run_episode(commit_bounds(), NOW)
+            .unwrap();
+        (self.projection, self._dir) = Self::empty_projection(&self.kernel_incarnation);
+        self.project_snapshot(2);
     }
 
     fn binding(&self) -> SourceHoldBinding {

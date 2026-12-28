@@ -24,6 +24,7 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     UnknownConfigKeyError,
+    UnusablePrincipalError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
@@ -652,6 +653,20 @@ describe("loadPiConfig", () => {
                 expected: "pt",
             },
             {
+                key: "principal",
+                user: { principal: "alice" },
+                project: { principal: "mallory" },
+                read: (config) => config.principal,
+                expected: "alice",
+            },
+            {
+                key: "principal",
+                user: {},
+                project: { principal: "mallory" },
+                read: (config) => config.principal,
+                expected: undefined,
+            },
+            {
                 key: "allow_home_project",
                 user: { allow_home_project: false },
                 project: { allow_home_project: true },
@@ -678,6 +693,37 @@ describe("loadPiConfig", () => {
             expect(row.read(result.config)).toBe(row.expected);
             expect(result.warnings.join("\n")).toContain(`Ignoring ${row.key} from project config`);
         }
+    });
+
+    it("refuses a user file whose principal no route takes or that cannot be read whole", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const longest = "é".repeat(128);
+        writeUserConfig(home, JSON.stringify({ principal: longest }));
+        expect(loadPiConfig({ cwd }).config.principal).toBe(longest);
+        delete process.env.EIDNARA_TEST_UNSET;
+        for (const text of [
+            '{"principal": ""}',
+            JSON.stringify({ principal: `${longest}x` }),
+            '{"principal": "al\\u0000ice"}',
+            '{"principal": 7}',
+            '{"principal": null}',
+            '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}',
+            '{"principal": "alice", "memory": {',
+            '{"principal" "alice"}',
+        ]) {
+            writeUserConfig(home, text);
+            expect(() => loadPiConfig({ cwd })).toThrow(UnusablePrincipalError);
+        }
+        const open = '{"language": "{env:A", "principal": "alice", "disabled_hooks": ["b}"]}';
+        writeUserConfig(home, open);
+        expect(loadPiConfig({ cwd }).config.principal).toBe("alice");
+        writeUserConfig(home, '{"memory": {');
+        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
+        writeUserConfig(home, "{}");
+        writeProjectConfig(cwd, '{"principal": 7}');
+        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
     });
 
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
@@ -1264,11 +1310,16 @@ describe("loadPiConfig", () => {
         });
 
         it("keeps a USER file's memory false beside its own command of a wrong form, and rejects a PROJECT true against it", () => {
-            const user = { memory: switches(false, false), command: { review: { template: 7 } } };
+            const user = {
+                principal: "alice",
+                memory: switches(false, false),
+                command: { review: { template: 7 } },
+            };
             // The file loads without that command, so no recovery has to keep a switch.
             const userKept: string[] = [];
             const row = (project: Record<string, unknown> | undefined) => {
                 const result = load(user, project);
+                expect(result.config.principal).toBe("alice");
                 const { memory } = result.config;
                 return {
                     switches: switches(memory.enabled, memory.auto_promote),
@@ -1943,21 +1994,22 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
-    it("a user's auto_capture false, through a recovery that fails", () => {
+    it("a user's auto_capture false and the user's name, through a recovery that fails", () => {
         for (const [loader, load] of failing) {
             const home = makeTempRoot("eidnara-pi-home-");
             withHome(home);
             writeUserConfig(
                 home,
-                '{"memory": {"auto_capture": false}, "command": {"x": {"template": 5}}}',
+                '{"principal": "alice", "memory": {"auto_capture": false}, "command": {"x": {"template": 5}}}',
             );
 
             const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
 
-            expect({ loader, captures: config.memory.auto_capture }).toEqual({
+            expect({
                 loader,
-                captures: false,
-            });
+                captures: config.memory.auto_capture,
+                principal: config.principal,
+            }).toEqual({ loader, captures: false, principal: "alice" });
         }
     });
 
