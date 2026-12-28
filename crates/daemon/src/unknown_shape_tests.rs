@@ -95,32 +95,9 @@ fn plant(store: &MemoryStore, session: &str, foreign: bool, boundary: &str, meta
 /// Each row of each table but `pass_trace`, where a refused pass writes, and the tables of the secret scan, where the
 /// write of that trace is recorded.
 fn stored_rows(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
-    store
-        .with_conn_for_test(|conn| {
-            let tables = conn
-                .prepare(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'pass_trace'
-                       AND name NOT GLOB '*scan*' ORDER BY name",
-                )?
-                .query_map([], |row| row.get::<_, String>(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let rows_of = |table: String| {
-                let mut statement = conn.prepare(&format!("SELECT * FROM \"{table}\""))?;
-                let columns = statement.column_count();
-                let rows = statement
-                    .query_map([], |row| {
-                        let cells = (0..columns).map(|at| row.get::<_, rusqlite::types::Value>(at));
-                        Ok(format!(
-                            "{:?}",
-                            cells.collect::<rusqlite::Result<Vec<_>>>()?
-                        ))
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                Ok((table, rows))
-            };
-            tables.into_iter().map(rows_of).collect()
-        })
-        .unwrap()
+    let mut rows = rows_of_each_table(store);
+    rows.retain(|(table, _)| table != "pass_trace" && !table.contains("scan"));
+    rows
 }
 
 /// A handler whose store holds the session as `road` needs it, and the request that takes the road.
