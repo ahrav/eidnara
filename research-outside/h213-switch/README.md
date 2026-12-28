@@ -19,7 +19,7 @@ product code on this branch (`fa06ebbea`, six files under `packages/`) is the pr
   start, and the bytes read from that model's cache.
   `bun research-outside/h213-switch/cell.ts --harness pi|opencode --plan 0:A/m200,40:A/m32,80:A/m200 --out <dir>`
   `[--rules 300] [--turns 120] [--turn-tokens 1000] [--config-plan '<turn>:{"plugin":{..},"daemon":{..}};..']`
-  `[--refuse-from <turn> --refuse-until <turn>]`, with `/opt/node/line-24/bin` first on `PATH`, after
+  `[--refuse-from <turn> --refuse-until <turn>] [--summary-seconds <n>]`, with `/opt/node/line-24/bin` first on `PATH`, after
   `cargo build --release -p daemon --example direct_host_fixture --features direct-host-fixture --locked`,
   `bun run --cwd packages/shm-native build` and `bun run build`.
 - `run-cells.sh`: the cells of a list, some at a time. `cells-pi.txt`, `cells-opencode.txt`, `cells-more.txt`: the
@@ -72,3 +72,12 @@ seat's host.
   shows by which model a summary was made, and capture and the session review were not run.
 - A session of text turns alone, of about 1,000 tokens each: no tool calls, notes or to-do list.
 - The scripted models count by one tokenizer times a factor and refuse by the input alone, as seat h201's did.
+
+## Later runs
+
+- `slow`: the change from 200,000 to 32,000 tokens at turn 40 with a summarizer that takes time
+  (`--summary-seconds 5` and `20`: each call of the daemon's own model is held that long at the fixture's control
+  door before it is answered), 60 turns, on the tip's bundles (`tip-*`) and on the prototype's (`proto-*`):
+  `sh research-outside/h213-switch/run-slow-cells.sh tip|proto <runs dir> <scratch>`. One run a cell. The driver
+  sends each turn right behind the one before, so a summarizer of 20 seconds has no time between two turns that a
+  person's pause would give it.

@@ -40,6 +40,16 @@ const autoCapture = arg("capture", "0") === "1";
 // The daemon's model refuses each call it is asked from the first of these turns up to the second.
 const refuseFrom = Number(arg("refuse-from", "0")) || Number.POSITIVE_INFINITY;
 const refuseUntil = Number(arg("refuse-until", "0")) || Number.POSITIVE_INFINITY;
+// A summarizer that takes time: each call of the daemon's own model is held for so many seconds before the fixture
+// answers it (0: the fixture answers at once, in about 25 ms).
+const summarySeconds = Number(arg("summary-seconds", "0"));
+// The fixture's control door takes one call at a time.
+let controlQueue: Promise<unknown> = Promise.resolve();
+const ctl = <T>(call: () => Promise<T>): Promise<T> => {
+    const next = controlQueue.then(call, call);
+    controlQueue = next.catch(() => undefined);
+    return next;
+};
 
 // The scripted models. `window` is what the model takes, `stated` what the harness is told (undefined: the
 // harness is told no window), `factor` the model's count of a text over the `claude` count, `cache` the name
@@ -509,6 +519,22 @@ control.caches.clear();
 
 const session = await open();
 note(`session ${session.id}`);
+let sessionOver = false;
+if (summarySeconds > 0) {
+    void (async () => {
+        let seen = (await ctl(async () => stack?.backendCounters()))?.blocked ?? 0;
+        await ctl(async () => stack?.blockNextBackendCall());
+        while (!sessionOver) {
+            await Bun.sleep(100);
+            const blocked = (await ctl(async () => stack?.backendCounters()))?.blocked ?? 0;
+            if (blocked === seen) continue;
+            seen = blocked;
+            await Bun.sleep(summarySeconds * 1000);
+            await ctl(async () => stack?.blockNextBackendCall());
+            await ctl(async () => stack?.releaseBlockedBackendCall());
+        }
+    })().catch((error: unknown) => note(`slow summarizer: ${String(error).slice(0, 200)}`));
+}
 let failures = 0;
 let done = 0;
 let firstRefused: number | undefined;
@@ -543,9 +569,9 @@ for (let turn = 1; turn <= turns; turn += 1) {
             note(`turn ${turn}: ${side} file, history_summarizer is now ${JSON.stringify(summarizer)}`);
         }
     }
-    if (turn === refuseUntil) await stack?.backendSuccess();
-    if (turn >= refuseFrom && turn < refuseUntil) await stack?.failNextBackendCall();
-    const backendBefore = await stack?.backendCounters();
+    if (turn === refuseUntil) await ctl(async () => stack?.backendSuccess());
+    if (turn >= refuseFrom && turn < refuseUntil) await ctl(async () => stack?.failNextBackendCall());
+    const backendBefore = await ctl(async () => stack?.backendCounters());
     const started = performance.now();
     let error: string | undefined;
     try {
@@ -553,7 +579,7 @@ for (let turn = 1; turn <= turns; turn += 1) {
     } catch (thrown) {
         error = `thrown: ${String(thrown).slice(0, 300)}`;
     }
-    const backendAfter = await stack?.backendCounters();
+    const backendAfter = await ctl(async () => stack?.backendCounters());
     const row = {
         turn, model: `${model.provider}/${model.id}`, answered: control.turnOk > 0, latestSeen: control.turnLatestSeen,
         requests: control.turnRequests, refused: control.turnRefused, ms: Math.round(performance.now() - started), error,
@@ -573,6 +599,11 @@ for (let turn = 1; turn <= turns; turn += 1) {
     if (turn % 20 === 0) note(`turn ${turn} done`);
 }
 control.turn = 9999;
+sessionOver = true;
+if (summarySeconds > 0) {
+    await ctl(async () => stack?.backendSuccess());
+    await ctl(async () => stack?.releaseBlockedBackendCall());
+}
 try {
     await session.command?.("eidnara-status");
 } catch (error) {

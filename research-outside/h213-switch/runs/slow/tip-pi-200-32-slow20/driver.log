@@ -1,0 +1,12 @@
+[tip-pi-200-32-slow20] 2026-12-28T23:07:19.933Z scripted models at http://127.0.0.1:38267; plan 0:A/m200,40:A/m32; 60 turns of about 1000 tokens; 300 rules
+[tip-pi-200-32-slow20] 2026-12-28T23:07:20.105Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798499239933-ogpeo0/host (60 bytes)
+[tip-pi-200-32-slow20] 2026-12-28T23:07:20.893Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:38267","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[tip-pi-200-32-slow20] 2026-12-28T23:07:22.806Z seeded 300 rules in 2700 ms
+[tip-pi-200-32-slow20] 2026-12-28T23:07:23.579Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:38267","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[tip-pi-200-32-slow20] 2026-12-28T23:07:23.579Z session 01a2bee8-9579-716e-a988-cc8dc05fa672
+[tip-pi-200-32-slow20] 2026-12-28T23:07:31.615Z turn 20 done
+[tip-pi-200-32-slow20] 2026-12-28T23:07:39.281Z turn 40: the model changes to A/m32 (takes 32000, states 32000, factor 1): set_model answered (contextWindow 32000)
+[tip-pi-200-32-slow20] 2026-12-28T23:07:42.704Z turn 40: not answered (1 refused of 2) 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 44133 tokens > 32000 maximum"}}
+[tip-pi-200-32-slow20] 2026-12-28T23:07:42.704Z turn 40 done
+[tip-pi-200-32-slow20] 2026-12-28T23:08:38.500Z turn 60 done
+[tip-pi-200-32-slow20] 2026-12-28T23:08:41.097Z done 60 of 60 turns; first refused 40; first unanswered 40; 8 refused of 83
