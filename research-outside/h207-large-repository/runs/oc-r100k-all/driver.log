@@ -1,0 +1,13 @@
+2026-12-28T18:42:35.678Z repository r100k copied to /data/tsw/tmp/h207.6BKA4e/c/oc-r100k-all/p in 14581 ms
+2026-12-28T18:42:35.753Z cell oc r100k all; root /data/tsw/tmp/h207.6BKA4e/c/oc-r100k-all; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:45759
+2026-12-28T18:44:14.703Z behind the first session: 0 messages wait for capture
+2026-12-28T18:57:12.853Z behind the second session: 2 messages wait for capture
+2026-12-28T18:57:16.293Z daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:57:25.412Z last daemon stop: exit 0 in 429 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:57:25.413Z driver done

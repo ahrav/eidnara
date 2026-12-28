@@ -1,0 +1,28 @@
+== r100 (a second process on the copy that the first run read)
+run 0: 2.9 ms, 0 dirty entries, head f558f5e837578145d196935647843aa32d77e472
+run 1: 2.2 ms, 0 dirty entries, head f558f5e837578145d196935647843aa32d77e472
+run 2: 2.0 ms, 0 dirty entries, head f558f5e837578145d196935647843aa32d77e472
+run 3: 2.1 ms, 0 dirty entries, head f558f5e837578145d196935647843aa32d77e472
+run 4: 2.0 ms, 0 dirty entries, head f558f5e837578145d196935647843aa32d77e472
+peak RSS 4756 kB, 0.01 s wall, 0.02 user, 0.00 sys
+== r10k (a second process on the copy that the first run read)
+run 0: 58.4 ms, 0 dirty entries, head eacf604aa1f413345986009cfcb78717de8ee807
+run 1: 57.4 ms, 0 dirty entries, head eacf604aa1f413345986009cfcb78717de8ee807
+run 2: 57.6 ms, 0 dirty entries, head eacf604aa1f413345986009cfcb78717de8ee807
+run 3: 55.8 ms, 0 dirty entries, head eacf604aa1f413345986009cfcb78717de8ee807
+run 4: 58.6 ms, 0 dirty entries, head eacf604aa1f413345986009cfcb78717de8ee807
+peak RSS 14608 kB, 0.29 s wall, 0.40 user, 0.81 sys
+== r100k (a second process on the copy that the first run read)
+run 0: 503.8 ms, 0 dirty entries, head 87f92cfde36795cf6724e774c53f7ff8140e101e
+run 1: 504.8 ms, 0 dirty entries, head 87f92cfde36795cf6724e774c53f7ff8140e101e
+run 2: 506.5 ms, 0 dirty entries, head 87f92cfde36795cf6724e774c53f7ff8140e101e
+run 3: 502.4 ms, 0 dirty entries, head 87f92cfde36795cf6724e774c53f7ff8140e101e
+run 4: 508.5 ms, 0 dirty entries, head 87f92cfde36795cf6724e774c53f7ff8140e101e
+peak RSS 33704 kB, 2.53 s wall, 1.46 user, 4.75 sys
+== r100kd (a second process on the copy that the first run read)
+run 0: 1717.2 ms, 5003 dirty entries, head 64a2b1d28f55a05587b640a6726764f144f0c97d
+run 1: 1710.3 ms, 5003 dirty entries, head 64a2b1d28f55a05587b640a6726764f144f0c97d
+run 2: 1708.2 ms, 5003 dirty entries, head 64a2b1d28f55a05587b640a6726764f144f0c97d
+run 3: 1710.3 ms, 5003 dirty entries, head 64a2b1d28f55a05587b640a6726764f144f0c97d
+run 4: 1713.7 ms, 5003 dirty entries, head 64a2b1d28f55a05587b640a6726764f144f0c97d
+peak RSS 32936 kB, 8.56 s wall, 8.87 user, 5.91 sys

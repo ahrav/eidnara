@@ -1,0 +1,13 @@
+2026-12-28T19:18:11.591Z repository r100 copied to /data/tsw/tmp/h207.6BKA4e/c/long-oc/p/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<y repeated> in 29 ms
+2026-12-28T19:18:11.662Z cell oc r100 all; root /data/tsw/tmp/h207.6BKA4e/c/long-oc; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:45607
+2026-12-28T19:18:21.738Z behind the first session: 0 messages wait for capture
+2026-12-28T19:18:30.146Z behind the second session: 0 messages wait for capture
+2026-12-28T19:18:33.580Z daemon stop: exit 0 in 429 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:18:41.171Z last daemon stop: exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:18:41.172Z driver done

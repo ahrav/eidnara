@@ -1,0 +1,101 @@
+cell /data/tsw/tmp/h207.6BKA4e/c/st-pi-r100-all: 113372 traced calls read
+
+tracer process | phase | call | calls | failed | distinct paths under the project's root
+d-s1 (thread) | idle | getdents64 | 4 | 0 | 1
+d-s1 (thread) | idle | openat | 24 | 8 | 10
+d-s1 (thread) | idle | statx | 51 | 10 | 15
+d-s1 (thread) | last | getdents64 | 2 | 0 | 1
+d-s1 (thread) | last | open | 1 | 0 | 1
+d-s1 (thread) | last | openat | 20 | 5 | 8
+d-s1 (thread) | last | openat2 | 3 | 0 | 3
+d-s1 (thread) | last | readlink | 2 | 2 | 1
+d-s1 (thread) | last | statx | 54 | 18 | 18
+d-s1 (thread) | s1 | getdents64 | 4 | 0 | 2
+d-s1 (thread) | s1 | open | 2 | 0 | 1
+d-s1 (thread) | s1 | openat | 28 | 5 | 11
+d-s1 (thread) | s1 | openat2 | 11 | 6 | 9
+d-s1 (thread) | s1 | readlink | 7 | 7 | 1
+d-s1 (thread) | s1 | statx | 75 | 25 | 21
+d-s1 (thread) | work | getdents64 | 180 | 0 | 1
+d-s1 (thread) | work | open | 131 | 0 | 1
+d-s1 (thread) | work | openat | 1449 | 372 | 8
+d-s1 (thread) | work | openat2 | 358 | 6 | 73
+d-s1 (thread) | work | readlink | 174 | 174 | 1
+d-s1 (thread) | work | statx | 4069 | 1401 | 18
+h-s1 (thread) | s1 | chdir | 1 | 0 | 1
+h-s1 (thread) | work | access | 600 | 0 | 95
+h-s1 (thread) | work | openat | 800 | 0 | 95
+h-s1 (thread) | work | readlink | 800 | 800 | 107
+h-s1 (thread) | work | statx | 400 | 0 | 95
+h-s1 git | s1 | access | 2 | 0 | 2
+h-s1 git | s1 | getcwd | 3 | 0 | 1
+h-s1 git | s1 | getdents64 | 4 | 0 | 2
+h-s1 git | s1 | newfstatat | 24 | 15 | 12
+h-s1 git | s1 | openat | 20 | 8 | 15
+h-s1 node | idle | readlink | 2 | 2 | 1
+h-s1 node | last | access | 8 | 0 | 1
+h-s1 node | last | readlink | 15 | 15 | 1
+h-s1 node | last | statx | 18 | 12 | 4
+h-s1 node | s1 | access | 58 | 37 | 20
+h-s1 node | s1 | getcwd | 6 | 0 | 1
+h-s1 node | s1 | readlink | 22 | 22 | 1
+h-s1 node | s1 | statx | 51 | 30 | 5
+h-s1 node | work | access | 304 | 0 | 1
+h-s1 node | work | readlink | 601 | 601 | 1
+h-s1 node | work | statx | 660 | 360 | 4
+h-s2 (thread) | s2 | chdir | 1 | 0 | 1
+h-s2 (thread) | s2 | getdents64 | 16 | 0 | 2
+h-s2 (thread) | s2 | open | 6 | 1 | 2
+h-s2 (thread) | s2 | openat | 137 | 30 | 23
+h-s2 (thread) | s2 | openat2 | 94 | 6 | 41
+h-s2 (thread) | s2 | readlink | 9 | 9 | 1
+h-s2 (thread) | s2 | statx | 296 | 74 | 33
+h-s2 git | s2 | access | 2 | 0 | 2
+h-s2 git | s2 | getcwd | 3 | 0 | 1
+h-s2 git | s2 | getdents64 | 4 | 0 | 2
+h-s2 git | s2 | newfstatat | 24 | 15 | 12
+h-s2 git | s2 | openat | 20 | 8 | 15
+h-s2 node | s2 | access | 66 | 37 | 20
+h-s2 node | s2 | getcwd | 6 | 0 | 1
+h-s2 node | s2 | readlink | 38 | 38 | 1
+h-s2 node | s2 | statx | 69 | 42 | 5
+
+tracer | first part of the path | calls | failed | distinct paths
+daemon | (the root itself) | 1093 | 183 | 1
+daemon | .eidnara | 774 | 774 | 3
+daemon | .git | 3946 | 886 | 20
+daemon | ARCHITECTURE.md | 188 | 0 | 1
+daemon | LINKED.md | 2 | 2 | 1
+daemon | README.md | 184 | 0 | 1
+daemon | STRUCTURE.md | 188 | 0 | 1
+daemon | assets | 2 | 2 | 1
+daemon | build | 2 | 2 | 1
+daemon | docs | 184 | 184 | 1
+daemon | linked-notes | 2 | 2 | 1
+daemon | node_modules | 2 | 2 | 1
+daemon | src | 82 | 2 | 65
+harness | (the root itself) | 1311 | 887 | 1
+harness | .agents | 6 | 6 | 1
+harness | .eidnara | 477 | 477 | 3
+harness | .git | 820 | 112 | 37
+harness | .pi | 58 | 58 | 11
+harness | AGENTS.MD | 2 | 2 | 1
+harness | AGENTS.md | 2 | 2 | 1
+harness | AGENTS.override.md | 2 | 2 | 1
+harness | ARCHITECTURE.md | 6 | 0 | 1
+harness | CLAUDE.MD | 2 | 2 | 1
+harness | CLAUDE.md | 2 | 2 | 1
+harness | HEAD | 2 | 2 | 1
+harness | LINKED.md | 1 | 1 | 1
+harness | README.md | 4 | 0 | 1
+harness | STRUCTURE.md | 6 | 0 | 1
+harness | assets | 1 | 1 | 1
+harness | build | 1 | 1 | 1
+harness | docs | 4 | 4 | 1
+harness | linked-notes | 1 | 1 | 1
+harness | node_modules | 1 | 1 | 1
+harness | src | 2481 | 601 | 107
+
+Git commands started (tracer, phase, command): count
+h-s1 s1 git rev-list --max-parents=0 HEAD: 1
+h-s2 s2 git rev-list --max-parents=0 HEAD: 1

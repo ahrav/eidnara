@@ -1,0 +1,137 @@
+cell /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none: 14450434 traced calls read
+
+tracer process | phase | call | calls | failed | distinct paths under the project's root
+h-s1 (thread) | churn | access | 65649 | 5 | 21370
+h-s1 (thread) | churn | faccessat2 | 754 | 0 | 1
+h-s1 (thread) | churn | getdents64 | 128242 | 0 | 21367
+h-s1 (thread) | churn | lstat | 245606 | 0 | 81362
+h-s1 (thread) | churn | openat | 130036 | 5 | 43741
+h-s1 (thread) | churn | readlink | 754 | 754 | 1
+h-s1 (thread) | churn | stat | 202989 | 67127 | 64112
+h-s1 (thread) | churn | statx | 4005 | 5 | 1001
+h-s1 (thread) | idle | access | 1 | 0 | 1
+h-s1 (thread) | idle | chdir | 1 | 0 | 1
+h-s1 (thread) | large | access | 65 | 12 | 8
+h-s1 (thread) | large | chdir | 41 | 0 | 1
+h-s1 (thread) | large | newfstatat | 493289 | 0 | 81367
+h-s1 (thread) | large | openat | 13 | 0 | 2
+h-s1 (thread) | large | statx | 1007 | 0 | 1001
+h-s1 (thread) | last | access | 29 | 3 | 5
+h-s1 (thread) | last | chdir | 20 | 0 | 1
+h-s1 (thread) | last | newfstatat | 244536 | 0 | 81367
+h-s1 (thread) | last | openat | 6 | 0 | 1
+h-s1 (thread) | last | statx | 3 | 0 | 1
+h-s1 (thread) | s1 | access | 21438 | 13 | 21382
+h-s1 (thread) | s1 | chdir | 40 | 0 | 1
+h-s1 (thread) | s1 | faccessat2 | 2 | 0 | 2
+h-s1 (thread) | s1 | getcwd | 1 | 0 | 1
+h-s1 (thread) | s1 | getdents64 | 43782 | 0 | 21369
+h-s1 (thread) | s1 | inotify_add_watch | 1 | 0 | 1
+h-s1 (thread) | s1 | lstat | 1996 | 0 | 1993
+h-s1 (thread) | s1 | newfstatat | 244538 | 0 | 81369
+h-s1 (thread) | s1 | openat | 94445 | 1 | 92578
+h-s1 (thread) | s1 | readlink | 26454 | 26454 | 1848
+h-s1 (thread) | s1 | stat | 56879 | 32288 | 24275
+h-s1 (thread) | s1 | statx | 81378 | 1 | 81374
+h-s1 (thread) | work | access | 65541 | 993 | 21960
+h-s1 (thread) | work | chdir | 332 | 0 | 1
+h-s1 (thread) | work | faccessat2 | 8 | 0 | 1
+h-s1 (thread) | work | getdents64 | 169895 | 0 | 21367
+h-s1 (thread) | work | inotify_add_watch | 21369 | 0 | 21369
+h-s1 (thread) | work | lstat | 323476 | 0 | 81362
+h-s1 (thread) | work | newfstatat | 3668345 | 0 | 81367
+h-s1 (thread) | work | openat | 213219 | 3 | 97262
+h-s1 (thread) | work | readlink | 1074178 | 1074178 | 74535
+h-s1 (thread) | work | stat | 1630577 | 1373976 | 138647
+h-s1 (thread) | work | statx | 43033 | 3 | 21406
+h-s1 git | idle | access | 5 | 0 | 4
+h-s1 git | idle | chdir | 1 | 0 | 1
+h-s1 git | idle | getcwd | 5 | 0 | 1
+h-s1 git | idle | getdents64 | 2 | 0 | 1
+h-s1 git | idle | newfstatat | 68 | 3 | 59
+h-s1 git | idle | openat | 85 | 50 | 69
+h-s1 git | large | access | 4191 | 4137 | 4141
+h-s1 git | large | chdir | 13 | 0 | 1
+h-s1 git | large | getcwd | 137 | 0 | 1
+h-s1 git | large | getdents64 | 262698 | 0 | 21368
+h-s1 git | large | newfstatat | 22768 | 66 | 8477
+h-s1 git | large | openat | 179084 | 46656 | 32880
+h-s1 git | last | access | 27 | 0 | 4
+h-s1 git | last | chdir | 6 | 0 | 1
+h-s1 git | last | getcwd | 67 | 0 | 1
+h-s1 git | last | getdents64 | 128212 | 0 | 21368
+h-s1 git | last | newfstatat | 156 | 33 | 11
+h-s1 git | last | openat | 83267 | 19122 | 27743
+h-s1 git | s1 | access | 71 | 0 | 4
+h-s1 git | s1 | chdir | 6 | 0 | 1
+h-s1 git | s1 | getcwd | 142 | 0 | 1
+h-s1 git | s1 | getdents64 | 128212 | 0 | 21370
+h-s1 git | s1 | newfstatat | 397 | 120 | 18
+h-s1 git | s1 | openat | 83347 | 19119 | 27750
+h-s1 git | work | access | 82246 | 16286 | 81647
+h-s1 git | work | chdir | 109 | 0 | 1
+h-s1 git | work | getcwd | 1102 | 0 | 1
+h-s1 git | work | getdents64 | 1923692 | 0 | 21368
+h-s1 git | work | newfstatat | 4666 | 537 | 404
+h-s1 git | work | openat | 1279179 | 305654 | 49246
+h-s1 opencode | large | openat | 1 | 0 | 1
+h-s1 opencode | last | openat | 2 | 0 | 1
+h-s1 opencode | s1 | getcwd | 2 | 0 | 1
+h-s1 opencode | s1 | getdents64 | 7 | 0 | 2
+h-s1 opencode | s1 | openat | 12 | 4 | 6
+h-s1 opencode | s1 | statx | 2 | 0 | 1
+h-s1 opencode | work | openat | 40 | 0 | 36
+
+tracer | first part of the path | calls | failed | distinct paths
+harness | (the root itself) | 116950 | 110835 | 1
+harness | .agents | 1 | 1 | 1
+harness | .claude | 1 | 1 | 1
+harness | .git | 789865 | 244765 | 96766
+harness | .gitattributes | 220158 | 220158 | 1
+harness | .gitignore | 219 | 2 | 1
+harness | .opencode | 2 | 2 | 1
+harness | AGENTS.md | 55 | 55 | 1
+harness | ARCHITECTURE.md | 65 | 2 | 1
+harness | CLAUDE.md | 55 | 55 | 1
+harness | CONTEXT.md | 55 | 55 | 1
+harness | LINKED.md | 60 | 0 | 1
+harness | README.md | 65 | 2 | 1
+harness | STRUCTURE.md | 65 | 2 | 1
+harness | assets | 592 | 233 | 8
+harness | build | 3 | 0 | 1
+harness | linked-notes | 60 | 0 | 1
+harness | node_modules | 11 | 4 | 4
+harness | opencode.json | 2 | 2 | 1
+harness | opencode.jsonc | 2 | 2 | 1
+harness | package.json | 67 | 2 | 1
+harness | src | 12353647 | 2411430 | 124675
+
+Git commands started (tracer, phase, command): count
+h-s1 idle git -c core.autocrlf=false -c core.longpaths=true -c: 1
+h-s1 large git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none/p write-tree: 4
+h-s1 large git -c core.autocrlf=false -c core.longpaths=true -c: 25
+h-s1 large git rev-parse --path-format=absolute --git-path info/exclude: 12
+h-s1 last git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none/p write-tree: 2
+h-s1 last git -c core.autocrlf=false -c core.longpaths=true -c: 12
+h-s1 last git rev-parse --path-format=absolute --git-path info/exclude: 6
+h-s1 s1 git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none/p write-tree: 2
+h-s1 s1 git --no-optional-locks -c core.autocrlf=false -c core.fsmonitor=false: 4
+h-s1 s1 git -c core.autocrlf=false -c core.longpaths=true -c: 10
+h-s1 s1 git remote get-url origin: 2
+h-s1 s1 git rev-parse --git-common-dir: 5
+h-s1 s1 git rev-parse --git-dir: 5
+h-s1 s1 git rev-parse --path-format=absolute --git-path info/exclude: 6
+h-s1 s1 git rev-parse --show-toplevel: 5
+h-s1 s1 git worktree list --porcelain: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none/p gc: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-none/p write-tree: 30
+h-s1 work git -c core.autocrlf=false -c core.longpaths=true -c: 211
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/<sha>/<sha>/objects/pack/.tmp-164592-pack --cruft: 1
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/<sha>/<sha>/objects/pack/.tmp-164592-pack --keep-true-parents: 1
+h-s1 work git pack-refs --all --prune: 1
+h-s1 work git prune --expire 7.days: 1
+h-s1 work git reflog expire --all: 1
+h-s1 work git repack -d -l --cruft --cruft-expiration=7.days: 1
+h-s1 work git rerere gc: 1
+h-s1 work git rev-parse --path-format=absolute --git-path info/exclude: 90
+h-s1 work git worktree prune --expire 3.months.ago: 1

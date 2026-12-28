@@ -1,0 +1,649 @@
+{
+ "repo": "r100",
+ "harness": "pi",
+ "set": "all",
+ "root": "/data/tsw/tmp/h207.6BKA4e/c/st-pi-r100-all",
+ "idle_s": 60,
+ "s0": {
+  "opened_ms": 423,
+  "first_turn_done_ms": 3667,
+  "first_request": {
+   "phase": "s0",
+   "ms_since_spawn": 3657,
+   "bytes": 17544,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": true,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "rest0": {
+  "label": "at rest behind the first session",
+  "at": "2026-12-28T18:50:14.839Z",
+  "daemon": {
+   "processes": 1,
+   "rss_kb": 105832,
+   "hwm_kb": 105832,
+   "threads": 14,
+   "fds": 38,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0.99,
+   "rchar": 989455582,
+   "wchar": 4109396,
+   "rows": [
+    {
+     "pid": 145645,
+     "rchar": 989455582,
+     "wchar": 4109396,
+     "cmd": "eidnara-host serve ",
+     "rss_kb": 105832,
+     "rss_anon_kb": 67520,
+     "hwm_kb": 105832,
+     "threads": 14,
+     "fds": 38,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "s1": {
+  "opened_ms": 633,
+  "first_turn_done_ms": 1290,
+  "first_request": {
+   "phase": "s1",
+   "ms_since_spawn": 1252,
+   "bytes": 30514,
+   "messages": 3,
+   "memory": true,
+   "memory_tag": true,
+   "docs_marker": true,
+   "docs": true,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "work": {
+  "turns": 30,
+  "files": 200,
+  "turn_ms": {
+   "n": 30,
+   "median": 372.879,
+   "p99": 499.914,
+   "max": 499.914
+  }
+ },
+ "under": {
+  "label": "under the session, behind its last turn",
+  "at": "2026-12-28T18:50:28.417Z",
+  "daemon": {
+   "processes": 1,
+   "rss_kb": 172084,
+   "hwm_kb": 172084,
+   "threads": 21,
+   "fds": 244,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 7.01,
+   "rchar": 1339753056,
+   "wchar": 168186535,
+   "rows": [
+    {
+     "pid": 145645,
+     "rchar": 1339753056,
+     "wchar": 168186535,
+     "cmd": "eidnara-host serve ",
+     "rss_kb": 172084,
+     "rss_anon_kb": 128960,
+     "hwm_kb": 172084,
+     "threads": 21,
+     "fds": 244,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  },
+  "harness": {
+   "processes": 2,
+   "rss_kb": 330428,
+   "hwm_kb": 330428,
+   "threads": 13,
+   "fds": 49,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 8.09,
+   "rchar": 102733979,
+   "wchar": 18488066,
+   "rows": [
+    {
+     "pid": 145955,
+     "rchar": 25461,
+     "wchar": 3654310,
+     "cmd": "strace -f -ff -ttt",
+     "rss_kb": 4844,
+     "rss_anon_kb": 716,
+     "hwm_kb": 4844,
+     "threads": 1,
+     "fds": 15,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    },
+    {
+     "pid": 145958,
+     "rchar": 102708518,
+     "wchar": 14833756,
+     "cmd": "pi   ",
+     "rss_kb": 325584,
+     "rss_anon_kb": 259864,
+     "hwm_kb": 325584,
+     "threads": 12,
+     "fds": 34,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "idle": {
+  "seconds": 60,
+  "daemon_cpu_s": 0.21,
+  "harness_cpu_s": 0.28,
+  "end": {
+   "label": "the idle window ends",
+   "at": "2026-12-28T18:51:28.431Z",
+   "daemon": {
+    "processes": 1,
+    "rss_kb": 162332,
+    "hwm_kb": 162332,
+    "threads": 16,
+    "fds": 244,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 7.22,
+    "rchar": 1340176734,
+    "wchar": 168405295,
+    "rows": [
+     {
+      "pid": 145645,
+      "rchar": 1340176734,
+      "wchar": 168405295,
+      "cmd": "eidnara-host serve ",
+      "rss_kb": 162332,
+      "rss_anon_kb": 115512,
+      "hwm_kb": 162332,
+      "threads": 16,
+      "fds": 244,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   },
+   "harness": {
+    "processes": 2,
+    "rss_kb": 174260,
+    "hwm_kb": 323124,
+    "threads": 13,
+    "fds": 48,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 8.37,
+    "rchar": 102739632,
+    "wchar": 18514470,
+    "rows": [
+     {
+      "pid": 145955,
+      "rchar": 25461,
+      "wchar": 3660322,
+      "cmd": "strace -f -ff -ttt",
+      "rss_kb": 4844,
+      "rss_anon_kb": 716,
+      "hwm_kb": 4844,
+      "threads": 1,
+      "fds": 15,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     },
+     {
+      "pid": 145958,
+      "rchar": 102714171,
+      "wchar": 14854148,
+      "cmd": "pi   ",
+      "rss_kb": 169416,
+      "rss_anon_kb": 103696,
+      "hwm_kb": 318280,
+      "threads": 12,
+      "fds": 33,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "churn": {
+  "files": 1000,
+  "wait_s": 40,
+  "daemon_cpu_s": 0.18,
+  "harness_cpu_s": 0,
+  "end": {
+   "label": "the churn ends",
+   "at": "2026-12-28T18:52:28.923Z",
+   "daemon": {
+    "processes": 1,
+    "rss_kb": 158824,
+    "hwm_kb": 158824,
+    "threads": 16,
+    "fds": 244,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 7.4,
+    "rchar": 1340183802,
+    "wchar": 168405631,
+    "rows": [
+     {
+      "pid": 145645,
+      "rchar": 1340183802,
+      "wchar": 168405631,
+      "cmd": "eidnara-host serve ",
+      "rss_kb": 158824,
+      "rss_anon_kb": 111940,
+      "hwm_kb": 158824,
+      "threads": 16,
+      "fds": 244,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   },
+   "harness": {
+    "processes": 2,
+    "rss_kb": 174260,
+    "hwm_kb": 323124,
+    "threads": 13,
+    "fds": 48,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 8.37,
+    "rchar": 102739632,
+    "wchar": 18514470,
+    "rows": [
+     {
+      "pid": 145955,
+      "rchar": 25461,
+      "wchar": 3660322,
+      "cmd": "strace -f -ff -ttt",
+      "rss_kb": 4844,
+      "rss_anon_kb": 716,
+      "hwm_kb": 4844,
+      "threads": 1,
+      "fds": 15,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     },
+     {
+      "pid": 145958,
+      "rchar": 102714171,
+      "wchar": 14854148,
+      "cmd": "pi   ",
+      "rss_kb": 169416,
+      "rss_anon_kb": 103696,
+      "hwm_kb": 318280,
+      "threads": 12,
+      "fds": 33,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "before_quit": {
+  "label": "before the quit",
+  "at": "2026-12-28T18:52:29.102Z",
+  "daemon": {
+   "processes": 1,
+   "rss_kb": 156304,
+   "hwm_kb": 156304,
+   "threads": 16,
+   "fds": 244,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 7.46,
+   "rchar": 1340311004,
+   "wchar": 169507596,
+   "rows": [
+    {
+     "pid": 145645,
+     "rchar": 1340311004,
+     "wchar": 169507596,
+     "cmd": "eidnara-host serve ",
+     "rss_kb": 156304,
+     "rss_anon_kb": 113068,
+     "hwm_kb": 156304,
+     "threads": 16,
+     "fds": 244,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  },
+  "harness": {
+   "processes": 2,
+   "rss_kb": 184440,
+   "hwm_kb": 323124,
+   "threads": 13,
+   "fds": 48,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 8.54,
+   "rchar": 102741917,
+   "wchar": 18745495,
+   "rows": [
+    {
+     "pid": 145955,
+     "rchar": 25461,
+     "wchar": 3692033,
+     "cmd": "strace -f -ff -ttt",
+     "rss_kb": 4844,
+     "rss_anon_kb": 716,
+     "hwm_kb": 4844,
+     "threads": 1,
+     "fds": 15,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    },
+    {
+     "pid": 145958,
+     "rchar": 102716456,
+     "wchar": 15053462,
+     "cmd": "pi   ",
+     "rss_kb": 179596,
+     "rss_anon_kb": 113820,
+     "hwm_kb": 318280,
+     "threads": 12,
+     "fds": 33,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "rest1": {
+  "label": "at rest behind the second session",
+  "at": "2026-12-28T18:53:02.114Z",
+  "daemon": {
+   "processes": 1,
+   "rss_kb": 153948,
+   "hwm_kb": 154316,
+   "threads": 15,
+   "fds": 230,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 7.56,
+   "rchar": 1341084284,
+   "wchar": 170542540,
+   "rows": [
+    {
+     "pid": 145645,
+     "rchar": 1341084284,
+     "wchar": 170542540,
+     "cmd": "eidnara-host serve ",
+     "rss_kb": 153948,
+     "rss_anon_kb": 111188,
+     "hwm_kb": 154316,
+     "threads": 15,
+     "fds": 230,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "pass": {
+  "total_ms": {
+   "n": 92,
+   "median": 20.2,
+   "p99": 100.4,
+   "max": 100.4
+  },
+  "handler_total_ms": {
+   "n": 92,
+   "median": 47.2,
+   "p99": 186.5,
+   "max": 186.5
+  },
+  "first_100_total_ms": {
+   "n": 92,
+   "median": 20.2,
+   "p99": 100.4,
+   "max": 100.4
+  }
+ },
+ "s2": {
+  "opened_ms": 637,
+  "first_turn_done_ms": 2244,
+  "first_request": {
+   "phase": "s2",
+   "ms_since_spawn": 2216,
+   "bytes": 32170,
+   "messages": 3,
+   "memory": true,
+   "memory_tag": true,
+   "docs_marker": true,
+   "docs": true,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "s2_first_with_memory": {
+  "phase": "s2",
+  "ms_since_spawn": 2216,
+  "bytes": 32170,
+  "messages": 3,
+  "memory": true,
+  "memory_tag": true,
+  "docs_marker": true,
+  "docs": true,
+  "tool_results": 0,
+  "failed_results": 0
+ },
+ "s1_first_with_memory": {
+  "phase": "s1",
+  "ms_since_spawn": 1252,
+  "bytes": 30514,
+  "messages": 3,
+  "memory": true,
+  "memory_tag": true,
+  "docs_marker": true,
+  "docs": true,
+  "tool_results": 0,
+  "failed_results": 0
+ },
+ "calls": {
+  "conversation": 96,
+  "memory_capture": 57,
+  "history_summarizer": 1
+ },
+ "store": {
+  "eidnara/host-bootstrap/0.1.0": {
+   "bytes": 76771592,
+   "files": 1
+  },
+  "eidnara/harness-closures/285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72": {
+   "bytes": 143725261,
+   "files": 1504
+  },
+  "eidnara/harness-closures/memory-reviewer-credential-identities.json": {
+   "bytes": 125,
+   "files": 1
+  },
+  "eidnara/harness-closures/active-selection.json": {
+   "bytes": 73,
+   "files": 1
+  },
+  "eidnara/harness-closures/extra-ca-161927-1798483983878205644.pem": {
+   "bytes": 733,
+   "files": 1
+  },
+  "eidnara/lifecycle/generations": {
+   "bytes": 701110646,
+   "files": 11
+  },
+  "eidnara/lifecycle/current-profile.json": {
+   "bytes": 89,
+   "files": 1
+  },
+  "eidnara/lifecycle/generation-checks": {
+   "bytes": 81,
+   "files": 1
+  },
+  "eidnara/run/host-lifecycle.json": {
+   "bytes": 249,
+   "files": 1
+  },
+  "eidnara/run/connection.json": {
+   "bytes": 671,
+   "files": 1
+  },
+  "eidnara/context/98cd9ba2453a56b5.lease": {
+   "bytes": 20,
+   "files": 1
+  },
+  "eidnara/context/store.db": {
+   "bytes": 2830336,
+   "files": 1
+  },
+  "eidnara/context/kernel": {
+   "bytes": 10226455,
+   "files": 374
+  },
+  "eidnara/context/store.db-wal": {
+   "bytes": 1759272,
+   "files": 1
+  },
+  "eidnara/context/store.db-shm": {
+   "bytes": 32768,
+   "files": 1
+  },
+  ".eidnara-coordination/transaction.lock": {
+   "bytes": 0,
+   "files": 1
+  },
+  ".eidnara-coordination/lifetime.lock": {
+   "bytes": 0,
+   "files": 1
+  },
+  ".eidnara-coordination/eidnara.log": {
+   "bytes": 172931,
+   "files": 1
+  }
+ },
+ "tables": {
+  "eidnara/context/store.db": {
+   "block_identities": 529,
+   "cache_state": 3,
+   "fence": 1,
+   "field_scans": 1902,
+   "format_marker": 1,
+   "history_segments": 3,
+   "memory_capture_jobs": 72,
+   "memory_reviewer_store_identity": 1,
+   "overlay_frontiers": 3,
+   "pass_trace": 3,
+   "scan_batches": 193,
+   "scan_detections": 1,
+   "scan_domain_owners": 108,
+   "scan_owner_copies": 1902,
+   "scan_owner_scopes": 3,
+   "tags": 469,
+   "temporal_marks": 36,
+   "transform_session_roots": 3,
+   "user_hints": 35,
+   "(bytes)": 2830336
+  },
+  "eidnara/context/kernel/kernel.sqlite": {
+   "admission_decisions": 540,
+   "alignment_projection_state": 1,
+   "anchors": 1,
+   "change_event": 1565,
+   "commit_log": 224,
+   "decision_events": 1,
+   "decisions": 66,
+   "domains": 5,
+   "evidence_meta": 474,
+   "kernel_format_marker": 1,
+   "object_registry": 1021,
+   "observations": 474,
+   "operation_receipts": 1091,
+   "outbox": 1565,
+   "outbox_consumers": 1,
+   "scope_term": 1,
+   "scopes": 1,
+   "sqlite_sequence": 2,
+   "use_outcome_decisions": 9,
+   "use_outcome_sessions": 3,
+   "use_outcomes": 3,
+   "writer_fence": 1,
+   "(bytes)": 8724480
+  }
+ },
+ "markers": {
+  "hits": 605,
+  "distinct_by_kind": {
+   "ARCH": 1,
+   "src": 95,
+   "STRUCT": 1,
+   "rule": 1
+  },
+  "distinct_by_place": {
+   "eidnara/context/store.db ARCH": 1,
+   "eidnara/context/store.db src": 95,
+   "eidnara/context/store.db STRUCT": 1,
+   "eidnara/context/store.db rule": 1,
+   "eidnara/context/kernel/artifacts rule": 1,
+   "eidnara/context/kernel/artifacts src": 95,
+   "eidnara/context/kernel/artifacts STRUCT": 1,
+   "eidnara/context/kernel/artifacts ARCH": 1,
+   "eidnara/context/kernel/kernel.sqlite rule": 1,
+   "eidnara/context/store.db-wal src": 6,
+   "eidnara/context/store.db-wal STRUCT": 1,
+   "eidnara/context/store.db-wal rule": 1,
+   "eidnara/context/store.db-wal ARCH": 1
+  }
+ },
+ "requests": {
+  "n": 96,
+  "work": 90,
+  "failed_tool_results": 0,
+  "last_work_bytes": 190488
+ },
+ "done": true
+}

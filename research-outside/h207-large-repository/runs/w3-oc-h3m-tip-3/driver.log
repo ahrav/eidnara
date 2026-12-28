@@ -1,0 +1,13 @@
+2026-12-28T19:33:09.014Z repository h3m copied to /data/tsw/tmp/h207.6BKA4e/c/w3-oc-h3m-tip-3/p in 5 ms
+2026-12-28T19:33:09.088Z cell oc h3m default; root /data/tsw/tmp/h207.6BKA4e/c/w3-oc-h3m-tip-3; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:44333
+2026-12-28T19:33:45.034Z behind the first session: 0 messages wait for capture
+2026-12-28T19:34:18.796Z behind the second session: 3 messages wait for capture
+2026-12-28T19:34:22.231Z daemon stop: exit 0 in 430 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:34:35.150Z last daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:34:35.151Z driver done

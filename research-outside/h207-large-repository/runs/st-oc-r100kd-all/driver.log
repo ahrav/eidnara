@@ -1,0 +1,14 @@
+2026-12-28T18:50:32.252Z repository r100kd copied to /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p in 15047 ms
+2026-12-28T18:50:32.327Z cell oc r100kd all; root /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:38565
+2026-12-28T18:52:10.144Z behind the first session: 0 messages wait for capture
+2026-12-28T18:52:13.371Z strace attached to the daemon 150635 (s1)
+2026-12-28T19:02:29.170Z behind the second session: 1 messages wait for capture
+2026-12-28T19:02:32.607Z daemon stop: exit 0 in 433 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:03:36.638Z last daemon stop: exit 0 in 430 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:03:36.640Z driver done

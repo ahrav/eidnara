@@ -1,0 +1,13 @@
+{"phase":"s0","ms_since_spawn":5299,"bytes":40202,"messages":1,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s0","ms_since_spawn":5382,"bytes":40359,"messages":3,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s1","ms_since_spawn":4363,"bytes":40184,"messages":1,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"work","ms_since_spawn":4626,"bytes":40487,"messages":3,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"work","ms_since_spawn":4728,"bytes":99152,"messages":5,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"work","ms_since_spawn":4856,"bytes":157911,"messages":7,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"work","ms_since_spawn":4919,"bytes":158184,"messages":9,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"work","ms_since_spawn":5027,"bytes":216871,"messages":11,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"work","ms_since_spawn":5115,"bytes":275638,"messages":13,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"work","ms_since_spawn":5177,"bytes":275914,"messages":15,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"work","ms_since_spawn":5261,"bytes":334607,"messages":17,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"work","ms_since_spawn":5368,"bytes":393377,"messages":19,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":7,"failed_results":0}
+{"phase":"last","ms_since_spawn":5436,"bytes":393501,"messages":21,"memory":false,"memory_tag":false,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}

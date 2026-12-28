@@ -1,0 +1,10 @@
+{"phase":"s0","ms_since_spawn":15508,"bytes":50705,"messages":1,"memory":false,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s0","ms_since_spawn":15652,"bytes":50836,"messages":3,"memory":false,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s1","ms_since_spawn":4050,"bytes":51055,"messages":1,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"note","ms_since_spawn":4204,"bytes":51206,"messages":3,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"note","ms_since_spawn":8661,"bytes":51498,"messages":5,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":1,"failed_results":0}
+{"phase":"note","ms_since_spawn":9070,"bytes":51653,"messages":7,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"note","ms_since_spawn":9186,"bytes":51949,"messages":9,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":1,"failed_results":0}
+{"phase":"last","ms_since_spawn":9322,"bytes":52080,"messages":11,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s2","ms_since_spawn":4813,"bytes":51059,"messages":1,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}
+{"phase":"s2","ms_since_spawn":4958,"bytes":51190,"messages":3,"memory":true,"memory_tag":true,"docs_marker":false,"docs":false,"tool_results":0,"failed_results":0}

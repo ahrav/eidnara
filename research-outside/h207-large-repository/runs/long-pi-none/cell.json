@@ -1,0 +1,11 @@
+{
+ "repo": "r100",
+ "harness": "pi",
+ "set": "none",
+ "root": "/data/tsw/tmp/h207.6BKA4e/c/long-pi-none",
+ "idle_s": 0,
+ "failed": {
+  "phase": "s0",
+  "error": "Error: Timed out after 300000ms waiting for Pi RPC event (agent_end)"
+ }
+}

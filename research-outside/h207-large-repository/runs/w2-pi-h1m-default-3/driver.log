@@ -1,0 +1,13 @@
+2026-12-28T19:24:39.515Z repository h1m copied to /data/tsw/tmp/h207.6BKA4e/c/w2-pi-h1m-default-3/p in 5 ms
+2026-12-28T19:24:39.587Z cell pi h1m default; root /data/tsw/tmp/h207.6BKA4e/c/w2-pi-h1m-default-3; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:39017
+2026-12-28T19:24:48.998Z behind the first session: 0 messages wait for capture
+2026-12-28T19:25:17.547Z behind the second session: 2 messages wait for capture
+2026-12-28T19:25:20.983Z daemon stop: exit 0 in 431 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:25:28.792Z last daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:25:28.793Z driver done

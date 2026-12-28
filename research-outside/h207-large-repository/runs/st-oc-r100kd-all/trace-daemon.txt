@@ -1,0 +1,46 @@
+cell /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all: 14898 traced calls read
+
+tracer process | phase | call | calls | failed | distinct paths under the project's root
+d-s1 (thread) | idle | openat | 9 | 2 | 6
+d-s1 (thread) | idle | statx | 18 | 4 | 11
+d-s1 (thread) | large | getdents64 | 4 | 0 | 1
+d-s1 (thread) | large | open | 2 | 0 | 1
+d-s1 (thread) | large | openat | 22 | 6 | 8
+d-s1 (thread) | large | openat2 | 6 | 0 | 3
+d-s1 (thread) | large | readlink | 4 | 4 | 1
+d-s1 (thread) | large | statx | 72 | 28 | 18
+d-s1 (thread) | last | getdents64 | 2 | 0 | 1
+d-s1 (thread) | last | open | 1 | 0 | 1
+d-s1 (thread) | last | openat | 29 | 7 | 8
+d-s1 (thread) | last | openat2 | 3 | 0 | 3
+d-s1 (thread) | last | readlink | 2 | 2 | 1
+d-s1 (thread) | last | statx | 72 | 22 | 18
+d-s1 (thread) | s1 | getdents64 | 8 | 0 | 2
+d-s1 (thread) | s1 | open | 2 | 0 | 1
+d-s1 (thread) | s1 | openat | 43 | 11 | 14
+d-s1 (thread) | s1 | openat2 | 15 | 2 | 13
+d-s1 (thread) | s1 | readlink | 7 | 7 | 1
+d-s1 (thread) | s1 | statx | 112 | 31 | 28
+d-s1 (thread) | work | getdents64 | 30 | 0 | 1
+d-s1 (thread) | work | open | 16 | 0 | 1
+d-s1 (thread) | work | openat | 210 | 55 | 8
+d-s1 (thread) | work | openat2 | 57 | 2 | 13
+d-s1 (thread) | work | readlink | 30 | 30 | 1
+d-s1 (thread) | work | statx | 636 | 230 | 22
+
+tracer | first part of the path | calls | failed | distinct paths
+daemon | (the root itself) | 232 | 43 | 1
+daemon | .eidnara | 180 | 180 | 3
+daemon | .git | 812 | 178 | 20
+daemon | ARCHITECTURE.md | 42 | 0 | 1
+daemon | LINKED.md | 2 | 2 | 1
+daemon | README.md | 38 | 0 | 1
+daemon | STRUCTURE.md | 42 | 0 | 1
+daemon | assets | 6 | 0 | 2
+daemon | build | 6 | 0 | 2
+daemon | docs | 38 | 38 | 1
+daemon | linked-notes | 2 | 2 | 1
+daemon | node_modules | 6 | 0 | 2
+daemon | src | 6 | 0 | 2
+
+Git commands started (tracer, phase, command): count

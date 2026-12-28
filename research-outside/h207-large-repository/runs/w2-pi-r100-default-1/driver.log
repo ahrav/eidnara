@@ -1,0 +1,14 @@
+2026-12-28T19:01:00.295Z repository r100 copied to /data/tsw/tmp/h207.6BKA4e/c/w2-pi-r100-default-1/p in 28 ms
+2026-12-28T19:01:00.368Z cell pi r100 default; root /data/tsw/tmp/h207.6BKA4e/c/w2-pi-r100-default-1; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:43161
+2026-12-28T19:01:04.852Z behind the first session: 0 messages wait for capture
+2026-12-28T19:01:15.875Z before the idle window: 0 messages wait for capture
+2026-12-28T19:04:38.635Z behind the second session: 2 messages wait for capture
+2026-12-28T19:04:42.070Z daemon stop: exit 0 in 431 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:04:45.887Z last daemon stop: exit 0 in 433 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:04:45.888Z driver done

@@ -1,0 +1,7 @@
+commit-graph write: 29.17 s
+with a commit-graph, 3,000,000 commits: 2.13 s wall, 596860 kB
+with a commit-graph, 3,000,000 commits: 2.14 s wall, 597208 kB
+with a commit-graph, 3,000,000 commits: 2.12 s wall, 597196 kB
+drwxr-xr-x. 2 tsw tsw        26 Dec 28 19:05 .
+drwxr-xr-x. 4 tsw tsw        30 Dec 28 18:45 ..
+-r--r--r--. 1 tsw tsw 180001112 Dec 28 19:05 commit-graph

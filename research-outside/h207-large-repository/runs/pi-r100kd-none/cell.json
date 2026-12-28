@@ -1,0 +1,317 @@
+{
+ "repo": "r100kd",
+ "harness": "pi",
+ "set": "none",
+ "root": "/data/tsw/tmp/h207.6BKA4e/c/pi-r100kd-none",
+ "idle_s": 600,
+ "s0": {
+  "opened_ms": 244,
+  "first_turn_done_ms": 319,
+  "first_request": {
+   "phase": "s0",
+   "ms_since_spawn": 310,
+   "bytes": 6162,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "rest0": {
+  "label": "at rest behind the first session",
+  "at": "2026-12-28T18:44:26.932Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  }
+ },
+ "s1": {
+  "opened_ms": 239,
+  "first_turn_done_ms": 325,
+  "first_request": {
+   "phase": "s1",
+   "ms_since_spawn": 318,
+   "bytes": 6144,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "work": {
+  "turns": 30,
+  "files": 200,
+  "turn_ms": {
+   "n": 30,
+   "median": 35.837,
+   "p99": 52.303,
+   "max": 52.303
+  }
+ },
+ "under": {
+  "label": "under the session, behind its last turn",
+  "at": "2026-12-28T18:44:28.356Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 245176,
+   "hwm_kb": 245176,
+   "threads": 11,
+   "fds": 21,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 1.68,
+   "rows": [
+    {
+     "pid": 86656,
+     "cmd": "pi   ",
+     "rss_kb": 245176,
+     "rss_anon_kb": 188636,
+     "hwm_kb": 245176,
+     "threads": 11,
+     "fds": 21,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "idle": {
+  "seconds": 600,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 0.16,
+  "end": {
+   "label": "the idle window ends",
+   "at": "2026-12-28T18:54:28.383Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 130124,
+    "hwm_kb": 238104,
+    "threads": 11,
+    "fds": 21,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 1.84,
+    "rows": [
+     {
+      "pid": 86656,
+      "cmd": "pi   ",
+      "rss_kb": 130124,
+      "rss_anon_kb": 73584,
+      "hwm_kb": 238104,
+      "threads": 11,
+      "fds": 21,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "churn": {
+  "files": 1000,
+  "wait_s": 40,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 0,
+  "end": {
+   "label": "the churn ends",
+   "at": "2026-12-28T18:55:29.647Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 130124,
+    "hwm_kb": 238104,
+    "threads": 11,
+    "fds": 21,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 1.84,
+    "rows": [
+     {
+      "pid": 86656,
+      "cmd": "pi   ",
+      "rss_kb": 130124,
+      "rss_anon_kb": 73584,
+      "hwm_kb": 238104,
+      "threads": 11,
+      "fds": 21,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "large": {
+  "turn_ms": 8337,
+  "end": {
+   "label": "behind the read of the large file",
+   "at": "2026-12-28T18:55:37.988Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 140880,
+    "hwm_kb": 238104,
+    "threads": 11,
+    "fds": 21,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 10.59,
+    "rows": [
+     {
+      "pid": 86656,
+      "cmd": "pi   ",
+      "rss_kb": 140880,
+      "rss_anon_kb": 84340,
+      "hwm_kb": 238104,
+      "threads": 11,
+      "fds": 21,
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "before_quit": {
+  "label": "before the quit",
+  "at": "2026-12-28T18:55:38.009Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 141832,
+   "hwm_kb": 238104,
+   "threads": 11,
+   "fds": 21,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 10.64,
+   "rows": [
+    {
+     "pid": 86656,
+     "cmd": "pi   ",
+     "rss_kb": 141832,
+     "rss_anon_kb": 85292,
+     "hwm_kb": 238104,
+     "threads": 11,
+     "fds": 21,
+     "fds_under_project": 0,
+     "inotify_instances": 0,
+     "inotify_watches": 0
+    }
+   ]
+  }
+ },
+ "rest1": {
+  "label": "at rest behind the second session",
+  "at": "2026-12-28T18:55:41.025Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  }
+ },
+ "calls": {
+  "conversation": 96
+ },
+ "store": {},
+ "tables": {},
+ "markers": {
+  "hits": 0,
+  "distinct_by_kind": {},
+  "distinct_by_place": {}
+ },
+ "requests": {
+  "n": 96,
+  "work": 90,
+  "failed_tool_results": 0,
+  "last_work_bytes": 197456
+ },
+ "done": true
+}

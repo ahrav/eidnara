@@ -1,0 +1,13 @@
+2026-12-28T18:42:46.632Z repository r10k copied to /data/tsw/tmp/h207.6BKA4e/c/pi-r10k-all/p in 1525 ms
+2026-12-28T18:42:46.704Z cell pi r10k all; root /data/tsw/tmp/h207.6BKA4e/c/pi-r10k-all; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:35867
+2026-12-28T18:42:51.068Z behind the first session: 0 messages wait for capture
+2026-12-28T18:54:22.988Z behind the second session: 2 messages wait for capture
+2026-12-28T18:54:26.427Z daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:54:30.301Z last daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:54:30.302Z driver done

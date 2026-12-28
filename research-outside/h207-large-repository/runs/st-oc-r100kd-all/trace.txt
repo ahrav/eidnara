@@ -1,0 +1,253 @@
+cell /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all: 16232365 traced calls read
+
+tracer process | phase | call | calls | failed | distinct paths under the project's root
+d-s1 (thread) | idle | openat | 9 | 2 | 6
+d-s1 (thread) | idle | statx | 18 | 4 | 11
+d-s1 (thread) | large | getdents64 | 4 | 0 | 1
+d-s1 (thread) | large | open | 2 | 0 | 1
+d-s1 (thread) | large | openat | 22 | 6 | 8
+d-s1 (thread) | large | openat2 | 6 | 0 | 3
+d-s1 (thread) | large | readlink | 4 | 4 | 1
+d-s1 (thread) | large | statx | 72 | 28 | 18
+d-s1 (thread) | last | getdents64 | 2 | 0 | 1
+d-s1 (thread) | last | open | 1 | 0 | 1
+d-s1 (thread) | last | openat | 29 | 7 | 8
+d-s1 (thread) | last | openat2 | 3 | 0 | 3
+d-s1 (thread) | last | readlink | 2 | 2 | 1
+d-s1 (thread) | last | statx | 72 | 22 | 18
+d-s1 (thread) | s1 | getdents64 | 8 | 0 | 2
+d-s1 (thread) | s1 | open | 2 | 0 | 1
+d-s1 (thread) | s1 | openat | 43 | 11 | 14
+d-s1 (thread) | s1 | openat2 | 15 | 2 | 13
+d-s1 (thread) | s1 | readlink | 7 | 7 | 1
+d-s1 (thread) | s1 | statx | 112 | 31 | 28
+d-s1 (thread) | work | getdents64 | 30 | 0 | 1
+d-s1 (thread) | work | open | 16 | 0 | 1
+d-s1 (thread) | work | openat | 210 | 55 | 8
+d-s1 (thread) | work | openat2 | 57 | 2 | 13
+d-s1 (thread) | work | readlink | 30 | 30 | 1
+d-s1 (thread) | work | statx | 636 | 230 | 22
+h-s1 (thread) | churn | access | 65651 | 5 | 21370
+h-s1 (thread) | churn | faccessat2 | 755 | 0 | 1
+h-s1 (thread) | churn | getdents64 | 128242 | 0 | 21367
+h-s1 (thread) | churn | lstat | 245608 | 0 | 81362
+h-s1 (thread) | churn | openat | 130037 | 5 | 43741
+h-s1 (thread) | churn | readlink | 755 | 755 | 1
+h-s1 (thread) | churn | stat | 203003 | 67131 | 64112
+h-s1 (thread) | churn | statx | 4005 | 5 | 1001
+h-s1 (thread) | idle | access | 2 | 0 | 1
+h-s1 (thread) | idle | chdir | 2 | 0 | 1
+h-s1 (thread) | large | access | 65 | 12 | 8
+h-s1 (thread) | large | chdir | 41 | 0 | 1
+h-s1 (thread) | large | newfstatat | 493289 | 0 | 81367
+h-s1 (thread) | large | openat | 13 | 0 | 2
+h-s1 (thread) | large | statx | 1007 | 0 | 1001
+h-s1 (thread) | last | access | 29 | 3 | 5
+h-s1 (thread) | last | chdir | 20 | 0 | 1
+h-s1 (thread) | last | newfstatat | 244536 | 0 | 81367
+h-s1 (thread) | last | openat | 6 | 0 | 1
+h-s1 (thread) | last | statx | 3 | 0 | 1
+h-s1 (thread) | s1 | access | 21438 | 13 | 21382
+h-s1 (thread) | s1 | chdir | 41 | 0 | 1
+h-s1 (thread) | s1 | faccessat2 | 2 | 0 | 2
+h-s1 (thread) | s1 | getcwd | 1 | 0 | 1
+h-s1 (thread) | s1 | getdents64 | 43892 | 0 | 21369
+h-s1 (thread) | s1 | inotify_add_watch | 1 | 0 | 1
+h-s1 (thread) | s1 | lstat | 2205 | 0 | 2202
+h-s1 (thread) | s1 | newfstatat | 244538 | 0 | 81369
+h-s1 (thread) | s1 | openat | 97955 | 1 | 95887
+h-s1 (thread) | s1 | readlink | 29374 | 29374 | 2049
+h-s1 (thread) | s1 | stat | 60777 | 35840 | 24586
+h-s1 (thread) | s1 | statx | 81378 | 1 | 81374
+h-s1 (thread) | work | access | 65540 | 993 | 21960
+h-s1 (thread) | work | chdir | 331 | 0 | 1
+h-s1 (thread) | work | faccessat2 | 8 | 0 | 1
+h-s1 (thread) | work | getdents64 | 169788 | 0 | 21367
+h-s1 (thread) | work | inotify_add_watch | 21369 | 0 | 21369
+h-s1 (thread) | work | lstat | 323267 | 0 | 81362
+h-s1 (thread) | work | newfstatat | 3668345 | 0 | 81367
+h-s1 (thread) | work | openat | 209709 | 3 | 96839
+h-s1 (thread) | work | readlink | 1071258 | 1071258 | 74334
+h-s1 (thread) | work | stat | 1626679 | 1370424 | 138447
+h-s1 (thread) | work | statx | 43033 | 3 | 21406
+h-s1 git | idle | access | 5 | 0 | 4
+h-s1 git | idle | chdir | 1 | 0 | 1
+h-s1 git | idle | getcwd | 5 | 0 | 1
+h-s1 git | idle | getdents64 | 2 | 0 | 1
+h-s1 git | idle | newfstatat | 68 | 3 | 59
+h-s1 git | idle | openat | 153 | 98 | 117
+h-s1 git | large | access | 4191 | 4137 | 4141
+h-s1 git | large | chdir | 13 | 0 | 1
+h-s1 git | large | getcwd | 137 | 0 | 1
+h-s1 git | large | getdents64 | 262698 | 0 | 21368
+h-s1 git | large | newfstatat | 22768 | 66 | 8477
+h-s1 git | large | openat | 179084 | 46656 | 32880
+h-s1 git | last | access | 27 | 0 | 4
+h-s1 git | last | chdir | 6 | 0 | 1
+h-s1 git | last | getcwd | 67 | 0 | 1
+h-s1 git | last | getdents64 | 128212 | 0 | 21368
+h-s1 git | last | newfstatat | 156 | 33 | 11
+h-s1 git | last | openat | 83267 | 19122 | 27743
+h-s1 git | s1 | access | 73 | 0 | 4
+h-s1 git | s1 | chdir | 6 | 0 | 1
+h-s1 git | s1 | getcwd | 145 | 0 | 1
+h-s1 git | s1 | getdents64 | 128216 | 0 | 21370
+h-s1 git | s1 | newfstatat | 421 | 135 | 24
+h-s1 git | s1 | openat | 83367 | 19127 | 27754
+h-s1 git | work | access | 82118 | 16228 | 81647
+h-s1 git | work | chdir | 109 | 0 | 1
+h-s1 git | work | getcwd | 1121 | 0 | 1
+h-s1 git | work | getdents64 | 1923692 | 0 | 21368
+h-s1 git | work | newfstatat | 4674 | 537 | 404
+h-s1 git | work | openat | 1279060 | 305564 | 49246
+h-s1 opencode | idle | openat | 2 | 0 | 1
+h-s1 opencode | large | openat | 11 | 0 | 1
+h-s1 opencode | last | openat | 14 | 0 | 1
+h-s1 opencode | s1 | access | 4 | 0 | 2
+h-s1 opencode | s1 | getcwd | 5 | 0 | 1
+h-s1 opencode | s1 | getdents64 | 7 | 0 | 2
+h-s1 opencode | s1 | openat | 44 | 18 | 11
+h-s1 opencode | s1 | statx | 12 | 6 | 4
+h-s1 opencode | work | openat | 119 | 0 | 36
+h-s2 (thread) | s2 | access | 21469 | 16 | 21382
+h-s2 (thread) | s2 | chdir | 63 | 0 | 1
+h-s2 (thread) | s2 | faccessat2 | 2 | 0 | 2
+h-s2 (thread) | s2 | getcwd | 1 | 0 | 1
+h-s2 (thread) | s2 | getdents64 | 48504 | 0 | 21369
+h-s2 (thread) | s2 | inotify_add_watch | 21370 | 0 | 21369
+h-s2 (thread) | s2 | lstat | 10961 | 0 | 10958
+h-s2 (thread) | s2 | newfstatat | 489074 | 0 | 81369
+h-s2 (thread) | s2 | open | 5 | 1 | 2
+h-s2 (thread) | s2 | openat | 112987 | 23 | 102750
+h-s2 (thread) | s2 | openat2 | 30 | 4 | 13
+h-s2 (thread) | s2 | readlink | 145233 | 145233 | 10140
+h-s2 (thread) | s2 | stat | 215989 | 177167 | 37276
+h-s2 (thread) | s2 | statx | 124332 | 61 | 81396
+h-s2 git | s2 | access | 100 | 0 | 4
+h-s2 git | s2 | chdir | 12 | 0 | 1
+h-s2 git | s2 | getcwd | 235 | 0 | 1
+h-s2 git | s2 | getdents64 | 256432 | 0 | 21370
+h-s2 git | s2 | newfstatat | 597 | 168 | 24
+h-s2 git | s2 | openat | 166646 | 38259 | 27754
+h-s2 opencode | s2 | access | 4 | 0 | 2
+h-s2 opencode | s2 | getcwd | 5 | 0 | 1
+h-s2 opencode | s2 | getdents64 | 7 | 0 | 2
+h-s2 opencode | s2 | openat | 57 | 18 | 11
+h-s2 opencode | s2 | statx | 12 | 6 | 4
+
+tracer | first part of the path | calls | failed | distinct paths
+daemon | (the root itself) | 232 | 43 | 1
+daemon | .eidnara | 180 | 180 | 3
+daemon | .git | 812 | 178 | 20
+daemon | ARCHITECTURE.md | 42 | 0 | 1
+daemon | LINKED.md | 2 | 2 | 1
+daemon | README.md | 38 | 0 | 1
+daemon | STRUCTURE.md | 42 | 0 | 1
+daemon | assets | 6 | 0 | 2
+daemon | build | 6 | 0 | 2
+daemon | docs | 38 | 38 | 1
+daemon | linked-notes | 2 | 2 | 1
+daemon | node_modules | 6 | 0 | 2
+daemon | src | 6 | 0 | 2
+harness | (the root itself) | 132335 | 125378 | 1
+harness | .agents | 2 | 2 | 1
+harness | .claude | 2 | 2 | 1
+harness | .eidnara | 49 | 49 | 3
+harness | .git | 884060 | 274067 | 96775
+harness | .gitattributes | 249218 | 249218 | 1
+harness | .gitignore | 248 | 4 | 1
+harness | .opencode | 16 | 16 | 3
+harness | AGENTS.md | 57 | 57 | 1
+harness | ARCHITECTURE.md | 87 | 4 | 1
+harness | CLAUDE.md | 57 | 57 | 1
+harness | CONTEXT.md | 57 | 57 | 1
+harness | HEAD | 2 | 2 | 1
+harness | LINKED.md | 71 | 2 | 1
+harness | README.md | 83 | 4 | 1
+harness | STRUCTURE.md | 87 | 4 | 1
+harness | assets | 675 | 259 | 8
+harness | build | 12 | 0 | 3
+harness | docs | 4 | 4 | 1
+harness | linked-notes | 71 | 2 | 1
+harness | node_modules | 28 | 8 | 6
+harness | opencode.json | 10 | 10 | 1
+harness | opencode.jsonc | 10 | 10 | 1
+harness | package.json | 83 | 4 | 1
+harness | src | 13828881 | 2699292 | 124675
+
+Git commands started (tracer, phase, command): count
+h-s1 idle git --git-dir <cell>/d/opencode/snapshot/global/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-fh6Aia write-tree: 2
+h-s1 idle git -c core.autocrlf=false -c core.longpaths=true -c: 10
+h-s1 idle git rev-parse --path-format=absolute --git-path info/exclude: 2
+h-s1 large git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p write-tree: 4
+h-s1 large git -c core.autocrlf=false -c core.longpaths=true -c: 25
+h-s1 large git rev-parse --path-format=absolute --git-path info/exclude: 12
+h-s1 last git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p write-tree: 2
+h-s1 last git --git-dir <cell>/d/opencode/snapshot/global/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-fh6Aia write-tree: 4
+h-s1 last git -c core.autocrlf=false -c core.longpaths=true -c: 30
+h-s1 last git rev-parse --path-format=absolute --git-path info/exclude: 13
+h-s1 s1 git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p write-tree: 2
+h-s1 s1 git --no-optional-locks -c core.autocrlf=false -c core.fsmonitor=false: 4
+h-s1 s1 git -c core.autocrlf=false -c core.longpaths=true -c: 10
+h-s1 s1 git remote get-url origin: 2
+h-s1 s1 git rev-list --max-parents=0 HEAD: 1
+h-s1 s1 git rev-parse --git-common-dir: 5
+h-s1 s1 git rev-parse --git-dir: 5
+h-s1 s1 git rev-parse --path-format=absolute --git-path info/exclude: 6
+h-s1 s1 git rev-parse --show-toplevel: 5
+h-s1 s1 git worktree list --porcelain: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p gc: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p write-tree: 30
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-fh6Aia gc: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-fh6Aia write-tree: 10
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.autocrlf false: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.fsmonitor false: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.longpaths true: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.symlinks true: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.untrackedCache true: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config feature.manyFiles true: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config index.threads true: 1
+h-s1 work git --git-dir <cell>/d/opencode/snapshot/global/<sha> config index.version 4: 1
+h-s1 work git --no-optional-locks -c core.autocrlf=false -c core.fsmonitor=false: 4
+h-s1 work git -c core.autocrlf=false -c core.longpaths=true -c: 258
+h-s1 work git init --quiet --template= /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-fh6Aia: 1
+h-s1 work git init: 1
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/<sha>/<sha>/objects/pack/.tmp-163108-pack --cruft: 1
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/<sha>/<sha>/objects/pack/.tmp-163108-pack --keep-true-parents: 1
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/global/<sha>/objects/pack/.tmp-164619-pack --cruft: 1
+h-s1 work git pack-objects --local --delta-base-offset <cell>/d/opencode/snapshot/global/<sha>/objects/pack/.tmp-164619-pack --keep-true-parents: 1
+h-s1 work git pack-refs --all --prune: 2
+h-s1 work git prune --expire 7.days: 2
+h-s1 work git reflog expire --all: 2
+h-s1 work git remote get-url origin: 2
+h-s1 work git repack -d -l --cruft --cruft-expiration=7.days: 2
+h-s1 work git rerere gc: 2
+h-s1 work git rev-list --max-parents=0 HEAD: 2
+h-s1 work git rev-parse --git-common-dir: 4
+h-s1 work git rev-parse --git-dir: 4
+h-s1 work git rev-parse --path-format=absolute --git-common-dir: 1
+h-s1 work git rev-parse --path-format=absolute --git-path info/exclude: 107
+h-s1 work git rev-parse --show-toplevel: 4
+h-s1 work git worktree prune --expire 3.months.ago: 2
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/<sha>/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/c/st-oc-r100kd-all/p write-tree: 4
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> --work-tree /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-8iNgXW write-tree: 2
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.autocrlf false: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.fsmonitor false: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.longpaths true: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.symlinks true: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config core.untrackedCache true: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config feature.manyFiles true: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config index.threads true: 1
+h-s2 s2 git --git-dir <cell>/d/opencode/snapshot/global/<sha> config index.version 4: 1
+h-s2 s2 git --no-optional-locks -c core.autocrlf=false -c core.fsmonitor=false: 8
+h-s2 s2 git -c core.autocrlf=false -c core.longpaths=true -c: 35
+h-s2 s2 git init --quiet --template= /data/tsw/tmp/h207.6BKA4e/t/eidnara-capture-8iNgXW: 1
+h-s2 s2 git init: 1
+h-s2 s2 git remote get-url origin: 4
+h-s2 s2 git rev-list --max-parents=0 HEAD: 3
+h-s2 s2 git rev-parse --git-common-dir: 9
+h-s2 s2 git rev-parse --git-dir: 9
+h-s2 s2 git rev-parse --path-format=absolute --git-common-dir: 1
+h-s2 s2 git rev-parse --path-format=absolute --git-path info/exclude: 16
+h-s2 s2 git rev-parse --show-toplevel: 9
+h-s2 s2 git worktree list --porcelain: 1

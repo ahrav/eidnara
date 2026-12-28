@@ -1,0 +1,32 @@
+cell /data/tsw/tmp/h207.6BKA4e/c/st-pi-r100kd-none: 9007 traced calls read
+
+tracer process | phase | call | calls | failed | distinct paths under the project's root
+h-s1 (thread) | large | access | 2 | 0 | 1
+h-s1 (thread) | large | openat | 2 | 0 | 1
+h-s1 (thread) | large | statx | 1 | 0 | 1
+h-s1 (thread) | work | access | 600 | 0 | 200
+h-s1 (thread) | work | openat | 800 | 0 | 200
+h-s1 (thread) | work | readlink | 1880 | 1875 | 1022
+h-s1 (thread) | work | statx | 400 | 0 | 200
+h-s1 node | s1 | access | 42 | 37 | 20
+h-s1 node | s1 | getcwd | 2 | 0 | 1
+h-s1 node | s1 | statx | 7 | 0 | 2
+
+tracer | first part of the path | calls | failed | distinct paths
+harness | (outside the root) | 20 | 10 | 6
+harness | (the root itself) | 209 | 200 | 1
+harness | .agents | 3 | 3 | 1
+harness | .git | 5 | 0 | 2
+harness | .pi | 29 | 29 | 11
+harness | AGENTS.MD | 1 | 1 | 1
+harness | AGENTS.md | 1 | 1 | 1
+harness | AGENTS.override.md | 1 | 1 | 1
+harness | CLAUDE.MD | 1 | 1 | 1
+harness | CLAUDE.md | 1 | 1 | 1
+harness | assets | 5 | 0 | 1
+harness | build | 130 | 40 | 13
+harness | linked-notes | 40 | 0 | 6
+harness | node_modules | 140 | 50 | 41
+harness | src | 3150 | 1575 | 960
+
+Git commands started (tracer, phase, command): count

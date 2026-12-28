@@ -1,0 +1,25 @@
+== 10000 commits: 10000 counted; .git 3 MB; packs 1
+as imported: 0.03 s wall, 0.03 user, 0.00 sys, 7852 kB
+as imported: 0.03 s wall, 0.03 user, 0.00 sys, 8612 kB
+as imported: 0.03 s wall, 0.03 user, 0.00 sys, 8548 kB
+as imported: 0.03 s wall, 0.03 user, 0.00 sys, 8556 kB
+as imported: 0.03 s wall, 0.02 user, 0.00 sys, 8556 kB
+== 100000 commits: 100000 counted; .git 24 MB; packs 1
+as imported: 0.34 s wall, 0.34 user, 0.00 sys, 40060 kB
+as imported: 0.34 s wall, 0.33 user, 0.01 sys, 40048 kB
+as imported: 0.34 s wall, 0.32 user, 0.01 sys, 40056 kB
+as imported: 0.34 s wall, 0.33 user, 0.00 sys, 40128 kB
+as imported: 0.34 s wall, 0.32 user, 0.02 sys, 40060 kB
+== 1000000 commits: 1000000 counted; .git 238 MB; packs 1
+as imported: 3.97 s wall, 3.86 user, 0.11 sys, 383488 kB
+as imported: 3.95 s wall, 3.79 user, 0.15 sys, 383564 kB
+as imported: 3.95 s wall, 3.85 user, 0.09 sys, 383496 kB
+as imported: 3.95 s wall, 3.85 user, 0.10 sys, 383560 kB
+as imported: 3.97 s wall, 3.88 user, 0.08 sys, 383496 kB
+== 3000000 commits: 3000000 counted; .git 714 MB; packs 1
+as imported: 12.44 s wall, 12.10 user, 0.33 sys, 1105012 kB
+as imported: 12.44 s wall, 12.19 user, 0.25 sys, 1105612 kB
+as imported: 12.43 s wall, 12.18 user, 0.24 sys, 1106372 kB
+as imported: 12.44 s wall, 12.07 user, 0.36 sys, 1105680 kB
+as imported: 12.42 s wall, 12.08 user, 0.33 sys, 1104432 kB
+HISTORY-DONE

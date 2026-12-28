@@ -1,0 +1,13 @@
+2026-12-28T18:42:58.636Z repository r10k copied to /data/tsw/tmp/h207.6BKA4e/c/oc-r10k-default/p in 1524 ms
+2026-12-28T18:42:58.708Z cell oc r10k default; root /data/tsw/tmp/h207.6BKA4e/c/oc-r10k-default; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:42451
+2026-12-28T18:43:14.275Z behind the first session: 0 messages wait for capture
+2026-12-28T18:55:01.855Z behind the second session: 1 messages wait for capture
+2026-12-28T18:55:05.292Z daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:55:13.415Z last daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:55:13.416Z driver done

@@ -1,0 +1,401 @@
+{
+ "repo": "r100",
+ "harness": "oc",
+ "set": "none",
+ "root": "/data/tsw/tmp/h207.6BKA4e/c/long-oc-none",
+ "idle_s": 0,
+ "s0": {
+  "opened_ms": 3010,
+  "first_turn_done_ms": 5337,
+  "first_request": {
+   "phase": "s0",
+   "ms_since_spawn": 5299,
+   "bytes": 40202,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "rest0": {
+  "label": "at rest behind the first session",
+  "at": "2026-12-28T19:19:47.828Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rchar": 0,
+   "wchar": 0,
+   "rows": []
+  }
+ },
+ "s1": {
+  "opened_ms": 2983,
+  "first_turn_done_ms": 4588,
+  "first_request": {
+   "phase": "s1",
+   "ms_since_spawn": 4363,
+   "bytes": 40184,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "work": {
+  "turns": 3,
+  "files": 21,
+  "turn_ms": {
+   "n": 3,
+   "median": 257.729,
+   "p99": 294.814,
+   "max": 294.814
+  }
+ },
+ "under": {
+  "label": "under the session, behind its last turn",
+  "at": "2026-12-28T19:19:53.227Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rchar": 0,
+   "wchar": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 706916,
+   "hwm_kb": 914340,
+   "threads": 75,
+   "fds": 25,
+   "fds_under_project": 0,
+   "inotify_instances": 2,
+   "inotify_watches": 13,
+   "cpu_s": 6.21,
+   "rchar": 139382074,
+   "wchar": 18209578,
+   "rows": [
+    {
+     "pid": 292029,
+     "rchar": 139382074,
+     "wchar": 18209578,
+     "cmd": "opencode serve --port 41483",
+     "rss_kb": 706916,
+     "rss_anon_kb": 620864,
+     "hwm_kb": 914340,
+     "threads": 75,
+     "fds": 25,
+     "fd_kinds": {
+      "/dev/null": 1,
+      "socket:": 7,
+      "anon_inode:[eventpoll]": 3,
+      "anon_inode:[eventfd]": 3,
+      "<data>/opencode/log/opencode.log": 2,
+      "<data>/opencode/opencode.db": 2,
+      "<data>/opencode/opencode.db-wal": 2,
+      "<data>/opencode/opencode.db-shm": 1,
+      "anon_inode:inotify": 2,
+      "pipe:": 2
+     },
+     "fds_under_project": 0,
+     "inotify_instances": 2,
+     "inotify_watches": 13
+    }
+   ]
+  }
+ },
+ "idle": {
+  "seconds": 0,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 0,
+  "end": {
+   "label": "the idle window ends",
+   "at": "2026-12-28T19:19:53.231Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rchar": 0,
+    "wchar": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 2,
+    "rss_kb": 712128,
+    "hwm_kb": 918404,
+    "threads": 76,
+    "fds": 32,
+    "fds_under_project": 0,
+    "inotify_instances": 2,
+    "inotify_watches": 13,
+    "cpu_s": 6.22,
+    "rchar": 139741930,
+    "wchar": 18209586,
+    "rows": [
+     {
+      "pid": 292029,
+      "rchar": 139728292,
+      "wchar": 18209586,
+      "cmd": "opencode serve --port 41483",
+      "rss_kb": 708064,
+      "rss_anon_kb": 622012,
+      "hwm_kb": 914340,
+      "threads": 75,
+      "fds": 29,
+      "fd_kinds": {
+       "/dev/null": 1,
+       "socket:": 10,
+       "anon_inode:[eventpoll]": 3,
+       "anon_inode:[eventfd]": 3,
+       "<data>/opencode/log/opencode.log": 2,
+       "<data>/opencode/opencode.db": 2,
+       "<data>/opencode/opencode.db-wal": 2,
+       "<data>/opencode/opencode.db-shm": 1,
+       "anon_inode:inotify": 2,
+       "pipe:": 2,
+       "anon_inode:[pidfd]": 1
+      },
+      "fds_under_project": 0,
+      "inotify_instances": 2,
+      "inotify_watches": 13
+     },
+     {
+      "pid": 292325,
+      "rchar": 13638,
+      "wchar": 0,
+      "cmd": "git -c core.autocrlf=false -c",
+      "rss_kb": 4064,
+      "rss_anon_kb": 268,
+      "hwm_kb": 4064,
+      "threads": 1,
+      "fds": 3,
+      "fd_kinds": {
+       "socket:": 3
+      },
+      "fds_under_project": 0,
+      "inotify_instances": 0,
+      "inotify_watches": 0
+     }
+    ]
+   }
+  }
+ },
+ "churn": {
+  "files": 0,
+  "wait_s": 0,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 0,
+  "end": {
+   "label": "the churn ends",
+   "at": "2026-12-28T19:19:53.235Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rchar": 0,
+    "wchar": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 708064,
+    "hwm_kb": 914340,
+    "threads": 75,
+    "fds": 29,
+    "fds_under_project": 0,
+    "inotify_instances": 2,
+    "inotify_watches": 13,
+    "cpu_s": 6.22,
+    "rchar": 139754714,
+    "wchar": 18217786,
+    "rows": [
+     {
+      "pid": 292029,
+      "rchar": 139754714,
+      "wchar": 18217786,
+      "cmd": "opencode serve --port 41483",
+      "rss_kb": 708064,
+      "rss_anon_kb": 622012,
+      "hwm_kb": 914340,
+      "threads": 75,
+      "fds": 29,
+      "fd_kinds": {
+       "/dev/null": 1,
+       "socket:": 10,
+       "anon_inode:[eventpoll]": 3,
+       "anon_inode:[eventfd]": 3,
+       "<data>/opencode/log/opencode.log": 2,
+       "<data>/opencode/opencode.db": 2,
+       "<data>/opencode/opencode.db-wal": 2,
+       "<data>/opencode/opencode.db-shm": 1,
+       "anon_inode:inotify": 2,
+       "pipe:": 2,
+       "anon_inode:[pidfd]": 1
+      },
+      "fds_under_project": 0,
+      "inotify_instances": 2,
+      "inotify_watches": 13
+     }
+    ]
+   }
+  }
+ },
+ "before_quit": {
+  "label": "before the quit",
+  "at": "2026-12-28T19:19:53.292Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rchar": 0,
+   "wchar": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 708636,
+   "hwm_kb": 914340,
+   "threads": 75,
+   "fds": 25,
+   "fds_under_project": 0,
+   "inotify_instances": 2,
+   "inotify_watches": 13,
+   "cpu_s": 6.31,
+   "rchar": 141408214,
+   "wchar": 18881832,
+   "rows": [
+    {
+     "pid": 292029,
+     "rchar": 141408214,
+     "wchar": 18881832,
+     "cmd": "opencode serve --port 41483",
+     "rss_kb": 708636,
+     "rss_anon_kb": 622520,
+     "hwm_kb": 914340,
+     "threads": 75,
+     "fds": 25,
+     "fd_kinds": {
+      "/dev/null": 1,
+      "socket:": 7,
+      "anon_inode:[eventpoll]": 3,
+      "anon_inode:[eventfd]": 3,
+      "<data>/opencode/log/opencode.log": 2,
+      "<data>/opencode/opencode.db": 2,
+      "<data>/opencode/opencode.db-wal": 2,
+      "<data>/opencode/opencode.db-shm": 1,
+      "anon_inode:inotify": 2,
+      "pipe:": 2
+     },
+     "fds_under_project": 0,
+     "inotify_instances": 2,
+     "inotify_watches": 13
+    }
+   ]
+  }
+ },
+ "rest1": {
+  "label": "at rest behind the second session",
+  "at": "2026-12-28T19:19:56.404Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rchar": 0,
+   "wchar": 0,
+   "rows": []
+  }
+ },
+ "calls": {
+  "conversation": 15
+ },
+ "store": {
+  "opencode/log/opencode.log": {
+   "bytes": 95101,
+   "files": 1
+  },
+  "opencode/opencode.db": {
+   "bytes": 1662976,
+   "files": 1
+  },
+  "opencode/opencode.db-wal": {
+   "bytes": 4140632,
+   "files": 1
+  },
+  "opencode/opencode.db-shm": {
+   "bytes": 32768,
+   "files": 1
+  },
+  "opencode/snapshot/f1a225ec14a3a384e8668c317efeab247a88c66b": {
+   "bytes": 76385,
+   "files": 132
+  }
+ },
+ "tables": {
+  "opencode/opencode.db": {
+   "event": 271,
+   "event_sequence": 2,
+   "message": 20,
+   "migration": 38,
+   "part": 82,
+   "project": 1,
+   "project_directory": 1,
+   "session": 2,
+   "(bytes)": 1662976
+  }
+ },
+ "markers": {
+  "hits": 0,
+  "distinct_by_kind": {},
+  "distinct_by_place": {}
+ },
+ "requests": {
+  "n": 13,
+  "work": 9,
+  "failed_tool_results": 0,
+  "last_work_bytes": 393377
+ },
+ "done": true
+}

@@ -1,0 +1,13 @@
+2026-12-28T19:35:28.109Z repository r100 copied to /data/tsw/tmp/h207.6BKA4e/c/w3-oc-r100-tip-2/p in 28 ms
+2026-12-28T19:35:28.182Z cell oc r100 default; root /data/tsw/tmp/h207.6BKA4e/c/w3-oc-r100-tip-2; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:36665
+2026-12-28T19:35:39.760Z behind the first session: 0 messages wait for capture
+2026-12-28T19:36:08.515Z behind the second session: 2 messages wait for capture
+2026-12-28T19:36:11.954Z daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:36:19.882Z last daemon stop: exit 0 in 433 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:36:19.883Z driver done

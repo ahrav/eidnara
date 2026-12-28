@@ -1,0 +1,306 @@
+{
+ "repo": "r100",
+ "harness": "oc",
+ "set": "none",
+ "root": "/data/tsw/tmp/h207.6BKA4e/c/oc-r100-none",
+ "idle_s": 600,
+ "s0": {
+  "opened_ms": 3003,
+  "first_turn_done_ms": 5239,
+  "first_request": {
+   "phase": "s0",
+   "ms_since_spawn": 5182,
+   "bytes": 32126,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "rest0": {
+  "label": "at rest behind the first session",
+  "at": "2026-12-28T18:44:56.643Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  }
+ },
+ "s1": {
+  "opened_ms": 2974,
+  "first_turn_done_ms": 4392,
+  "first_request": {
+   "phase": "s1",
+   "ms_since_spawn": 4305,
+   "bytes": 32108,
+   "messages": 1,
+   "memory": false,
+   "memory_tag": false,
+   "docs_marker": false,
+   "docs": false,
+   "tool_results": 0,
+   "failed_results": 0
+  }
+ },
+ "work": {
+  "turns": 30,
+  "files": 200,
+  "turn_ms": {
+   "n": 30,
+   "median": 263.405,
+   "p99": 1085.403,
+   "max": 1085.403
+  }
+ },
+ "under": {
+  "label": "under the session, behind its last turn",
+  "at": "2026-12-28T18:45:09.888Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 837288,
+   "hwm_kb": 1024664,
+   "threads": 85,
+   "fds": 26,
+   "fds_under_project": 0,
+   "inotify_instances": 2,
+   "inotify_watches": 15,
+   "cpu_s": 19.2,
+   "rows": [
+    {
+     "pid": 106359,
+     "cmd": "opencode serve --port 35579",
+     "rss_kb": 837288,
+     "rss_anon_kb": 750464,
+     "hwm_kb": 1024664,
+     "threads": 85,
+     "fds": 26,
+     "fds_under_project": 0,
+     "inotify_instances": 2,
+     "inotify_watches": 15
+    }
+   ]
+  }
+ },
+ "idle": {
+  "seconds": 600,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 3.02,
+  "end": {
+   "label": "the idle window ends",
+   "at": "2026-12-28T18:55:09.894Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 546372,
+    "hwm_kb": 1024664,
+    "threads": 75,
+    "fds": 24,
+    "fds_under_project": 0,
+    "inotify_instances": 2,
+    "inotify_watches": 15,
+    "cpu_s": 22.23,
+    "rows": [
+     {
+      "pid": 106359,
+      "cmd": "opencode serve --port 35579",
+      "rss_kb": 546372,
+      "rss_anon_kb": 459548,
+      "hwm_kb": 1024664,
+      "threads": 75,
+      "fds": 24,
+      "fds_under_project": 0,
+      "inotify_instances": 2,
+      "inotify_watches": 15
+     }
+    ]
+   }
+  }
+ },
+ "churn": {
+  "files": 1000,
+  "wait_s": 40,
+  "daemon_cpu_s": 0,
+  "harness_cpu_s": 0.54,
+  "end": {
+   "label": "the churn ends",
+   "at": "2026-12-28T18:56:10.478Z",
+   "daemon": {
+    "processes": 0,
+    "rss_kb": 0,
+    "hwm_kb": 0,
+    "threads": 0,
+    "fds": 0,
+    "fds_under_project": 0,
+    "inotify_instances": 0,
+    "inotify_watches": 0,
+    "cpu_s": 0,
+    "rows": []
+   },
+   "harness": {
+    "processes": 1,
+    "rss_kb": 525296,
+    "hwm_kb": 1024664,
+    "threads": 82,
+    "fds": 24,
+    "fds_under_project": 0,
+    "inotify_instances": 2,
+    "inotify_watches": 15,
+    "cpu_s": 22.77,
+    "rows": [
+     {
+      "pid": 106359,
+      "cmd": "opencode serve --port 35579",
+      "rss_kb": 525296,
+      "rss_anon_kb": 438344,
+      "hwm_kb": 1024664,
+      "threads": 82,
+      "fds": 24,
+      "fds_under_project": 0,
+      "inotify_instances": 2,
+      "inotify_watches": 15
+     }
+    ]
+   }
+  }
+ },
+ "before_quit": {
+  "label": "before the quit",
+  "at": "2026-12-28T18:56:10.643Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  },
+  "harness": {
+   "processes": 1,
+   "rss_kb": 559644,
+   "hwm_kb": 1024664,
+   "threads": 85,
+   "fds": 26,
+   "fds_under_project": 0,
+   "inotify_instances": 2,
+   "inotify_watches": 15,
+   "cpu_s": 23.16,
+   "rows": [
+    {
+     "pid": 106359,
+     "cmd": "opencode serve --port 35579",
+     "rss_kb": 559644,
+     "rss_anon_kb": 472692,
+     "hwm_kb": 1024664,
+     "threads": 85,
+     "fds": 26,
+     "fds_under_project": 0,
+     "inotify_instances": 2,
+     "inotify_watches": 15
+    }
+   ]
+  }
+ },
+ "rest1": {
+  "label": "at rest behind the second session",
+  "at": "2026-12-28T18:56:13.710Z",
+  "daemon": {
+   "processes": 0,
+   "rss_kb": 0,
+   "hwm_kb": 0,
+   "threads": 0,
+   "fds": 0,
+   "fds_under_project": 0,
+   "inotify_instances": 0,
+   "inotify_watches": 0,
+   "cpu_s": 0,
+   "rows": []
+  }
+ },
+ "calls": {
+  "conversation": 96
+ },
+ "store": {
+  "opencode/log/opencode.log": {
+   "bytes": 305632,
+   "files": 1
+  },
+  "opencode/opencode.db": {
+   "bytes": 4411392,
+   "files": 1
+  },
+  "opencode/opencode.db-wal": {
+   "bytes": 4165352,
+   "files": 1
+  },
+  "opencode/opencode.db-shm": {
+   "bytes": 32768,
+   "files": 1
+  },
+  "opencode/snapshot/f1a225ec14a3a384e8668c317efeab247a88c66b": {
+   "bytes": 167643,
+   "files": 137
+  }
+ },
+ "tables": {
+  "opencode/opencode.db": {
+   "event": 2331,
+   "event_sequence": 2,
+   "message": 128,
+   "migration": 38,
+   "part": 686,
+   "project": 1,
+   "project_directory": 1,
+   "session": 2,
+   "(bytes)": 4411392
+  }
+ },
+ "markers": {
+  "hits": 0,
+  "distinct_by_kind": {},
+  "distinct_by_place": {}
+ },
+ "requests": {
+  "n": 94,
+  "work": 90,
+  "failed_tool_results": 0,
+  "last_work_bytes": 237092
+ },
+ "done": true
+}

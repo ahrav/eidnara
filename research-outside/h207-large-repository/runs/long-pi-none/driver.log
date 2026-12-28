@@ -1,0 +1,5 @@
+2026-12-28T19:19:36.265Z repository r100 copied to /data/tsw/tmp/h207.6BKA4e/c/long-pi-none/p/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/<x repeated>/yyyyyyyyyyyyyyyyy in 29 ms
+2026-12-28T19:19:36.339Z cell pi r100 none; root /data/tsw/tmp/h207.6BKA4e/c/long-pi-none; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:37123
+2026-12-28T19:24:36.630Z the cell ended early in phase s0: Error: Timed out after 300000ms waiting for Pi RPC event (agent_end)
+    at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/pi-runner/rpc-client.ts:166:25)
+2026-12-28T19:24:36.642Z driver done

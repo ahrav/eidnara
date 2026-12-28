@@ -1,0 +1,14 @@
+2026-12-28T18:50:07.223Z repository r100 copied to /data/tsw/tmp/h207.6BKA4e/c/st-pi-r100-all/p in 28 ms
+2026-12-28T18:50:07.296Z cell pi r100 all; root /data/tsw/tmp/h207.6BKA4e/c/st-pi-r100-all; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:46109
+2026-12-28T18:50:11.814Z behind the first session: 0 messages wait for capture
+2026-12-28T18:50:14.845Z strace attached to the daemon 145645 (s1)
+2026-12-28T18:52:59.113Z behind the second session: 0 messages wait for capture
+2026-12-28T18:53:02.557Z daemon stop: exit 0 in 436 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:53:37.405Z last daemon stop: exit 0 in 431 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T18:53:37.406Z driver done
