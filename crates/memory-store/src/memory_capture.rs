@@ -3454,6 +3454,29 @@ mod tests {
             .unwrap()
     }
 
+    /// Plans and refused publications count together towards the bound of a conflict. One plan that is refused seven
+    /// times stands at a plan count of eight, so the conflict it then meets is retried, and that of the next plan
+    /// abandons the source.
+    #[test]
+    fn refusals_of_a_plan_count_towards_the_bound_of_a_later_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        for dispatches in 1..=7 {
+            let freeze = ("[]", dispatches);
+            let refused =
+                store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60);
+            assert_eq!(refused.unwrap(), CaptureRefusal::Retried);
+        }
+        let first = store.retry_memory_capture_reconciliation(row, ("[]", 8), 0, 60);
+        assert_eq!(first.unwrap(), CaptureRefusal::Retried);
+        assert_eq!(conflict(&store, row, 9), CaptureRefusal::Abandoned);
+    }
+
     #[test]
     fn a_store_opened_again_begins_the_plan_count_again() {
         let dir = tempfile::tempdir().unwrap();
@@ -3542,7 +3565,7 @@ mod tests {
     /// A conflict releases the plan and waits for its retry deadline. The
     /// conflict of the ninth plan abandons the source.
     #[test]
-    fn a_conflict_backs_off_and_is_abandoned_at_the_dispatch_cap() {
+    fn a_conflict_backs_off_and_is_abandoned_at_the_cap_of_the_plan_count() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let id = accepted(

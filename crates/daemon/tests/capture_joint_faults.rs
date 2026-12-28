@@ -385,15 +385,21 @@ fn replaces_the_first(_: &str, offered: &Value) -> Value {
 /// was out.
 const UNREPORTED: &str = "no word";
 
+/// The daemon's reading of the wall clock, the test's steps included, in Unix milliseconds.
+fn now() -> i64 {
+    let since_epoch = std::time::UNIX_EPOCH.elapsed().unwrap();
+    i64::try_from(since_epoch.as_millis()).unwrap() + kernel::wall_clock_step_ms()
+}
+
 /// A statement is stored, and the user types a correction of it in Pi. `outage` calls for the correction's
 /// extraction end as `word`, a call that reached no provider, one the harness cancelled or one it never reported, each
 /// behind the wait of the one before. The next call is answered: the model
 /// names the stored statement as the one the correction replaces. While that call is out, the user corrects the
 /// same statement in an OpenCode session of the project, which OpenCode extracts and stores, so the statement Pi's
-/// answer names has moved when the answer arrives. The queue then drains with a model that answers whole.
+/// answer names has moved when the answer arrives.
 ///
-/// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
-async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
+/// Returns the daemon behind that answer, and its clock ahead of the answer and behind it.
+async fn a_target_moved_behind(outage: u32, word: &str) -> (KernelDaemon, [i64; 2]) {
     let mut daemon = start(None).await;
     offer(&daemon, "typed-1", FIRST).await;
     let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
@@ -401,11 +407,9 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
     assert_eq!(stored_of(&daemon, FIRST).await, 1);
 
     offer(&daemon, "typed-2", CORRECTION).await;
-    let mut calls = 0;
     for _ in 0..outage {
         let work = next(&daemon).await;
         assert_eq!(work["state"], "work", "{work}");
-        calls += 1;
         if word == UNREPORTED {
             // Nobody reports the call: the daemon is started while it is out, which drops its lease.
             daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
@@ -422,7 +426,6 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
     }
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
-    calls += 1;
     let named = answer_with(&work, replaces_the_first);
 
     let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -443,8 +446,18 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
         "OpenCode's correction took the first statement's place"
     );
 
+    let ahead = now();
     let settled = answer(&daemon, &work, named).await;
     assert_eq!(settled["state"], "processed", "{settled}");
+    (daemon, [ahead, now()])
+}
+
+/// The queue of [`a_target_moved_behind`] then drains with a model that answers whole.
+///
+/// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
+async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
+    let (daemon, _) = a_target_moved_behind(outage, word).await;
+    let mut calls = outage + 1;
     let mut trail = format!(
         "  behind the answer whose target moved:\n{}",
         table(&daemon)
@@ -463,6 +476,47 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
     let stored = stored_of(&daemon, CORRECTION).await;
     daemon.shutdown().await;
     (stored, calls, trail)
+}
+
+/// The delay behind a conflict goes by the dispatches. Three calls are cancelled and the fourth is answered with a plan
+/// whose target moved, the first plan of its source: the source waits 16 seconds, the delay of four dispatches, and not
+/// the two of one plan. It is handed out at that deadline and not before.
+#[tokio::test]
+async fn a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans() {
+    if ran_in_a_child("a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans") {
+        return;
+    }
+    let (daemon, [ahead, behind]) = a_target_moved_behind(3, "cancelled").await;
+    let store = daemon.memory_store().unwrap();
+    let (dispatches, error, retry_at): (u32, String, i64) = store
+        .with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT attempts,last_error,retry_at_ms FROM memory_capture_jobs WHERE message_id='typed-2'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!((dispatches, error.as_str()), (4, "reconciliation_conflict"));
+    assert!(
+        (ahead + 16_000..=behind + 16_000).contains(&retry_at),
+        "{retry_at} is 16 s behind a clock between {ahead} and {behind}"
+    );
+    let waits_at = |at: i64| {
+        let ripe = store.pending_memory_captures(&daemon.project_digest(), "pi", at);
+        ripe.unwrap().is_empty()
+    };
+    assert_eq!([retry_at - 1, retry_at].map(waits_at), [true, false]);
+
+    // Eight seconds short of the deadline, since the clock goes on between a step and the claim behind it.
+    kernel::test_clock::step(retry_at - now() - 8_000);
+    let early = next(&daemon).await;
+    assert_eq!(early["state"], "pending", "{early}");
+    kernel::test_clock::step(retry_at - now());
+    let due = next(&daemon).await;
+    assert_eq!(due["state"], "work", "{due}");
+    drop(store);
+    daemon.shutdown().await;
 }
 
 /// A provider that answers by a status and then well, or calls that are cancelled or that nobody reports, and behind
