@@ -43,6 +43,8 @@ const refuseUntil = Number(arg("refuse-until", "0")) || Number.POSITIVE_INFINITY
 // A summarizer that takes time: each call of the daemon's own model is held for so many seconds before the fixture
 // answers it (0: the fixture answers at once, in about 25 ms).
 const summarySeconds = Number(arg("summary-seconds", "0"));
+const pauseFrom = Number(arg("pause-from", "0"));
+const pauseSeconds = Number(arg("pause-seconds", "0"));
 // Notes of the agent (`eidnara_note`), one a turn from turn 3 on, as seat h201's driver wrote them.
 const noteCount = Number(arg("notes", "0"));
 const toolPlan = new Map<number, { name: string; input: Json }>();
@@ -557,6 +559,8 @@ for (let turn = 1; turn <= turns; turn += 1) {
     control.turnLatestSeen = false;
     control.turnOk = 0;
     control.turnMain = 0;
+    // A person reads and types between two turns: from the turn behind `--pause-from` on, so many seconds.
+    if (pauseSeconds > 0 && turn > pauseFrom) await Bun.sleep(pauseSeconds * 1000);
     const next = plan.get(turn);
     if (next) {
         model = next;

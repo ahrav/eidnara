@@ -1,0 +1,11 @@
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:46.750Z scripted models at http://127.0.0.1:45603; plan 0:A/m200,40:A/m32; 60 turns of about 1000 tokens; 300 rules
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:46.918Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798500346750-wedvvs/host (60 bytes)
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:47.708Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:45603","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:49.598Z seeded 300 rules in 2680 ms
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:50.375Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:45603","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:50.375Z session 01a2bef9-78e1-73a0-8495-ebe8cf7a7680
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:25:58.420Z turn 20 done
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:26:06.078Z turn 40: the model changes to A/m32 (takes 32000, states 32000, factor 1): set_model answered (contextWindow 32000)
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:27:35.133Z turn 40 done
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:32:43.194Z turn 60 done
+[proto-pi-200-32-slow20-paced15] 2026-12-28T23:32:45.789Z done 60 of 60 turns; first refused none; first unanswered none; 0 refused of 63

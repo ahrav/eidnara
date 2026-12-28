@@ -86,3 +86,6 @@ seat's host.
   `sh research-outside/h213-switch/run-notes-cells.sh tip|proto <runs dir> <scratch>`. One run a cell.
 - `proto-static`: the twelve sessions of one model on the prototype's bundles, a control: the turns done, the
   requests refused and the first refused turn are the tip's in each.
+- `paced`: the `slow` cell of 20 seconds a summary with a person's pause of 15 seconds ahead of each turn behind
+  the switch (`--pause-from 40 --pause-seconds 15`), both harnesses, tip and prototype:
+  `sh research-outside/h213-switch/run-paced-cells.sh tip|proto <runs dir> <scratch>`. One run a cell.
