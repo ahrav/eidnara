@@ -1613,9 +1613,10 @@ says so.
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
   descriptors published from the deleted records' text but leaves other observations, the sources retained by source
   capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
-  stored as any first write, a message that is captured behind it becomes a record as any other, and a write repeated
-  under an operation key that was used before the delete stores nothing: one whose text the delete overwrote is refused
-  as a reused key, and any other is answered from its stored receipt. The workspace's id stays in use.
+  stored as any first write, a message that is captured behind it becomes a record as any other, and a
+  `kernel.commit` repeated under an operation key that was used before the delete stores nothing: one whose text the
+  delete or an earlier erase overwrote is refused as a reused key, and any other is answered from its stored receipt.
+  The workspace's id stays in use.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
   workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding

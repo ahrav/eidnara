@@ -41,14 +41,12 @@ export function reasonToLeave(path: string): string | null {
 
 /**
  * Removes the directory noted at `path`. Whatever else stands there is left and named, and so is a path that is gone, and
- * a directory in which another noted root stands that a host uses or that is not the noted one.
+ * a directory in which another noted root stands that a host was started on.
  */
 export function removeFixtureRoot(path: string): void {
     const inner = [...notedRoots].find(
         ([root, { inUse }]) =>
-            root.startsWith(`${path}/`) &&
-            identityAt(root) !== undefined &&
-            (inUse || reasonToLeave(root) !== null),
+            inUse && root.startsWith(`${path}/`) && identityAt(root) !== undefined,
     );
     const reason = reasonToLeave(path) ?? (inner ? `${inner[0]} still stands` : null);
     if (reason !== null) {

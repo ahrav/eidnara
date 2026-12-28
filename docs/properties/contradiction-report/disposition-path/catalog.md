@@ -3,7 +3,8 @@
 System: authored at `3a3b916b7` (2026-10-25); references re-verified at
 the PR A branch tip of [#1160](https://github.com/ahrav/eidnara/issues/1160)
 (base `6159fd224`, code commit `6c4d445e3`; references into the files
-the evidence-walk commit `f94f3163b` changed re-verified at `f94f3163b`).
+the evidence-walk commit `f94f3163b` changed re-verified at `f94f3163b`;
+those into `commit.rs` and `envelope.rs` set anew by #2062 at its own head).
 Method: `docs/properties/METHOD.md` and
 `/testing:property-discovery-and-catalog`.
 Companion files: [system-model.md](system-model.md),

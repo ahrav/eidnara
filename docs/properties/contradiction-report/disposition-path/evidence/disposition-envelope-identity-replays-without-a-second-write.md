@@ -2,7 +2,8 @@
 
 Catalog record: [catalog.md](../catalog.md#disposition-envelope-identity-replays-without-a-second-write).
 Authored at `3a3b916b7`, 2026-10-25; references re-verified at the PR A
-tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline.
+tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline; those
+into `commit.rs`, `envelope.rs` and `project.rs` set anew by #2062 at its own head.
 
 ## Discovery trigger
 

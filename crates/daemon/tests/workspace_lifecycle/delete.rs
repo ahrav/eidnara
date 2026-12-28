@@ -968,11 +968,17 @@ async fn a_delete_takes_a_statement_and_the_memories_it_approved() {
 }
 
 /// LC3 on the route: a deleted record takes no successor, and the write that made it, repeated under its operation key,
-/// is refused as a reused key and stores nothing. The next write is one as any.
+/// is refused as a reused key and stores nothing. So is the write of a record that an earlier erase took and the delete
+/// passed over, and the retirement of a third is answered from its receipt. The next write is one as any.
 #[tokio::test]
 async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing() {
     let daemon = KernelDaemon::start().await;
-    write(&daemon, "write", vec![insert("note", "note")]).await;
+    for id in ["note", "erased", "retired"] {
+        write(&daemon, id, vec![insert(id, id)]).await;
+    }
+    write(&daemon, "erase", vec![erase("erased")]).await;
+    let retire = json!({"op": "retire_decision", "object_id": "retired"});
+    write(&daemon, "retire", vec![retire.clone()]).await;
     assert_eq!(
         write(&daemon, "delete", vec![delete()]).await["erase"],
         done()
@@ -981,9 +987,14 @@ async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing
     let successor = supersede("note", "note-2", 2, "a successor");
     let refused = daemon.commit("succeed", vec![successor]).await;
     assert_eq!(state_reason(&refused), Some("not_found"));
-    let again = daemon.commit("write", vec![insert("note", "note")]).await;
     let reused = json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}});
-    assert_eq!((again, daemon.tip()), (reused, tip));
+    for id in ["note", "erased", "retired"] {
+        let again = daemon.commit(id, vec![insert(id, id)]).await;
+        assert_eq!(again, reused, "{id}");
+    }
+    let again = daemon.commit("retire", vec![retire]).await;
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+    assert_eq!(daemon.tip(), tip);
     assert_eq!(payload(daemon.data_home(), "note"), marker());
     write(&daemon, "anew", vec![insert("anew", "note")]).await;
     assert_eq!(left(daemon.data_home()), 1);

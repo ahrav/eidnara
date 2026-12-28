@@ -936,6 +936,18 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
         settled["settlement"]["proposal_id"],
         read_second["reference"]["candidate_id"]
     );
+
+    // The delete of the project overwrites the decision that the settlement wrote. A `kernel.commit` that wrote such a
+    // text is refused when it is sent again; the acceptance still answers its settlement.
+    let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
+    let deleted = daemon.commit("delete", vec![delete]).await;
+    assert_eq!(deleted["state"]["kind"], "available", "{deleted}");
+    let again = daemon.call(accept("current", &read_second)).await;
+    assert_eq!(
+        (&again["replayed"], &again["settlement"]),
+        (&json!(true), &settled["settlement"]),
+        "{again}"
+    );
 }
 
 /// Records one serve of `objects` for `session` under `project_digest`, read at the current tip.

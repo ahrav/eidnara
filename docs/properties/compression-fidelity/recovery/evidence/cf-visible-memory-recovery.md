@@ -45,7 +45,7 @@ Do not build a second fixture or a second three-way disposition oracle.
   found no row for. Where the lookup names any, `searchPass` runs again with
   them. A pass that leaves one out is followed by a pass with the served ones
   alone. The answer names a newest version only where a pass serves its row.
-- [KernelClient, lines 584-619](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L584)
+- [KernelClient, lines 585-620](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L585)
   serializes these reads as `kernel.read`, preserving surface and optional
   object IDs. This completes the registered-tool transport trace.
 - [Daemon read, lines 772-855](../../../../../crates/daemon/src/kernel_routes/read.rs#L772-L855)
