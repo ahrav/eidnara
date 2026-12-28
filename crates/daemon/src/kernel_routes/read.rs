@@ -3644,31 +3644,33 @@ mod tests {
     /// The names that a payload stores are served too, with the words ahead of them, so neither makes room for a longer
     /// mask. Each mask here puts 19 bytes for 7. The stored payload holds 27 bytes beside its summary's token and its
     /// names, where the served texts hold 2 beside theirs: two masks fit and three do not, whatever names stand behind
-    /// the texts. A count that took a name's value alone from the room would take three masks beside an `applies_to`.
+    /// the texts. A count that took a name's value alone from the room would take three masks beside an `applies_to`,
+    /// whose word is the longer, and beside an `author` alone in the spelling with a blank ahead of it; one that took a
+    /// name's own length for its token's would take four masks beside a name of quotes.
     #[test]
     fn a_decision_that_its_masks_make_longer_than_its_stored_payload_has_no_count() {
-        let author = "a".repeat(256);
-        let rows: [(usize, bool, &[(&str, &str)]); 7] = [
-            (1, true, &[]),
-            (4, false, &[]),
-            (4, false, &[("author", &*author)]),
-            (2, true, &[("author", "alice"), ("applies_to", "alice")]),
-            (3, false, &[("author", "alice")]),
-            (3, false, &[("applies_to", "alice")]),
-            (3, false, &[("author", "alice"), ("applies_to", "alice")]),
-        ];
-        for (secrets, counted, names) in rows {
+        let author = "\"".repeat(256);
+        for (secrets, counted, author, applies_to) in [
+            (1, true, None, None),
+            (4, false, None, None),
+            (4, false, Some(&*author), None),
+            (2, true, Some("alice"), Some("alice")),
+            (3, false, Some("alice"), None),
+            (3, false, None, Some("alice")),
+            (3, false, Some("alice"), Some("alice")),
+        ] {
             let line = ["sign with GPG_PASSPHRASE=Zx9", "!kq7 set\n"].concat();
             let mut old = decision("memory-longer");
             old.payload.summary = line.repeat(secrets);
             old.payload.rationale = String::new();
+            old.attribution = DecisionAttribution {
+                author: author.map(str::to_owned),
+                applies_to: applies_to.map(str::to_owned),
+            };
             let mut turned = json!({"rationale": "", "summary": old.payload.summary});
-            for (member, name) in names {
-                turned[*member] = json!(name);
-                let name = Some((*name).to_owned());
-                match *member {
-                    "author" => old.attribution.author = name,
-                    _ => old.attribution.applies_to = name,
+            for (member, name) in [("author", author), ("applies_to", applies_to)] {
+                if let Some(name) = name {
+                    turned[member] = json!(name);
                 }
             }
             let payload = stored(&old).text;
@@ -3686,7 +3688,7 @@ mod tests {
                 assert_eq!(
                     count("sign"),
                     counted.then_some((true, 1)),
-                    "{secrets} {names:?}"
+                    "{secrets} {author:?} {applies_to:?}"
                 );
                 assert_eq!(count("kq7"), Some((false, 0)), "{secrets}");
             }
