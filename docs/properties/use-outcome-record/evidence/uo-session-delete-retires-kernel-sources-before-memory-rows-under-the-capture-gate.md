@@ -87,8 +87,10 @@ descriptors, without which no artifact leaves.
   `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_rebuild_behind_a_session_delete_holds_nothing_of_its_text`
   finds the evidence refused behind the deletion and a rebuild of the search
   projection. The projection's source hold, which it keeps while it is selected,
-  has kept the object at the deletion; a copy of the data home taken behind the
-  collector's run, past the capture's deadline, holds no byte of the text.
+  has kept the object at the deletion, as
+  `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection`
+  shows; a copy of the data home taken behind the collector's run, past the
+  capture's deadline, holds no byte of the text.
   `crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
   takes more pages than one snapshot lists in one call.
 - Missing evidence: a stop of the daemon between a page's commit and the
