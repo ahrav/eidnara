@@ -23,12 +23,14 @@
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
 //! of a workspace it mapped under the alias that reaches it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing. A build lists its capabilities for each version alone, so the
-//! run compares a Bind answer's list with those of its own version. No case of the release is one:
+//! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that
+//! take candidates, which are the same under each version. No case of the release is one:
 //! [`ScriptedProvider::both_versions`] serves this crate's own, and so does the gateway of the same commit. They fail behind
-//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and four of them ask more
-//! than the contract. `four-workspaces` and `host-records-change-between-finds` rank records by their count of terms, where
-//! the contract leaves scoring to the provider. The latter and `host-records-key-and-revision` expect no result for a
-//! candidate that holds no term, which the contract says of a record of `memory`. `class-of-each-source` expects a
+//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and five of them ask more
+//! than the contract. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records by their
+//! count of terms, where the contract leaves scoring to the provider. The last of these and
+//! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
+//! record of `memory`. `class-of-each-source` expects a
 //! retention class of each capability, which a build may leave out.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements

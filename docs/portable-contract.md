@@ -87,8 +87,10 @@ A provider checks every request in one order and answers the first failure:
    object fails here, at any depth.
 2. **Ranges.** Each value lies within its bounds. Nothing is clamped: a limit of 33 is refused, never read as 32.
    A Find's `candidates` passes only where the section on records the host owns allows it; the build's
-   capabilities are the same for every binding of one version, and which sources take candidates is the same for
-   every binding of a build, so this check needs no handle.
+   capabilities are the same for every binding, so this check needs no handle. Version 2 changes that reason and not
+   the check: where a build serves both versions, its capabilities are the same for every binding of one version and
+   can differ between the versions, as `retention` does; which sources take candidates is the same for every binding
+   of the build, whatever its version, so this check needs no handle there either.
 3. **Handle.** Find, Read, `reach` and `end` name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
    not list it, the build does not serve it, or the build serves it for another operation than Read. A Find weighs

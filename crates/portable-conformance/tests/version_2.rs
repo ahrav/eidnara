@@ -23,15 +23,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 18);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[17..], "one");
-    assert_eq!(both.cases[17..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[18..], "one");
+    assert_eq!(both.cases[18..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -95,8 +95,9 @@ enum Fault {
     ChangesItsList,
     ListsNoReadOnVersion2,
     ServesVersion1Alone,
-    /// A Bind answer of version 1 lists candidates for `memory`, which the provider takes on no version.
+    /// A Bind answer of version 1, or of version 2, lists candidates for `memory`, which the provider takes on neither.
     ListsCandidatesOnVersion1,
+    ListsCandidatesOnVersion2,
     NamesTheFirstSource,
     /// Each source searched reports what the first of them does.
     ReportsOneCoverage,
@@ -263,6 +264,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             Fault::FillsTheLimitBySource,
             "host-records-change-between-finds",
             10,
+        ),
+        (
+            Fault::ListsCandidatesOnVersion1,
+            "candidates-under-both-versions",
+            2,
         ),
         (Fault::EndsThoughDenied(1), "end-of-an-alias", 15),
         (Fault::EndsNothing, "end-of-an-alias", 18),
@@ -676,10 +682,11 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     assert!(report.passed && report.not_served.len() == 1, "{report:?}");
 }
 
-/// A Find with candidates on a gateway that holds no binding is held to what every version bound so far lists, and to
-/// nothing where they differ.
+/// Which sources take candidates is the same for every binding of a build: one that takes them for `memory` under
+/// version 1 alone fails at the case's second Bind, whichever version comes first, and one whose versions agree passes. A
+/// Find with candidates on a gateway that holds no binding is held to the same set.
 #[test]
-fn an_unbound_find_with_candidates_is_held_to_no_list_that_its_version_may_not_share() {
+fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bind() {
     let bind = |gateway: &str, version: u32| {
         json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s", "versions": [version],
             "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}})
@@ -687,23 +694,39 @@ fn an_unbound_find_with_candidates_is_held_to_no_list_that_its_version_may_not_s
     let candidate = json!({"source": "memory", "key": "k", "revision": 1, "fields": ["delta"]});
     let find = json!({"find": {"gateway": "z", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
         "candidates": [candidate], "expect": {"refused": "malformed_request"}}});
-    let result = |binds: Vec<Value>| {
+    let result = |provider: &mut dyn Provider, binds: &[Value]| {
         let steps = [
-            vec![json!({"workspace": {"name": "a"}})],
+            &[json!({"workspace": {"name": "a"}})][..],
             binds,
-            vec![find.clone()],
+            std::slice::from_ref(&find),
         ]
         .concat();
         let case =
             serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes");
-        let mut provider = Faulty::new(Some(Fault::ListsCandidatesOnVersion1));
-        run(&mut provider, &[case], "t").cases.remove(0).result
+        run(provider, &[case], "t").cases.remove(0).result
     };
-    assert!(matches!(
-        result(vec![bind("g", 1)]),
-        CaseResult::Fail { step: Some(2), .. }
-    ));
-    assert_eq!(result(vec![bind("g", 1), bind("h", 2)]), CaseResult::Pass);
+    let (one, two) = (bind("g", 1), bind("h", 2));
+    let (on_1, on_2) = (
+        Fault::ListsCandidatesOnVersion1,
+        Fault::ListsCandidatesOnVersion2,
+    );
+    let taken = "with candidates that the build takes is refused";
+    let differ = "which sources take candidates is the same for every binding of a build";
+    let rows = [
+        (on_1, vec![one.clone()], taken),
+        (on_2, vec![two.clone()], taken),
+        (on_1, vec![one.clone(), two.clone()], differ),
+        (on_1, vec![two, one], differ),
+    ];
+    for (fault, binds, words) in rows {
+        let failed = result(&mut Faulty::new(Some(fault)), &binds);
+        assert!(
+            matches!(&failed, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            "{binds:?}: {failed:?}"
+        );
+        let passed = result(&mut ScriptedProvider::both_versions(), &binds);
+        assert_eq!(passed, CaseResult::Pass, "{binds:?}");
+    }
 }
 
 struct Faulty {
@@ -908,6 +931,9 @@ impl Provider for Faulty {
             }
             if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
                 capabilities[0].candidates = *version == 1;
+            }
+            if self.fault == Some(Fault::ListsCandidatesOnVersion2) {
+                capabilities[0].candidates = *version == 2;
             }
             if self.fault == Some(Fault::ListsHostRecordsWithoutCandidates) && *version == 2 {
                 capabilities[1].candidates = false;

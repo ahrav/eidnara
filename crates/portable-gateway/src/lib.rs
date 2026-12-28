@@ -895,7 +895,7 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
-        // Ahead of any Bind version 1's list stands in: both versions list the same sources with `candidates`.
+        // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
         let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
         if !takes_candidates(version, request) {
             return FindAnswer {

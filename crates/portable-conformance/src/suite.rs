@@ -688,6 +688,13 @@ impl Run<'_> {
                 if *first.or_insert_with(|| listing.clone()) != listing {
                     return Err("the build's capabilities are the same for every binding of one version, and this Bind answer lists others than the case's first of its version".into());
                 }
+                if state
+                    .listings
+                    .values()
+                    .any(|(_, other)| *other != listing.1)
+                {
+                    return Err("which sources take candidates is the same for every binding of a build, and this Bind answer lists others than an earlier one of the case, of another version".into());
+                }
                 let needs = state.pending.take().into_iter().flatten();
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
@@ -888,16 +895,10 @@ impl CaseState {
         })
     }
 
-    /// The sources that take candidates: as the version of the gateway's binding lists them, or where it holds none, as
-    /// every version that the case has bound does, version 1 among them. `None` elsewhere.
-    fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
-        let own = self.grants.get(gateway).and_then(|grant| grant.version);
-        if let Some(version) = own {
-            return self.listings.get(&version).map(|(_, taking)| taking);
-        }
-        let first = &self.listings.get(&CONTRACT_VERSION)?.1;
-        let mut all = self.listings.values();
-        all.all(|(_, taking)| taking == first).then_some(first)
+    /// The sources that take candidates, one set for every binding of a build, so for a gateway that holds a binding and
+    /// for one that holds none alike. `None` ahead of the case's first accepted Bind.
+    fn taking(&self) -> Option<&HashSet<String>> {
+        self.listings.values().next().map(|(_, taking)| taking)
     }
 
     /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
@@ -981,7 +982,7 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let taking = state.taking(&find.gateway);
+        let taking = state.taking();
         let passes = request.candidates.as_ref().zip(taking);
         let passes = passes.map(|(candidates, takes)| {
             request.sources.iter().any(|source| takes.contains(source))
