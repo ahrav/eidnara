@@ -311,7 +311,7 @@ async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
             "a clock {ahead_ms} ms ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
         );
         println!("{run}");
-        if stored != 1 {
+        if (stored, calls) != (1, 7) {
             lost.push(run);
         }
     }

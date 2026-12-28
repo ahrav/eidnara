@@ -885,6 +885,8 @@ impl MemoryStore {
     /// extraction. A retry deadline further ahead of `now_ms` than its writer could
     /// set it holds nothing, so the caller reads `now_ms` after the pair's last
     /// wait was stored: the daemon's one lease per project and harness orders the two.
+    /// The pause of a source holds it until `now_ms` reaches its end, however far ahead
+    /// that stands ([`Self::cap_memory_capture_pauses`]).
     /// A window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
     /// extraction window also holds at most 64 KiB of source text. The windows are
     /// independent, so a plan whose commit keeps failing takes no slot from a source
@@ -933,10 +935,12 @@ impl MemoryStore {
 
     /// Sets each pause's end that stands further ahead of `now_ms` than [`CAPTURE_FAILURE_PAUSE_MS`] to that far ahead,
     /// for the waiting sources of the pair that hold no frozen plan, and answers with the row of each and the end it
-    /// had: only a clock that read later can have stored it. The daemon's claim calls this ahead of
+    /// had: only a clock that read later can have stored it. For a value that is no integer it answers with the end that
+    /// it sets, so a damaged end fails no claim. The daemon's claim calls this ahead of
     /// [`Self::pending_memory_captures_for`], with one reading of the clock for both. A claim that finds no such end
     /// writes nothing and takes no write lock. The daemon's one lease per project and harness keeps every other writer
-    /// of the pair's pauses out between the read and the write.
+    /// of the pair's pauses out between the read and the write. Both test the pair and the waiting state on the row
+    /// itself too, as the windows do.
     pub fn cap_memory_capture_pauses(
         &self,
         project: &str,
@@ -945,14 +949,14 @@ impl MemoryStore {
     ) -> Result<Vec<(i64, i64)>, MemoryStoreError> {
         let latest = now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS);
         let further = format!(
-            "WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND prepared_json IS NULL AND paused_until_ms>?3"
+            "WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND prepared_json IS NULL AND paused_until_ms>?3"
         );
         let had: Vec<(i64, i64)> = self.inner.with_conn(|conn| {
             conn.prepare_cached(&format!(
                 "SELECT rowid,paused_until_ms FROM memory_capture_jobs {further}"
             ))?
             .query_map(params![project, harness, latest], |row| {
-                Ok((row.get(0)?, row.get(1)?))
+                Ok((row.get(0)?, row.get_ref(1)?.as_i64().unwrap_or(latest)))
             })?
             .collect()
         })?;
@@ -1804,6 +1808,21 @@ mod tests {
             .map(|job| job.job_id)
             .collect();
         assert_eq!(offered, [ids[1].as_str(), ids[5].as_str()]);
+
+        // Of far pauses on every row, a claim sets that of the pair's own waiting source alone.
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET paused_until_ms=100000000")
+            .unwrap();
+        let had = store.cap_memory_capture_pauses("/project", "pi", 1);
+        assert_eq!(had.unwrap(), [(rows[5].rowid, 100_000_000)]);
+        let set: i64 = store
+            .with_conn_for_test(|conn| {
+                let sql =
+                    "SELECT COUNT(*) FROM memory_capture_jobs WHERE paused_until_ms<100000000";
+                conn.query_row(sql, [], |row| row.get(0))
+            })
+            .unwrap();
+        assert_eq!(set, 1);
     }
 
     /// The two windows at the edges of each stored wait. Every stamp stays as its writer
@@ -1937,6 +1956,7 @@ mod tests {
             ("other-harness", "/project", "opencode", FAR, 0),
             ("other-project", "/another", "pi", FAR, 0),
             ("not-paused", "/project", "pi", 0, 0),
+            ("nearer", "/project", "pi", NOW + 1, 0),
         ]
         .into_iter()
         .map(|(message_id, project, harness, paused_until_ms, retry_at_ms)| {
@@ -1954,7 +1974,7 @@ mod tests {
             }
             store
                 .execute_tag_sql_for_test(&format!(
-                    "UPDATE memory_capture_jobs SET attempts=5,failures=3,retry_at_ms={retry_at_ms},paused_until_ms={paused_until_ms} WHERE rowid={}",
+                    "UPDATE memory_capture_jobs SET attempts=5,failures=3,last_error='model_failed',retry_at_ms={retry_at_ms},paused_until_ms={paused_until_ms} WHERE rowid={}",
                     row.rowid
                 ))
                 .unwrap();
@@ -1984,9 +2004,10 @@ mod tests {
         assert_eq!(listed, [rows[6]]);
 
         let mut expected = table();
-        let had = store
+        let mut had = store
             .cap_memory_capture_pauses("/project", "pi", NOW)
             .unwrap();
+        had.sort_unstable();
         assert_eq!(had, [(rows[0], FAR), (rows[1], 2 * NOW)]);
         expected[0].0 = LATEST;
         expected[1].0 = LATEST;
@@ -1996,6 +2017,36 @@ mod tests {
             .unwrap();
         assert_eq!(again, []);
         assert_eq!(table(), expected);
+    }
+
+    /// A pause's end that is no integer, which no writer stores, fails no claim of its pair: the claim sets it as one that
+    /// stands too far ahead, and the source beside it is offered.
+    #[test]
+    fn a_pause_that_ends_at_no_number_costs_no_other_source_its_claim() {
+        const NOW: i64 = 1_700_000_000_000;
+        const LATEST: i64 = NOW + 21_600_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let [damaged, whole] = [0, 1].map(|index| {
+            let source = numbered_source(index, "Keep this project fact.");
+            let id = accepted(store.enqueue_memory_capture(source, NOW).unwrap());
+            store.capture_row_for_test("/project", &id).rowid
+        });
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET paused_until_ms='damaged' WHERE rowid={damaged}"
+            ))
+            .unwrap();
+        let offered_at = |now_ms: i64| -> Vec<i64> {
+            store
+                .cap_memory_capture_pauses("/project", "pi", now_ms)
+                .unwrap();
+            let jobs = store.pending_memory_captures("/project", "pi", now_ms);
+            jobs.unwrap().iter().map(|job| job.rowid).collect()
+        };
+        assert_eq!(offered_at(NOW), [whole]);
+        assert_eq!(offered_at(LATEST - 1), [whole]);
+        assert_eq!(offered_at(LATEST), [damaged, whole]);
     }
 
     /// 34 turns queued under a clock that is set back before each: a full window holds the
