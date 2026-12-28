@@ -1,0 +1,6 @@
+08:05:47.713 B count-1: "knownAsOf":3
+08:05:48.840 B count-2-nothing-between: "knownAsOf":5
+08:05:49.194 B count-3-nothing-between: "knownAsOf":7
+08:05:54.842 B count-4-behind-three-rules-of-A: "knownAsOf":16
+08:05:55.295 B count-5-behind-one-rule-of-A: "knownAsOf":21
+08:05:55.720 B count-6-behind-one-mark-of-A: "knownAsOf":24

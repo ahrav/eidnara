@@ -428,6 +428,38 @@ describe("h182: two people on one project and one data root", () => {
         const A = person("A", "alice");
         const B = person("B", "bob");
 
+        if (ONLY.includes("count")) {
+            // What the store's commit number tells an idle person of another's statements.
+            await state(N, ["N1"], "N.s0");
+            await open(B);
+            const target = idOf(await kernelRows(B, "count"), "N1");
+            const settle = async (): Promise<void> => {
+                for (const p of [A, B]) {
+                    if (p.session === undefined) continue;
+                    await waitFor(`the queue of ${p.key} to drain`, async () => {
+                        const status = await host.contextRequest(identity(p), { method: "memory.capture.status", session_id: p.session });
+                        return Number(status.pending) === 0 ? status : undefined;
+                    }, 200_000, () => "").catch(() => undefined);
+                }
+            };
+            const read = async (label: string): Promise<void> => {
+                await settle();
+                await tool(B, label, "eidnara_memory", { action: "get", objectIds: [target] });
+            };
+            await read("count-1");
+            await read("count-2-nothing-between");
+            await read("count-3-nothing-between");
+            await state(A, ["A1", "A2", "A3"], "A.three-rules");
+            await read("count-4-behind-three-rules-of-A");
+            await state(A, ["A4"], "A.one-rule");
+            await read("count-5-behind-one-rule-of-A");
+            const own = idOf(await kernelRows(A, "count-own"), "A4");
+            await command(A, "eidnara-memory-mark", `mark_stale ${own} --yes`);
+            await read("count-6-behind-one-mark-of-A");
+            dump();
+            note("done count");
+            return;
+        }
         if (ONLY.includes("mixed")) {
             // One name in two harnesses on one data root, and a second person in one of them.
             const AP = person("A-pi", "alice", "pi");
