@@ -4653,7 +4653,9 @@ mod tests {
     /// Each source of two projects is brought into one state through the store's own writes at clock readings
     /// chosen by hand, and the overview is held to the counts and times worked out from those readings. An overview
     /// that took a finished source for pending, a source whose pause has ended for paused, every row of a deleted
-    /// session for ended, or the last pause's end for the next one fails here.
+    /// session for ended, or the last pause's end for the next one fails here. So does one that let a pause of the
+    /// whole six hours hold nothing, counted a leased source by its pause, or left a leased or a planned source out
+    /// of the age.
     #[test]
     fn the_overview_counts_each_pending_source_once_and_what_left_the_queue() {
         let dir = tempfile::tempdir().unwrap();
@@ -4673,7 +4675,8 @@ mod tests {
             store.capture_row_for_test(project, id)
         }
         // Never dispatched: waiting, and the oldest.
-        offer("/project", "one", "a", 1_000);
+        let oldest = offer("/project", "one", "a", 1_000);
+        let oldest = row(&store, &oldest);
         // Dispatched once and given back with no failure recorded: retrying.
         let given_back = offer("/project", "one", "b", 2_000);
         let given_back = row(&store, &given_back);
@@ -4754,6 +4757,11 @@ mod tests {
         let later = at(10_000 + six_hours as i64);
         assert_eq!((later.retrying, later.paused), (2, 1));
         assert_eq!(later.next_pause_end_in_ms, 2_000);
+        // At the reading that wrote the first pause it stands its whole six hours ahead and holds its source. The other
+        // one, written two seconds later, stands further ahead than a writer stores one and holds nothing.
+        let written = at(10_000);
+        assert_eq!((written.retrying, written.paused), (2, 1));
+        assert_eq!(written.next_pause_end_in_ms, six_hours);
         // By a clock that went back behind each writing, a pause stands further ahead than its writer stores one and
         // holds nothing, and no source has an age.
         let back = at(500);
@@ -4772,6 +4780,14 @@ mod tests {
         let with_plan = HashSet::from([out.rowid, planned.rowid]);
         let both = store.memory_capture_overview(20_000, &with_plan).unwrap();
         assert_eq!((both.leased, both.prepared), (2, 0));
+        // A lease goes ahead of a pause as well, so the pause of a leased source is not the next one to end. The age is
+        // of the oldest pending source in whatever state: under a lease here, and holding a plan further down.
+        let resting_and_oldest = HashSet::from([resting.rowid, oldest.rowid]);
+        let held = store.memory_capture_overview(20_000, &resting_and_oldest);
+        let held = held.unwrap();
+        assert_eq!((held.waiting, held.leased, held.paused), (0, 2, 1));
+        assert_eq!(held.next_pause_end_in_ms, 12_000 + six_hours - 20_000);
+        assert_eq!(held.oldest_pending_age_ms, 19_000);
         // The first pause to end is the next one wherever the walk of the queue meets it: `/other` stands ahead there, and
         // now has the later end.
         store
@@ -4785,6 +4801,12 @@ mod tests {
             .memory_capture_overview(20_000, &HashSet::new())
             .unwrap();
         assert_eq!((unleased.leased, unleased.retrying), (0, 2));
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET created_at_ms=500 WHERE prepared_json IS NOT NULL",
+            )
+            .unwrap();
+        assert_eq!(at(20_000).oldest_pending_age_ms, 19_500);
 
         // A project at its bound of 1,024 pending sources refuses each further one, which is counted. An offer refused
         // for its session's project is not.
@@ -4830,10 +4852,11 @@ mod tests {
         assert_eq!((fresh.paused, fresh.retrying, fresh.prepared), (0, 4, 1));
     }
 
-    /// Two sources of two sessions are given up at one reading of the clock and are held behind a start of the store. A
-    /// count kept in memory since the store opened reads 0 there. One that a deletion did not lower would stand at 2
-    /// behind the session's deletion, and at 1 behind the prune that comes 30 days after the abandonment. What the user
-    /// dropped is abandoned too, was not given up, and moves no count.
+    /// Two sources of two sessions, each in a project of its own, are given up at one reading of the clock and are held
+    /// behind a start of the store. A count kept in memory since the store opened reads 0 there, and a count of one
+    /// project's rows reads 1 where both stand. One that a deletion did not lower would stand at 2 behind the session's
+    /// deletion, and at 1 behind the prune that comes 30 days after the abandonment. What the user dropped is abandoned
+    /// too, was not given up, and moves no count.
     #[test]
     fn a_given_up_source_is_counted_behind_a_start() {
         const GIVEN_UP_AT: i64 = 1_700_000_000_000;
@@ -4841,21 +4864,23 @@ mod tests {
         const THIRTY_DAYS: i64 = 30 * 24 * HOUR;
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let offer = |store: &MemoryStore, session_id: &str, message_id: &str, at: i64| {
-            let offered = CaptureSource {
-                session_id,
-                message_id,
-                ..source("Run the linter before each commit.")
+        let offer =
+            |store: &MemoryStore, at: i64, project: &str, session_id: &str, message_id: &str| {
+                let offered = CaptureSource {
+                    project,
+                    session_id,
+                    message_id,
+                    ..source("Run the linter before each commit.")
+                };
+                accepted(store.enqueue_memory_capture(offered, at).unwrap())
             };
-            accepted(store.enqueue_memory_capture(offered, at).unwrap())
-        };
         let given_up = |store: &MemoryStore, at: i64| {
             let overview = store.memory_capture_overview(at, &HashSet::new());
             overview.unwrap().given_up
         };
-        for session in ["kept", "deleted"] {
-            let id = offer(&store, session, "failing", GIVEN_UP_AT);
-            let failing = store.capture_row_for_test("/project", &id);
+        for (project, session) in [("/project", "kept"), ("/other", "deleted")] {
+            let id = offer(&store, GIVEN_UP_AT, project, session, "failing");
+            let failing = store.capture_row_for_test(project, &id);
             for failure in 1..=9 {
                 assert!(store.begin_memory_capture_attempt(failing, 0).unwrap());
                 let before = given_up(&store, GIVEN_UP_AT);
@@ -4867,7 +4892,7 @@ mod tests {
             }
         }
         let ahead = store.memory_capture_overview(GIVEN_UP_AT, &HashSet::new());
-        offer(&store, "kept", "dropped", GIVEN_UP_AT);
+        offer(&store, GIVEN_UP_AT, "/project", "kept", "dropped");
         let dropped = store
             .drop_unprepared_captures("/project", "pi", false, None, GIVEN_UP_AT)
             .unwrap();
@@ -4880,7 +4905,7 @@ mod tests {
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(given_up(&store, GIVEN_UP_AT), 2);
 
-        store.delete_session("deleted", "/project").unwrap();
+        store.delete_session("deleted", "/other").unwrap();
         let behind = store.memory_capture_overview(GIVEN_UP_AT, &HashSet::new());
         let behind = behind.unwrap();
         assert_eq!((behind.given_up, behind.ended_since_open), (1, 0));
@@ -4892,7 +4917,8 @@ mod tests {
             (GIVEN_UP_AT + THIRTY_DAYS + HOUR, 1),
             (GIVEN_UP_AT + THIRTY_DAYS + 2 * HOUR, 0),
         ] {
-            offer(&store, "kept", &format!("at-{enqueued_at}"), enqueued_at);
+            let message = format!("at-{enqueued_at}");
+            offer(&store, enqueued_at, "/project", "kept", &message);
             assert_eq!(given_up(&store, enqueued_at), held, "{enqueued_at}");
         }
     }
