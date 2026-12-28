@@ -44,7 +44,11 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
-mod support;
+#[path = "support/cargo_build.rs"]
+mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/gateway_process.rs"]
+mod gateway_process;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -54,8 +58,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use gateway_process::seeding_command;
 use serde_json::{Value, json};
-use support::gateway_process::seeding_command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -160,8 +164,10 @@ impl Scene {
             statement["directory"] = json!(self.real("project"));
             statement["existing_project"] = json!(true);
         }
+        let home = self.real("home");
         let output = seeding_command(&self.real("data"), &statement.to_string())
-            .stdin(Stdio::null())
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("HOME", home)
             .output()
             .expect("the test seeder runs");
         assert!(

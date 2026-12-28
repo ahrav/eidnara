@@ -35,11 +35,12 @@ use std::os::unix::fs::{
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use cargo_build::example_of;
 use gateway_process::{
-    GatewayProcess, private_dir, seeding_command, seeding_launcher, test_seeder,
+    GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
@@ -64,6 +65,8 @@ const HOST_REVISION: &str = "daemon-crate-conformance-test";
 /// test seeder in the place of its seeding mode.
 struct Build {
     scratch: tempfile::TempDir,
+    /// The launcher that hands `gateway --seed` to the test seeder, made at its first use.
+    launcher: OnceLock<PathBuf>,
 }
 
 /// Writes `text` as a new program at `path`, executable for its owner alone from its first moment.
@@ -88,7 +91,8 @@ impl Build {
             .expect("the data root");
         std::os::unix::fs::symlink(scratch.path().join("data"), scratch.path().join("link"))
             .expect("a link to the data root");
-        Self { scratch }
+        let launcher = OnceLock::new();
+        Self { scratch, launcher }
     }
 
     /// The data root's real path.
@@ -101,10 +105,15 @@ impl Build {
         BuildProvider::new(self.launch(), &self.scratch.path().join("link")).expect("the provider")
     }
 
+    fn launcher(&self) -> &Path {
+        let make = || seeding_launcher(self.scratch.path());
+        self.launcher.get_or_init(make)
+    }
+
     fn launch(&self) -> Launch {
         let payload = self.scratch.path().join("payload");
         Launch {
-            launcher: seeding_launcher(self.scratch.path()),
+            launcher: self.launcher().to_owned(),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
             env: vec![
                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
@@ -137,13 +146,14 @@ fn state(data_root: &Path) -> String {
 fn the_builds_fixture_is_private_under_an_open_umask() {
     const OPEN: &str = "PORTABLE_BUILD_UNDER_AN_OPEN_UMASK";
     if std::env::var_os(OPEN).is_none() {
-        // Built ahead of the open umask, under which a build would leave its files open to everyone.
-        test_seeder();
+        // Built ahead of the open umask, under which a build would leave its files open to everyone, and handed on.
+        let seeder = test_seeder();
         let again = Command::new("sh")
             .args(["-c", r#"umask 000 && exec "$0" --exact "$1""#])
             .arg(std::env::current_exe().expect("this test's program"))
             .arg("the_builds_fixture_is_private_under_an_open_umask")
             .env(OPEN, "1")
+            .env(TEST_SEEDER_BIN, seeder)
             .output()
             .expect("the test runs again");
         let said = String::from_utf8_lossy(&again.stdout);
@@ -242,9 +252,8 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     );
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
     assert_eq!(report.contract_version, CONTRACT_VERSION);
-    let launcher = std::fs::read_to_string(build.scratch.path().join("seeding-launcher"))
-        .expect("the launcher reads");
-    assert!(launcher.contains(BIN), "{launcher}");
+    let launcher = std::fs::read_to_string(build.launcher()).expect("the launcher reads");
+    assert!(launcher.contains(&shell_word(BIN)), "{launcher}");
     assert_eq!(
         report.build,
         format!("{:x}", sha2::Sha256::digest(launcher))
@@ -1603,18 +1612,21 @@ fn seed_said() -> Vec<(String, String)> {
 /// outcome is unknown is sent again with the same arguments, also under a changing word or behind a refusal between
 /// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
 /// send past the cap of eight, and a rejection fails at once. The test seeder's own standard error carries the prefix
-/// and the `SeedError` display the provider reads, which a run of it with no daemon, and so no publication of the marked
-/// root's own, shows.
+/// and the `SeedError` display the provider reads, which a run of [`Build::launcher`] with no daemon, and so no
+/// publication of the marked root's own, shows. It is one line there, where the binary's own mode says two, so the
+/// launcher hands the seed to the seeder.
 /// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
-    let root = tempfile::tempdir().expect("a data root");
+    let root = private_dir();
     std::fs::create_dir(root.path().join("eidnara")).expect("a managed directory");
     std::fs::write(root.path().join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    let statement = r#"{"workspace":"w","write":{"put":{"name":"n","memory":{"category":"F","summary":"s","rationale":"","source_kind":"assistant","lineage":"l"}}}}"#;
-    let output = seeding_command(root.path(), statement)
+    let output = Command::new(Build::new().launcher())
+        .args(["gateway", "--seed", &gateway_process::put("w", "n", "s")])
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
         .output()
-        .expect("the test seeder runs");
+        .expect("the launcher runs");
     let said = String::from_utf8_lossy(&output.stderr);
     let foreign = portable_gateway::SeedError::Rejected("seeding_publication_foreign".to_owned());
     assert_eq!(
@@ -3103,10 +3115,7 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     let contract = build.scratch.path();
     std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
     for (program, place) in [
-        (
-            &seeding_launcher(contract),
-            "build/payload/bin/eidnara-host",
-        ),
+        (build.launcher(), "build/payload/bin/eidnara-host"),
         (&example("reference_client"), "build/reference_client"),
     ] {
         std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");

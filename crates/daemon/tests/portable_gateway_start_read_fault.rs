@@ -132,7 +132,6 @@ impl Host {
         std::fs::write(marker, b"").expect("the seeding marker");
         // Made ahead of the clock, since the first use of the seeder in a process builds it.
         let mut seeding = seeding_command(&self.data, &put(WORKSPACE, name, text));
-        seeding.stdin(Stdio::null());
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let output = seeding.output().expect("the test seeder runs");

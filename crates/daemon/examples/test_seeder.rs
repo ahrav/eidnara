@@ -5,20 +5,28 @@
 //! `test_seeder gateway --seed <part> [--seed <part>]...` joins the parts as given and writes the statement they make.
 //! It prints the written pair as one JSON line and ends with 0. On a failure it prints one line on standard error and ends
 //! with 1. For a statement that is refused, or whose outcome is unknown, the line is the mode's first, which the
-//! conformance crate's build provider reads. No failure's line holds text of the statement.
+//! conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
+//! the pair's line, the failure says that the statement was written.
 
+use std::io::Write as _;
 use std::process::ExitCode;
 
 use portable_gateway::{GatewayConfig, SeedLine};
 
 fn main() -> ExitCode {
-    match written() {
-        Ok(pair) => {
-            println!("{pair}");
-            ExitCode::SUCCESS
-        }
+    let printed = written().and_then(|pair| {
+        let mut stdout = std::io::stdout().lock();
+        let printed = writeln!(stdout, "{pair}").and_then(|()| stdout.flush());
+        printed.map_err(|error| {
+            let kind = error.kind();
+            format!("the statement was written, and its line was not printed: {kind}")
+        })
+    });
+    match printed {
+        Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
-            eprintln!("eidnara-host gateway: seeding {reason}");
+            // A standard error that refuses the line changes no status.
+            let _ = writeln!(std::io::stderr(), "eidnara-host gateway: seeding {reason}");
             ExitCode::FAILURE
         }
     }
@@ -30,8 +38,8 @@ fn written() -> Result<String, String> {
     let managed = host_runtime::managed_dir_path(None).map_err(|error| error.to_string())?;
     let runtime_dir = host_runtime::runtime_dir_path(None).map_err(|error| error.to_string())?;
     let config = GatewayConfig::new(runtime_dir.join(host_runtime::CONNECTION_FILE_NAME));
-    // No worker threads: one that still starts while the process ends leaves a line in a trace of the process that the
-    // power-cut test cannot read.
+    // No pool of async workers: one that still starts while the process ends leaves a line in a trace of the process that
+    // the power-cut test cannot read. The client's discovery and its ring still run on threads of their own.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();

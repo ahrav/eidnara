@@ -1,7 +1,8 @@
 //! An outside seat's probe (h63, attack, faults): the file system under one bound project stops answering, and
 //! what the daemon that every workspace shares then does for the other workspaces.
 //!
-//! Every party is a child process of this crate's own `eidnara-host` under a data root of the test's own: the
+//! Every party but the test seeder, which writes the setup's memories, is a child process of this crate's own
+//! `eidnara-host` under a data root of the test's own: the
 //! daemon that `start` starts, a gateway bound to a workspace mapped to a project directory, and gateways bound to
 //! unmapped workspaces that have nothing to do with that directory. The fault is a delay: `strace` attaches to
 //! the daemon and holds the calling thread stopped at the entry of each call that names one path under the
@@ -115,7 +116,6 @@ impl Scene {
             statement["existing_project"] = json!(true);
         }
         let output = seeding_command(&self.data_root(), &statement.to_string())
-            .stdin(Stdio::null())
             .output()
             .expect("the test seeder runs");
         assert!(

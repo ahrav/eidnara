@@ -1,5 +1,5 @@
-//! Find and commits behind one moment of wrong bytes from the store's device, through `eidnara-host gateway` and the
-//! fixture daemon.
+//! Find through `eidnara-host gateway`, and commits through the test seeder, behind one moment of wrong bytes from the
+//! store's device under the fixture daemon.
 //!
 //! The contract answers `unavailable` for a source that could not be searched and tells the caller to send the
 //! request again. That holds while the store is at fault. Here the fault ends: the kernel's log holds zeros in
@@ -15,7 +15,7 @@
 //! outcome; on a kernel that kept the writer every commit after it over the whole log is refused as well, while Find
 //! and Read serve, and no commit succeeds to change the store. Behind the replacement later commits are written,
 //! and the statement refused inside the fault, sent again byte for byte, is written once and then replays, as the
-//! seeding mode says of an unknown outcome.
+//! test seeder says of an unknown outcome.
 //!
 //! The first test fails on a kernel that keeps its readers, on the Finds that answer `unavailable` over a whole
 //! log; the second on one that keeps its writer, on the commits that are refused over one. A use of the daemon's
@@ -39,7 +39,7 @@ use daemon::kernel_route_fixtures::{commit_request, route_request};
 use host_runtime::TargetKind;
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
-use support::gateway_process::seeding_command;
+use support::gateway_process::{put, seeding_command, test_seeder};
 use support::kernel_daemon::insert_decision;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -144,20 +144,15 @@ impl Drop for Gateway {
 }
 
 /// Sends one statement that puts `summary` under `name` through the test seeder: the memory's object id and
-/// revision, or `None` where the daemon refused the statement.
+/// revision, or `None` where the seeder failed.
 fn written_once(data_root: &Path, name: &str, summary: &str) -> Option<(String, u64)> {
     sent(data_root, name, summary).ok()
 }
 
 /// Sends one statement that puts `summary` under `name` through the test seeder: the memory's object id and
-/// revision, or the seeder's words where the daemon refused the statement.
+/// revision, or the seeder's words where it failed, which tell a refusal from an unknown outcome.
 fn sent(data_root: &Path, name: &str, summary: &str) -> Result<(String, u64), String> {
-    let statement = json!({"workspace": WORKSPACE, "write": {"put": {"name": name, "memory": {
-        "category": "FACT", "summary": summary, "rationale": "", "source_kind": "assistant",
-        "lineage": "eidnara_memory"}}}})
-    .to_string();
-    let output = seeding_command(data_root, &statement)
-        .stdin(Stdio::null())
+    let output = seeding_command(data_root, &put(WORKSPACE, name, summary))
         .output()
         .expect("the test seeder runs");
     if !output.status.success() {
@@ -170,15 +165,19 @@ fn sent(data_root: &Path, name: &str, summary: &str) -> Result<(String, u64), St
     Ok((id.to_owned(), revision))
 }
 
-/// Writes one memory through the test seeder and returns its object id and revision. A statement sent while the
-/// daemon's store still opens is refused, and is sent again.
+/// Writes one memory through the test seeder and returns its object id and revision. A statement that the seeder does not
+/// acknowledge, as while the daemon's store still opens, is sent again. The seeder is built ahead of the clock.
 fn seeded(data_root: &Path, name: &str, summary: &str) -> (String, u64) {
+    test_seeder();
     let deadline = Instant::now() + WAIT;
     loop {
         if let Some(written) = written_once(data_root, name, summary) {
             return written;
         }
-        assert!(Instant::now() < deadline, "a memory was never written");
+        assert!(
+            Instant::now() < deadline,
+            "no send of a memory was acknowledged"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
 }

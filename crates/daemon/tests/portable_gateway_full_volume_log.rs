@@ -226,7 +226,6 @@ impl Host {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
         let output = seeding_command(&self.data, &put(WORKSPACE, name, text))
-            .stdin(Stdio::null())
             .output()
             .expect("the test seeder runs");
         if !output.status.success() {

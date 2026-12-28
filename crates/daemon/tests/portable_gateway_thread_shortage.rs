@@ -1,6 +1,7 @@
 //! An outside seat's probe (h78, attack, faults): the shipped daemon, a bound gateway and an integration's route
 //! under an operating system that gives the daemon no new thread for a moment. Every party but the integration's
-//! client is a child process of this crate's own `eidnara-host` under a data root of the test's own.
+//! client and the test seeder, which writes a memory ahead of the shortage, is a child process of this crate's own
+//! `eidnara-host` under a data root of the test's own.
 //!
 //! The fault is the daemon's soft `RLIMIT_NPROC`, lowered from outside to 1 and raised back: every start of a
 //! thread fails with `EAGAIN` meanwhile, as it does for each process of a user, a container or a service slice
@@ -111,7 +112,6 @@ impl Build {
                 "rationale": format!("the seat's reason for {name}zq"), "source_kind": "user",
                 "lineage": name}}}});
         let output = seeding_command(&self.data_root(), &statement.to_string())
-            .stdin(Stdio::null())
             .output()
             .expect("the test seeder runs");
         assert!(

@@ -1,14 +1,17 @@
 //! The test seeder itself, the example `test_seeder`: what it prints, how it ends and when it writes. The other tests take
 //! a memory from it, so what is held here is what they rest on.
 
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
 use super::Daemon;
 use super::process::{place_marker, started};
 use crate::support::gateway_process::{
-    bind, ended, handle_of, private_dir, put, read, seeding_command,
+    bind, ended, handle_of, private_dir, put, read, seeding_command, test_seeder,
 };
 
 const WORKSPACE: &str = "ws-test-seeder";
@@ -24,9 +27,34 @@ fn seeded(root: &Path, statement: &str) -> (i32, String, String) {
     ended(seeding_command(root, statement))
 }
 
+/// A device that refuses every write.
+fn full_device() -> std::fs::File {
+    let device = std::fs::OpenOptions::new().write(true).open("/dev/full");
+    device.expect("/dev/full")
+}
+
+/// The memories that the seeding functions stored, by the cause of the commits that made them.
+fn stored(root: &Path) -> Vec<String> {
+    let store = rusqlite::Connection::open_with_flags(
+        root.join("eidnara/context/kernel/kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .expect("the kernel's store opens");
+    let mut objects = store
+        .prepare(
+            "SELECT o.object_id FROM object_registry o JOIN commit_log c \
+             ON c.commit_seq = o.created_commit_seq WHERE o.object_kind = 'decision' AND c.cause = 'portable_seed'",
+        )
+        .expect("the objects are read");
+    let ids = objects.query_map([], |row| row.get(0));
+    ids.and_then(Iterator::collect).expect("the objects' rows")
+}
+
 /// A statement under a marked data root prints the pair that a Read then answers, as one line and nothing beside it, and
 /// the statement sent again in parts prints the same pair and writes nothing. With no marker the daemon's store stays as
-/// it was. Rejects a seeder that writes without the marker, that prints a second line, or that gives a repeat a new pair.
+/// it was. A standard output that refuses the pair's line ends the seeder with 1 and one line that says the statement was
+/// written. Rejects a seeder that writes without the marker, that prints a second line, that stores more than the one
+/// memory, or that gives a repeat a new pair.
 #[tokio::test]
 async fn a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none() {
     let daemon = Daemon::start().await;
@@ -46,6 +74,7 @@ async fn a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none() {
     assert_eq!(pair, json!({"object_id": key, "revision": 1}));
     let written = daemon.tip().await;
     assert!(written > tip, "the put wrote");
+    assert_eq!(stored(root), [key], "the put stored one memory");
 
     let (head, tail) = statement.split_at(statement.len() / 2);
     daemon.await_live_connections(1).await;
@@ -59,12 +88,26 @@ async fn a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none() {
     let content = gateway.exchange(&read("r-1", &handle, key, 1));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], SUMMARY, "{content}");
+    assert_eq!(gateway.finish().0, 0);
+
+    daemon.await_live_connections(1).await;
+    let unprinted = seeding_command(root, &put(WORKSPACE, "hook", SUMMARY))
+        .stdout(full_device())
+        .output()
+        .expect("the test seeder runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    let (_, _, said) =
+        failed("the statement was written, and its line was not printed: no storage space");
+    assert_eq!(String::from_utf8_lossy(&unprinted.stderr), said);
+    assert_eq!(stored(root).len(), 2, "the unprinted put stored its memory");
 }
 
-/// Where no daemon runs, the seeder ends with 1 and the one line of the refusal, and for a malformed statement with the
-/// decoder's reason, which holds no text of the statement. Rejects a seeder with a status or a line of its own for either.
+/// Where no daemon runs, the seeder ends with 1 and the one line of the refusal, for a malformed statement with the
+/// decoder's reason, which holds no text of the statement, and for other arguments or a data root that is not absolute
+/// with a reason of its own. A standard error that refuses the line changes no status. Rejects a seeder that takes a
+/// valid statement behind another word, that drops a part, or that panics on an argument.
 #[test]
-fn a_root_with_no_daemon_and_a_malformed_statement_end_with_one_line_and_1() {
+fn a_refused_statement_root_or_argument_ends_with_one_line_and_1() {
     let root = private_dir();
     let managed = root.path().join("eidnara");
     std::fs::create_dir(&managed).expect("the managed directory");
@@ -72,6 +115,31 @@ fn a_root_with_no_daemon_and_a_malformed_statement_end_with_one_line_and_1() {
     let refused = "rejected (seeding_publication_foreign); nothing was written";
     let statement = put(WORKSPACE, "lantern", SUMMARY);
     assert_eq!(seeded(root.path(), &statement), failed(refused));
+    let unsaid = (seeding_command(root.path(), &statement).stdout(Stdio::null()))
+        .stderr(full_device())
+        .status();
+    assert_eq!(unsaid.expect("the test seeder runs").code(), Some(1));
+    let relative = "XDG_DATA_HOME=\"pinned-data\" is not an absolute path";
+    assert_eq!(
+        seeded(Path::new("pinned-data"), &statement),
+        failed(relative)
+    );
+
+    let whole = OsStr::new(&statement);
+    let [gateway, seed, other] = ["gateway", "--seed", "--other"].map(OsStr::new);
+    for args in [
+        &[other, seed, whole][..],
+        &[gateway],
+        &[gateway, other, whole],
+        &[gateway, seed, whole, other, OsStr::new(" ")],
+        &[gateway, seed, whole, seed],
+        &[gateway, seed, whole, seed, OsStr::from_bytes(b"\xff")],
+    ] {
+        let mut command = Command::new(test_seeder());
+        (command.args(args).env_clear()).env("XDG_DATA_HOME", root.path());
+        let usage = "takes gateway --seed <part> [--seed <part>]... alone, in UTF-8";
+        assert_eq!(ended(command), failed(usage), "{args:?}");
+    }
 
     let memory = json!({"category": "FACT", "summary": SUMMARY});
     let malformed =

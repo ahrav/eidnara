@@ -39,13 +39,13 @@ const WORKSPACE: &str = "ws-slow-store";
 const WORD: &str = "herdzq";
 
 impl Scene {
-    /// Puts one memory that holds [`WORD`] through the test seeder: whether it was written.
+    /// Puts one memory that holds [`WORD`] through the test seeder: whether the seeder acknowledged the write. One that it
+    /// did not acknowledge may stand all the same.
     fn seed(&self, name: &str) -> bool {
         let marker = self.data_root().join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
         let statement = put(WORKSPACE, name, &format!("{WORD} {name} stands"));
         seeding_command(&self.data_root(), &statement)
-            .stdin(Stdio::null())
             .output()
             .expect("the test seeder runs")
             .status

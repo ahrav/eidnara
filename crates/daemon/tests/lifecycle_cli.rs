@@ -133,7 +133,7 @@ fn run_with_envelope_and_env(
 }
 
 /// Runs the test seeder with `statement` under the data root `root`.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn seed_with(root: &Path, statement: &str) -> CliOutput {
     use support::gateway_process::{ended, seeding_command};
     let (code, stdout, stderr) = ended(seeding_command(root, statement));

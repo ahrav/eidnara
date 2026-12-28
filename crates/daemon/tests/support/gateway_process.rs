@@ -296,12 +296,19 @@ pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
     command
 }
 
-/// The test seeder, the daemon crate's example `test_seeder`, built once a process. The build takes the packages and
-/// features of the hosted run of the tests, so that it compiles no second daemon library there.
+/// The test seeder, the daemon crate's example `test_seeder`: the one that [`TEST_SEEDER_BIN`] names, which starts no
+/// cargo, or else one built once a process. The build takes the packages and features of the hosted run of the tests, so
+/// that it compiles no second daemon library there; behind a run of `-p daemon` alone the first one does.
 pub fn test_seeder() -> &'static Path {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    BUILT.get_or_init(|| example_of(&["--workspace", "--all-features"], "test_seeder"))
+    static FOUND: OnceLock<PathBuf> = OnceLock::new();
+    FOUND.get_or_init(|| match std::env::var_os(TEST_SEEDER_BIN) {
+        Some(path) => std::fs::canonicalize(path).expect("the test seeder that is named"),
+        None => example_of(&["--workspace", "--all-features"], "test_seeder"),
+    })
 }
+
+/// Names a prebuilt test seeder, by which a test also hands the one it built to a child process of its own.
+pub const TEST_SEEDER_BIN: &str = "EIDNARA_TEST_SEEDER_BIN";
 
 /// The test seeder with `statement` under `data_root`, in an environment that holds nothing else.
 pub fn seeding_command(data_root: &Path, statement: &str) -> Command {
@@ -313,21 +320,29 @@ pub fn seeding_command(data_root: &Path, statement: &str) -> Command {
     command
 }
 
+/// `path` as one word of a shell's text.
+pub fn shell_word(path: &str) -> String {
+    format!("'{}'", path.replace('\'', r"'\''"))
+}
+
 /// Makes a launcher in `directory` that hands `gateway --seed` to the test seeder and every other call to
 /// `eidnara-host`, and returns its path. The conformance crate's build provider seeds through the launcher it is given.
 pub fn seeding_launcher(directory: &Path) -> PathBuf {
-    let seeder = test_seeder().display();
+    let seeder = shell_word(test_seeder().to_str().expect("a UTF-8 path"));
+    let host = shell_word(BIN);
     let text = format!(
-        "#!/bin/sh\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec '{seeder}' \"$@\"\nfi\nexec '{BIN}' \"$@\"\n"
+        "#!/bin/sh\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec {seeder} \"$@\"\nfi\nexec {host} \"$@\"\n"
     );
     let (written, launcher) = (
         directory.join("seeding-launcher.sh"),
         directory.join("seeding-launcher"),
     );
-    std::fs::write(&written, text).expect("the launcher's text");
+    let staged = std::fs::File::create_new(&written);
+    let staged = staged.and_then(|mut file| file.write_all(text.as_bytes()));
+    staged.expect("the launcher's text");
     // Another process makes the program. A child that another thread starts holds this process's open files until its own
     // program runs, and a program that anyone holds open for writing does not start.
-    let made = (Command::new("install").args(["-m", "700"]))
+    let made = (Command::new("install").args(["-T", "-m", "700"]))
         .args([&written, &launcher])
         .status();
     assert!(made.expect("`install` runs").success());
@@ -337,9 +352,10 @@ pub fn seeding_launcher(directory: &Path) -> PathBuf {
 /// Runs `command` to its end with no input: its status, standard output and standard error.
 pub fn ended(mut command: Command) -> (i32, String, String) {
     let output = command.stdin(Stdio::null()).output();
-    let output = output.unwrap_or_else(|error| panic!("{command:?}: {error}"));
+    let program = command.get_program();
+    let output = output.unwrap_or_else(|error| panic!("{program:?}: {error}"));
     let status = output.status.code();
-    let status = status.unwrap_or_else(|| panic!("{command:?}: {output:?}"));
+    let status = status.unwrap_or_else(|| panic!("{program:?}: {output:?}"));
     let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
     (status, text(output.stdout), text(output.stderr))
 }

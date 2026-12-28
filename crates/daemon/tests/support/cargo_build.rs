@@ -22,7 +22,8 @@ pub fn without_the_tests_package(mut command: Command) -> Command {
     command
 }
 
-/// The example `name` of the packages, and with the features, that `selected` gives cargo.
+/// The example `name` of the packages, and with the features, that `selected` gives cargo. The conformance crate's tests
+/// include this file and leave the function unused.
 #[allow(dead_code)]
 pub fn example_of(selected: &[&str], name: &str) -> PathBuf {
     let output = without_the_tests_package(Command::new(env!("CARGO")))

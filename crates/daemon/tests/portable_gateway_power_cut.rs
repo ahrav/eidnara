@@ -1,7 +1,7 @@
 //! An outside seat's probe (h83, attack, faults): the shipped daemon's stores behind a power cut, and what a
-//! gateway bound to the daemon that starts on them then answers. Every party is a child process of this crate's
-//! own `eidnara-host` under a data root of the test's own. The volume supports a rename that replaces nothing, which
-//! the kernel store's own directories need.
+//! gateway bound to the daemon that starts on them then answers. Every party but the test seeder, which writes the
+//! memory ahead of the cut, is a child process of this crate's own `eidnara-host` under a data root of the test's own.
+//! The volume supports a rename that replaces nothing, which the kernel store's own directories need.
 //!
 //! The earlier fault probes ended and held processes, which leaves the page cache whole: every byte a process
 //! wrote stands, synced or not. A power cut also takes the bytes that were written and not yet synced, while a
@@ -174,7 +174,6 @@ impl Build {
         // same statement sent again replays the first.
         // Made ahead of the clock, since the first use of the seeder in a process builds it.
         let mut seeding = seeding_command(&self.data_root(), &statement.to_string());
-        seeding.stdin(Stdio::null());
         let began = Instant::now();
         let output = loop {
             let output = seeding.output().expect("the test seeder runs");

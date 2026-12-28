@@ -144,7 +144,6 @@ impl Host {
     /// Commits a memory of `summary`.
     fn commit(&self, summary: &str) {
         let output = seeding_command(&self.data, &put("ws", summary, summary))
-            .stdin(Stdio::null())
             .output()
             .expect("the test seeder runs");
         assert!(output.status.success(), "{summary}: {output:?}");
