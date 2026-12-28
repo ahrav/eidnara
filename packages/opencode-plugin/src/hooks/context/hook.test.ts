@@ -4436,8 +4436,12 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ sessionId, body }) => {
                 if (answer === "fails") throw new Error("the store is locked");
                 const { native_messages: window } = body as { native_messages: MessageLike[] };
+                const history = structuredClone(memoryBlock(sessionId));
+                for (const part of history.parts)
+                    part.text =
+                        "<session-history>\n## 1-1 · A title\nIt began.\n</session-history>";
                 if (answer === "no store" || answer === "store opens")
-                    return recipeResponse(body, window, {
+                    return recipeResponse(body, [history, ...window], {
                         project_memory: {
                             kind: "withheld",
                             state: `unavailable:${answer === "no store" ? "store_unavailable" : "store_starting"}`,
@@ -4491,6 +4495,63 @@ describe("eidnara hook", () => {
                     expect([...at, said]).toEqual([...at, told]);
                 }
             }
+        }
+    });
+
+    it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {
+        useTempDataHome("hook-not-up-limit-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(100_000);
+        const client = createClientMock();
+        let isUp = true;
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const parts = [{ type: "text", text: "m".repeat(10_000) }];
+            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.call = async (args) => {
+            if (isUp) return await call(args);
+            throw new WaiterDetachedError("deadline", "while queued");
+        };
+        try {
+            for (const [isServed, notice] of [
+                [false, "Eidnara's daemon is not up yet."],
+                [true, OVER_LIMIT_NOTICE],
+            ] as const) {
+                fake.client.hasSessionRoute = () => isServed;
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const messages = installOneRawMessage("ses-limit");
+                Object.assign(messages[0]!.info!, {
+                    model: { providerID: "eidnara-test", modelID: "window" },
+                });
+                const send = async () => {
+                    await hook["experimental.chat.messages.transform"](
+                        {},
+                        { messages: [...messages] },
+                    );
+                    await Bun.sleep(0);
+                };
+                client.tui.showToast.mockClear();
+                isUp = true;
+                limit.mockReturnValue(100_000);
+                await send();
+                isUp = false;
+                limit.mockReturnValue(1_000);
+                await send();
+                expect(client.tui.showToast.mock.calls as unknown).toEqual([
+                    [
+                        {
+                            body: expect.objectContaining({
+                                message: expect.stringContaining(notice),
+                            }),
+                        },
+                    ],
+                ]);
+            }
+        } finally {
+            limit.mockRestore();
         }
     });
 

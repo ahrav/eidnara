@@ -1101,10 +1101,13 @@ export type TransformPassOutcome =
           readonly sessionStateUnsupported?: true;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
-           * known to have a summary, and nothing else was said of it.
+           * known to have a summary, and nothing was said of it but `isNotUp`.
            */
           readonly isBareAgain?: true;
-          /** The harness's own messages were left as they are, since the daemon is not up yet, and no wait has told of it. */
+          /**
+           * The harness's own messages were left as they are, since the daemon is not up yet, and no wait has told of it.
+           * A plugin that says so says neither `overLimit` nor `isBareAgain` of the pass.
+           */
           readonly isNotUp?: true;
       };
 
