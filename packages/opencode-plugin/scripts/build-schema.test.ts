@@ -86,7 +86,7 @@ describe("eidnara JSON schema", () => {
         expect(object?.required).toBeUndefined();
     });
 
-    test("loader-only top-level keys are published so the closed root accepts them", () => {
+    test("the top-level keys that are no settings are published, so the closed root accepts them", () => {
         const schema = buildSchema() as {
             additionalProperties: boolean;
             properties: {

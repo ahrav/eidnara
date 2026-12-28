@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { testRender } from "@opentui/solid";
 import * as atomicFile from "../shared/atomic-file";
 import { detectConflicts } from "../shared/conflict-detector";
 import { openCodeConfigDirs } from "../shared/opencode-config-dir";
@@ -31,6 +32,12 @@ const HOST_ENV = [
 ] as const;
 
 type AlertProps = { title: string; message: string; onConfirm?: () => void };
+type PromptProps = {
+    title: string;
+    description?: () => unknown;
+    onConfirm?: (answer: string) => void;
+    onCancel?: () => void;
+};
 type ToastInput = { message: string; variant: string; duration: number };
 type SlotPlugin = { slots: Record<string, (...args: unknown[]) => unknown> };
 
@@ -41,7 +48,8 @@ function fakeApi(options: {
     nativePrune?: boolean;
 }) {
     const alerts: AlertProps[] = [];
-    const questions: AlertProps[] = [];
+    const questions: PromptProps[] = [];
+    const dialogClear = mock(() => {});
     const dialogReplace = mock((render: () => unknown) => {
         render();
     });
@@ -80,16 +88,17 @@ function fakeApi(options: {
         },
         ui: {
             toast,
-            dialog: { replace: dialogReplace },
+            dialog: { replace: dialogReplace, clear: dialogClear },
             DialogAlert: (props: AlertProps) => {
                 alerts.push({ title: props.title, message: props.message });
                 return null;
             },
-            DialogConfirm: (props: AlertProps) => {
+            DialogPrompt: (props: PromptProps) => {
                 questions.push(props);
                 return null;
             },
         },
+        theme: { current: { textMuted: "#888888" } },
         slots: { register: slotRegister },
         keymap: { registerLayer },
         lifecycle: {
@@ -109,6 +118,7 @@ function fakeApi(options: {
         questions,
         confirms: () => questions.map(({ title }) => title),
         dialogReplace,
+        dialogClear,
         toast,
         slotRegister,
         registerLayer,
@@ -692,6 +702,17 @@ describe("TUI entry's repair of a conflict", () => {
     };
     const AUTO_ON = "OpenCode auto-compaction is enabled (compaction.auto=true)";
 
+    /** Runs `answer` as if `ms` had gone by since the dialog's coming, a moment ago. */
+    function answerBehind(ms: number, answer: () => void): void {
+        const now = performance.now();
+        const clock = spyOn(performance, "now").mockReturnValue(now + ms);
+        try {
+            answer();
+        } finally {
+            clock.mockRestore();
+        }
+    }
+
     /** Opens the conflict dialog on `compaction`, makes `change` while it is open, and confirms the repair. */
     async function confirmBehind(
         compaction: unknown,
@@ -721,7 +742,7 @@ describe("TUI entry's repair of a conflict", () => {
             const target = realpathSync(file);
             const publish = spyOn(atomicFile, "writeFileAtomicSync");
             try {
-                fake.questions[0]?.onConfirm?.();
+                answerBehind(2_000, () => fake.questions[0]?.onConfirm?.("yes"));
                 await Bun.sleep(80);
                 expect(fake.alerts).toHaveLength(before + 1);
                 const { title, message } = fake.alerts.at(-1) as AlertProps;
@@ -737,6 +758,89 @@ describe("TUI entry's repair of a conflict", () => {
             fake.dispose();
         }
     }
+
+    // Rejects a dialog that takes Enter for a yes: it opens by itself, and the user can be typing a prompt.
+    test("nothing but a typed yes edits a file, and another plugin's least of all", async () => {
+        writeUserConfig(CHAIN);
+        const own = join(configHome, "opencode");
+        mkdirSync(own, { recursive: true });
+        const hooks = join(own, "oh-my-opencode.json");
+        const file = join(directory, "opencode.json");
+        const plugin = ["oh-my-opencode", "@tarquinen/opencode-dcp"];
+        const texts = [
+            JSON.stringify({ compaction: { auto: true }, plugin }),
+            JSON.stringify({ disabled_hooks: ["mine"] }),
+        ] as const;
+        const read = () => [file, hooks].map((path) => readFileSync(path, "utf8"));
+        // The module keeps the time of its toasts, and an earlier test can have muted them.
+        const loads = spyOn(sessionRpc, "loadToastDurationMs").mockImplementation(
+            async () => 5_000,
+        );
+        (await startEntry({ nativeAuto: false })).dispose();
+        const [socketOptions] = socketStart.mock.calls[0] ?? [];
+        await (socketOptions as { onConnected: () => Promise<void> }).onConnected();
+        loads.mockRestore();
+        for (const [answer, ms, isYes] of [
+            // A user who has the dialog before their eyes.
+            ["", 5_000, false],
+            ["y", 5_000, false],
+            ["yes please", 5_000, false],
+            [undefined, 5_000, false],
+            ["yes", 5_000, true],
+            [" Yes\n", 5_000, true],
+            // One who types on: what was begun ahead of the dialog ends in it, and what is meant for the agent comes whole.
+            ["the build", 300, false],
+            ["yes", 1_900, false],
+        ] as const) {
+            writeFileSync(file, texts[0]);
+            writeFileSync(hooks, texts[1]);
+            const fake = await startEntry({ nativeAuto: true });
+            try {
+                const [question] = fake.questions;
+                if (answer === undefined) question?.onCancel?.();
+                else answerBehind(ms, () => question?.onConfirm?.(answer));
+                await Bun.sleep(80);
+                expect([answer, read()]).toEqual([
+                    answer,
+                    isYes ? [expect.not.stringContaining("dcp"), expect.any(String)] : [...texts],
+                ]);
+                expect(readFileSync(hooks, "utf8").includes("preemptive-compaction")).toBe(isYes);
+                expect(fake.alerts).toHaveLength(isYes ? 1 : 0);
+                expect(fake.toast.mock.calls.map(([{ message }]) => message)).toEqual(
+                    isYes ? [] : ["Eidnara remains disabled. Run: eidnara doctor"],
+                );
+                // OpenCode leaves the dialog of a prompt open behind an answer.
+                expect(fake.dialogClear).toHaveBeenCalledTimes(answer === undefined ? 0 : 1);
+            } finally {
+                fake.dispose();
+            }
+        }
+    });
+
+    test("the dialog says ahead of its findings what a yes edits and that Enter alone changes nothing", async () => {
+        writeUserConfig(CHAIN);
+        writeFileSync(
+            join(directory, "opencode.json"),
+            JSON.stringify({ compaction: { auto: true }, plugin: ["@tarquinen/opencode-dcp"] }),
+        );
+        const fake = await startEntry({ nativeAuto: true });
+        const { renderer, renderOnce, captureCharFrame } = await testRender(
+            () => fake.questions[0]?.description?.() as never,
+            { width: 56, height: 14 },
+        );
+        try {
+            await renderOnce();
+            const shown = captureCharFrame().replace(/\s+/g, " ").trim();
+            expect(shown).toStartWith(
+                "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins named below. Enter alone changes nothing. ",
+            );
+            expect(shown).toContain("OpenCode auto-compaction is enabled");
+            expect(shown).toContain("opencode-dcp plugin is installed");
+        } finally {
+            renderer.destroy();
+            fake.dispose();
+        }
+    });
 
     // Rejects a write by the result of the dialog's opening, and a dialog behind it that tells of that result.
     test("a_repair_reads_the_files_again_at_the_confirm", async () => {

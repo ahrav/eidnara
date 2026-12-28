@@ -41,6 +41,7 @@ use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
+use crate::panic_words::how_it_ended;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
 #[cfg(not(test))]
@@ -658,7 +659,10 @@ impl Worker {
         })
         .await;
         caught_up.unwrap_or_else(|error| {
-            reportln!("daemon: memory_reviewer claim catch-up task ended: {error}");
+            reportln!(
+                "daemon: memory_reviewer claim catch-up task ended: {}",
+                how_it_ended(&error)
+            );
             false
         })
     }
@@ -897,7 +901,7 @@ impl Worker {
                     Ok((list(&store)?, holds_left))
                 })
                 .await
-                .unwrap_or_else(|error| Err(error.to_string()))
+                .unwrap_or_else(|error| Err(how_it_ended(&error).to_owned()))
             };
             let (mut ready, holds_left) = match ready {
                 Ok(ready) => ready,
@@ -1012,7 +1016,9 @@ impl Worker {
                                     )
                                 })
                                 .await
-                                .unwrap_or_else(|error| Applied::Refused(error.to_string()))
+                                .unwrap_or_else(|error| {
+                                    Applied::Refused(how_it_ended(&error).to_owned())
+                                })
                             };
                             // A change proposal a reader has yet to settle holds its memory: new evidence waits for it. A proposal the write refused keeps its review hold too, and takes the memory's place only when no earlier proposal holds it.
                             if applied.holds_memory()
@@ -1121,7 +1127,7 @@ impl Worker {
                         .map_err(|error| error.to_string())
                 })
                 .await
-                .unwrap_or_else(|error| Err(error.to_string()))
+                .unwrap_or_else(|error| Err(how_it_ended(&error).to_owned()))
             };
             let mut ready = match ready {
                 Ok(ready) => ready,
@@ -1205,7 +1211,7 @@ impl Worker {
                 worker.prepare_job(&kernel, &route, &job, &kernel_incarnation)
             })
             .await
-            .map_err(|error| InvestigationError::Store(error.to_string()))??
+            .map_err(|error| InvestigationError::Store(how_it_ended(&error).to_owned()))??
         };
         let Some(mut prepared) = prepared else {
             return Ok(None);

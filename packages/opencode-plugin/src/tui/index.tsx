@@ -145,6 +145,16 @@ function conflictMode(loaded: LoadResultDetailed | undefined) {
     };
 }
 
+/**
+ * An answer sooner than this behind the dialog's coming is one to something else: whoever opens a session again can type
+ * yes to the agent's last question at once, and nobody has read the findings by then.
+ */
+const CONFLICT_UNREAD_MS = 2_000;
+/** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
+const CONFLICT_QUESTION =
+    "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " +
+    "named below. Enter alone changes nothing.";
+
 /** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(
     api: TuiPluginApi,
@@ -155,11 +165,34 @@ function showConflictDialog(
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
     const stillWord = disabled ? "Disabled" : "Warning";
+    const leave = () => {
+        showToast(api, {
+            message: disabled
+                ? "Eidnara remains disabled. Run: eidnara doctor"
+                : "The configuration warning remains. Run: eidnara doctor",
+            variant: "warning",
+        });
+    };
+    // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
+    // one that was meant for the prompt, so the yes is a word that nobody types by accident.
+    const openedAt = performance.now();
     api.ui.dialog.replace(() => (
-        <api.ui.DialogConfirm
+        <api.ui.DialogPrompt
             title={disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning"}
-            message={`${findings}\n\nFix these, and any other conflict found when you confirm, automatically?`}
-            onConfirm={() => {
+            description={() => (
+                <text
+                    fg={api.theme.current.textMuted}
+                >{`${CONFLICT_QUESTION}\n\n${findings}`}</text>
+            )}
+            placeholder="yes"
+            onConfirm={(answer) => {
+                // DialogPrompt leaves its dialog open.
+                api.ui.dialog.clear();
+                const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
+                if (isUnread || answer.trim().toLowerCase() !== "yes") {
+                    leave();
+                    return;
+                }
                 // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
                 // an empty action list and a thrown error mean the conflict stands.
                 let actions: string[] = [];
@@ -199,7 +232,7 @@ function showConflictDialog(
                 }
                 const written = actions.length > 0 || failure !== null;
                 if (written) current = look().standing;
-                // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
+                // Behind the end of this dialog, whichever of the two ends it.
                 setTimeout(() => {
                     if (!written && current.length === 0) {
                         showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
@@ -252,14 +285,7 @@ function showConflictDialog(
                     ));
                 }, 50);
             }}
-            onCancel={() => {
-                showToast(api, {
-                    message: disabled
-                        ? "Eidnara remains disabled. Run: eidnara doctor"
-                        : "The configuration warning remains. Run: eidnara doctor",
-                    variant: "warning",
-                });
-            }}
+            onCancel={leave}
         />
     ));
 }
