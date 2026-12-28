@@ -55,6 +55,7 @@ import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
+import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -7531,14 +7532,27 @@ describe("eidnara hook", () => {
             },
         });
         const NO_ANSWER =
-            "The model refused this request as too long, and Eidnara's summaries get no answer from their provider now. " +
-            'Type /compact, and OpenCode makes room at once; or send a short message, such as "go on", once the provider answers again.';
+            "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
+            'Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
         const NO_ANSWER_ELSEWHERE =
-            "The model refused a request as too long, and Eidnara's summaries get no answer from their provider now. " +
-            "Type /compact in that session, and OpenCode makes room at once; or send a short message there, such as " +
+            "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
+            "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
             '"go on", once the provider answers again.';
-        const TODAY = [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE] as const;
-        const COMPACT = [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE] as const;
+        const TODAY = [
+            "The model refused this request as too long. Your message is still in the session, so send a short one, " +
+                'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
+                "that does not help, /eidnara-status says whether summaries fail here, and why. Or start a new session.",
+            "The model refused a request as too long. Your message is still in that session, so send a short one " +
+                'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
+                "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.",
+        ] as const;
+        const COMPACT = [
+            "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
+                'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".',
+            "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
+                "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
+                'as "go on".',
+        ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 
         it("a_refusal_behind_a_run_with_no_answer_names_compact", async () => {
@@ -7591,14 +7605,16 @@ describe("eidnara hook", () => {
         });
 
         it("a_later_refusal_shows_one_more_pair_and_no_third", async () => {
-            const { daemon, liveSessionState, toasts, refuse } = refusing();
+            const { daemon, liveSessionState, calls, toasts, refuse } = refusing();
             const none = () => ({ pending_drop_count: 0 });
+            const unread = () => Promise.reject(new Error("socket closed"));
             const away = () => failedRun("unavailable");
             const key = () => failedRun("credential_refused");
             for (const [label, statuses, pairs] of [
                 ["works", [none, none, none], [TODAY]],
                 ["goes-away", [none, away, away, key], [TODAY, NEW]],
                 ["key-refused", [none, none, key, away], [TODAY, COMPACT]],
+                ["unread-first", [unread, away, none], [TODAY, NEW]],
                 ["away-first", [away, none, key], [NEW]],
                 ["key-first", [key, away, none], [COMPACT]],
             ] as const) {
@@ -7617,18 +7633,99 @@ describe("eidnara hook", () => {
             await refuse("ses-later-unfolded", "m-1");
             daemon.status = away;
             liveSessionState.foldsNothing = () => true;
+            calls.splice(0);
             await refuse("ses-later-unfolded", "m-2");
             await refuse("ses-later-unfolded", "m-3");
+            expect(calls).toHaveLength(0);
             expect(toasts.mock.calls as unknown[][]).toEqual(
                 [TODAY, COMPACT].map(([, message]) => [{ body: { ...TOAST.body, message } }]),
             );
         });
 
+        for (const [what, serves] of [
+            ["is answered", true],
+            ["runs out of time and is cancelled", true],
+            ["is neither answered nor cancelled by then", false],
+        ] as const) {
+            it(`sends the session's next prompt behind a read that ${what}`, async () => {
+                useTempDataHome("hook-refused-lane-");
+                const harness = await ConnectionTurnoverHarness.start();
+                const transport = new HostModuleTransport(harness.connectionFile);
+                try {
+                    const sessionID = "ses-refused-lane";
+                    const readMs = what === "is answered" ? 2_000 : 200;
+                    const rustModeModuleClient = {
+                        call: (call: Parameters<HostModuleTransport["call"]>[0]) =>
+                            transport.call({
+                                ...call,
+                                timeoutMs: call.method === "session.status" ? readMs : 1_000,
+                            }),
+                    } as RustModeModuleClient;
+                    const hook = requireHook(
+                        createEidnaraHook(
+                            createDeps({ rustModeModuleClient, directory: harness.root }),
+                        ),
+                    );
+                    await harness.warm((call) => transport.call(call), sessionID);
+                    await hook.event({
+                        event: { type: "session.error", properties: { sessionID, error: refusal } },
+                    } as never);
+                    const read = await harness.nextRequest();
+                    expect(read.json.method).toBe("session.status");
+
+                    const messages = installOneRawMessage(sessionID);
+                    const output = { messages: [...messages] };
+                    const prompt = hook["experimental.chat.messages.transform"](
+                        {},
+                        output as never,
+                    );
+                    if (what === "is answered") {
+                        await Bun.sleep(5);
+                        expect(harness.takeRequest()).toBeNull();
+                        harness.daemon.respond(read.header, { pending_drop_count: 0 });
+                    }
+                    if (what === "runs out of time and is cancelled") {
+                        while (harness.cancelsOf(read) === 0) await Bun.sleep(1);
+                        const cancelled = { code: "cancelled", message: "request cancelled" };
+                        harness.daemon.fail(read.header, cancelled);
+                    }
+                    const front = memoryBlock(sessionID);
+                    if (serves) {
+                        const boundary = await harness.nextRequest();
+                        expect(boundary.json.method).toBe("transform.boundary");
+                        harness.daemon.respond(boundary.header, { anchors: [] });
+                        const pass = await harness.nextRequest();
+                        expect(pass.json.method).toBe("transform");
+                        const served = [front, ...(pass.json.native_messages as unknown[])];
+                        harness.daemon.respond(pass.header, recipeResponse(pass.json, served));
+                    }
+                    await prompt;
+                    expect(output.messages as unknown[]).toEqual(
+                        serves ? [front, ...messages] : messages,
+                    );
+                    if (!serves) expect(harness.takeRequest()).toBeNull();
+                } finally {
+                    transport.disconnect();
+                    await harness.stop();
+                }
+            });
+        }
+
+        it("tells no session twice behind a hundred others that were told", async () => {
+            const { notices, refuse } = refusing();
+            for (let at = 0; at <= MAX_LIVE_USAGE_SESSIONS; at += 1)
+                await refuse(`ses-told-${at}`, "m-1");
+            await refuse("ses-told-0", "m-2");
+            expect(notices()).toBe(MAX_LIVE_USAGE_SESSIONS + 1);
+        });
+
         it("shows one pair for the two events of a refusal while the daemon has not answered", async () => {
-            const { daemon, calls, toasts, refuse } = refusing();
+            const { daemon, calls, toasts, send, updated, refuse } = refusing();
             const answer = Promise.withResolvers<unknown>();
             daemon.status = () => answer.promise;
-            await refuse("ses-refused-slow", "m-1");
+            const sessionID = "ses-refused-slow";
+            await updated(sessionID, "m-1", { error: refusal });
+            await send("session.error", { sessionID, error: refusal });
             expect(calls).toHaveLength(1);
             await refuse("ses-refused-beside", "m-1");
             expect(calls).toHaveLength(2);
@@ -7667,24 +7764,35 @@ describe("eidnara hook", () => {
             }
         });
 
-        for (const [what, end] of [
+        for (const [what, isToldLater, end] of [
             [
                 "the session is deleted",
+                false,
                 ({ send }, sessionID) => send("session.deleted", { info: hostSession(sessionID) }),
             ],
             [
                 "a compaction makes room",
+                true,
                 ({ send }, sessionID) => send("session.compacted", { sessionID }),
             ],
-            ["a later request is answered", ({ answer }, sessionID) => answer(sessionID, "m-2")],
-            ["the instance ends", async ({ client }) => endTurns(client)],
+            [
+                "a later request is answered",
+                true,
+                ({ answer }, sessionID) => answer(sessionID, "m-2"),
+            ],
+            ["the instance ends", false, async ({ client }) => endTurns(client)],
             [
                 "the session is found to be a subagent's",
+                false,
                 async ({ liveSessionState }, sessionID) => {
                     liveSessionState.subagentSessions.add(sessionID);
                 },
             ],
-        ] as [string, (of: ReturnType<typeof refusing>, sessionID: string) => Promise<void>][]) {
+        ] as [
+            string,
+            boolean,
+            (of: ReturnType<typeof refusing>, sessionID: string) => Promise<void>,
+        ][]) {
             it(`tells nothing where ${what} while the status is read`, async () => {
                 const refused = refusing();
                 const status = Promise.withResolvers<unknown>();
@@ -7694,6 +7802,8 @@ describe("eidnara hook", () => {
                 status.resolve(failedRun("unavailable"));
                 await Bun.sleep(0);
                 expect(refused.notices()).toBe(0);
+                await refused.refuse("ses-refused-over", "m-3");
+                expect(refused.notices()).toBe(isToldLater ? 1 : 0);
             });
         }
 
@@ -7719,10 +7829,8 @@ describe("eidnara hook", () => {
                 throw new Error("no terminal");
             });
             await send("session.error", properties);
-            await Bun.sleep(0);
             expect(toasts).toHaveBeenCalledTimes(1);
             await send("session.error", properties);
-            await Bun.sleep(0);
             await send("session.error", properties);
             expect(toasts).toHaveBeenCalledTimes(2);
 

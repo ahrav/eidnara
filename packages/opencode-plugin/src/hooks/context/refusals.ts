@@ -57,7 +57,11 @@ export function createRefusals(maxSessions: number) {
         return !(refused && known?.isUnnamed);
     };
     return {
-        /** `messageId` is left out where the event names none; `false` for a request that is not the latest, and for a refusal told before. */
+        /**
+         * `messageId` is left out where the event names none; `false` for a request that is not the latest, and for a refusal
+         * told before. Where the event without a message comes first, as from OpenCode 1.19.6, the next refused message is
+         * taken for its own.
+         */
         refuse(sessionId: string, messageId?: string): boolean {
             if (messageId !== undefined) return settle(sessionId, messageId, true);
             const known = sessions.get(sessionId);

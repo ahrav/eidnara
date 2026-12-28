@@ -597,13 +597,14 @@ fn is_bare_unknown_error(event: &serde_json::Value) -> bool {
         && event.pointer("/error/data/statusCode").is_none()
 }
 
-/// The `type` of an error event that the provider sent inside the stream of its answer. OpenCode has no status for it and gives the event's JSON as the text of an `UnknownError`. A fault of its own and an error of its runtime have a sentence there, and an event without a `type`, as Bedrock's, is not told from them. An event that names a lost connection stays one of those.
+/// The `type` of an error event that the provider sent inside the stream of its answer. OpenCode has no status for it and gives the event's JSON as the text of an `UnknownError`. A fault of its own and an error of its runtime have a sentence there, and an event without a `type`, as Bedrock's, is not told from them. An event whose `type` names a lost connection has none here: it keeps the message for one and `UnknownError` as its code.
 fn stream_error_type(text: &str) -> Option<String> {
-    if subprocess::names_lost_connection(text) || !subprocess::json_nodes_within_bound(text) {
+    if !subprocess::json_nodes_within_bound(text) {
         return None;
     }
     let event: serde_json::Value = serde_json::from_str(text).ok()?;
     subprocess::sanitized_provider_code(event.get("type")?.as_str()?)
+        .filter(|event_type| !subprocess::names_lost_connection(event_type))
 }
 
 /// The diagnostic code is the provider's error name, or the `type` of an error event.
@@ -658,11 +659,11 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         // The provider text affects classification but is excluded from `BackendError::message`, apart from an event's `type`.
         message: match status_code {
             Some(code) => format!("{OPENCODE_PROVIDER_ERROR_MESSAGE} (status {code})"),
-            None if subprocess::names_lost_connection(message) => {
-                subprocess::connection_lost(Harness::OpenCode)
-            }
             None if let Some(event_type) = &event_type => {
                 format!("{}{event_type})", backend::OPENCODE_STREAM_ERROR_OPENING)
+            }
+            None if subprocess::names_lost_connection(message) => {
+                subprocess::connection_lost(Harness::OpenCode)
             }
             // OpenCode's name for a fault of its own, whose text is "Unexpected server error". It gives no reason, so this message, which the daemon logs, tells what is known.
             None if name == Some("UnknownError") => OPENCODE_OWN_FAULT_MESSAGE.to_owned(),
@@ -795,7 +796,11 @@ mod tests {
     }
 
     fn failed(data: serde_json::Value) -> BackendError {
-        let value = serde_json::json!({"error": {"name": "APIError", "data": data}});
+        failed_as("APIError", data)
+    }
+
+    fn failed_as(name: &str, data: serde_json::Value) -> BackendError {
+        let value = serde_json::json!({"error": {"name": name, "data": data}});
         let BackendTerminal::Failed(error) = error_terminal(&value) else {
             panic!("expected a failed terminal");
         };
@@ -975,18 +980,16 @@ mod tests {
     /// OpenCode 1.19.6 writes an error event of a provider's stream as its JSON text under `UnknownError`, with no status.
     #[test]
     fn an_error_event_of_a_stream_is_the_providers() {
-        let told = |name: &str, data: serde_json::Value| {
-            let value = serde_json::json!({"error": {"name": name, "data": data}});
-            let BackendTerminal::Failed(error) = error_terminal(&value) else {
-                panic!("expected a failed terminal");
-            };
-            error
-        };
         let long = "x".repeat(65);
         let flood = "0,".repeat(subprocess::MAX_LINE_JSON_NODES);
         for (text, class, code) in [
             (
                 r#"{"type":"overloaded_error","message":"Overloaded"}"#,
+                ErrorClass::Transient,
+                Some("overloaded_error"),
+            ),
+            (
+                r#"{"type":"overloaded_error","message":"Upstream connection reset"}"#,
                 ErrorClass::Transient,
                 Some("overloaded_error"),
             ),
@@ -1047,7 +1050,7 @@ mod tests {
                 None,
             ),
         ] {
-            let error = told("UnknownError", serde_json::json!({"message": text}));
+            let error = failed_as("UnknownError", serde_json::json!({"message": text}));
             assert_eq!(error.class, class, "{text}");
             let message = match code {
                 Some(code) => format!("opencode provider reported an error inside its answer ({code})"),
@@ -1064,7 +1067,7 @@ mod tests {
         }
 
         let waits = r#"{"type":"rate_limit_error","message":"retry after 45 seconds"}"#;
-        let waits = told("UnknownError", serde_json::json!({"message": waits}));
+        let waits = failed_as("UnknownError", serde_json::json!({"message": waits}));
         assert_eq!(waits.retry_after_secs, Some(45));
 
         // Each of these keeps the message that it had.
@@ -1085,8 +1088,13 @@ mod tests {
                 serde_json::json!({"message": r#"{"type":"network_error"}"#}),
                 "opencode connection to the provider failed or broke off",
             ),
+            (
+                "UnknownError",
+                serde_json::json!({"message": "Overloaded: upstream connection reset"}),
+                "opencode connection to the provider failed or broke off",
+            ),
         ] {
-            let error = told(name, data);
+            let error = failed_as(name, data);
             assert_eq!(error.message, message);
             assert_eq!(error.provider_code.as_deref(), Some(name));
         }

@@ -551,7 +551,7 @@ describe("createEidnaraCommandHandler", () => {
             const compact =
                 'The model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
             const noAnswer =
-                'The model refused a recent request as too long, and Eidnara\'s summaries get no answer from their provider now. Type /compact, and OpenCode makes room at once; or send a short message, such as "go on", once the provider answers again.';
+                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
             for (const [causes, folds, said] of [
                 [[], true, goOn],
                 [["refused"], true, goOn],
@@ -561,7 +561,7 @@ describe("createEidnaraCommandHandler", () => {
                 [["unavailable"], false, compact],
             ] as const) {
                 const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
-                const { run } = setup(
+                const { run, calls } = setup(
                     ({ method }) =>
                         method === "session.flush"
                             ? { armed: true }
@@ -572,6 +572,10 @@ describe("createEidnaraCommandHandler", () => {
                     },
                 );
                 expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(nothing + said);
+                expect(calls.map(({ method }) => method)).toEqual([
+                    "session.status",
+                    "session.flush",
+                ]);
                 expect(await answerOf(run("eidnara-flush", "ses-answered"))).toBe(nothing.trim());
             }
         });

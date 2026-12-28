@@ -131,7 +131,7 @@ pub(crate) const EXIT_STATUS_DETAIL: &str = " backend exited with status ";
 
 /// `BackendError::message` of an OpenCode run whose model provider rejected the request; a status code, when known, follows as ` (status N)`, and [`BEFORE_EXIT_1`] behind it.
 pub(crate) const OPENCODE_PROVIDER_ERROR_MESSAGE: &str = "opencode provider reported an error";
-/// The same for an error that the provider sent as an event of its answer's stream and that OpenCode gives as an `UnknownError`, without a status. The event's `type` follows, then `)`, and [`BEFORE_EXIT_1`] behind it.
+/// The same for an error that the provider sent as an event of its answer's stream and that OpenCode gives as an `UnknownError`, without a status. The event's `type` follows, then `)`, and [`BEFORE_EXIT_1`] behind it. It opens with [`OPENCODE_PROVIDER_ERROR_MESSAGE`], by which [`is_provider_answer`] finds it.
 pub(crate) const OPENCODE_STREAM_ERROR_OPENING: &str =
     "opencode provider reported an error inside its answer (";
 /// The end of the message where OpenCode wrote the error to its output and then exited with 1, which it does behind each error of a session.
@@ -231,7 +231,7 @@ fn behind_harness_name(message: &str) -> impl Iterator<Item = &str> {
 
 /// Whether a `BackendError::message` names a failure the model provider reported about the request's content, as opposed to one the host raised while preparing, launching, or supervising the harness, or one about the configuration.
 /// `ErrorClass::Permanent` covers all of these; a caller that reacts to the request's content needs the distinction, because a host or configuration failure recurs for any request until the environment changes.
-/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, so neither separates a content refusal from an unknown model or an exhausted account.
+/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, and at the most the `type` of an error event, so neither separates a content refusal from an unknown model or an exhausted account.
 /// A message that names exit status 1 behind the error does not qualify. The pinned OpenCode ends every such run with that status, and a provider answers with 400 to an empty account or an unknown model identifier as well, so counting it would let a lasting fault of the configuration publish placeholders over history.
 pub fn is_provider_reported_failure(message: &str) -> bool {
     message

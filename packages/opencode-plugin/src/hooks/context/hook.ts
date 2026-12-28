@@ -1463,7 +1463,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.foldsNothing?.() === true ||
         rustTransform.getState(sessionId).isUnfoldedByFile === true;
     /** The sessions that were told of a refusal, each with whether what it was told last names `/compact`. */
-    const refusalNoticed = new BoundedSessionMap<boolean>(MAX_LIVE_USAGE_SESSIONS);
+    const refusalNoticed = new BoundedSessionMap<boolean>(MAX_TRACKED_SESSIONS);
     /** The sessions that are told of a refusal now. One that comes meanwhile is left to the next. */
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
