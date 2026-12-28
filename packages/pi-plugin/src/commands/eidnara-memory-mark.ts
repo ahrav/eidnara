@@ -6,7 +6,11 @@ import {
     type KernelClientResolver,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { parseMemoryListArgs, renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import {
+    parseMemoryListArgs,
+    projectMemoryReach,
+    renderMemoryList,
+} from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
@@ -127,9 +131,18 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
-            const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+            const answered = await deps.lifetimes.run(sessionId, async (signal) => {
+                const client = deps.kernelClient({ sessionId, projectRoot });
+                // Read ahead of the mark: a memory that the mark takes out is served no more.
+                const reach = await projectMemoryReach({
+                    client,
+                    objectId: parsed.args.objectId,
+                    principal: configuredPrincipalName(),
+                    signal,
+                });
+                if (signal.aborted) return undefined;
                 const marked = await runMemoryMarkCommand({
-                    client: deps.kernelClient({ sessionId, projectRoot }),
+                    client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
                     actor: PI_MEMORY_MARK_ACTOR,
@@ -142,16 +155,17 @@ export function registerEidnaraMemoryMarkCommand(
                               confirm: (preview: DispositionPreview) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview),
+                                      formatMemoryMarkConfirmation(preview, reach),
                                   ),
                           }
                         : {}),
                 });
-                return signal.aborted ? undefined : marked;
+                return signal.aborted ? undefined : { marked, reach };
             });
             // The session that asked is gone, so there is no transcript to answer into.
-            if (outcome === undefined || isCancelled()) return;
-            const text = formatMemoryMarkOutcome(outcome, parsed.args);
+            if (answered === undefined || isCancelled()) return;
+            const { marked: outcome, reach } = answered;
+            const text = formatMemoryMarkOutcome(outcome, parsed.args, reach);
             answerCommand(
                 host,
                 ctx,

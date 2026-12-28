@@ -16,7 +16,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { configurePrincipal, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -971,6 +971,26 @@ describe("createEidnaraCommandHandler", () => {
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
             return { ...set, kernel, scopes, showToast, answer };
         }
+
+        // A named person's mark on a memory of the project changes it for every session; an answer with no line on it,
+        // or with the line in a session under no name, would pass the tests below.
+        it("says under the preview and under the applied mark whom a mark on the project's memory holds for", async () => {
+            const reach =
+                'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';
+            configurePrincipal("alice");
+            try {
+                const { answer } = marked();
+                expect((await answer(`explicit_reject ${RULE}`)).split("\n").at(-1)).toBe(reach);
+                const applied = await answer(`explicit_reject ${RULE} --yes`);
+                expect(applied.split("\n\n")[0]).toBe("Eidnara Memory: Applied");
+                expect(applied.split("\n").at(-1)).toBe(reach);
+            } finally {
+                configurePrincipal(undefined);
+            }
+            const { answer } = marked();
+            expect(await answer(`explicit_reject ${RULE}`)).not.toContain("kept for the project");
+            expect(await answer(`explicit_reject ${RULE} --yes`)).not.toContain("kept for");
+        });
 
         it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {
             const { answer, showToast, scopes } = marked();

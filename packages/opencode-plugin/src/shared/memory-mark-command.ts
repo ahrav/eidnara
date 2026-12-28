@@ -471,10 +471,11 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
         .join("\n");
 }
 
-export function formatMemoryMarkConfirmation(preview: DispositionPreview): string {
+export function formatMemoryMarkConfirmation(preview: DispositionPreview, reach?: string): string {
     return [
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
+        ...(reach === undefined ? [] : [reach]),
     ].join("\n");
 }
 
@@ -505,7 +506,12 @@ function repeatCanTell(state: MemoryState): boolean {
     return state.kind !== "disabled";
 }
 
-export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: MemoryMarkArgs): string {
+/** `reach` says whom the mark holds for, where it is another set of sessions than the asking one's: it stands under a preview and under an applied mark. */
+export function formatMemoryMarkOutcome(
+    outcome: MemoryMarkOutcome,
+    args: MemoryMarkArgs,
+    reach?: string,
+): string {
     const title = "## Eidnara Memory";
     const named = markableId(args.objectId);
     const earlier =
@@ -520,7 +526,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${earlier ?? "Nothing was written."} To apply it, run:`,
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview),
+                formatMemoryMarkConfirmation(outcome.preview, reach),
             ].join("\n");
         case "declined":
             return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
@@ -552,6 +558,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `Outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,
+                ...(reach === undefined ? [] : [reach]),
             ].join("\n");
         }
         case "refused": {

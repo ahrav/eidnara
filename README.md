@@ -49,7 +49,7 @@ sessions, and a long session keeps working inside its context window.
   for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. In a
   session that names a person ([Configuration](#configuration)) the list says so, and marks each memory `yours`, kept
   under that name, or `the project's`, kept for every session of the project: a mark on one of those changes it for
-  all of them. A
+  all of them, and says so where it asks to be confirmed and when it is applied. A
   page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
   bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
   and quarantined memories and the named files are not listed. When a rule no longer applies, run

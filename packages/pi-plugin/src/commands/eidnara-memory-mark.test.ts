@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
+import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -143,6 +144,28 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(entry.level).toBe("success");
         expect(entry.text).toContain("active -> disputed");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("disputed");
+    });
+
+    // A dialog that named three surfaces and no reach would pass the test below: a named person could not tell that
+    // her mark on a memory of the project changes it for every session.
+    it("says in the dialog and under the applied mark whom a mark on the project's memory holds for", async () => {
+        const reach =
+            'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';
+        configurePrincipal("alice");
+        try {
+            const h = harness();
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            const applied = await h.run("quarantine mem_verified");
+            expect(h.confirmations[0]?.message.split("\n").at(-1)).toBe(reach);
+            expect(applied.text.split("\n").at(-1)).toBe(reach);
+        } finally {
+            configurePrincipal(undefined);
+        }
     });
 
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {

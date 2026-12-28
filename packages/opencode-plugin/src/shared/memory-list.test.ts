@@ -5,7 +5,12 @@ import { isAvailable, KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
-import { BLOCK_CATEGORIES, parseMemoryListArgs, renderMemoryList } from "./memory-list";
+import {
+    BLOCK_CATEGORIES,
+    parseMemoryListArgs,
+    projectMemoryReach,
+    renderMemoryList,
+} from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
 
 const PROJECT = "/repo/project";
@@ -83,6 +88,29 @@ describe("parseMemoryListArgs", () => {
         });
         expect(parseMemoryListArgs("mark_stale mem_1")).toBeUndefined();
         expect(parseMemoryListArgs("lists")).toBeUndefined();
+    });
+});
+
+describe("projectMemoryReach", () => {
+    // A mark that named no reach, or named one for her own memory as well, would pass every test of the mark's answers.
+    test("names the reach of a mark on the project's memory, for a session that names a person alone", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Pin the toolchain to version seven.", false);
+        h.capture(2, "User stated: Indent with tabs.", false);
+        const client = asAlice(h.client, [id(2)]);
+        const asked = (objectId: string, principal: string | undefined) =>
+            projectMemoryReach({ client, objectId, principal });
+
+        expect(await asked(id(1), "alice")).toBe(
+            'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.',
+        );
+        expect(await asked(id(2), "alice")).toBeUndefined();
+        // A memory that the read does not serve, as behind a rejection, has no line.
+        expect(await asked(id(9), "alice")).toBeUndefined();
+        // A session under no name asks the daemon nothing.
+        const before = h.transport.calls.length;
+        expect(await asked(id(1), undefined)).toBeUndefined();
+        expect(h.transport.calls.length).toBe(before);
     });
 });
 

@@ -24,6 +24,7 @@ import {
     type MemoryList,
     type MemoryListRequest,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -473,8 +474,17 @@ async function executeMemoryMark(
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    const client = deps.kernelClient({ sessionId, projectRoot });
+    // Read ahead of the mark: a memory that the mark takes out is served no more.
+    const reach = await projectMemoryReach({
+        client,
+        objectId: parsed.args.objectId,
+        principal: configuredPrincipalName(),
+        signal,
+    });
+    if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     const outcome = await runMemoryMarkCommand({
-        client: deps.kernelClient({ sessionId, projectRoot }),
+        client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
         repeats: true,
         actor: MEMORY_MARK_ACTOR,
@@ -484,7 +494,7 @@ async function executeMemoryMark(
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return formatMemoryMarkOutcome(outcome, parsed.args);
+    return formatMemoryMarkOutcome(outcome, parsed.args, reach);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {

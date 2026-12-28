@@ -122,6 +122,31 @@ function listedRow(row: ReadRow, result: KernelMemorySearchResult, named: boolea
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
+/**
+ * What a mark says of a memory that is kept for the project, in a session that names a person: the mark holds for
+ * every session of the project, and the list's line on `the project's` rows says the same. `undefined` for a memory
+ * kept under the name, for one that the read does not serve, and in a session under no name, which asks nothing.
+ */
+export async function projectMemoryReach(input: {
+    client: KernelClient;
+    objectId: string;
+    principal: string | undefined;
+    signal?: AbortSignal;
+}): Promise<string | undefined> {
+    if (input.principal === undefined) return undefined;
+    const read = await input.client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        ...(input.signal ? { signal: input.signal } : {}),
+    });
+    if (!isAvailable(read)) return undefined;
+    const row = read.rows.find((candidate) => candidate.object.object_id === input.objectId);
+    if (row === undefined || keptUnderName(row)) return undefined;
+    const name = shownPlainText(input.principal, MAX_SHOWN_NAME_CHARS);
+    return `This memory is kept for the project and not under the name "${name}": a mark on it holds for every session of this project, whatever name it has.`;
+}
+
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
