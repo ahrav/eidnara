@@ -5,6 +5,7 @@
  * `executeEidnaraMemory`, so both harnesses produce byte-identical results.
  */
 
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
     type CommitResult,
     type DecisionSpecInput,
@@ -116,27 +117,31 @@ function serializedBytes(view: Record<string, unknown>): number {
 }
 
 /** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
-function boundedMemoryViewWithinBudget(row: ReadRow): Record<string, unknown> | null {
+function boundedMemoryViewWithinBudget(
+    row: ReadRow,
+    budgetBytes: number,
+): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
         const view = boundedMemoryView(row, fieldBytes);
-        if (serializedBytes(view) <= EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) return view;
+        if (serializedBytes(view) <= budgetBytes) return view;
     }
     return null;
 }
 
-/** Retains the leading rows whose serialized views fit `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the rendered response never exceeds it; the row is elided only when no field cap fits. */
+/** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
 function packMemoryViews(
     rows: readonly ReadRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
+    budgetBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
     const views: Record<string, unknown>[] = [];
     let usedBytes = 0;
     for (const [index, row] of rows.entries()) {
         const view = viewOf(row);
         const cost = serializedBytes(view);
-        if (usedBytes + cost > EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) {
+        if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row);
+            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -431,6 +436,7 @@ async function readMemoryRowsChunked(
     client: KernelClient,
     objectIds: readonly string[],
     signal?: AbortSignal,
+    asOf?: number,
 ): Promise<
     | { ok: true; rows: ReadRow[]; knownAsOf: number; truncated: boolean }
     | { ok: false; state: MemoryState }
@@ -440,6 +446,7 @@ async function readMemoryRowsChunked(
         surface: "explicit_search",
         gated: false,
         objectIds,
+        asOf,
         ...(signal ? { signal } : {}),
     });
     if (!read.ok) return read;
@@ -623,6 +630,20 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
     });
 }
 
+/** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
+async function readNewestVersions(
+    client: KernelClient,
+    earlierIds: readonly string[],
+    returned: ReadonlySet<string>,
+    asOf: number,
+    signal?: AbortSignal,
+): Promise<{ heads: [string, string][]; rows: ReadRow[]; truncated: boolean }> {
+    const heads = [...(await newestVersions(client, earlierIds, { signal }))];
+    const unread = heads.map(([, head]) => head).filter((head) => !returned.has(head));
+    const read = await readMemoryRowsChunked(client, [...new Set(unread)], signal, asOf);
+    return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
+}
+
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, action, identity, actor, sourceKind, signal } = input;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
@@ -670,24 +691,40 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
-        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
-        const nowMs = Date.now();
+        // Behind the read, which is sent again by itself where the connection changed under it.
+        const connection = client.connectionIdentity();
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
-        const found = read.rows.filter(
-            (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
-        );
+        const unread = wanted.filter((id) => !returnedIds.has(id));
+        let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
+        if (unread.length > 0 && signal?.aborted)
+            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
+        if (client.connectionIdentity() !== connection)
+            newest = { heads: [], rows: [], truncated: false };
+        read.truncated ||= newest.truncated;
+        for (const row of newest.rows) returnedIds.add(row.object.object_id);
+        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
+        const nowMs = Date.now();
+        const found = [
+            ...read.rows.filter((row) => wanted.includes(row.object.object_id)),
+            ...newest.rows,
+        ].filter((row) => isServedMemoryDecisionRow(row, nowMs));
         const foundIds = new Set(found.map((row) => row.object.object_id));
+        const heads = newest.heads.filter(([, head]) => foundIds.has(head));
+        const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
+        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const budgetBytes =
+            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+            (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView);
+        const packed = packMemoryViews(found, memoryView, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
-        const notServed = wanted.filter((id) => !foundIds.has(id));
+        const notServed = wanted.filter((id) => !answered.has(id));
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
         const hidden = notServed.filter((id) => returnedIds.has(id));
         const absent = notServed.filter((id) => !returnedIds.has(id));
         let remainingBytes =
-            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
-            packed.views.reduce((total, view) => total + serializedBytes(view), 0);
+            budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);
         const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
         remainingBytes -= missing.usedBytes;
         const unresolved = read.truncated
@@ -698,6 +735,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             action,
             knownAsOf: read.knownAsOf,
             memories: packed.views,
+            ...(notes.length > 0 ? { notes } : {}),
             ...(elidedObjectIds.length > 0
                 ? {
                       elidedObjectIds,

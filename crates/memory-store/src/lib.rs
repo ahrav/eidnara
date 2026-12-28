@@ -495,7 +495,8 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 
 /// Sentinel row_version meaning "no row present" (COALESCE default inside the txn).
 const NO_ROW: i64 = -1;
-/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
+/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`. The text of a tagged block is
+/// the exception: its row is written without it, and the commit goes on (`PreparedWrite::tag_source`).
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
 /// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
 const OLD_TEXTS_AT_A_TIME: i64 = 8;
@@ -1124,7 +1125,7 @@ pub struct HistorySummarizerDurableState {
     /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
-    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started; no fault of it is counted.
+    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started, and in one that asks a further model once a model ahead of it has counted; no fault of it is counted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_key: Option<HistorySummarizerRetryKey>,
     #[serde(default)]
@@ -3567,6 +3568,16 @@ impl PreparedWrite {
         Ok(self.content(field_id, text)?.into_bytes())
     }
 
+    /// The text of a tagged block as its row keeps it. A text past the bound of one durable text leaves its row without
+    /// one, as does a text that its placeholders carry past it: the block gets its number all the same, and no scan of its
+    /// text is recorded. A refusal here would come back at each pass for as long as the block stands in the window.
+    fn tag_source(&mut self, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
+        match self.bytes("tag_source_bytes", input) {
+            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => Ok(Vec::new()),
+            prepared => prepared,
+        }
+    }
+
     fn identity(
         &mut self,
         field_id: &'static str,
@@ -4693,7 +4704,7 @@ pub enum DurableWriteFamily {
 impl DurableWriteFamily {
     /// Every variant, so a test can enumerate the families instead of restating the list.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = row_ends::every_family![
         Self::CacheState,
         Self::TransformDiagnostics,
         Self::TransformOverlays,
@@ -12334,7 +12345,7 @@ impl MemoryStore {
                     block_id: input.block_id.clone(),
                     kind: input.kind.clone(),
                     token_count: input.token_count,
-                    source_bytes: write.bytes("tag_source_bytes", &input.source_bytes)?,
+                    source_bytes: write.tag_source(&input.source_bytes)?,
                 })
             })
             .collect::<Result<Vec<_>, MemoryStoreError>>()?;
@@ -25238,6 +25249,78 @@ mod tests {
         let rows = store.mint_or_get_tags("ses", &flagged, 200).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].tag_number, 1);
+    }
+
+    /// The second text meets the bound and does not meet it with the placeholder in it.
+    #[test]
+    fn a_tagged_text_past_the_bound_gets_its_number_and_its_row_no_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let filler = "a ".repeat(MAX_DURABLE_TEXT_BYTES / 2);
+        let mut grows = format!("password=hunter-two {filler}");
+        grows.truncate(MAX_DURABLE_TEXT_BYTES);
+        let mints = [
+            ("long#0", format!("{filler}a")),
+            ("grows#0", grows),
+            ("fits#0", filler.clone()),
+        ]
+        .map(|(block_id, text)| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 7,
+            source_bytes: text.into_bytes(),
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        store.commit_transform("ses", commit).unwrap();
+        let rows = store.load_tags_for_session("ses").unwrap();
+        let kept = rows.iter().map(|row| {
+            let text = String::from_utf8(row.source_bytes.clone()).unwrap();
+            (row.block_id.as_str(), row.tag_number, row.token_count, text)
+        });
+        assert!(kept.eq([
+            ("long#0", 1, 7, String::new()),
+            ("grows#0", 2, 7, String::new()),
+            ("fits#0", 3, 7, filler),
+        ]));
+        let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
+        assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
+    }
+
+    /// The bound has an exception for a tagged text, and nothing else that is wrong with one has.
+    #[test]
+    fn a_tagged_text_that_is_no_utf_8_fails_its_commit_with_its_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let mints = [TagMintInput {
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 1,
+            source_bytes: b"\xff".to_vec(),
+        }];
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        let error = store.commit_transform("ses", commit).unwrap_err();
+        assert!(
+            matches!(&error, MemoryStoreError::Serde(text) if text.contains("not UTF-8")),
+            "{error:?}"
+        );
+        assert!(store.load_tags_for_session("ses").unwrap().is_empty());
+        assert_eq!(store.load("ses").unwrap().row_version, None);
     }
 
     #[test]
@@ -38810,3 +38893,5 @@ mod lineage_descent_tests {
 
 mod report;
 use report::reportln;
+mod row_ends;
+pub use row_ends::{FamilyRows, RowEnd, RowHolds};

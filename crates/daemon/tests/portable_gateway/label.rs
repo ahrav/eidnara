@@ -26,7 +26,7 @@ const QUERY: &str = "release caution";
 const EVIDENCE_OID: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// Seeds a memory as the memory tool writes one, in the unmapped workspace `workspace`.
-async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Written {
+pub(super) async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Written {
     let statement = SeedStatement::Put {
         name,
         memory: SeedMemory::tool("DECISION", text),
@@ -47,7 +47,13 @@ pub(super) fn disposition(object_id: &str, event: &str) -> Value {
 
 impl Daemon {
     /// Records `event` on `object_id` through a plugin's route at `root`, and checks the disposition it left.
-    async fn dispose(&self, root: &Path, object_id: &str, event: &str, disposition_word: &str) {
+    pub(super) async fn dispose(
+        &self,
+        root: &Path,
+        object_id: &str,
+        event: &str,
+        disposition_word: &str,
+    ) {
         let key = format!("{event}-{object_id}");
         let answer = self
             .commit(root, &key, vec![disposition(object_id, event)])
@@ -59,7 +65,7 @@ impl Daemon {
     }
 
     /// Commits a verified memory by the fixture's control command, in the project scope of the memory `anchor`.
-    fn verified(&self, anchor: &str, object_id: &str, text: &str) {
+    pub(super) fn verified(&self, anchor: &str, object_id: &str, text: &str) {
         let command = json!({"id": 1, "command": {
             "name": "memory-seed",
             "anchor": anchor,

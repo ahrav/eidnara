@@ -1965,7 +1965,12 @@ impl LiveSession {
         // before the next fold's model call.
         let mut driver = self
             .factory
-            .connect(&self.project, "opencode", &BTreeMap::new())
+            .connect(
+                &self.project,
+                "opencode",
+                &BTreeMap::new(),
+                &Default::default(),
+            )
             .await
             .expect("the host accepts a cleanup connection");
         driver

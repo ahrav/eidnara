@@ -14,7 +14,12 @@ import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
-import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
+import {
+    createPiIsolatedEnv,
+    detectPiPrereqs,
+    PI_CLI,
+    type PiIsolatedEnv,
+} from "../src/pi-runner/spawn";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -213,16 +218,18 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
  */
 describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its model", () => {
     // The mock stands at another address than Anthropic's own, and Google keeps its own here. Pi has no such model of
-    // Google's, so nobody calls it for what is queued.
+    // Google's, so nobody calls it for what is queued. Without a file of Pi's the runner starts it with `--no-extensions`,
+    // under which the plugin states no address, so nothing is queued then.
     it.each([
         [
             "goes on for the first key that a session shows, and for no other",
             "google/eidnara-no-such-model",
             "GEMINI_API_KEY",
             [
-                ["made-up-first", 1],
-                ["made-up-second", 0],
-                ["made-up-first", 1],
+                ["made-up-first", 1, PI_CLI],
+                ["made-up-second", 0, PI_CLI],
+                ["made-up-first", 0, null],
+                ["made-up-first", 1, PI_CLI],
             ],
         ],
         [
@@ -230,8 +237,8 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
             "anthropic/claude-haiku-4-5",
             "ANTHROPIC_API_KEY",
             [
-                ["made-up-first", 0],
-                ["made-up-first", 0],
+                ["made-up-first", 0, PI_CLI],
+                ["made-up-first", 0, PI_CLI],
             ],
         ],
     ] as const)(
@@ -250,15 +257,14 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
                     memory: { auto_capture: true },
                 },
             });
-            const saved = process.env.GEMINI_API_KEY;
             try {
-                for (const [key, queued] of sessions) {
-                    if (name === "GEMINI_API_KEY") process.env.GEMINI_API_KEY = key;
+                for (const [key, queued, command] of sessions) {
                     const env = createPiIsolatedEnv();
                     await awaitStore(stack, env.workdir);
                     const h = await PiTestHarness.create({
                         env,
-                        ...(name === "ANTHROPIC_API_KEY" ? { anthropicKey: key } : {}),
+                        ...(command ? { command } : {}),
+                        extraEnv: { [name]: key },
                         eidnaraConfig: {
                             host: { connection_file: stack.connectionFile },
                             history_summarizer: { model },
@@ -285,8 +291,6 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
                     }
                 }
             } finally {
-                if (saved === undefined) delete process.env.GEMINI_API_KEY;
-                else process.env.GEMINI_API_KEY = saved;
                 await stack.stop();
                 rmSync(hostRoot, { recursive: true, force: true });
             }
