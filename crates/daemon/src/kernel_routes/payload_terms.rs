@@ -82,11 +82,12 @@ impl PayloadTerms {
     }
 
     /// What `TermMatcher::matched` answers for the payload's summary, a line feed and its rationale, or `most` where
-    /// that is more, where the stored bytes decide it; `None` where they do not, and the caller decodes the payload.
+    /// that is more, beside the end of the rationale's token, where the stored bytes decide it; `None` where they do not,
+    /// and the caller decodes the payload.
     /// With `most` at 1 the search ends at the first term found.
     ///
-    /// The bytes decide it for a payload in the form [`canonical_tokens`] reads for which lowering `A` to `Z` alone
-    /// suffices ([`ascii_lowering_suffices`]). In such a payload every escape stands for a quote, a backslash or a
+    /// The bytes decide it for a payload in the form [`canonical_tokens`] reads for whose two texts lowering `A` to `Z`
+    /// alone suffices ([`ascii_lowering_suffices`]). In such a payload every escape stands for a quote, a backslash or a
     /// control byte, none of which a term holds, since a term is letters, digits and `_`. `scratch` takes the two
     /// texts with a line feed between them and one in the place of each escape, and `A` to `Z` lowered, so it holds
     /// a term of ASCII exactly where the lowered text does; a term outside ASCII stands in no text of ASCII.
@@ -95,21 +96,22 @@ impl PayloadTerms {
         payload: &[u8],
         most: usize,
         scratch: &mut Vec<u8>,
-    ) -> Option<usize> {
+    ) -> Option<(usize, usize)> {
         let text = std::str::from_utf8(payload).ok()?;
-        if !ascii_lowering_suffices(self.all_ascii, text) {
-            return None;
-        }
         let Tokens {
             summary, rationale, ..
         } = canonical_tokens(text)?;
+        if !ascii_lowering_suffices(self.all_ascii, &text[..rationale.end]) {
+            return None;
+        }
         scratch.clear();
         push_text(scratch, &payload[summary.start + 1..summary.end - 1]);
         scratch.push(b'\n');
         push_text(scratch, &payload[rationale.start + 1..rationale.end - 1]);
         scratch.make_ascii_lowercase();
         let found = |term: &&memmem::Finder<'_>| term.find(scratch).is_some();
-        Some(self.ascii.iter().filter(found).take(most).count())
+        let count = self.ascii.iter().filter(found).take(most).count();
+        Some((count, rationale.end))
     }
 }
 
@@ -152,7 +154,8 @@ mod tests {
     }
 
     fn counted(query: &str, payload: &[u8]) -> Option<usize> {
-        PayloadTerms::new(query).count(payload, usize::MAX, &mut Vec::new())
+        let answered = PayloadTerms::new(query).count(payload, usize::MAX, &mut Vec::new());
+        answered.map(|(count, _)| count)
     }
 
     /// The stored bytes answer for the payloads the kernel writes, so a search that always left them to the decode
@@ -202,7 +205,7 @@ mod tests {
             let case = format!("{query:?} in {summary:?} and {rationale:?}");
             assert_eq!(decoded(query, &payload), Some(expected), "{case}");
             let answered = PayloadTerms::new(query).count(&payload, usize::MAX, &mut scratch);
-            assert_eq!(answered, Some(expected), "{case}");
+            assert_eq!(answered.map(|(count, _)| count), Some(expected), "{case}");
         }
         // The names of an attribution are stepped over, whatever they hold, and are no text of the payload.
         let named = r#","author":"thread \"q\"","applies_to":"thread"}"#;
@@ -210,6 +213,7 @@ mod tests {
             named,
             r#","author":"thread"}"#,
             r#","applies_to":"thread"}"#,
+            ",\"author\":\"thread \u{130}\"}",
         ] {
             let mut payload = stored("a needle", "none");
             payload.pop();
@@ -288,14 +292,20 @@ mod tests {
             query in text(),
             summary in text(),
             rationale in text(),
+            author in text(),
             most in 1_usize..6,
         ) {
-            let payload = stored(&summary, &rationale);
+            let mut payload = stored(&summary, &rationale);
+            payload.pop();
+            let author = serde_json::json!(author);
+            payload.extend_from_slice(format!(r#","author":{author}}}"#).as_bytes());
             let terms = PayloadTerms::new(&query);
             let answered = terms.count(&payload, most, &mut Vec::new());
+            let answered = answered.map(|(count, _)| count);
             let expected = decoded(&query, &payload).map(|count| count.min(most));
             proptest::prop_assert!(
-                answered == expected || (answered.is_none() && !payload.is_ascii()),
+                answered == expected
+                    || (answered.is_none() && !(summary.is_ascii() && rationale.is_ascii())),
                 "{query:?}: {answered:?} for {expected:?}"
             );
         }

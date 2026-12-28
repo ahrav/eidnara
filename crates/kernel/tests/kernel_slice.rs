@@ -1285,6 +1285,19 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         read().unwrap(),
         (DecisionAttribution::default(), "decision 1".to_string())
     );
+    for (named, author, applies_to) in [
+        (r#""author":null,"applies_to":"bob""#, None, Some("bob")),
+        (r#""author":"bob","applies_to":null"#, Some("bob"), None),
+    ] {
+        rewrite(&format!(
+            r#"{{"summary":"decision 1","rationale":"r",{named}}}"#
+        ));
+        let names = DecisionAttribution {
+            author: author.map(str::to_owned),
+            applies_to: applies_to.map(str::to_owned),
+        };
+        assert_eq!(read().unwrap(), (names, "decision 1".to_string()));
+    }
     for refused in [
         r#"["decision 1","because 1","alice"]"#,
         r#"{"author":"alice"}"#,
