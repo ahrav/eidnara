@@ -9,6 +9,7 @@
       "type": "string"
     },
     "disabled_hooks": {
+      "description": "Accepted without effect: Eidnara has no hook that an ID turns off.",
       "type": "array",
       "items": {
         "type": "string"
@@ -60,7 +61,7 @@
       "pattern": "^\\s*(?:[aA][aA]|[aA][bB]|[aA][eE]|[aA][fF]|[aA][kK]|[aA][mM]|[aA][nN]|[aA][rR]|[aA][sS]|[aA][vV]|[aA][yY]|[aA][zZ]|[bB][aA]|[bB][eE]|[bB][gG]|[bB][hH]|[bB][iI]|[bB][mM]|[bB][nN]|[bB][oO]|[bB][rR]|[bB][sS]|[cC][aA]|[cC][eE]|[cC][hH]|[cC][oO]|[cC][rR]|[cC][sS]|[cC][uU]|[cC][vV]|[cC][yY]|[dD][aA]|[dD][eE]|[dD][vV]|[dD][zZ]|[eE][eE]|[eE][lL]|[eE][nN]|[eE][oO]|[eE][sS]|[eE][tT]|[eE][uU]|[fF][aA]|[fF][fF]|[fF][iI]|[fF][jJ]|[fF][oO]|[fF][rR]|[fF][yY]|[gG][aA]|[gG][dD]|[gG][lL]|[gG][nN]|[gG][uU]|[gG][vV]|[hH][aA]|[hH][eE]|[hH][iI]|[hH][oO]|[hH][rR]|[hH][tT]|[hH][uU]|[hH][yY]|[hH][zZ]|[iI][aA]|[iI][dD]|[iI][eE]|[iI][gG]|[iI][iI]|[iI][kK]|[iI][nN]|[iI][oO]|[iI][sS]|[iI][tT]|[iI][uU]|[iI][wW]|[jJ][aA]|[jJ][iI]|[jJ][vV]|[jJ][wW]|[kK][aA]|[kK][gG]|[kK][iI]|[kK][jJ]|[kK][kK]|[kK][lL]|[kK][mM]|[kK][nN]|[kK][oO]|[kK][rR]|[kK][sS]|[kK][uU]|[kK][vV]|[kK][wW]|[kK][yY]|[lL][aA]|[lL][bB]|[lL][gG]|[lL][iI]|[lL][nN]|[lL][oO]|[lL][tT]|[lL][uU]|[lL][vV]|[mM][gG]|[mM][hH]|[mM][iI]|[mM][kK]|[mM][lL]|[mM][nN]|[mM][oO]|[mM][rR]|[mM][sS]|[mM][tT]|[mM][yY]|[nN][aA]|[nN][bB]|[nN][dD]|[nN][eE]|[nN][gG]|[nN][lL]|[nN][nN]|[nN][oO]|[nN][rR]|[nN][vV]|[nN][yY]|[oO][cC]|[oO][jJ]|[oO][mM]|[oO][rR]|[oO][sS]|[pP][aA]|[pP][iI]|[pP][lL]|[pP][sS]|[pP][tT]|[qQ][uU]|[rR][mM]|[rR][nN]|[rR][oO]|[rR][uU]|[rR][wW]|[sS][aA]|[sS][cC]|[sS][dD]|[sS][eE]|[sS][gG]|[sS][hH]|[sS][iI]|[sS][kK]|[sS][lL]|[sS][mM]|[sS][nN]|[sS][oO]|[sS][qQ]|[sS][rR]|[sS][sS]|[sS][tT]|[sS][uU]|[sS][vV]|[sS][wW]|[tT][aA]|[tT][eE]|[tT][gG]|[tT][hH]|[tT][iI]|[tT][kK]|[tT][lL]|[tT][nN]|[tT][oO]|[tT][rR]|[tT][sS]|[tT][tT]|[tT][wW]|[tT][yY]|[uU][gG]|[uU][kK]|[uU][rR]|[uU][zZ]|[vV][eE]|[vV][iI]|[vV][oO]|[wW][aA]|[wW][oO]|[xX][hH]|[yY][iI]|[yY][oO]|[zZ][aA]|[zZ][hH]|[zZ][uU])\\s*$"
     },
     "history_summarizer": {
-      "description": "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",
+      "description": "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
       "type": "object",
       "properties": {
         "model": {
@@ -74,17 +75,17 @@
           "maximum": 2
         },
         "top_p": {
-          "description": "Nucleus sampling top_p (0-1)",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "prompt": {
-          "description": "Additional system prompt text",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string"
         },
         "tools": {
-          "description": "Tool enable/disable overrides",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "object",
           "propertyNames": {
             "type": "string"
@@ -98,11 +99,11 @@
           "type": "boolean"
         },
         "description": {
-          "description": "Agent description",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string"
         },
         "mode": {
-          "description": "Agent mode (subagent, primary, or all)",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string",
           "enum": [
             "subagent",
@@ -111,18 +112,18 @@
           ]
         },
         "color": {
-          "description": "Hex color for the agent (e.g. '#a1b2c3')",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
         },
         "maxSteps": {
-          "description": "Maximum tool-call steps per invocation (positive integer)",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
         },
         "permission": {
-          "description": "Per-tool permission overrides",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "object",
           "properties": {
             "edit": {
@@ -248,11 +249,11 @@
           }
         },
         "maxTokens": {
-          "description": "Maximum output tokens",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "number"
         },
         "variant": {
-          "description": "OpenCode reasoning variant (e.g. for extended thinking)",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string"
         },
         "fallback_models": {
@@ -294,7 +295,7 @@
           "maximum": 9007199254740991
         },
         "thinking_level": {
-          "description": "Pi only: explicit thinking level passed as --thinking <level> to Pi history_summarizer subagent invocations. Required when using reasoning models (e.g. github-copilot/gpt-5.4) because Pi's default thinking-level resolution can pick a value the provider rejects. OpenCode users set variant instead. Valid: off | minimal | low | medium | high | xhigh | max",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "string",
           "enum": [
             "off",
@@ -308,7 +309,7 @@
         },
         "disallowed_tools": {
           "default": [],
-          "description": "OpenCode only. Tools to REMOVE from the history_summarizer's default allow-list [read, aft_outline, aft_zoom, aft_search]. Use [\"*\"] to strip all tool definitions from the model request — this prevents weak instruction-following models (e.g. mistral-small-latest) from entering tool-calling loops. Individual tool names remove just that tool. Note: a user-supplied history_summarizer.permission override can re-allow a tool that disallowed_tools removed — disallowed_tools sets the baseline, permission overrides take precedence. (default: [])",
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
           "type": "array",
           "items": {
             "type": "string",
@@ -335,12 +336,10 @@
           "type": "object",
           "properties": {
             "default": {
+              "default": "5m",
               "type": "string"
             }
           },
-          "required": [
-            "default"
-          ],
           "additionalProperties": {
             "type": "string"
           }
@@ -485,15 +484,16 @@
     },
     "protected_tags": {
       "description": "Number of recent tags to protect from dropping (min: 1, max: 100, default: 20)",
-      "type": "number",
+      "type": "integer",
       "minimum": 1,
       "maximum": 100
     },
     "clear_reasoning_age": {
       "default": 50,
       "description": "Clear reasoning/thinking blocks older than N tags (default: 50)",
-      "type": "number",
-      "minimum": 10
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 9007199254740991
     },
     "history_budget_percentage": {
       "default": 0.15,
@@ -504,7 +504,7 @@
     },
     "history_summarizer_timeout_ms": {
       "default": 300000,
-      "description": "Timeout for each history_summarizer prompt call in milliseconds (default: 300000)",
+      "description": "Accepted without effect: the Eidnara daemon sets the time of each call itself.",
       "type": "number",
       "minimum": 60000
     },
@@ -513,17 +513,17 @@
         "enabled": true,
         "min_clusters": 3
       },
-      "description": "Commit-cluster trigger: fire history_summarizer when enough commit clusters accumulate in the unsummarized tail",
+      "description": "Accepted without effect: the Eidnara daemon can begin a summary after three clusters of commits, whatever stands here.",
       "type": "object",
       "properties": {
         "enabled": {
           "default": true,
-          "description": "Enable commit-cluster based history_summarizer triggering (default: true)",
+          "description": "Accepted without effect: the trigger is always on.",
           "type": "boolean"
         },
         "min_clusters": {
           "default": 3,
-          "description": "Minimum commit clusters required to trigger history_summarizer (min: 1, default: 3)",
+          "description": "Accepted without effect: the number is always 3.",
           "type": "number",
           "minimum": 1
         }
@@ -563,19 +563,19 @@
         "cache_size_mb": 64,
         "mmap_size_mb": 0
       },
-      "description": "SQLite connection tuning for Eidnara's own context.db. These are per-connection PRAGMAs applied at open; they do not change the schema or what is stored.",
+      "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
       "type": "object",
       "properties": {
         "cache_size_mb": {
           "default": 64,
-          "description": "Page-cache size in MiB per connection (PRAGMA cache_size). Larger keeps more hot pages resident, cutting re-reads on repeated full-table scans. (min 2, max 2048, default 64)",
+          "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
           "type": "number",
           "minimum": 2,
           "maximum": 2048
         },
         "mmap_size_mb": {
           "default": 0,
-          "description": "Memory-mapped I/O size in MiB (PRAGMA mmap_size). 0 disables mmap (SQLite default). Raising it can cut read overhead on large DBs at the cost of address space. (min 0, max 8192, default 0)",
+          "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
           "type": "number",
           "minimum": 0,
           "maximum": 8192
@@ -587,12 +587,12 @@
       "default": {
         "enforce_private_permissions": true
       },
-      "description": "Storage permission policy. The default keeps session content and memories owner-private. Disabling enforcement is for trusted shared-group storage managed externally; every group member able to read the storage can read all stored session content and memories.",
+      "description": "Accepted without effect: Eidnara keeps its directories and files private to their owner, and false loosens nothing.",
       "type": "object",
       "properties": {
         "enforce_private_permissions": {
           "default": true,
-          "description": "When true (default), Eidnara creates and re-tightens its storage directories to owner-only 0700 and storage files to owner-only 0600. Set false only for a deliberate trusted-group deployment whose operator manages directory, database, WAL/SHM, cache, and RPC file permissions externally; Eidnara then never chmods or supplies restrictive creation modes. USER-LEVEL ONLY — ignored in project config for security. On Windows, POSIX chmod modes are already meaningless, so this setting is a no-op.",
+          "description": "Accepted without effect: Eidnara keeps its directories and files private to their owner, and false loosens nothing.",
           "type": "boolean"
         }
       },
@@ -617,12 +617,12 @@
       "default": {
         "enabled": false
       },
-      "description": "Developer-only LocalEmbeddings shadow embedding lane.",
+      "description": "Accepted without effect.",
       "type": "object",
       "properties": {
         "enabled": {
           "default": false,
-          "description": "Developer-only LocalEmbeddings shadow embedding lane switch.",
+          "description": "Accepted without effect.",
           "type": "boolean"
         }
       },
@@ -750,7 +750,7 @@
     },
     "fail_closed_blocking": {
       "default": true,
-      "description": "When Eidnara cannot operate (schema fence mismatch, storage open/migration failure), block the primary-session prompt with a loud recovery error instead of silently degrading to native compaction. Default true. Set false only to restore the old degrade-silently behavior (not recommended). USER-LEVEL ONLY — ignored in project config for security. Requires a restart.",
+      "description": "Accepted without effect: no prompt is held back where Eidnara cannot open its store.",
       "type": "boolean"
     },
     "compaction": {
@@ -819,13 +819,13 @@
       "properties": {
         "enabled": {
           "default": false,
-          "description": "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%).",
+          "description": "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%). A project value may only turn it off: a project true is ignored with a warning unless the user config turns it on.",
           "type": "boolean"
         },
         "min_chars": {
           "default": 500,
-          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500.",
-          "type": "number",
+          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
+          "type": "integer",
           "minimum": 100,
           "maximum": 10000
         }
@@ -937,7 +937,7 @@
         },
         "retrieval_count_promotion_threshold": {
           "default": 3,
-          "description": "retrieval_count threshold for promoting memory to permanent status (min: 1, default: 3)",
+          "description": "Accepted without effect: no count of retrievals changes a memory.",
           "type": "number",
           "minimum": 1
         },
@@ -965,7 +965,7 @@
             "min_prompt_chars": {
               "default": 20,
               "description": "Skip hint when user message is shorter than this (min: 5, max: 500, default: 20)",
-              "type": "number",
+              "type": "integer",
               "minimum": 5,
               "maximum": 500
             }
@@ -978,24 +978,24 @@
             "since_days": 365,
             "max_commits": 2000
           },
-          "description": "Index git commit messages from HEAD into eidnara_search. Commits become a 4th searchable source alongside memories and session history. Graduated from experimental.git_commit_indexing; opt-in, default off (per-project embedding cost). Independent of memory.enabled.",
+          "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
           "type": "object",
           "properties": {
             "enabled": {
               "default": false,
-              "description": "Index HEAD git commits for eidnara_search (git_commit source). Graduated from experimental.git_commit_indexing; opt-in, default off. Independent of memory.enabled.",
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
               "type": "boolean"
             },
             "since_days": {
               "default": 365,
-              "description": "Days of HEAD history to index (min: 7, max: 3650, default: 365)",
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
               "type": "number",
               "minimum": 7,
               "maximum": 3650
             },
             "max_commits": {
               "default": 2000,
-              "description": "Max commits kept per project; oldest evicted (min: 100, max: 20000, default: 2000)",
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
               "type": "number",
               "minimum": 100,
               "maximum": 20000
@@ -1226,7 +1226,7 @@
           "type": "string"
         },
         "thinking_level": {
-          "description": "Pi only: explicit thinking level for context_researcher subagent invocations. See history_summarizer.thinking_level.",
+          "description": "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
           "type": "string",
           "enum": [
             "off",

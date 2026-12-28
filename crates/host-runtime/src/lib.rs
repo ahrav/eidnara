@@ -73,10 +73,11 @@ pub use control::host_status_response_json;
 pub use control::{MAX_FAILED_MODELS, MAX_UNSUPPORTED_SESSIONS};
 pub use frame_channel::DirectWrite;
 pub use handler::{
-    BindOutcome, BlockingWorkFailed, CancelSignal, CredentialDifference, CredentialDifferences,
-    HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, OutputBuffer, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity, RouteTarget,
-    RunnerQuestion, StreamClosed, TargetKind,
+    AddressDifference, AddressDifferences, BindOutcome, BlockingWorkFailed, CancelSignal,
+    CredentialDifference, CredentialDifferences, HealthReport, HealthStatus, HostHandler,
+    InitError, ManifestSnapshot, OutputBuffer, RequestCtx, RequestOutcome, ResourceDeclaration,
+    RouteClass, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget, RunnerQuestion,
+    StreamClosed, TargetKind,
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,
@@ -99,6 +100,12 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 pub use dispatch::stderr_line;
 
 pub use dispatch::start_stderr_writer;
+
+/// Installs the hook that redacts a handler's panics, as [`run`] does, for a process that wants it ahead of its first
+/// thread. The hook that stands is kept for all other panics. A second call does nothing.
+pub fn redact_handler_panics() {
+    panic_boundary::install();
+}
 
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
 /// callback runs. A worker thread a handler spawns enters it, so the worker's panics stay

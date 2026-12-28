@@ -11,8 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use rustix::fd::OwnedFd;
@@ -26,11 +25,11 @@ use crate::instance::{
 };
 use crate::lifecycle::is_canonical_payload_digest;
 use crate::store_fs::{
-    HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir, exchange_dirs,
-    hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name, open_created_dir,
-    open_dir_for_removal, open_or_create_parents, open_rel_nofollow, path_names_descriptor,
-    read_dir_names, read_dir_names_partitioned, remove_tree, rename_no_replace, same_snapshot,
-    write_new_file_unsynced,
+    CopyError, HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir,
+    exchange_dirs, hash_copy_by_side, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name,
+    open_created_dir, open_dir_for_removal, open_or_create_parents, open_rel_nofollow,
+    path_names_descriptor, read_dir_names, read_dir_names_partitioned, remove_tree,
+    rename_no_replace, same_snapshot, write_new_file_unsynced,
 };
 
 const MANIFEST_NAME: &str = "manifest.json";
@@ -128,7 +127,12 @@ pub struct ValidatedHarnessClosure {
     root: PathBuf,
     path: PathBuf,
     files_fd: OwnedFd,
+    /// The files as the latest verification met them, or `None` where that one has failed.
+    verified: Mutex<Option<Arc<VerifiedFiles>>>,
 }
+
+/// Each file of a closure whose content was verified, by its path, as it was right before that content was read.
+type VerifiedFiles = BTreeMap<String, rustix::fs::Stat>;
 
 impl std::fmt::Debug for ValidatedHarnessClosure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -152,30 +156,54 @@ impl ValidatedHarnessClosure {
         &self.path
     }
 
-    /// The node-opening method re-proves one listed node's shape, mode, size, and hash on the
-    /// descriptor it hands out.
+    /// Verifies the whole closure again, every node's mode, link count, size and hash, and returns a fresh handle
+    /// pinned to the verified tree, with `nodes` resolved in order from the same pass.
     ///
-    /// The retained directory descriptor and no-follow traversal defend against pathname swaps,
-    /// but retained files stay owner-writable, so a same-UID writer can overwrite bytes in place
-    /// after `validate` without changing mode, link count, or size. Rehashing the opened
-    /// descriptor closes that window for the object that is about to be launched; the cost is one
-    /// read of the node per resolution, paid on the launch path rather than per request.
-    ///
-    /// `closure_path` must still identify the verified inode; pathname-based consumers such as
-    /// the macOS `module_path` could otherwise launch a replacement.
-    /// Re-verifies the whole closure — every node's mode, link count, size, and hash — and returns a fresh handle pinned to the re-verified tree.
-    ///
-    /// `resolve_node_descriptor` re-hashes only the object it opens, but a Node entrypoint loads its transitive dependencies by pathname, and retained files stay owner-writable. Launching from a handle obtained immediately before spawn narrows the window in which a same-UID writer can alter a dependency from "since startup" to the launch itself.
-    pub fn revalidate(&self) -> Result<ValidatedHarnessClosure, HarnessClosureError> {
-        HarnessClosureStore::open(&self.root)?.validate(&self.digest)
-    }
-
-    /// [`Self::revalidate`] that also resolves `nodes`, in order, from the same pass.
+    /// [`Self::resolve_node_descriptor`] hashes only the object that it opens, but a Node entrypoint loads its
+    /// transitive dependencies by pathname, and retained files stay owner-writable. A launch from a handle that was
+    /// made right ahead of it narrows the window in which a same-UID writer can alter a dependency from "since startup"
+    /// to the launch itself.
     ///
     /// Each resolved descriptor is the one whose bytes the re-verification hashed, so it carries the
     /// proof [`Self::resolve_node_descriptor`] gives without a second read of the node. A name listed
     /// twice, or one the manifest does not list, resolves through [`Self::resolve_node_descriptor`].
     pub fn revalidate_resolving(
+        &self,
+        nodes: &[&str],
+    ) -> Result<(ValidatedHarnessClosure, Vec<ResolvedHarnessNode>), HarnessClosureError> {
+        let verified = self.verify_and_resolve(nodes);
+        let files = verified
+            .as_ref()
+            .ok()
+            .and_then(|(fresh, _)| fresh.verified_files());
+        *self.verified.lock().unwrap_or_else(PoisonError::into_inner) = files;
+        verified
+    }
+
+    fn verified_files(&self) -> Option<Arc<VerifiedFiles>> {
+        self.verified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Whether the latest verification has passed and each file is still the one that it read, by inode, size and
+    /// times. It reads no content, and does not look for a file that is there beside the listed ones: a launch rests on
+    /// [`Self::revalidate_resolving`] alone.
+    pub fn stands(&self) -> bool {
+        // By the path: a closure that was moved away still answers behind `files_fd`.
+        let place = self.path.join(FILES_NAME);
+        let files = self.verified_files();
+        let dir = openat(CWD, &place, HARDENED_DIR_FLAGS, Mode::empty());
+        files.zip(dir.ok()).is_some_and(|(files, dir)| {
+            files.iter().all(|(path, verified)| {
+                rustix::fs::statat(&dir, path, AtFlags::SYMLINK_NOFOLLOW)
+                    .is_ok_and(|now| same_snapshot(verified, &now))
+            })
+        })
+    }
+
+    fn verify_and_resolve(
         &self,
         nodes: &[&str],
     ) -> Result<(ValidatedHarnessClosure, Vec<ResolvedHarnessNode>), HarnessClosureError> {
@@ -192,6 +220,17 @@ impl ValidatedHarnessClosure {
         Ok((fresh, resolved))
     }
 
+    /// The node-opening method re-proves one listed node's shape, mode, size, and hash on the
+    /// descriptor it hands out.
+    ///
+    /// The retained directory descriptor and no-follow traversal defend against pathname swaps,
+    /// but retained files stay owner-writable, so a same-UID writer can overwrite bytes in place
+    /// after `validate` without changing mode, link count, or size. Rehashing the opened
+    /// descriptor closes that window for the object that is about to be launched; the cost is one
+    /// read of the node per resolution, paid on the launch path rather than per request.
+    ///
+    /// `closure_path` must still identify the verified inode; pathname-based consumers such as
+    /// the macOS `module_path` could otherwise launch a replacement.
     pub fn resolve_node_descriptor(
         &self,
         node_path: &str,
@@ -817,10 +856,10 @@ impl HarnessClosureStore {
             for (slot, name) in retain.iter().enumerate() {
                 slots.entry(name).or_insert(slot);
             }
-            let (found, retained) = validate_files(&files_fd, &expected, &slots, retain.len())?;
-            Ok((files_fd, found == expected.len(), retained))
+            let (verified, retained) = validate_files(&files_fd, &expected, &slots, retain.len())?;
+            Ok((files_fd, verified, retained))
         };
-        let (files_fd, complete, retained) = std::thread::scope(|scope| {
+        let (files_fd, verified, retained) = std::thread::scope(|scope| {
             let Ok(checking) = std::thread::Builder::new()
                 .name("closure-manifest".to_owned())
                 .spawn_scoped(scope, check_manifest)
@@ -834,7 +873,7 @@ impl HarnessClosureStore {
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
             walked
         })?;
-        if !complete {
+        if verified.len() != manifest.nodes.len() {
             return Err(invalid("closure is missing a manifest-listed node"));
         }
         let entries = list_names(&dir_fd)?;
@@ -848,6 +887,7 @@ impl HarnessClosureStore {
                 root: self.root.clone(),
                 path: self.root.join(digest),
                 files_fd,
+                verified: Mutex::new(Some(Arc::new(verified))),
             },
             retained,
         ))
@@ -981,7 +1021,7 @@ fn copy_node(
     // The rules for a path of the manifest are not those for a name on the user's disk.
     let source = match &source_root.file {
         Some(name) => open_direct_file(&source_root.directory, name),
-        None => open_relative_file(&source_root.directory, &node.source_path),
+        None => open_installed_file(&source_root.directory, &node.source_path),
     }
     .map_err(|_| unfit_source("source node is missing or insecure"))?;
     let before = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
@@ -1002,19 +1042,27 @@ fn copy_node(
     rustix::fs::fchmod(&destination, Mode::from_raw_mode(raw_mode(node.mode)))
         .map_err(|_| invalid("closure node chmod failed"))?;
 
-    let (copied, sha256) =
-        hash_copy(&source, Some(&destination), node.size_bytes).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::InvalidData {
-                unfit_source("source node grew during copy")
-            } else {
-                invalid("closure node copy failed")
-            }
-        })?;
+    let (copied, sha256) = copy_bytes(&source, &destination, node.size_bytes)?;
     let after = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
     if !same_snapshot(&before, &after) || copied != node.size_bytes || sha256 != node.sha256 {
         return Err(unfit_source("source node bytes diverge from manifest"));
     }
     verify_secure_file(&destination, node.mode)
+}
+
+/// Copies `source` into the store. A failed read is a fault of the install, and a failed write one of the store.
+fn copy_bytes(
+    source: &OwnedFd,
+    destination: &OwnedFd,
+    size_bytes: u64,
+) -> Result<(u64, String), HarnessClosureError> {
+    hash_copy_by_side(source, destination, size_bytes).map_err(|error| match error {
+        CopyError::Read(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            unfit_source("source node grew during copy")
+        }
+        CopyError::Read(_) => unfit_source("source node read failed"),
+        CopyError::Write(_) => invalid("closure node copy failed"),
+    })
 }
 
 fn create_parent_dirs(
@@ -1100,7 +1148,7 @@ struct WalkQueue {
     active: usize,
 }
 
-/// Verifies every entry under `files_fd` against `expected` and returns how many listed files it verified, plus the
+/// Verifies every entry under `files_fd` against `expected` and returns the listed files that it verified, plus the
 /// verified descriptor of each file `slots` names, at that slot.
 ///
 /// Up to [`MAX_WALK_THREADS`] threads take directories from a shared queue, check each entry's shape, owner, mode,
@@ -1111,7 +1159,7 @@ fn validate_files(
     expected: &BTreeMap<&str, &ClosureNode>,
     slots: &BTreeMap<&str, usize>,
     slot_count: usize,
-) -> Result<(usize, Vec<Option<OwnedFd>>), HarnessClosureError> {
+) -> Result<(VerifiedFiles, Vec<Option<OwnedFd>>), HarnessClosureError> {
     let root = rustix::io::fcntl_dupfd_cloexec(files_fd, 0)
         .map_err(|_| invalid("closure files directory open failed"))?;
     let root_stat =
@@ -1121,7 +1169,7 @@ fn validate_files(
         expected,
         slots,
         uid: owner_uid(),
-        found: AtomicUsize::new(0),
+        verified: Mutex::new(VerifiedFiles::new()),
         failure: FirstFailure::default(),
         retained: Mutex::new((0..slot_count).map(|_| None).collect()),
         queue: Mutex::new(WalkQueue {
@@ -1152,7 +1200,7 @@ fn validate_files(
         walk.run();
     });
     let TreeWalk {
-        found,
+        verified,
         failure,
         retained,
         ..
@@ -1160,7 +1208,9 @@ fn validate_files(
     match failure.into_inner() {
         Some(error) => Err(error),
         None => Ok((
-            found.into_inner(),
+            verified
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner),
             retained
                 .into_inner()
                 .unwrap_or_else(PoisonError::into_inner),
@@ -1174,7 +1224,7 @@ struct TreeWalk<'a> {
     expected: &'a BTreeMap<&'a str, &'a ClosureNode>,
     slots: &'a BTreeMap<&'a str, usize>,
     uid: u32,
-    found: AtomicUsize,
+    verified: Mutex<VerifiedFiles>,
     failure: FirstFailure,
     retained: Mutex<Vec<Option<OwnedFd>>>,
     queue: Mutex<WalkQueue>,
@@ -1352,10 +1402,13 @@ impl TreeWalk<'_> {
                     .ok_or_else(|| invalid("closure contains an unlisted file"))?;
                 node_file_stat(&stat, node, self.uid)?;
                 verify_node_bytes(&fd, node, buffer)?;
-                self.found.fetch_add(1, AtomicOrdering::Relaxed);
                 if let Some(&slot) = self.slots.get(relative.as_str()) {
                     self.retained.lock().unwrap_or_else(PoisonError::into_inner)[slot] = Some(fd);
                 }
+                self.verified
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(relative, stat);
                 Ok(None)
             }
             _ => Err(invalid("closure contains a non-regular entry")),
@@ -1437,6 +1490,30 @@ fn open_relative_file(root: &OwnedFd, relative: &str) -> Result<OwnedFd, Harness
     open_rel_nofollow(root, relative, false).map_err(|_| invalid("relative file traversal failed"))
 }
 
+/// Beside its parent, the package of the file at `a/node_modules/b/node_modules/c/file` has it at
+/// `a/node_modules/c/file`.
+fn beside_its_parent(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let last = |parts: &[&str]| parts.iter().rposition(|part| *part == "node_modules");
+    let inner = last(&parts)?;
+    let outer = last(&parts[..inner])?;
+    Some([&parts[..outer], &parts[inner..]].concat().join("/"))
+}
+
+/// Opens a file of an install. `npm install -g` lays the packages of a harness under it, where the manifest names them,
+/// and Pi's own installer lays them beside it. So a file that is not at its path is looked for there. "Not there" means
+/// that a part of the path is missing below real directories: a link on the way ends the look. The plugin looks for each
+/// package in the same way, and the file's digest decides in either place.
+fn open_installed_file(root: &OwnedFd, path: &str) -> Result<OwnedFd, HarnessClosureError> {
+    validate_relative_path(path)?;
+    let opened = open_rel_nofollow(root, path, false);
+    match (opened, beside_its_parent(path)) {
+        (Err(rustix::io::Errno::NOENT), Some(beside)) => open_rel_nofollow(root, &beside, false),
+        (opened, _) => opened,
+    }
+    .map_err(|_| invalid("relative file traversal failed"))
+}
+
 fn open_direct_file(parent: &OwnedFd, name: &str) -> Result<OwnedFd, HarnessClosureError> {
     openat(
         parent,
@@ -1484,6 +1561,30 @@ fn is_stale_temp(parent: &OwnedFd, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::store_fs::SYNCS;
+
+    /// Each failing descriptor is open the wrong way round, so a read and a write fail with one error, and only the side
+    /// tells them apart.
+    #[test]
+    fn a_failed_read_is_of_the_source_and_a_failed_write_of_the_store() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let file = temp.path().join("file");
+        let path = file.as_path();
+        std::fs::write(path, b"bytes").expect("file");
+        let open =
+            |way: OFlags| openat(CWD, path, way | OFlags::CLOEXEC, Mode::empty()).expect("open");
+        let (read, write) = (OFlags::RDONLY, OFlags::WRONLY);
+        for (source, destination, cap, detail, is_of_source) in [
+            (write, write, 5, "source node read failed", true),
+            (read, write, 4, "source node grew during copy", true),
+            (read, read, 5, "closure node copy failed", false),
+        ] {
+            let error = copy_bytes(&open(source), &open(destination), cap).expect_err(detail);
+            assert_eq!(
+                (error.detail(), error.is_of_source()),
+                (detail, is_of_source)
+            );
+        }
+    }
 
     /// The session that starts the daemon waits for the copy, so neither the copy nor the prune waits for the disk.
     #[test]

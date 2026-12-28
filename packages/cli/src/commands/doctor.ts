@@ -3,7 +3,7 @@
  */
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
-import { log } from "../lib/prompts";
+import { log, promptIO } from "../lib/prompts";
 import {
     type DaemonStorageObservation,
     observeDaemonStorage,
@@ -21,6 +21,11 @@ export interface RunDoctorOptions {
 
 export async function runDoctor(options: RunDoctorOptions): Promise<number> {
     const argv = options.argv ?? [];
+    // A question that nobody can answer ends as a cancelled one, and no report is there.
+    if (options.issue && !promptIO.interactive)
+        throw new Error(
+            "A report asks for a title and a description, and with no terminal nobody can give them. Nothing was written.",
+        );
     const adapters = await resolveAdaptersForCommand(argv, {
         allowMulti: true,
         verb: "diagnose",

@@ -1,7 +1,9 @@
 /**
  *
  */
+import { SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
 import { getSharedUserConfigPath } from "../lib/paths";
@@ -53,7 +55,7 @@ export async function runSetup(argv: string[]): Promise<number> {
         try {
             code = await dispatchSetup(adapter, dryRun);
         } catch (error) {
-            // The dispatcher maps a cancellation to exit 0; the outro still tells the user what happened.
+            // The dispatcher maps a cancellation to exit 1; the outro tells the user what happened.
             if (isPromptCancelledError(error)) {
                 outro("Setup cancelled — nothing further was changed.");
                 throw error;
@@ -78,15 +80,16 @@ export async function runSetup(argv: string[]): Promise<number> {
 }
 
 /**
- * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
- * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs.
+ * Without a terminal the first question ends as a cancelled one, so setup stops ahead of it. OpenCode reads
+ * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs. The stop
+ * reads no file, so the message says on conditions what else in that file decides on the summarizer.
  */
 function stopWithoutTerminal(): number {
     const path = getSharedUserConfigPath();
     const next =
         path === undefined
             ? "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location."
-            : `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${shownFilePath(path)}. OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run \`eidnara setup --harness opencode\` in a terminal.`;
+            : `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${shownFilePath(path)}. Where history_summarizer.module_model names a model there, that one goes ahead, with its own fallbacks: take it out. Where ${SUMMARIZER_DISABLED} in that file, no summarizer model in it is used until you take that key out or set it to false. With memory capture on, messages that waited for a model can go to it as well. Restart OpenCode or Pi after the change. OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run ${SETUP_FOR_OPENCODE} in a terminal.`;
     log.message(
         `Setup did not run: it asks its questions in a terminal, and standard input is none. Nothing was asked, written or registered. ${next}`,
     );

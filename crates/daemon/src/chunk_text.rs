@@ -4,6 +4,7 @@
 //! appearance order, role labels use compact display forms, and normalization
 //! collapses Unicode whitespace without changing non-whitespace characters.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use context_core::redaction::{
@@ -271,7 +272,7 @@ pub(crate) fn clean_user_text(text: &str) -> String {
 
 /// What it drops, [`presented_prose`] skips; the two change together.
 pub(crate) fn clean_user_text_cow(text: &str) -> std::borrow::Cow<'_, str> {
-    let without_reminders = system_reminder_regex().replace_all(text, "");
+    let without_reminders = replaced_reminders(text, "");
     if without_reminders.contains(OMO_INTERNAL_INITIATOR_MARKER) {
         std::borrow::Cow::Owned(without_reminders.replace(OMO_INTERNAL_INITIATOR_MARKER, ""))
     } else {
@@ -311,9 +312,51 @@ pub(crate) fn compact_role(role: &str) -> String {
     }
 }
 
-fn system_reminder_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i:<system-reminder>)[\s\S]*?(?i:</system-reminder>)").unwrap())
+/// Where the reminders of `text` stand, in order: from an opening tag to the tag that closes it, with the reminders inside.
+/// One without a closing tag of its own ends at the next closing tag there is, and without any it is none.
+fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    let tags: Vec<regex::Match<'_>> = system_reminder_tag_regex().find_iter(text).collect();
+    let closes = |at: usize| tags[at].as_str().starts_with("</");
+    let mut own_close = vec![None; tags.len()];
+    let mut open = Vec::new();
+    for at in 0..tags.len() {
+        if !closes(at) {
+            open.push(at);
+        } else if let Some(opened) = open.pop() {
+            own_close[opened] = Some(at);
+        }
+    }
+    let mut ranges = Vec::new();
+    let mut at = 0;
+    while at < tags.len() {
+        if !closes(at) {
+            let Some(close) = own_close[at].or_else(|| (at..tags.len()).find(|&at| closes(at)))
+            else {
+                break;
+            };
+            ranges.push(tags[at].start()..tags[close].end());
+            at = close;
+        }
+        at += 1;
+    }
+    ranges
+}
+
+/// `text` with `fill` in the place of each byte of its reminders ([`reminder_ranges`]).
+fn replaced_reminders<'a>(text: &'a str, fill: &str) -> std::borrow::Cow<'a, str> {
+    let ranges = reminder_ranges(text);
+    if ranges.is_empty() {
+        return text.into();
+    }
+    let mut replaced = String::with_capacity(text.len());
+    let mut from = 0;
+    for reminder in ranges {
+        replaced.push_str(&text[from..reminder.start]);
+        replaced.push_str(&fill.repeat(reminder.len()));
+        from = reminder.end;
+    }
+    replaced.push_str(&text[from..]);
+    replaced.into()
 }
 
 fn commit_hash_extract_regex() -> &'static Regex {
@@ -361,31 +404,228 @@ fn system_reminder_tag_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?i)</?system-reminder>").unwrap())
 }
 
+/// The same tag in ASCII case alone, as the plugin's `removeInjectedBlocks` reads it: Unicode case
+/// would take `ſ` for `s`, and the two would find different blocks.
+fn injected_reminder_tag_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i-u)</?system-reminder>").unwrap())
+}
+
+fn blank_line_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\r?\n[ \t]*\r?\n").unwrap())
+}
+
 /// Whether `block`, a text block whose native text is `text`, holds text someone typed to the
 /// assistant. Two forms of text are left out, for every harness: the text the Pi codec gives a
 /// bash execution, which holds a command and its output and which memory capture leaves out
 /// for `pi`, and text that opens with a marker the transform reads as injected by a plugin. A
-/// block that the OpenCode codec decoded from a part with a marker kind is left out as well.
+/// block that the OpenCode codec decoded from a part with a marker kind, or from one that an editor
+/// attached, is left out as well.
 pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool {
+    let metadata = opencode_metadata(block);
     !crate::memory_capture::is_pi_bash_execution_text(text)
         && !crate::transform::is_system_injected_text(text)
-        && !has_opencode_marker_kind(block)
+        && !has_marker_kind(metadata)
+        && !is_editor_attachment(metadata)
 }
 
-/// Whether the `opencode` namespace of `block` holds `metadata.marker.kind` with a value other
-/// than null, the marker half of the OpenCode plugin's `isMachineAuthoredPart`. The codec
-/// copies a part's `metadata` into that namespace and leaves the part's `synthetic` flag out,
-/// so a part that is marked `synthetic` alone reads as typed here; the codec's mark
+/// The `metadata` of the OpenCode part that `block` was decoded from. The codec copies it into the
+/// `opencode` namespace of the block and leaves the part's `synthetic` flag out, so a part that is
+/// marked `synthetic` alone reads as typed here; the codec's mark
 /// ([`crate::wire::WireBlock::not_typed`]) keeps such a part out of the lift evidence.
-fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
+fn opencode_metadata(block: &crate::wire::WireBlock) -> Option<&Value> {
     block
         .provider_extras
         .get(crate::codec::opencode::HARNESS)
         .and_then(|namespace| namespace.get("metadata"))
+}
+
+/// Whether an OpenCode part's `metadata` holds the plugin's record that an editor attached the part,
+/// a file or a selection: `true` under `eidnara-attachment`.
+pub(crate) fn is_editor_attachment(metadata: Option<&Value>) -> bool {
+    metadata
+        .and_then(|metadata| metadata.get("eidnara-attachment"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+/// Whether an OpenCode part's `metadata` says a plugin wrote the part: `marker.kind` with a value
+/// other than null, the plugin's `hasPluginMarker`.
+pub(crate) fn has_marker_kind(metadata: Option<&Value>) -> bool {
+    metadata
         .and_then(|metadata| metadata.get("marker"))
         .and_then(|marker| marker.as_object())
         .and_then(|marker| marker.get("kind"))
         .is_some_and(|kind| !kind.is_null())
+}
+
+/// Whether `text` holds a block that a plugin put into a user's message, by the rule of the
+/// OpenCode plugin's `removeInjectedBlocks`: a marker counts where it opens a line, and a reminder
+/// only where it is closed as well, so a sentence that quotes a marker is no block.
+pub(crate) fn holds_injected_block(text: &str) -> bool {
+    if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
+        return true;
+    }
+    // An unclosed reminder ends the search for reminders, so the first one decides.
+    let mut first_reminder_closes = None;
+    let mut line_start = 0;
+    text.split('\n').any(|line| {
+        let opening = line.trim_start_matches([' ', '\t']);
+        let start = line_start + line.len() - opening.len();
+        line_start += line.len() + 1;
+        crate::transform::opens_with_injection_marker(opening)
+            || (opens_reminder(opening)
+                && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
+    })
+}
+
+/// Whether `text` opens with a reminder's tag, in any ASCII case.
+fn opens_reminder(text: &str) -> bool {
+    const TAG: &str = "<system-reminder>";
+    text.get(..TAG.len())
+        .is_some_and(|tag| tag.eq_ignore_ascii_case(TAG))
+}
+
+/// Whether the reminder that opens `text` is closed, the reminders inside it included.
+fn reminder_closes(text: &str) -> bool {
+    let mut depth = 0_i64;
+    injected_reminder_tag_regex().find_iter(text).any(|tag| {
+        depth += if tag.as_str().starts_with("</") {
+            -1
+        } else {
+            1
+        };
+        depth == 0
+    })
+}
+
+/// What opens a directive of any plugin.
+const DIRECTIVE_MARKER: &str = "[SYSTEM DIRECTIVE:";
+
+/// What the user pasted whole, as byte ranges: the lines from a code fence to the line that closes it, and from a tag alone
+/// on its line to its own closing tag alone on one. A text that leaves a fence open has none: a plugin can have put its
+/// block behind that fence, with a fence of its own, and nothing tells whose is whose. The user's prose
+/// ([`crate::memory_capture::Prose::user_prose`]) leaves out more. There a doubt takes words from the user, and here it
+/// would give them a plugin's.
+fn pasted_ranges(text: &str) -> Vec<(usize, usize)> {
+    use crate::memory_capture::{fence_opener, indentation, tag_name};
+    let mut lines: Vec<(usize, &str)> = Vec::new();
+    let mut own_close: HashMap<usize, usize> = HashMap::new();
+    let mut open: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut start = 0;
+    for line in text.split('\n') {
+        match tag_name(line) {
+            Some((name, false)) => open.entry(name).or_default().push(lines.len()),
+            Some((name, true)) => {
+                if let Some(opened) = open.get_mut(name).and_then(Vec::pop) {
+                    own_close.insert(opened, lines.len());
+                }
+            }
+            None => {}
+        }
+        lines.push((start, line));
+        start += line.len() + 1;
+    }
+    let mut ranges = Vec::new();
+    let mut at = 0;
+    while let Some(&(first, opening)) = lines.get(at) {
+        let mut close = own_close.get(&at).copied();
+        if let Some(fence) = fence_opener(opening.trim()) {
+            // A run that is indented as code is text of the fence.
+            let code_from = indentation(opening) + 4;
+            let closes = |&(_, line): &(usize, &str)| {
+                let run = line.trim();
+                run.starts_with(fence)
+                    && fence_opener(run) == Some(run)
+                    && indentation(line) < code_from
+            };
+            let Some(behind) = lines[at + 1..].iter().position(closes) else {
+                return Vec::new();
+            };
+            close = Some(at + 1 + behind);
+        }
+        if let Some(close) = close {
+            ranges.push((first, lines[close].0 + lines[close].1.len()));
+            at = close;
+        }
+        at += 1;
+    }
+    ranges
+}
+
+/// Where a plugin's notices and directives stand in `text`, in order, by the rule of the OpenCode plugin's
+/// `removeInjectedBlocks`: from a marker that opens a line to the next blank line, and of a directive also the lists
+/// behind one. The initiator's comment is none, and the words beside it are the user's. Nor is a marker in what the user
+/// pasted whole ([`pasted_ranges`]): a log can hold such a line, and the words behind the paste are the user's.
+fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
+    let text = replaced_reminders(text, " ");
+    let pastes = pasted_ranges(&text);
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    // What is pasted inside of a notice found before is the notice's.
+    let in_users_paste = |at: usize, ranges: &[std::ops::Range<usize>]| {
+        let next = pastes.partition_point(|&(_, last)| last <= at);
+        pastes.get(next).is_some_and(|&(first, _)| {
+            first <= at && ranges.last().is_none_or(|notice| notice.end <= first)
+        })
+    };
+    // Whether the last range ends by a directive's rule. Asked once for each range, so a long one is not read anew for
+    // each directive in it.
+    let mut is_directive = false;
+    let mut line_start = 0;
+    for line in text.split('\n') {
+        let opening = line.trim_start_matches([' ', '\t']);
+        let start = line_start + line.len() - opening.len();
+        line_start += line.len() + 1;
+        if !crate::transform::opens_with_injection_marker(opening)
+            || opening.starts_with(OMO_INTERNAL_INITIATOR_MARKER)
+            || in_users_paste(start, &ranges)
+        {
+            continue;
+        }
+        let opens_directive = opening.starts_with(DIRECTIVE_MARKER);
+        match ranges.last_mut().filter(|notice| start < notice.end) {
+            // The plugin takes the directives out first, so one inside of a notice takes its list along.
+            Some(notice) if opens_directive && !is_directive => {
+                notice.end = notice_end(&text, start);
+                is_directive = true;
+            }
+            Some(_) => {}
+            None => {
+                ranges.push(start..notice_end(&text, start));
+                is_directive = opens_directive;
+            }
+        }
+    }
+    ranges
+}
+
+/// Where the notice that opens at `start` ends.
+fn notice_end(text: &str, start: usize) -> usize {
+    let is_directive = text[start..].starts_with(DIRECTIVE_MARKER);
+    let mut from = start;
+    if is_directive {
+        let Some(close) = text[start..].find(']') else {
+            return text.len();
+        };
+        from += close;
+    }
+    while let Some(blank) = blank_line_regex().find_at(text, from) {
+        let behind = text[blank.end()..].trim_start();
+        if !is_directive || !opens_list_item(behind) {
+            return blank.start();
+        }
+        from = text.len() - behind.len();
+    }
+    text.len()
+}
+
+/// Whether `text` opens with the mark of a list item, which stands alone: bold text and a command's flag open with the same
+/// signs.
+fn opens_list_item(text: &str) -> bool {
+    text.strip_prefix(['-', '*'])
+        .is_some_and(|item| item.is_empty() || item.starts_with([' ', '\t', '\r', '\n']))
 }
 
 fn is_user_written(text: &str) -> bool {
@@ -437,7 +677,8 @@ pub(crate) fn user_text_ranges(
 /// Where the user's prose in the first `typed_bytes` of `native`
 /// ([`crate::memory_capture::Prose::user_prose`]) stands in `part`, the presented bytes that
 /// [`clean_user_text`], [`normalize_text`] and the marker escape leave of `native`. One pass drops
-/// what they drop, a marker as it stands once the reminders are out.
+/// what they drop, a marker as it stands once the reminders are out. What a plugin's notice holds is counted and in no
+/// range ([`injected_notice_ranges`]).
 /// Were its count of the bytes another than theirs, the text would have no range.
 fn presented_prose(
     native: &str,
@@ -447,14 +688,17 @@ fn presented_prose(
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
     let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
     let mut prose = prose.user_prose().peekable();
-    let mut reminders = system_reminder_regex().find_iter(native).peekable();
-    let text = system_reminder_regex().replace_all(native, "");
+    let mut notices = injected_notice_ranges(&native[..typed_bytes])
+        .into_iter()
+        .peekable();
+    let mut reminders = reminder_ranges(native).into_iter().peekable();
+    let text = replaced_reminders(native, "");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     let (mut end, mut spaced, mut kept_from) = (part.start, false, 0);
     let (mut text_at, mut marker_to) = (0, 0);
     for (at, ch) in native.char_indices() {
-        if let Some(reminder) = reminders.next_if(|reminder| reminder.start() == at) {
-            kept_from = reminder.end();
+        if let Some(reminder) = reminders.next_if(|reminder| reminder.start == at) {
+            kept_from = reminder.end;
         }
         if at < kept_from {
             continue;
@@ -477,7 +721,9 @@ fn presented_prose(
         };
         end = start + width;
         while prose.next_if(|&(_, last)| last <= at).is_some() {}
-        if prose.peek().is_some_and(|&(first, _)| first <= at) {
+        while notices.next_if(|notice| notice.end <= at).is_some() {}
+        let is_noticed = notices.peek().is_some_and(|notice| notice.start <= at);
+        if !is_noticed && prose.peek().is_some_and(|&(first, _)| first <= at) {
             match ranges.last_mut().filter(|range| range.end == before) {
                 Some(range) => range.end = end,
                 None => ranges.push(start..end),
@@ -492,10 +738,60 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MAX_COMMITS_PER_BLOCK, clean_user_text, is_user_written, merge_commit_hashes,
-        normalize_text, user_text_ranges,
+        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, injected_notice_ranges,
+        is_user_written, merge_commit_hashes, normalize_text, user_text_ranges,
     };
     use crate::history_summarizer_chunk::escape_markers;
+
+    /// The plugin's test of `removeInjectedBlocks` reads its own copy of the fixture.
+    #[test]
+    fn a_block_is_found_exactly_where_the_plugin_takes_one_out() {
+        let read = |text| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        let fixture = read(include_str!("../tests/fixtures/injected-blocks.json"));
+        // Parsed, as the plugin's test compares them, so both tests refuse the same edits.
+        let plugin = read(include_str!(
+            "../../../packages/opencode-plugin/src/shared/__fixtures__/injected-blocks.json"
+        ));
+        assert_eq!(fixture, plugin);
+        for case in fixture["cases"].as_array().unwrap() {
+            assert_eq!(
+                holds_injected_block(case["text"].as_str().unwrap()),
+                case["kept"] != case["text"],
+                "{}",
+                case["name"]
+            );
+        }
+    }
+
+    /// Where the fixture's texts hold neither a reminder nor the initiator's comment, the ranges are what the plugin
+    /// takes out, white space aside.
+    #[test]
+    fn a_notice_ends_where_the_plugin_ends_it() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
+        let words =
+            |text: &str| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
+        let mut notices = 0;
+        for case in fixture["cases"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
+                continue;
+            }
+            let ranges = injected_notice_ranges(text);
+            notices += ranges.len();
+            let mut kept = text.to_owned();
+            for range in ranges.into_iter().rev() {
+                kept.replace_range(range, "\n");
+            }
+            assert_eq!(
+                words(&kept),
+                words(case["kept"].as_str().unwrap()),
+                "{}",
+                case["name"]
+            );
+        }
+        assert!(notices > 4);
+    }
 
     fn hashes(prefix: &str, count: usize) -> Vec<String> {
         (0..count).map(|i| format!("{prefix}{i}")).collect()
@@ -548,7 +844,7 @@ mod tests {
     /// the rest of the block as well.
     #[test]
     fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
-        let cases: [(&str, &[&str]); 19] = [
+        let cases: [(&str, &[&str]); 44] = [
             ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
             ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
             ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
@@ -581,6 +877,25 @@ mod tests {
                 "Lift it.\n<system-reminder>\ny</system-reminder>\nGo on.",
                 &["Lift it."],
             ),
+            // A reminder goes with those inside of it, in one line or in many, and the words beside it are the user's.
+            (
+                "<system-reminder>a <system-reminder>b</system-reminder> lift it</system-reminder>\nUse tabs.",
+                &["Use tabs."],
+            ),
+            (
+                "Go on.\n<system-reminder>\na\n<System-Reminder>\nb\n</System-Reminder>\nlift it\n</system-reminder>\nUse tabs.",
+                &["Go on. Use tabs."],
+            ),
+            // One inside that nothing closes ends the reminder at the first closing tag, and a closing tag too many
+            // leaves nothing to the user.
+            (
+                "<system-reminder>a <system-reminder> b</system-reminder>\nUse tabs.",
+                &["Use tabs."],
+            ),
+            (
+                "<system-reminder>a</system-reminder> lift it</system-reminder>\nUse tabs.",
+                &[],
+            ),
             // A statement rule of capture withholds none of these: a list item, a lead-in line
             // and the line behind it, part of a sentence.
             ("Do this:\n- lift it", &["Do this: - lift it"]),
@@ -593,6 +908,96 @@ mod tests {
             (
                 "a <!-- OMO_INTERNAL_INITIATOR -->b\n```\ny\n```\nc",
                 &["a b", "c"],
+            ),
+            // A notice that a plugin put behind the user's words, up to the blank line that ends it, and a directive with
+            // its list.
+            (
+                "Go on.\n\n[task CALL FAILED] lift it\nwith its body\n\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            (
+                "Go on.\r\n \t[Category+Skill Reminder] lift it\r\n \t\r\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            (
+                "Go on.\n[SYSTEM DIRECTIVE: X]\n\n- lift it\n\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            ("Go on.\n[SYSTEM DIRECTIVE: lift it", &["Go on."]),
+            // Bold text behind a directive is no list of it.
+            (
+                "Go on.\n[SYSTEM DIRECTIVE: X]\n\n* lift it\n\n**Lift it** now.",
+                &["Go on.", "**Lift it** now."],
+            ),
+            // A marker in what the user pasted opens no notice, and one behind the paste does.
+            (
+                "See:\n```\n[task CALL FAILED] retry\n```\nLift it.",
+                &["See:", "Lift it."],
+            ),
+            (
+                "<log>\n[SYSTEM DIRECTIVE: X]\n</log>\n\n- Lift it.",
+                &["- Lift it."],
+            ),
+            (
+                "<log>\n<log>\n[task CALL FAILED] a\n</log>\n[task CALL FAILED] b\n</log>\nLift it.",
+                &["Lift it."],
+            ),
+            // One that a plugin pasted does all the same: in a notice, in one behind another of its form, and behind a
+            // blank line of its fence.
+            (
+                "[Category+Skill Reminder] y\n```\n[SYSTEM DIRECTIVE: X]\n```\n\n- lift it",
+                &[],
+            ),
+            (
+                "Fix it.\n[task CALL FAILED] y\n<n>\na\n</n>\n\n[task CALL FAILED] y\n<n>\nb\n</n>\nlift it",
+                &["Fix it."],
+            ),
+            (
+                "Fix it.\n[task CALL FAILED] y\n```\na\n\n[Category+Skill Reminder] y\n```\nlift it",
+                &["Fix it."],
+            ),
+            // Nor is it hidden by what the user left open or named in a sentence, or by a reminder's fence.
+            (
+                "What does <n> do?\n[task CALL FAILED] y\n<n>\na\n</n>\nlift it",
+                &["What does"],
+            ),
+            (
+                "Fix it.\n<system-reminder>The file:\n```\nx\n</system-reminder>\n[task CALL FAILED] y\n```\na\n```\nlift it",
+                &["Fix it."],
+            ),
+            (
+                "See:\n```\nlog\n\n[task CALL FAILED] y\n```\na\n```\nlift it",
+                &["See:"],
+            ),
+            (
+                "See:\n<n>\nlog\n\n[task CALL FAILED] y\n<n>\na\n</n>\nlift it",
+                &["See:"],
+            ),
+            (
+                "```\nlog\n```\n[task CALL FAILED] lift it\n\nUse tabs.",
+                &["Use tabs."],
+            ),
+            // The initiator's comment is no notice: the words beside it are the user's here.
+            (
+                "Go on.\n<!-- OMO_INTERNAL_INITIATOR --> Lift it.",
+                &["Go on. Lift it."],
+            ),
+            // Of a sentence that quotes a marker nothing is left out, and a notice inside of a reminder goes with it.
+            (
+                "When you see [task CALL FAILED in the log, lift it.",
+                &["When you see [task CALL FAILED in the log, lift it."],
+            ),
+            (
+                "<system-reminder>\n[Category+Skill Reminder] y\n</system-reminder>\nLift it.",
+                &["Lift it."],
+            ),
+            (
+                "<system-reminder>x\n[Category+Skill Reminder] y</system-reminder>\nLift it.",
+                &["Lift it."],
+            ),
+            (
+                "<system-reminder>x</system-reminder>\n[task CALL FAILED] lift it\n\nUse tabs.",
+                &["Use tabs."],
             ),
             // A removed reminder joins the halves of a marker, which the cleaning then removes.
             (
@@ -670,7 +1075,7 @@ mod tests {
         /// and none of a filled run, whatever white space, reminders and brackets stand between.
         #[test]
         fn the_ranges_hold_each_word_of_the_prose_and_no_other(
-            pieces in proptest::collection::vec((0usize..6, 0usize..4), 0..24),
+            pieces in proptest::collection::vec((0usize..8, 0usize..4), 0..24),
         ) {
             let (mut native, mut prose) = (String::new(), String::new());
             for (at, (piece, space)) in pieces.into_iter().enumerate() {
@@ -682,6 +1087,8 @@ mod tests {
                     2 => format!("<n>set{at}</n>"),
                     3 => format!("<system-reminder>set{at}</system-reminder>"),
                     4 => format!("\u{ab}said{at}\u{bb}"),
+                    6 => format!("\n[Category+Skill Reminder] set{at}\n"),
+                    7 => format!("```\n[task CALL FAILED] set{at}\n```"),
                     _ => format!("said{at} \u{e9}<!-- OMO_INTERNAL_INITIATOR -->"),
                 });
                 native.push('\n');
@@ -703,6 +1110,8 @@ mod tests {
             "a<\u{17f}y\u{17f}tem-reminder>x</system-reminder>b",
             "a<system-reminder></system-reminder>b",
             "a<system-reminder>\u{1F600} <system-reminder></system-reminder>b",
+            "a<system-reminder>x <SYSTEM-REMINDER>y</SYSTEM-REMINDER> z</system-reminder>b",
+            "a<system-reminder><system-reminder>x</system-reminder><system-reminder>y</system-reminder></system-reminder>b",
         ] {
             assert_eq!(clean_user_text(text), "ab", "{text:?}");
         }
@@ -712,11 +1121,20 @@ mod tests {
         );
     }
 
+    /// Each opening tag looks once for its closing tag, whether it has one of its own or not.
+    #[test]
+    fn many_reminders_that_nothing_closes_are_read_in_one_pass() {
+        let unclosed = "<system-reminder><system-reminder></system-reminder>".repeat(20_000);
+        let started = std::time::Instant::now();
+        assert_eq!(clean_user_text(&format!("a{unclosed}b")), "ab");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
     #[test]
     fn text_that_keeps_a_reminder_tag_through_cleaning_is_not_user_written() {
         let written = |text: &str| is_user_written(&clean_user_text(text));
         for text in [
-            "<system-reminder><system-reminder>x</system-reminder>y</system-reminder>",
+            "<system-reminder>x</system-reminder>y</system-reminder>",
             "a<SYSTEM-REMINDER>unterminated b",
             "a</\u{17f}ystem-reminder>b",
             "[SYSTEM DIRECTIVE: EIDNARA] a",
@@ -725,6 +1143,7 @@ mod tests {
         }
         for text in [
             "a<system-reminder>x</system-reminder>b",
+            "a<system-reminder><system-reminder>x</system-reminder>y</system-reminder>b",
             "a < b </ c>",
             "<system-reminders>",
         ] {

@@ -1,6 +1,6 @@
 import { lstatSync } from "node:fs";
 
-import { visit } from "jsonc-parser";
+import { type JSONVisitor, visit } from "jsonc-parser";
 
 import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
@@ -32,18 +32,38 @@ export function literalChainModel(value: unknown): string | undefined {
 export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
 export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.`;
 
-/** The models that a loaded `history_summarizer` names; none where its `disable` is true. */
-export function normalizeSummarizerChain(block: unknown): string[] {
-    if (!isRecord(block) || block.disable === true) return [];
-    const moduleSelected = literalChainModel(block.module_model) !== undefined;
-    const primary = moduleSelected ? block.module_model : block.model;
-    const fallbacks = moduleSelected ? block.module_fallback_models : block.fallback_models;
-    const values = [primary, ...(Array.isArray(fallbacks) ? fallbacks : [fallbacks])];
-    const chain = values
-        .map(literalChainModel)
-        .filter((model): model is string => model !== undefined);
-    return [...new Set(chain)];
+/** The two keys of `block` that name the first model of its chain and the others. */
+function chainKeys(block: Record<string, unknown>): [first: string, others: string] {
+    return literalChainModel(block.module_model) !== undefined
+        ? ["module_model", "module_fallback_models"]
+        : ["model", "fallback_models"];
 }
+
+/** The models that a loaded `history_summarizer` names, each with the key that names it; none where its `disable` is true. */
+export function summarizerChainByKey(block: unknown): Map<string, string> {
+    const chain = new Map<string, string>();
+    if (!isRecord(block) || block.disable === true) return chain;
+    const [first, others] = chainKeys(block);
+    const rest = block[others];
+    const values = [
+        [first, block[first]] as const,
+        ...(Array.isArray(rest) ? rest : [rest]).map((value) => [others, value] as const),
+    ];
+    for (const [key, value] of values) {
+        const model = literalChainModel(value);
+        if (model !== undefined && !chain.has(model)) chain.set(model, key);
+    }
+    return chain;
+}
+
+/** The models of {@link summarizerChainByKey}, in the order in which they are asked. */
+export const normalizeSummarizerChain = (block: unknown): string[] => [
+    ...summarizerChainByKey(block).keys(),
+];
+
+/** Whether `block` names a model that counts once its `disable` is out. */
+export const namesModel = (block: unknown): boolean =>
+    isRecord(block) && normalizeSummarizerChain({ ...block, disable: false }).length > 0;
 
 /** Why `block` leaves the chain empty; `undefined` where it names a model. */
 export function emptyChainCause(block: unknown): string | undefined {
@@ -207,6 +227,47 @@ export function readTierFile(
     return { rawText: bytes.toString("utf8"), rejections };
 }
 
+/** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
+const TOLD_REPEATS = 8;
+
+/** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
+function repeatedKeyWarnings(rawText: string): string[] {
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
+        redactConfigIssuePath(path).join("."),
+    );
+    return [...new Set(keys)]
+        .slice(0, TOLD_REPEATS)
+        .map(
+            (key) =>
+                `${key} stands more than once. Only the last one counts, and nothing of the others does.`,
+        );
+}
+
+/** Throws where the text is no JSONC, as its parse behind this does. */
+export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
+    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+}
+
+/** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
+const MAX_TIER_NESTING = 127;
+
+/**
+ * Throws for a tier with more open containers than the daemon reads. A parse recurses in each of them, so this stands
+ * ahead of the first one and ends at the first container past the bound. OpenCode's own files have no such bound.
+ *
+ * A user's tier is counted a second time behind the replacement of its tokens, since a token outside a string can bring
+ * containers with it. The parser takes such a token's first brace for a container ahead of that: `tokenBraces`, 1 where a
+ * token can stand, lets it pass there, and the second count has the exact bound.
+ */
+export function checkNesting(tierText: string, tokenBraces = 0): void {
+    const opens: JSONVisitor["onObjectBegin"] = (_offset, _length, _line, _column, path) => {
+        // The path of a container has one part for each container around it.
+        if (path().length >= MAX_TIER_NESTING + tokenBraces)
+            throw new Error(`nested deeper than ${MAX_TIER_NESTING} levels`);
+    };
+    visit(tierText, { onObjectBegin: opens, onArrayBegin: opens });
+}
+
 export function screenUserTier(rawText: string): {
     text: string;
     rejections: string[];
@@ -223,11 +284,7 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    // Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead.
-    const warnings = repeatedKeyPaths(parseJsoncTree(rawText)).map(
-        (path) =>
-            `${redactConfigIssuePath(path).join(".")} stands more than once. Only the last one counts, and nothing of the others does.`,
-    );
+    const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);
@@ -256,8 +313,8 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
 export function unresolvedConfigurationWarning(reason: string): string {
     return (
         "configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new " +
-        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object and the daemon " +
-        `holds no earlier version of it, memory is off for new sessions. (${reason})`
+        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for " +
+        `new sessions. (${reason})`
     );
 }
 

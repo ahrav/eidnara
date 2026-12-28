@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
-import { NO_KEY, OTHER_LIBRARY } from "./moved-address";
+import { NO_KEY, NOT_TOLD, OTHER_LIBRARY } from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -107,7 +107,7 @@ describe("summarizerNotice", () => {
 
     it("names the access to a model beside its name where the call was refused", () => {
         expect(text("OpenCode", ["amazon-bedrock/a", "refused"])).toContain(
-            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it.",
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit.",
         );
     });
 
@@ -128,11 +128,12 @@ describe("summarizerNotice", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
         // A session of the release brings a daemon that runs its copy.
         expect(harness).toEndWith(
-            "It can lack a verified copy of Pi. Install the release of Pi that Eidnara's README names, and open Pi again.",
+            "It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by " +
+                "itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.",
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
-            "Choose a model of one of these with `eidnara setup`.",
+            "Choose a model of one of these with `eidnara setup`. If history_summarizer.fallback_models names this one, take it out of there by hand.",
         );
     });
 
@@ -213,6 +214,31 @@ describe("summarizerNotice", () => {
         expect(pi).not.toContain("/compact");
         expect(pi).toEndWith("names again where it was started, with the same variable.");
         expect(summarizerNotice({}, "OpenCode")).toBeUndefined();
+    });
+
+    it("says of a daemon that has not told its address that it has not, and names no address of the user's", () => {
+        const status = {
+            model_failures: [{ model: "amazon-bedrock/a", cause: "credential_missing" }],
+        };
+        const of = (isNamedDaemon: boolean) =>
+            summarizerNotice(
+                status,
+                "Pi",
+                undefined,
+                { "amazon-bedrock": NOT_TOLD },
+                isNamedDaemon,
+            );
+        expect(of(false)?.text).toBe(
+            "The last try to summarize this session failed. Eidnara's daemon has not said yet at which address it calls " +
+                "amazon-bedrock, so it does not call `amazon-bedrock/a` for this session. Eidnara asks it again with each " +
+                "request. If this stays, close every harness, run `eidnara daemon stop`, and start again.",
+        );
+        expect(of(false)?.short).toBe(
+            "Last summary failed: the daemon has not said yet where it calls amazon-bedrock/a",
+        );
+        expect(of(true)?.text).toEndWith(
+            "If this stays, start the daemon that your host.connection_file names again where it was started.",
+        );
     });
 
     it("names each model of the chain and says a shared step once", () => {

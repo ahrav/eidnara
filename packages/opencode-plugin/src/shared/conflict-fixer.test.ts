@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { parse as parseJsonc } from "comment-json";
 import { type ConflictResult, detectConflicts } from "./conflict-detector";
 import { fixConflicts } from "./conflict-fixer";
+import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 
 const noOmoConflicts = {
     omoPreemptiveCompaction: false,
@@ -73,9 +74,11 @@ describe("fixConflicts", () => {
             OPENCODE_DISABLE_PROJECT_CONFIG: process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        delete process.env.OPENCODE_CONFIG_DIR;
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
+        // On Windows the variable does not lead to it, and no test may write to the developer's own files.
+        expect(getOpenCodeConfigPaths({ binary: "opencode" }).configDir).toBe(userConfigDir);
         delete process.env.OPENCODE_CONFIG;
         delete process.env.OPENCODE_CONFIG_CONTENT;
         delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -385,10 +388,58 @@ describe("fixConflicts", () => {
                 }),
             );
 
-            expect(actions).toEqual(["Disabled auto-compaction", "Disabled prune"]);
+            // No layer sets `prune`, and OpenCode's default is off.
+            expect(actions).toEqual(["Disabled auto-compaction"]);
             expect(JSON.parse(readFileSync(projectPath, "utf-8"))).toEqual({
-                compaction: { auto: false, prune: false },
+                compaction: { auto: false },
                 theme: "dark",
+            });
+        });
+
+        // Rejects a block of both keys in the variable's file, where `prune` would stand over every project's from then on.
+        it("writes into a file without a compaction block the key alone that it was chosen for", () => {
+            const named = join(root, "named");
+            mkdirSync(named);
+            process.env.OPENCODE_CONFIG_DIR = named;
+            const address = { provider: { local: { options: { baseURL: "http://127.0.0.1:9" } } } };
+            writeFileSync(join(named, "opencode.json"), JSON.stringify(address));
+            const projectPath = join(projectDir, "opencode.json");
+            writeFileSync(projectPath, JSON.stringify({ compaction: { prune: true } }));
+
+            const actions = fixConflicts(
+                projectDir,
+                eidnaraRepair({ ...compactionConflict, compactionPrune: true }),
+            );
+
+            expect(actions).toEqual(["Disabled auto-compaction", "Disabled prune"]);
+            expect(JSON.parse(readFileSync(join(named, "opencode.json"), "utf-8"))).toEqual({
+                ...address,
+                compaction: { auto: false },
+            });
+            expect(JSON.parse(readFileSync(projectPath, "utf-8"))).toEqual({
+                compaction: { prune: false },
+            });
+
+            // Another project's own word on `prune` still counts beside the variable's file.
+            const other = join(root, "other");
+            mkdirSync(other);
+            writeFileSync(join(other, "opencode.json"), '{"compaction":{"prune":true}}');
+            expect(detectConflicts(other).nativeCompaction).toEqual({ auto: false, prune: true });
+
+            // A file that the editor refuses keeps its key, and no other file gets it or is said to have it.
+            const refused = '{"compaction":{"prune":true},"compaction":{"prune":true}}';
+            writeFileSync(projectPath, refused);
+            writeFileSync(join(named, "opencode.json"), JSON.stringify(address));
+            expect(
+                fixConflicts(
+                    projectDir,
+                    eidnaraRepair({ ...compactionConflict, compactionPrune: true }),
+                ),
+            ).toEqual(["Disabled auto-compaction"]);
+            expect(readFileSync(projectPath, "utf-8")).toBe(refused);
+            expect(JSON.parse(readFileSync(join(named, "opencode.json"), "utf-8"))).toEqual({
+                ...address,
+                compaction: { auto: false },
             });
         });
 

@@ -100,13 +100,13 @@ export interface EventHandlerDeps {
 export const REFUSED_FOR_LENGTH_NOTICE =
     "The model refused this request as too long. Your message is still in the session, so send a short one, " +
     'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
-    "that does not help, start a new session.";
+    "that does not help, /eidnara-status says whether summaries fail here, and why. Or start a new session.";
 
 /** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
 export const REFUSED_ELSEWHERE_NOTICE =
     "The model refused a request as too long. Your message is still in that session, so send a short one " +
     'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
-    "try. If that does not help, start a new session.";
+    "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.";
 
 /** Both again where the daemon can make no summary for the session. OpenCode's own makes room at once. */
 export const REFUSED_UNFOLDED_NOTICE =
@@ -295,6 +295,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             const now = Date.now();
             // An update to a row the work-metrics carry has already folded invalidates the carry.
             if (info.messageID) clearWorkMetricsCarryIfFolded(info.sessionID, info.messageID);
+            // A summary measures OpenCode's own call. Its compaction can still fail, and the conversation then goes on from the response ahead of it.
+            if (info.summary) return;
             const usageTokens = [
                 info.tokens?.input,
                 info.tokens?.cache?.read,

@@ -96,8 +96,6 @@ describe("createToolRegistry — registered tool set", () => {
                 "objectId",
                 "objectIds",
                 "reason",
-                "after",
-                "limit",
             ],
         };
 
@@ -111,6 +109,91 @@ describe("createToolRegistry — registered tool set", () => {
             expect(jsonSchema.properties).not.toHaveProperty("reduced");
             expect(jsonSchema.properties).not.toHaveProperty("summary");
         }
+    });
+});
+
+describe("createToolRegistry — memory off", () => {
+    it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
+        const own = ` in your own file ${user.shownPath}`;
+        const repo = ` in the project's file ${project.shownPath}`;
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        const context = { sessionID: "ses-off", directory: "/repo", callID: "call-off" } as never;
+        for (const [memoryOffSources, cause] of [
+            [[user], own],
+            [[project], repo],
+            [[user, project], `${own} and${repo}`],
+            [undefined, ""],
+        ] as const) {
+            const registry = buildRegistry({ memory, memoryOffSources });
+            for (const answer of [
+                await registry.eidnara_search?.execute({ query: "clippy" }, context),
+                await registry.eidnara_memory?.execute(
+                    { action: "get", objectIds: ["mem_a"] },
+                    context,
+                ),
+            ]) {
+                expect(answer).toStartWith(
+                    `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,
+                );
+            }
+        }
+    });
+});
+
+describe("createToolRegistry — eidnara_memory's candidates", () => {
+    /** What a provider gets of the tool: its description, and each parameter by its name. */
+    const surface = (config: Partial<EidnaraPluginConfig>) => {
+        const tools = buildRegistry(config);
+        const description = tools.eidnara_memory?.description;
+        const properties = providerParameters(tools.eidnara_memory as ToolDefinition);
+        return { text: JSON.stringify([description, properties]), description, properties };
+    };
+
+    it("stand in the description and the schema where the loaded configuration turns on their switch or the reviewer, and nowhere else", () => {
+        for (const config of [
+            {},
+            { contradiction_candidates: { enabled: false }, memory_reviewer: { enabled: false } },
+        ]) {
+            const { text, properties } = surface(config as Partial<EidnaraPluginConfig>);
+            expect(text).not.toContain("candidates");
+            expect(properties).not.toHaveProperty("after");
+            expect(properties).not.toHaveProperty("limit");
+        }
+        const on = surface({ contradiction_candidates: { enabled: true } });
+        // An enabled reviewer turns them on in the daemon, whatever their own key says.
+        const reviewed = {
+            contradiction_candidates: { enabled: false },
+            memory_reviewer: { enabled: true },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(reviewed)).toEqual(on);
+        const withoutMemory = {
+            contradiction_candidates: { enabled: true },
+            memory: { enabled: false },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(withoutMemory)).toEqual(on);
+        // The words that the golden held while every session had the action.
+        expect(on.description).toBe(
+            `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
+        );
+        expect(on.properties).toMatchObject({
+            objectId: { description: "Object id for revise/archive/candidates" },
+            action: {
+                description: "create, get, revise, archive, merge, or candidates",
+                enum: ["create", "get", "revise", "archive", "merge", "candidates"],
+            },
+        });
+        expect(on.properties.after).toEqual({
+            description: "The next cursor of a prior candidates page",
+            anyOf: [{ type: "string" }, { type: "null" }],
+        });
+        expect(on.properties.limit).toEqual({
+            description: "candidates page size, 1 to 64",
+            type: "integer",
+            minimum: 1,
+            maximum: 64,
+        });
     });
 });
 

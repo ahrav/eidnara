@@ -1214,7 +1214,7 @@ async fn a_folded_session_gets_no_new_summary_that_the_users_file_does_not_allow
         std::fs::create_dir(file.parent().unwrap()).unwrap();
         std::fs::write(&file, document).unwrap();
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
-        let base = home.path().to_str().map(str::to_owned);
+        let base = Some(home.path().as_os_str().to_owned());
         core.summary_consent = crate::memory_capture::UserConsent::of_user_file(
             move || (base.clone(), None),
             &core.capture_switch,

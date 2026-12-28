@@ -301,6 +301,14 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
     return isRecord(diagnostics) ? diagnostics.no_fire === "native_authority" : undefined;
 }
 
+/** By `no_fire`, what the user's own file says where it lets no new summary be made, for as long as it stands so. */
+const FILE_LETS_NONE: ReadonlySet<unknown> = new Set([
+    "no_models",
+    "eidnara_off",
+    "compaction_off",
+    "config_unread",
+]);
+
 /**
  * Why the daemon composed no project-memory block, where it did not serve its Kernel store and the user is told. The
  * answer does not tell an open that failed from one read of an open store that failed: both can be
@@ -402,6 +410,8 @@ export interface TransformSessionState {
     boundary: TransformBoundary | null | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
+    /** Whether the user's own file kept the daemon from a new summary at the latest transformed response. */
+    isUnfoldedByFile?: boolean;
     /** The latest requests, the oldest first: also those that brought no answer. */
     requests: SentRequest[];
     /** The boundary that a wait for a summary ran out at. No request waits there again. */
@@ -1061,6 +1071,8 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
+          /** The output has a block of project memory, so the Kernel store was read for this session. */
+          readonly hasProjectMemory?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -2591,6 +2603,7 @@ export function createTransformSessionClient(
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
+            state.isUnfoldedByFile = FILE_LETS_NONE.has(summarizer?.no_fire);
             // The recipe can keep host objects. Plain reads for history and counts need a fresh
             // capture check after the daemon's await, not just the final publication guard.
             recheckCapture("apply");
@@ -2874,11 +2887,15 @@ export function createTransformSessionClient(
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
+                const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
+                    ...(isRecord(memory) && memory.kind === "canonical"
+                        ? { hasProjectMemory: true as const }
+                        : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),

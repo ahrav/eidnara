@@ -1,9 +1,11 @@
 /// <reference types="bun-types" />
 
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ConfigAdmission } from "../config/fold-authority";
+import type { MemoryOffSource } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -16,15 +18,21 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
-import { unavailable } from "../shared/kernel-client";
+import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
+import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
-import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
+import {
+    formatMemoryCount,
+    formatMemoryStatus,
+    type SidebarSnapshot,
+    type StatusDetail,
+} from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
-import { checkoutTree } from "../testing/checkout-tree";
+import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -62,6 +70,8 @@ const DAEMON_STATUS: RustSessionStatus = {
     },
 };
 
+const ADMITTED = { status: "admitted" } as const;
+
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
     configOverrides: Record<string, unknown> = {},
@@ -72,6 +82,8 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
+    admission: ConfigAdmission = ADMITTED,
+    memoryOffSources?: readonly MemoryOffSource[],
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -93,10 +105,14 @@ function register(
     };
     registerRpcHandlers(server, {
         directory,
-        config: EidnaraConfigSchema.parse({
-            host: { connection_file: MISSING_CONNECTION_FILE },
-            ...configOverrides,
-        }),
+        config: {
+            ...EidnaraConfigSchema.parse({
+                host: { connection_file: MISSING_CONNECTION_FILE },
+                ...configOverrides,
+            }),
+            memoryOffSources,
+        },
+        admission,
         client: naming(named),
         liveSessionState,
         rustModeModuleClient,
@@ -251,16 +267,59 @@ describe("registerRpcHandlers", () => {
     });
 
     test("status-detail carries the memory notice with no summarizer chain, and none under a chain", async () => {
-        for (const [chain, notice] of [
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const [chain, notice, admission] of [
             [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            [{}, SETTINGS_REFUSED_NOTICE, refused],
             [{ history_summarizer: { model: "provider/summarizer" } }, undefined],
         ] as const) {
-            const { handlers } = register(chain, DAEMON_STATUS);
+            const none = [undefined, undefined, undefined, undefined, undefined] as const;
+            const { handlers } = register(chain, DAEMON_STATUS, ...none, admission);
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-memory-notice",
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toBe(notice);
             expect(detail.awsCredentials).toBeDefined();
+        }
+    });
+
+    test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.standingNotices.set("ses-stands", "Its requests go out without memory.");
+        const { handlers } = register({}, DAEMON_STATUS, liveSessionState);
+        const noticeOf = async (sessionId: string) =>
+            ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                .memoryNotice;
+        expect(await noticeOf("ses-stands")).toBe(
+            `Its requests go out without memory. ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+        );
+        expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
+    });
+
+    // The daemon that cannot read the file either says that capture is off, and a user has to hear why.
+    test("status-detail says that memory is off since a settings file cannot be read, and not for a switch that somebody wrote", async () => {
+        const capture = "Automatic capture is off";
+        for (const [unread, said] of [
+            [true, "Memory is off (Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara"],
+            [undefined, capture],
+        ] as const) {
+            const source = { tier: "user" as const, shownPath: "/u/eidnara.jsonc", unread };
+            const { handlers } = register(
+                { memory: { enabled: false } },
+                { ...DAEMON_STATUS, capture: "off" },
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                [source],
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-memory-off",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toStartWith(said);
+            expect(detail.memoryNotice).toContain(capture);
         }
     });
 
@@ -638,6 +697,7 @@ describe("registerRpcHandlers", () => {
         const roots: string[] = [];
         registerRpcHandlers(server, {
             directory: rootA,
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -706,6 +766,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -759,6 +820,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -790,6 +852,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -874,6 +937,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -980,6 +1044,7 @@ describe("registerRpcHandlers", () => {
             } as unknown as EidnaraRpcServer;
             registerRpcHandlers(server, {
                 directory: process.cwd(),
+                admission: ADMITTED,
                 config: EidnaraConfigSchema.parse({
                     host: { connection_file: MISSING_CONNECTION_FILE },
                     ...configOverrides,
@@ -1375,6 +1440,31 @@ describe("buildSidebarSnapshot — daemon status", () => {
 });
 
 describe("buildSidebarSnapshot — kernel memory", () => {
+    test("counts a memory for the search alone where the user's file begins no session with any", () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: `mem_${"d".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One memory.",
+            labeled: false,
+        });
+        const read = kernel.snapshot("explicit_search");
+        for (const [enabled, shown] of [
+            [true, "1"],
+            [false, "1 by search alone"],
+        ] as const) {
+            const config = { memory: { auto_inject: { enabled } } };
+            const shownOf = buildSidebarSnapshot(
+                "ses-begins",
+                process.cwd(),
+                undefined,
+                read,
+                config,
+            );
+            expect(formatMemoryStatus(shownOf)).toBe(shown);
+        }
+    });
+
     test("reports the kernel's row count, state, and truncation", () => {
         const kernel = new FakeKernel();
         seedMemories(kernel);
@@ -1396,7 +1486,6 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         expect(snapshot.memoryState).toBe("available");
         expect(snapshot.memoryTruncated).toBeUndefined();
         expect(formatMemoryCount(snapshot)).toBe("2");
-
         kernel.readTruncated = true;
         const truncated = buildSidebarSnapshot(
             "ses-truncated",
@@ -1428,6 +1517,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                     object_id: `mem_${id.repeat(32)}`,
                     decision_kind: "PROJECT_RULES",
                     summary: `Rule ${id}.`,
+                    labeled: false,
                 });
             }
         }
@@ -1473,6 +1563,65 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             }
         } finally {
             call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("the status says when a young checkout with a memory for the block was made, for a session of one root, and the sidebar never does", async () => {
+        const tree = checkoutTree();
+        const kernel = kernelsOf(tree).get(tree.first);
+        if (!kernel) throw new Error("no kernel of the first checkout");
+        const counted = kernel.snapshot("explicit_search");
+        const detailOf = (directory: string, memory: KernelMemorySnapshot) =>
+            buildStatusDetail("ses-young", directory, undefined, undefined, undefined, memory);
+        const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) =>
+            detailOf(directory, { ...memory, projectRoot: root }).checkoutNotice;
+        try {
+            const today = youngCheckoutSentence("today");
+            expect(noticeOf(tree.first, counted)).toBe(today);
+            expect(noticeOf(tree.linked, counted, tree.linked)).toBe(today);
+            setSystemTime(Date.now() + 2 * 86_400_000);
+            expect(noticeOf(tree.first, counted)).toBe(youngCheckoutSentence("2d ago"));
+            setSystemTime();
+            // A read also returns rows that are no memory, such as the files a session named.
+            const files = counted.rows.map((row) => ({
+                ...row,
+                object: { ...row.object, domain_id: "named-files" },
+            }));
+            expect(noticeOf(tree.first, { ...counted, rows: files })).toBeUndefined();
+            for (const directory of [tree.below, tree.linked]) {
+                expect(noticeOf(directory, counted)).toBeUndefined();
+            }
+            // OpenCode has not named the directory of this session, so its block can have a root of its own.
+            expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
+            // A snapshot that does not say which root its rows were read under dates no checkout.
+            expect(detailOf(tree.first, counted).checkoutNotice).toBeUndefined();
+
+            const read = { ...counted, projectRoot: tree.first };
+            const reads = (run: () => unknown) => gitEntryReads(spyOn, tree.first, run);
+            expect(await reads(() => detailOf(tree.first, read))).toBe(1);
+            expect(await reads(() => detailOf(tree.first, { ...read, rows: files }))).toBe(0);
+            const sidebar = () => buildSidebarSnapshot("ses-young", tree.first, undefined, read);
+            expect(await reads(sidebar)).toBe(0);
+            expect(sidebar()).not.toHaveProperty("checkoutNotice");
+
+            for (const [id, left] of [
+                ["a", today],
+                ["b", undefined],
+            ] as const) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                    labeled: false,
+                    disposition: "stale",
+                });
+                const marked = { ...kernel.snapshot("explicit_search"), projectRoot: tree.first };
+                expect(detailOf(tree.first, marked)).toMatchObject({ memoryCount: 2 });
+                expect(detailOf(tree.first, marked).checkoutNotice).toBe(left);
+            }
+        } finally {
+            setSystemTime();
             tree.remove();
         }
     });

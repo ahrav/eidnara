@@ -56,6 +56,9 @@ const MEMO_ENTRY_OVERHEAD_BYTES: usize = 192;
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
     MAX_RETAINED_WINDOW_BYTES as u64 + MEMO_BUDGET_BYTES as u64;
 
+/// How far back the user can have written an answer to OpenCode's `question` tool, or a comment on a line, that a pass still takes: as far as the plugin offers one. The window of a session that goes on can hold older ones, of a time when no release read them.
+const MAX_ANSWER_OR_COMMENT_AGE_MS: i64 = 48 * 60 * 60 * 1_000;
+
 /// The domain every captured descriptor belongs to; one lineage lives in one domain.
 const CAPTURE_DOMAIN_ID: &str = "harness-capture";
 const PRODUCER: &str = "eidnara-daemon/source-capture";
@@ -1384,7 +1387,7 @@ impl CaptureJob {
             .map_or(wait, |deadline| deadline.min(wait))
     }
 
-    /// Every unit of the window, in record order, with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
+    /// Every unit of the window, in record order, but for answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
         let mut refused = 0;
@@ -1395,10 +1398,13 @@ impl CaptureJob {
             top_ups: Vec::new(),
         };
         let mut stopped = false;
+        let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
             let adapted = match self.slot.session.harness {
-                Harness::OpenCode => opencode_units_within(&self.slot.session, record, admit),
+                Harness::OpenCode => {
+                    opencode_units_within(&self.slot.session, record, oldest, admit)
+                }
                 Harness::Pi => pi_units_within(&self.slot.session, record, admit),
             };
             match adapted {

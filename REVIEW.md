@@ -102,6 +102,13 @@ Do not turn a PR review into a repository-wide redesign.
   rule pass while the user's rules stop arriving: #1526 landed in #1531 with its tests
   green. In the replay that #1725 reports, 1,677 of all 2,788 conventions reached a
   session on the build before #1531, and 719 on it.
+- A change that can move where a user's text is sent names the place before and after an
+  update alone, with every setting as the user left it. An update sends nobody's text to a
+  place where it did not go before without an act of the user. Walk each fallback, retry,
+  and default as a user with a gateway, with a second account, and with another region, and
+  name the test that holds the text back. A second model in the user's list, a notice that
+  suggests another provider, and a page of a release each sent text past a gateway in a
+  draft of 27 December 2026.
 - Request the smallest test that distinguishes the bug from correct behavior.
   Do not demand a framework, one test per input, or coverage for its own sake.
 - Suggest test deletion only when a named surviving test covers the same inputs,

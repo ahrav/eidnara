@@ -812,6 +812,37 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
     assert_eq!(write(&handler, record), 1);
 }
 
+/// A `session.delete` that is refused, on a route of a root without the session's lineage, fences no pass: the record of a pass observed ahead of it is written. The control is the deletion over the session's own route in `a_pass_observed_before_a_deletion_writes_no_record`.
+#[tokio::test]
+async fn a_pass_observed_before_a_refused_deletion_writes_its_record() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    // The session's lineage is on the project: a live transform route of it there.
+    let lineage = ("writer".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(WRITER), lineage);
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let at_the_other_root = test_route(WRITER + 1);
+    handler.bind_route(at_the_other_root, session_binding(&other, "writer"));
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    let request = json!({"method": "session.delete", "session_id": "writer"});
+    let refused = handler
+        .dispatch_value_for_test(at_the_other_root, request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(write(&handler, record), 1);
+}
+
 /// The record's write takes a gate that an earlier holder's panic poisoned, holds it while its commit waits for
 /// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate. The gate
 /// keeps the id of a session deleted ahead of the panic, and its poison lifts no fence: the record of a pass
@@ -1758,7 +1789,7 @@ async fn a_pass_that_carries_memory_off_records_no_named_file() {
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
 /// session `session` made, or, with `captured` false, the same text as another writer's row.
 /// Returns the commit that recorded it.
-fn store_statement(
+pub(super) fn store_statement(
     handler: &Handler,
     project: &Path,
     (id, session, text): (&str, &str, &str),
@@ -1858,7 +1889,7 @@ fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(Str
     facts
 }
 
-fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
+pub(super) fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
     named_files::record(
         &handler.kernel.kernel_store().unwrap(),
         &session_binding(project, session).kernel_project,
