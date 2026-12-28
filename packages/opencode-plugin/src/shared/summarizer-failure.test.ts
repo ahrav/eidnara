@@ -73,7 +73,8 @@ describe("summarizerNotice", () => {
         });
         expect(text("OpenCode", ["anthropic/claude-haiku-4-5", "credential_missing"])).toBe(
             "The last try to summarize this session failed. The daemon could not call `anthropic/claude-haiku-4-5`: it has " +
-                "no credential for the provider, or another one than this session. A login of OpenCode does not serve for summaries. " +
+                "no credential for the provider, or another one than this session, or this session did not call the provider at its own address. " +
+                "A login of OpenCode does not serve for summaries. " +
                 "Set `ANTHROPIC_API_KEY` in the environment that OpenCode starts from, close every harness, run " +
                 "`eidnara daemon stop`, and start again. Or put a model first whose provider the daemon has a key for, " +
                 "which then gets the session's text. A later one does not step in.",
@@ -376,7 +377,7 @@ describe("summarizerNotice", () => {
         };
         const named = summarizerDoctorText(failed, "Pi", chain);
         expect(named).toStartWith(
-            "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(named).toContain("`anthropic/claude-haiku-4-5` answered with a summary");
         expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
@@ -403,7 +404,7 @@ describe("summarizerNotice", () => {
         // A name from another chain could send the user to the wrong key.
         const unnamed = summarizerDoctorText(failed, "Pi", ["google/new", ...chain]);
         expect(unnamed).toStartWith(
-            "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
+            "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(unnamed).toContain("Model 2 of your summarizer's chain answered with a summary");
         expect(unnamed).toContain("Set the key in the environment");

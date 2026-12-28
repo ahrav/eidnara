@@ -458,8 +458,8 @@ describe("credential notices", () => {
         const absent = answer({ anthropic: "absent_on_route" });
         expect(tell(both, absent)).toBe(
             "This session is not compacted where setup turned OpenCode's own compaction off: " +
-                `${unstated}, ${lost}. ${COMPACT} If OpenCode has a key or sign-in stored for anthropic, ` +
-                "run `opencode auth logout`. " +
+                `${unstated}, ${lost}. ${COMPACT} Drop OpenCode's own key, sign-in or profile, if any: ` +
+                "`opencode auth logout`, settings. " +
                 "Or name only models of other providers, which get the text.",
         );
         const first =
@@ -488,10 +488,19 @@ describe("credential notices", () => {
         expect(tell({}, differs)).toBe(`T${first}, so ${UNSAVED}. ${STOP}`);
         const reviewed = { memory_reviewer: { enabled: true, model: "anthropic/claude-test" } };
         expect(tell(reviewed, absent)).toContain(`${unstated}, so ${UNSAVED}.`);
+        // One that the user moved is told there as well, though no model summarizes.
+        const moved: RouteAnswer = { credentialDifferences: { anthropic: "differs" } };
+        const gateway = { anthropic: "https://gateway.example" };
+        const toldOf = (config: Config) => routeNotices().answered(config, moved, DAEMON, gateway);
+        expect(toldOf(reviewed)).toContain(
+            `gateway.example, and Eidnara's daemon does not use that`,
+        );
+        expect(toldOf(reviewed)).toContain(`so ${UNSAVED}.`);
+        expect(toldOf({})).toBeUndefined();
         setHarness("pi");
         expect(tell(both, absent)).toBe(
             `${unstated}, ${lost}. Start Pi with its extensions, and without one that makes the calls to anthropic itself. ` +
-                "Or name only models of other providers, which get the text.",
+                "Or, with them, name only models of other providers, which get the text.",
         );
         expect(tell(both, differs)).toBe(`T${first}, ${lost}. ${STOP}`);
     });
@@ -518,6 +527,22 @@ describe("credential notices", () => {
         expect(routeNotices().answered({}, found, DAEMON)).toBeUndefined();
         const other = { ...found, addressDifferences: { anthropic: "differs" } } as const;
         expect(routeNotices().answered({}, other, DAEMON)).toContain(`so ${UNSAVED}.`);
+    });
+
+    test("what an address takes beside a key is told in each instance, and the key alone once in the process", () => {
+        const shown = new Set<string>();
+        const instance = (addressDifferences: RouteAnswer["addressDifferences"]) => {
+            const notices = createRouteNotices(() => undefined, undefined, shown);
+            const credentialDifferences = { anthropic: "absent_on_host" } as const;
+            const answer = { credentialDifferences, addressDifferences };
+            const text = notices.answered(anthropic, answer, DAEMON);
+            notices.deliver(() => true);
+            return text;
+        };
+        expect(instance({})).toContain("cannot fold history or sort memories");
+        expect(instance({})).toBeUndefined();
+        expect(instance({ anthropic: "absent_on_route" })).toContain(UNSAVED);
+        expect(instance({ anthropic: "absent_on_route" })).toContain(UNSAVED);
     });
 
     test("the status has each address that the daemon does not go by, where the key is its own", () => {

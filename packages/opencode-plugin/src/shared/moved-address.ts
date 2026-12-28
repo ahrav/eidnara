@@ -163,10 +163,9 @@ export function movedRemedy(
             ? "Restart the daemon that your host.connection_file names"
             : "Close every harness, run `eidnara daemon stop`, and start again";
     if (address === UNSTATED_ADDRESS) {
-        const step = isPi
-            ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself`
-            : `If OpenCode has a key or sign-in stored for ${provider}, run \`opencode auth logout\``;
-        return `${step}. Or name only models of other providers, which get the text`;
+        return isPi
+            ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself. Or, with them, name only models of other providers, which get the text`
+            : "Drop OpenCode's own key, sign-in or profile, if any: `opencode auth logout`, settings. Or name only models of other providers, which get the text";
     }
     const other =
         address === OTHER_LIBRARY

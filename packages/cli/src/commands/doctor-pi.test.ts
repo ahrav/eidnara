@@ -320,12 +320,12 @@ describe("Pi doctor", () => {
         };
         const failed = await run("openai/gpt-6");
         expect(failed.output).toContain(
-            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(failed.code).toBe(0);
         const { output } = await run("anthropic/claude-haiku-4-5");
         expect(output).toContain(
-            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
+            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(output).not.toContain("call `anthropic");
         const broken = await run("", '{ "history_summarizer": { "model": ');

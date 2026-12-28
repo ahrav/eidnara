@@ -96,7 +96,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     credential_missing: {
         short: (model) => `no credential for ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session. A login of ${host} does not serve for summaries.`,
+            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
         restart: true,
         otherModel: "first",

@@ -227,7 +227,7 @@ interface Notice {
     readonly remedy: string;
     /** Whether nothing folds the session ({@link foldsNothing}), so that it can come to the end of its window. */
     readonly unfolded?: boolean;
-    /** Whether it is about an address, which each instance of the plugin has by itself. */
+    /** Whether an address decides what it says, which each instance of the plugin has by itself. */
     readonly isOfInstance?: true;
 }
 
@@ -315,8 +315,9 @@ export function createRouteNotices(
                 }
                 const unfolded = runs && chain.includes(provider) && foldsNothing(config, answer);
                 if (address !== undefined) {
-                    // Without a summarizer model nothing is summarized or learned from anyhow.
-                    if (chain.length === 0 && addresses[provider]) waiting.delete(provider);
+                    // Without a model that is asked nothing is summarized or learned from anyhow.
+                    const isAsked = providersOf(askedModels(config)).includes(provider);
+                    if (!isAsked && addresses[provider]) waiting.delete(provider);
                     else wait(provider, movedNotice(provider, address, lost, unfolded, origin));
                     continue;
                 }
@@ -325,6 +326,8 @@ export function createRouteNotices(
                     cause: `${cause(provider, ofKey)}, so ${lost}.`,
                     remedy: remedy(provider, ofKey, origin, provider === chain[0]),
                     unfolded,
+                    isOfInstance:
+                        lost !== loss(config, provider, difference, undefined, runs) || undefined,
                 });
             }
             return told();
