@@ -1,5 +1,5 @@
 {
-  "name": "a write of an alias that a reach mapped is denied, for a written, a retired and an unwritten key of its workspace alike, and changes nothing there",
+  "name": "a write of an alias is denied ahead of the reach that maps it and behind it, for a written, a retired and an unwritten key of its workspace alike, and changes nothing there",
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},
@@ -7,6 +7,7 @@
     {"put": {"memory": "gone", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "a memory the workspace no longer holds", "writer": "assistant", "lineage": "gone"}},
     {"retire": {"memory": "gone"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "north", "write_id": "a-third-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"latest": "own"}}}, "expect": "denied"}},
     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
     {"write": {"gateway": "g", "source": "north", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "a memory that no answer holds"}}}, "expect": "denied"}},
     {"write": {"gateway": "g", "source": "north", "write_id": "a-second-lamp", "deadline_ms": 1000, "form": {"correct": {"key": {"latest": "own"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": "denied"}},

@@ -23,15 +23,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 20);
+    assert_eq!(cases.len(), 22);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[20..], "one");
-    assert_eq!(both.cases[20..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[22..], "one");
+    assert_eq!(both.cases[22..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -221,12 +221,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::EndsThoughDenied(4), "end-denied", 22),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
-    // sees each of the first three applied: a `put`, a `correct` and a `retire`.
+    // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first.
     let writes = [
         ("write-not-listed", 10, 11),
         ("write-on-version-1", 10, 11),
         ("write-of-host-records", 10, 11),
-        ("write-of-an-alias", 11, 12),
+        ("write-of-an-alias", 12, 13),
+        ("write-of-memory-not-listed", 11, 12),
+        ("write-behind-an-end", 12, 13),
         ("write-before-bind", 8, 10),
         ("write-under-another-handle", 11, 12),
     ];

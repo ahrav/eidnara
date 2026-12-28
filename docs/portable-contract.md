@@ -333,12 +333,12 @@ Each capability is an object:
 
 The build lists every source and operation it serves, whatever the request allowed. The binding serves what both
 the request and the capabilities list, and answers `denied` to the rest, as step 4 of the check order gives. Version 2
-makes two exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
+makes three exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach` or `end`: a build that binds version 2 serves each to a binding whose
-`operations` lists it, and a build that serves `write` lists it among the operations of `memory` for every binding, even
-one of version 1; as a further exception to what a binding serves, a binding serves `write` only under version 2, where
-Bind's `operations` lists `write` and its `sources` lists `memory`, and never for an alias.
+`operations` lists it. A build that serves `write` lists it among the operations of `memory` for every binding, even one
+of version 1, but a binding serves `write` only under version 2, where Bind's `operations` lists `write` and its
+`sources` lists `memory`, and never for an alias.
 
 The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
 provenance, under Read, is a word. The two share a name and nothing else.
@@ -1107,10 +1107,10 @@ Requests are closed and answers are open.
   of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`,
   which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of
   `reach` and of an `end`, each of which is neither `memory` nor `host_records`. Every well-formed word there that the
-  build does not
-  serve, other than, under version 2, an alias that a `reach` has mapped, is served nowhere: a Read of such a source
-  answers `denied`, a Find reports `denied` for it, and a Find that carries `candidates` for it is refused at the ranges
-  step. A `write` of any source but `memory` answers `denied`, a mapped alias and `host_records` among them.
+  build does not serve, other than, under version 2, an alias that a `reach` has mapped, is served nowhere: a Read of
+  such a source answers `denied`, a Find reports `denied` for it, and a Find that carries `candidates` for it is refused
+  at the ranges step. A `write` of any source but `memory` answers `denied`, a mapped alias and `host_records` among
+  them.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
