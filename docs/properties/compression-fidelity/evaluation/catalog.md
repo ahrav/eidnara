@@ -154,9 +154,9 @@ prerequisites; observe publication and the later provider request separately.
 Confidence: high - [evidence](evidence/cf-fixture-script-qualification.md).
 Before the case script, `ControlledBackend.execute` answered every summarizer
 request with segments over its own presented lines and had no case selection.
-Existing check: `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:127-392`
-and `:635-662` check the existing control contract;
-`packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:394-599` checks the
+Existing check: `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:127-394`
+and `:637-664` check the existing control contract;
+`packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:396-601` checks the
 case-script queue binding, mismatch, and exhaustion; and
 `packages/e2e-tests/tests/compression-fidelity-qualification.test.ts:53-186`
 qualifies one case through ungated publication and a correlated provider

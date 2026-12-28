@@ -322,7 +322,7 @@ function isAbandonedRecord(record: RustE2ePidFile | null, nowMs: number): boolea
     if (!isStaleRustE2ePidRecord(record.createdAtMs, nowMs)) return false;
     const startedAt = processStartTimeMs(holder.pid);
     if (startedAt === null) {
-        // Without `ps` the sweep could not tell the recorded process either, and would lose its record.
+        // `/proc` answers where one `ps` failed. Without any, the recorded process could not be told either.
         return !existsSync(`/proc/${holder.pid}`) && processStartTimeMs(process.pid) !== null;
     }
     return Math.abs(startedAt - holder.startedAtMs) > START_TOLERANCE_MS;

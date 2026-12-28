@@ -163,7 +163,7 @@ describe("what a fixture ends and removes", () => {
             expect(await answers(child)).toBe(true);
         }
 
-        // It is swept whichever records are read ahead of it.
+        // Records that are left stand beside it.
         const ahead = recorded(child, {}, scanned).record;
         const left = recorded(child, own, scanned);
         const behind = [recorded(child, held, scanned), recorded(child, {}, scanned)];
@@ -177,27 +177,34 @@ describe("what a fixture ends and removes", () => {
 
     it("a_holder_is_read_in_any_time_zone_and_left_without_ps", () => {
         const start = startOf(process.pid);
-        const gone = { pid: spawnSync("true").pid, startedAtMs: 0 };
+        const gone = spawnSync("true").pid;
         const { PATH, TZ } = process.env;
         const ps = join(directory(), "ps");
-        // As on a host five hours behind UTC.
-        writeFileSync(ps, `#!/bin/sh\nTZ="\${TZ-XXX5}" exec ${Bun.which("ps")} "$@"\n`, {
-            mode: 0o700,
-        });
+        // As on a host five hours behind UTC, and with a `ps` that fails for one process.
+        const unread = liveChild().pid;
+        writeFileSync(
+            ps,
+            `#!/bin/sh\n[ "$4" != ${unread} ] && TZ="\${TZ-XXX5}" exec ${Bun.which("ps")} "$@"\n`,
+            { mode: 0o700 },
+        );
+        const record = { ...held, createdAtMs: 0, pids: [] };
+        const abandoned = (pid: number | undefined) =>
+            __hermeticHostTest.isAbandonedRecord(
+                { ...record, holder: { ...held.holder, pid: Number(pid) } },
+                RECORD_AGE_MS,
+            );
         try {
             process.env.PATH = dirname(ps);
             expect(processStartTimeMs(process.pid)).toBe(start);
             process.env.TZ = "America/New_York";
             expect(processStartTimeMs(process.pid)).toBe(start);
+            expect(abandoned(unread)).toBe(false);
             rmSync(ps);
-            for (const holder of [held.holder, gone]) {
-                const record = { createdAtMs: 0, ownerUid: UID, holder, pids: [] };
-                expect(__hermeticHostTest.isAbandonedRecord(record, RECORD_AGE_MS)).toBe(false);
-            }
+            expect(abandoned(gone)).toBe(false);
         } finally {
             process.env.PATH = PATH;
-            if (TZ === undefined) delete process.env.TZ;
-            else process.env.TZ = TZ;
+            // `bun test` runs in this zone, and Bun keeps the last one set where `TZ` is deleted.
+            process.env.TZ = TZ ?? "Etc/UTC";
         }
     });
 
