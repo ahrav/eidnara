@@ -75,7 +75,14 @@ export function removeInjectedBlocks(text: string): string {
 
 function removeNotices(text: string, counts?: (text: string, start: number) => boolean): string {
     let cleaned = text.replaceAll(OMO_INTERNAL_INITIATOR_MARKER, "");
-    cleaned = removeBlocksStartingWith(cleaned, SYSTEM_DIRECTIVE_PREFIX, directiveBlockEnd, counts);
+    const blanked = blankReminders(cleaned);
+    cleaned = removeBlocksStartingWith(
+        cleaned,
+        SYSTEM_DIRECTIVE_PREFIX,
+        // A directive that stands inside of a reminder is not in `blanked`.
+        (source, start) => directiveBlockEnd(blanked[start] === "[" ? blanked : source, start),
+        counts,
+    );
     for (const marker of SYSTEM_NOTICE_MARKERS) {
         cleaned = removeBlocksStartingWith(
             cleaned,
@@ -150,10 +157,31 @@ function reminderEnd(text: string, start: number): number | null {
     return null;
 }
 
+/**
+ * `text` with a blank in the place of each sign of its reminders, for those that open no line and so stand in it still. One
+ * with an opening tag too many inside ends at the first closing one, as in the daemon's `reminder_ranges`.
+ */
+function blankReminders(text: string): string {
+    let blanked = "";
+    let from = 0;
+    for (let start = nextReminder(text, 0); start !== -1; start = nextReminder(text, from)) {
+        const close = /<\/system-reminder>/gi;
+        close.lastIndex = start;
+        const end = reminderEnd(text, start) ?? (close.test(text) ? close.lastIndex : null);
+        if (end === null) break;
+        blanked += text.slice(from, start) + " ".repeat(end - start);
+        from = end;
+    }
+    return blanked + text.slice(from);
+}
+
 /** The mark of a list item stands alone: bold text and a command's flag open with the same signs. */
 const LIST_ITEM = /^[-*](?:[ \t\r\n]|$)/;
 
-/** A directive block includes its header and body; blank lines before list items remain part of the body. */
+/**
+ * A directive block includes its header and body; blank lines before list items remain part of the body, and so does a
+ * closed reminder there. `text` has blanks in its place, as the daemon reads it (`notice_end` in `chunk_text.rs`).
+ */
 function directiveBlockEnd(text: string, start: number): number {
     const close = text.indexOf("]", start);
     if (close === -1) return text.length;

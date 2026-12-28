@@ -11173,6 +11173,7 @@ impl HandlerCore {
         env: &PassEnv,
         pass_state: PassState<'_>,
         derived: Option<&DerivedLease>,
+        edited_before: Option<&BTreeSet<String>>,
     ) -> Result<TransformWithProjection, crate::transform::TransformError> {
         let PassEnv {
             store,
@@ -11246,6 +11247,7 @@ impl HandlerCore {
             ),
             wrapup_active: self.wrapup_active(&parsed.session_id),
             derived: derived.map(|lease| lease.state.as_ref()),
+            edited_before,
             #[cfg(test)]
             injected_reductions: self
                 .reduction_injection
@@ -11454,9 +11456,11 @@ impl HandlerCore {
             .expect("transform snapshots mutex")
             .lease_derived(&env.parsed.session_id);
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
+        let edited = std::mem::take(&mut pass.result.edited_mids);
         pass.result = self
-            .run_transform(env, PassState::Reload, derived.as_ref())
+            .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
+        pass.result.edited_mids.extend(edited);
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -11526,7 +11530,7 @@ impl HandlerCore {
             lineage_root,
         } = start;
         let result = self
-            .run_transform(env, PassState::from(&pass_load), derived.as_ref())
+            .run_transform(env, PassState::from(&pass_load), derived.as_ref(), None)
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
@@ -53431,6 +53435,51 @@ mod tests {
         }
     }
 
+    /// The first run of an emergency pass sees the edit and stores the new content. The inline firing lands and the pass runs
+    /// again, for the same request: its answer is the first that carries the edit, so nothing is cut of the message in it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_emergency_rerun_serves_an_edited_message_as_it_is() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        const REMINDER: &str = "<system-reminder>x</system-reminder>";
+        let asked = |said: &str, used: u64, limit: u64| {
+            let mut messages = big_messages();
+            messages[78] = ck("m79", 79, &format!("{said}\n\n{REMINDER}"));
+            let mut request = request_with_usage(messages, used, limit);
+            request["protected_tags"] = json!(0);
+            request
+        };
+        let served = |response: &Value, said: &str| -> String {
+            let messages = response["messages"].as_array().expect("messages");
+            let texts = messages.iter().flat_map(|message| {
+                let blocks = message["content"].as_array().into_iter().flatten();
+                blocks.filter_map(|block| block["kind"]["text"].as_str())
+            });
+            let mut found = texts.filter(|text| text.contains(said));
+            let text = found.next().expect("the message is in the request");
+            assert_eq!(found.next(), None);
+            text.to_string()
+        };
+
+        let first = call_transform_request(&handler, asked("Use tabs.", 1_000, 2_000_000)).await;
+        assert!(!served(&first, "Use tabs.").contains(REMINDER), "{first}");
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+        let edited = call_transform_request(&handler, asked("Use spaces.", 48_000, 50_000)).await;
+        assert_eq!(edited["history_summarizer"]["fired"], true, "{edited}");
+        assert!(m0_text(&edited).contains("autonomous summary"));
+        let folds = store.load_history_segments("ses").unwrap();
+        assert!(folds.last().is_some_and(|fold| fold.end_message < 79));
+        assert!(
+            served(&edited, "Use spaces.").contains(REMINDER),
+            "{edited}"
+        );
+
+        store.arm_soft_refresh("ses").unwrap();
+        let later = call_transform_request(&handler, asked("Use spaces.", 1_000, 2_000_000)).await;
+        assert!(!served(&later, "Use spaces.").contains(REMINDER), "{later}");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn handler_emergency_busy_waits_for_the_active_run_and_then_refolds() {
         let producer = Arc::new(ProducerState::default());
@@ -53643,6 +53692,7 @@ mod tests {
                 history_summarizer_active: false,
                 wrapup_active: false,
                 derived: None,
+                edited_before: None,
                 injected_reductions: Vec::new(),
             },
         )

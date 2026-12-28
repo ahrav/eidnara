@@ -606,6 +606,11 @@ fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     ranges
 }
 
+/// White space, and the byte order mark, which an editor on Windows leaves ahead of a file's first line.
+fn is_blank(ch: char) -> bool {
+    ch.is_whitespace() || ch == '\u{FEFF}'
+}
+
 /// Where the notice that opens at `start` ends.
 fn notice_end(text: &str, start: usize) -> usize {
     let is_directive = text[start..].starts_with(DIRECTIVE_MARKER);
@@ -617,8 +622,6 @@ fn notice_end(text: &str, start: usize) -> usize {
         from += close;
     }
     while let Some(blank) = blank_line_regex().find_at(text, from) {
-        // The plugin passes over the byte order mark as well.
-        let is_blank = |ch: char| ch.is_whitespace() || ch == '\u{FEFF}';
         let behind = text[blank.end()..].trim_start_matches(is_blank);
         if !is_directive || !opens_list_item(behind) {
             return blank.start();
@@ -650,10 +653,11 @@ pub(crate) fn without_whole_reminders(text: &str) -> Option<String> {
         return None;
     }
     let opens_like_a_tag = |line: &str| {
-        let line = line.trim();
+        let line = line.trim_matches(is_blank);
         line.starts_with('<') && !line.starts_with(TAGS[0]) && line != TAGS[1]
     };
-    let heading = text.trim_start().lines().next().unwrap_or_default().trim();
+    let heading = text.trim_start_matches(is_blank).lines().next();
+    let heading = heading.unwrap_or_default().trim_matches(is_blank);
     let tags: Vec<regex::Match<'_>> = injected_reminder_tag_regex().find_iter(text).collect();
     if text.contains("```")
         || text.contains("~~~")
@@ -829,12 +833,18 @@ mod tests {
             &*format!("{REMINDER}\n\n<a title=\"x > y\">\nUse tabs."),
             &*format!("{REMINDER}\n\n<system-reminder source=\"fixture\">\nUse tabs."),
             "<log>\n<system-reminder>\n</log>\nUse tabs.\n<log>\n</system-reminder>\n</log>",
+            // A byte order mark hides neither of the two.
+            &*format!("\u{FEFF}[/work/notes.txt]\n\n{REMINDER}\nRead these notes."),
+            &*format!("{REMINDER}\n\u{FEFF}<notes>\nUse tabs.\n\u{FEFF}</notes>"),
             // The tags do not come in plain pairs.
             &*format!("<system-reminder> is what I see.\n\n{REMINDER}"),
             &*format!("{REMINDER}\n\nWhat does </system-reminder> do?"),
             &*format!("<system-reminder>\na\n{REMINDER}\nb\n</system-reminder>\nUse tabs."),
             "<system-reminder>\na <SYSTEM-REMINDER> b\n</system-reminder>\nUse tabs.",
             "<SYSTEM-REMINDER>\na\n</SYSTEM-REMINDER>\n<system-reminder>",
+            // Only their count says so, and only their order.
+            &*format!("{REMINDER}\n\n<system-reminder>\nUse tabs."),
+            "<system-reminder>\n<system-reminder>\na\n</system-reminder>\n</system-reminder>\nUse tabs.",
             // An editor names its file so, whatever stands in the name.
             &*format!("[/repo/[CI] Output.log]\n\n{REMINDER}\nPort 4321."),
         ] {
@@ -896,8 +906,8 @@ mod tests {
         }
     }
 
-    /// Where the fixture's texts hold neither a reminder nor the initiator's comment, the ranges are what the plugin
-    /// takes out, white space aside.
+    /// Where the fixture's texts hold neither a reminder outside of a notice nor the initiator's comment, the ranges are what
+    /// the plugin takes out, white space aside.
     #[test]
     fn a_notice_ends_where_the_plugin_ends_it() {
         let fixture: serde_json::Value =
@@ -907,15 +917,16 @@ mod tests {
         let mut notices = 0;
         for case in fixture["cases"].as_array().unwrap() {
             let text = case["text"].as_str().unwrap();
-            if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
-                continue;
-            }
             let ranges = injected_notice_ranges(text);
-            notices += ranges.len();
+            let count = ranges.len();
             let mut kept = text.to_owned();
             for range in ranges.into_iter().rev() {
                 kept.replace_range(range, "\n");
             }
+            if kept.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
+                continue;
+            }
+            notices += count;
             assert_eq!(
                 words(&kept),
                 words(case["kept"].as_str().unwrap()),

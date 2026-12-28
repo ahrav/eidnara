@@ -2533,9 +2533,10 @@ exception and no precedent.
 
 - State: in force with the pull request that adds this entry.
 - Choice: ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes
-  each whole `<system-reminder>` out, for the session's own model. Its opening tag begins a line and its closing tag
-  ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder costs tokens, and a word of the user
-  that is missing can be a rule.
+  each whole `<system-reminder>` out, for the session's own model. It does so where a request's beginning is written
+  anew, while Eidnara folds, and in no subagent's session. Every other request repeats the cuts that stand. Its opening
+  tag begins a line and its closing tag ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder
+  costs tokens, and a word of the user that is missing can be a rule.
 - What leaves a doubt, so that the whole text stays: a code fence, a line that opens like another tag, or a first line
   in square brackets, since the text can hold a paste or a file; tags of reminders that do not come in plain pairs; and
   a text of which the store would keep something else than was cut, as one with a secret in it, or one that is too long.

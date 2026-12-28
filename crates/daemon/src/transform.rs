@@ -633,6 +633,9 @@ pub struct ProducerContext<'a> {
     /// Rows delayed by `wrapup_active` become eligible after latch release.
     pub wrapup_active: bool,
     pub(crate) derived: Option<&'a DerivedState>,
+    /// What an earlier run of this pass has as [`TransformWithProjection::edited_mids`]. That run stored the new content, so
+    /// this one compares it with itself and sees no edit.
+    pub(crate) edited_before: Option<&'a BTreeSet<String>>,
     #[cfg(test)]
     pub injected_reductions: Vec<ReductionDecision>,
 }
@@ -1969,6 +1972,8 @@ pub struct TransformWithProjection {
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
     pub(crate) froze_composition: bool,
+    /// The messages that this run saw edited.
+    pub(crate) edited_mids: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3563,6 +3568,7 @@ fn lineage_protocol_passthrough(
         derived: None,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse::passthrough(
             req.messages
                 .iter()
@@ -4203,6 +4209,7 @@ fn apply_additive_only(
         derived: None,
         boundary_read_error: None,
         froze_composition,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -5543,8 +5550,10 @@ fn apply_once(
         is_bust_pass,
         lineage_anchor_mid,
     );
-    // This pass serves the texts of an edited message as they are, so a later one cuts and shortens them.
-    let edited = identity_enforcement.edited();
+    // This pass serves the texts of an edited message as they are, in each of its runs, so a later one cuts and shortens
+    // them.
+    let mut edited = identity_enforcement.edited();
+    edited.extend(ctx.edited_before.into_iter().flatten().map(String::as_str));
     let is_of_an_edit = |unit: &FrozenUnit| {
         frozen_key_target(&unit.key).is_some_and(|(mid, _)| edited.contains(mid))
     };
@@ -6792,6 +6801,11 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
         lineage_anchor_mid: lineage_anchor_mid.map(str::to_string),
+        edited_mids: identity_enforcement
+            .edited()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -8838,6 +8852,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         derived,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response,
     }
 }
@@ -12274,12 +12289,12 @@ fn new_frozen_strip_units(
             has_assistant_response = true;
         }
         if index < protected_start {
-            if message.ck.role != "user" && whole_system_injected(blocks) {
-                let unit = strip_unit("system_injected", &message.mid, &sentinel);
-                if !existing_keys.contains(unit.key.as_str()) {
-                    units.insert(unit.key.clone(), unit);
-                }
-            } else {
+            let whole = strip_unit("system_injected", &message.mid, &sentinel);
+            // A message that was cut whole stays so, and its texts are not read again.
+            let is_cut = existing_keys.contains(whole.key.as_str());
+            if !is_cut && message.ck.role != "user" && whole_system_injected(blocks) {
+                units.insert(whole.key.clone(), whole);
+            } else if !is_cut {
                 for (block_index, block) in blocks.iter().enumerate() {
                     let wire::BlockKind::Text { text } = block.kind() else {
                         continue;
@@ -16021,6 +16036,7 @@ pub(crate) mod tests {
             history_summarizer_active: false,
             wrapup_active: false,
             derived: None,
+            edited_before: None,
             injected_reductions: Vec::new(),
         }
     }
