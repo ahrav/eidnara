@@ -96,12 +96,14 @@ sessions, and a long session keeps working inside its context window.
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
-  checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
-  (`git worktree add`), a submodule. No command copies the statements of another one. A new
-  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing
-  it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that
-  began in another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so.
-  Fork the session (Pi) or start a new one (OpenCode) to save memory in this folder.
+  checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
+  add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
+  session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
+  repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
+  the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
+  object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
+  another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
+  session (Pi) or start a new one (OpenCode) to save memory in this folder.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
@@ -1247,6 +1249,14 @@ repository. So the command does not reach what OpenCode captured in a session st
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
 erase, nothing checks it and no erase removes it, so put no text of the memory there.
 
+For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
+which you installed Eidnara:
+
+```sh
+node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record \
+  --workspace any --directory /home/you/project --key mem_0123456789abcdef0123456789abcdef --operator me
+```
+
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
 says that the store's log was written back behind this run, that the log's file is empty, and that no search file
@@ -1285,7 +1295,9 @@ session. A session that typed the text or was shown it keeps it in its stored hi
 removes that history; on Pi what Eidnara stored of a session stays until you delete the whole store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
-rejected the erased one.
+rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
+closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
+on in a new session.
 
 ### Deleting one project's memory
 
