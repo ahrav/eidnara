@@ -58,6 +58,28 @@ A second, restart-independent hole in the same guard:
 - `:9549-9572` — and the `Applying` phase is released regardless (`:9554`), so the
   session returns to `Idle` and a redriven final page re-enters `stage` normally.
 
+Inside one process, read at the change of #1891:
+
+- `crates/daemon/src/lib.rs#handle_transform_page_value` takes the page
+  coordinator's mutex once and under that guard asks for the completed record and
+  stages the page. A retry of the same final page on the same route therefore finds
+  the first call applying and is refused `in_progress`, or finds it ended and is
+  answered the retained response. While a newer series of the session is pending,
+  the retry is refused and applies nothing; a page 0 also discards that series
+  while it is still collecting.
+- Before that change the look-up and the staging stood under two guards. A retry
+  whose look-up ran while the first call applied, and whose staging ran after that
+  call had ended, was staged as a new attempt. A series of one page ran a second
+  pass; the final page of a longer series was refused `attempt_mismatch` in the
+  place of its retained response.
+- What leaves no record, so that a one-page series or a longer one sent again from
+  its first page is applied again: a response past the completed budget, one
+  evicted for another session's or replaced by the session's next answered series,
+  a final page that ended in an error or a stream, a call abandoned before its
+  answer (`crates/daemon/src/transform_unit.rs#PageApplyGuard`), a discard during
+  or after the apply (the session's last route closes or is bound to another
+  session, `session.delete`), and a restart.
+
 Reachability, both sides per METHOD.md rule 4:
 
 - Config default: none. Both the guard read (`:9446`) and the store (`:9558`) are
@@ -82,10 +104,10 @@ the `Idle` arm with `page_index == 4`, fails `page_index != 0` (`:1197`), and ge
 *re-sent series' final page* that reaches
 `handle_transform_unpaged_value` a second time.
 
-Whether that second call produces a second durable effect depends entirely on the
-cache-state CAS inside `handle_transform_unpaged_value` (`:8007-8615`), which this
-lens does not own. This is why the record is stated as an obligation with an open
-question rather than as a confirmed double-apply.
+The cache-state CAS inside `handle_transform_unpaged_value` (`:8007-8615`) does not
+reject that second call: a second pass runs, and it can commit, as it does where the
+History Summarizer published the session's first segment in between. The
+investigation log holds the evidence.
 
 Applying METHOD.md's effect-accounting rule, the honest statement is per
 identity. For one `(session, transform_page_id, generation)`:
@@ -109,9 +131,8 @@ The streamed and errored variants at `:9537-9540` widen the exposure: for those
 outcomes the guard is absent with no restart at all, so the window becomes simply
 "the caller redrives after a non-`Response` outcome".
 
-Dependency: confirming or refuting the record needs the sibling lens's finding on
-the CAS predicate. Until then the confidence is `medium` and the Status stays
-`active` rather than being resolved either way.
+The confidence stays `medium` and the Status `active`: the second application is
+shown inside one process, and no test takes the series across a restart.
 
 ## What a test must construct
 
@@ -121,7 +142,14 @@ the CAS predicate. Until then the confidence is `medium` and the Status stays
 3. Assert `sessions["A"].completed.is_some()`, establishing the guard exists.
 4. Redrive the final page against H1. Assert the response is byte-identical to
    the captured one and that the durable cache state did not change. This is the
-   in-process arm and should pass today.
+   in-process arm, which
+   `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
+   checks.
+   `crates/daemon/src/lib.rs#a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice`
+   checks a retry that crosses the end of the first call: it holds the
+   retry on a hook until that call has ended, and counts the passes by the pass
+   trace. The hook stands ahead of the one guard, so the test does not reject a
+   look-up and a staging that are split again behind it.
 5. Drive `H1.shutdown()`. Build H2 over the same store. Re-send the whole series.
 6. Per-identity oracle: assert the number of committed cache-state transitions
    for that `(session, transform_page_id, generation)` is exactly 1 across both
@@ -143,17 +171,24 @@ finding.
   (`:8007-8615`), plus the scope map's description of the CAS as living at the end
   of `transform.rs`'s `apply_once` (`transform.rs:3222-5697`, described in
   `part-4-module/_lenses/scope-map-and-risk-ranking.md`).
-- Findings: the CAS exists and is generation-keyed, which makes rejection
-  plausible. But the predicate's exact form, and specifically whether it compares
-  the pre-state or only the generation counter, is inside `apply_once`, which is
-  sub-part 4b's territory and the per-handler atomicity lens's within 4c.
-- Missing evidence: the CAS predicate itself. Reading it would mean reading
-  2,476 lines outside this lens's focus, and the sibling lens is already assigned
-  to it.
-- Conclusion: unresolved, needs the sibling 4c per-handler atomicity finding. If
-  the CAS rejects, this record downgrades to a redundancy note saying the
-  in-process guard is an optimisation rather than a correctness guard. If it does
-  not, this is a double-apply across a restart.
+- Findings: the CAS compares the row version that the pass itself loaded
+  (`crates/daemon/src/transform.rs#apply_once`), so a pass that starts behind an
+  earlier one's commit expects that commit's version and is not rejected.
+  With the test's hook between the two guards that stood before #1891, the retry of
+  a one-page series was not rejected: the pass trace counted two passes, and the
+  retry was answered another `output_revision`.
+  `crates/daemon/src/lib.rs#handler_autonomous_cycle_fires_publishes_and_next_pass_folds_across_start_ordinals`
+  sends one window twice, unpaged, and the History Summarizer publishes a segment
+  between the two: the second pass is `HARD` and folds it, and a one-off run that
+  read its answer found `committed: true`. Where no segment was published in
+  between, the second pass answered `committed: false` in every one-off run, at 10
+  to 96 percent of the context limit. The row version alone does not tell the two
+  apart, since the summarizer's own steps write the same row.
+- Missing evidence: none for this question. No run took a paged series across a
+  restart.
+- Conclusion: resolved, no. The CAS does not reject a second application at the
+  same generation. A second pass runs and can commit, so without the page-level guard
+  a series sent again can be a double-apply.
 
 ### Q: Is a paged transform ever answered with `PreparedOutcome::Streamed`?
 
