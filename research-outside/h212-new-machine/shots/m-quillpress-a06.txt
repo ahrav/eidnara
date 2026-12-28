@@ -1,0 +1,37 @@
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Write each quillpress commit message in the imperative mood.
+
+ Understood. (scripted answer 8)
+
+ Print every quillpress timestamp in UTC.
+
+ Understood. (scripted answer 14)
+
+ Name every quillpress migration file with a four-digit prefix.
+
+ Understood. (scripted answer 17)
+
+ Run the linter named quibble before each quillpress push.
+
+ Understood. (scripted answer 21)
+
+ Keep every public quillpress function under forty lines.
+
+ Understood. (scripted answer 25)
+
+ Use the logger named marrow for every quillpress warning.
+
+ Understood. (scripted answer 30)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/quillpress (main)
+↑18k ↓60 $0.020 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

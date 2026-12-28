@@ -1,0 +1,3 @@
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit 0

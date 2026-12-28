@@ -1,0 +1,475 @@
+{"at":"2026-12-28T19:40:41.991Z","line":"proxy listening on 127.0.0.1:18291","verdict":"start","tlsPort":38701,"pid":14486}
+{"at":"2026-12-28T19:45:05.711Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:45:05.716Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:45:05.717Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:45:05.719Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:45:21.564Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:45:21.610Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:01.008Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:01.032Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:01.354Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.359Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.359Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.360Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.361Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.362Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.365Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.366Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.366Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.367Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.367Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:01.368Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:46:02.940Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:02.962Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:04.877Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:04.899Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:06.817Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:06.845Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:08.755Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:08.776Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:10.695Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:10.715Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.407Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.419Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.421Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.432Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.464Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.502Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.511Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.537Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:11.543Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:12.640Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:12.661Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.275Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.275Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.276Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.302Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.305Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:13.306Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:14.574Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:14.595Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.203Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.214Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.215Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.225Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.235Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:15.238Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:16.516Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:16.538Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.140Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.140Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.147Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.168Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.172Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:17.174Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:18.452Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:18.474Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.073Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.083Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.083Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.095Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.103Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:19.108Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:20.392Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:20.414Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.015Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.015Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.021Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.039Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.039Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:21.040Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.337Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.361Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.953Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.962Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.962Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.976Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.982Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:22.985Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.272Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.294Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.893Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.894Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.906Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.913Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.919Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:24.927Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.211Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.233Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.832Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.832Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.839Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.853Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.856Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:26.860Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.150Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.171Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.767Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.778Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.778Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.793Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.801Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:28.804Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.094Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.116Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.704Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.714Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.714Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.729Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.735Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:30.740Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.036Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.060Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.654Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.654Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.655Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.681Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.681Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:32.683Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:33.972Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:33.997Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.593Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.594Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.594Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.615Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.622Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:34.622Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:35.911Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:35.933Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.526Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.537Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.537Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.550Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.561Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:36.561Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:37.851Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:37.909Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:37.936Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.460Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.471Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.471Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.485Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.492Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:38.499Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:39.794Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:39.816Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.403Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.404Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.410Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.424Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.429Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:40.431Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:41.731Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:41.754Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.345Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.356Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.356Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.365Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.381Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:42.381Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:43.671Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:43.694Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.280Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.291Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.291Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.309Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.318Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:44.322Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:45.610Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:45.633Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.218Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.228Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.228Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.242Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.252Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:46.252Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:47.549Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:47.572Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.157Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.168Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.168Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.183Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.194Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:48.195Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:49.495Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:49.521Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.106Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.107Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.107Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.165Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.170Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.176Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.186Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.192Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:50.201Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:51.430Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:51.459Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.035Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.045Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.045Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.061Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.073Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:52.073Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:53.371Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:53.394Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:53.992Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:53.992Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:53.993Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:54.024Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:54.024Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:54.024Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.308Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.331Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.919Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.920Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.927Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.952Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.955Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:55.955Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.251Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.275Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.854Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.864Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.864Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.879Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.891Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:57.891Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.189Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.212Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.790Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.800Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.800Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.814Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.827Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:46:59.830Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.130Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.163Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.740Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.740Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.747Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.771Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.771Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:01.771Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.069Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.109Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.133Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.681Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.681Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.681Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.710Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.712Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:03.712Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.620Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.620Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.620Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.654Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.657Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:05.657Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.561Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.561Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.561Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.588Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.591Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:07.591Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.501Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.502Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.509Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.524Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.535Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:09.535Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.440Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.440Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.440Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.471Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.475Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:11.475Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.377Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.377Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.384Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.412Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.412Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:13.413Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.310Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.333Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.333Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.361Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.388Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.388Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.389Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.420Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:15.420Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:47:58.917Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:47:58.922Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:47:58.924Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:47:58.925Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:48:08.952Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:08.999Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:09.032Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:10.833Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:10.856Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:12.758Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:12.779Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:14.696Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:14.718Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:16.636Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:16.656Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:18.576Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:18.595Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:20.516Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:20.557Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:22.455Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:22.478Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:24.396Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:24.421Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:26.335Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:26.377Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:28.274Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:28.295Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:30.216Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:30.239Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:32.159Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:32.181Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:34.095Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:34.122Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:36.035Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:36.055Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:37.976Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:37.998Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:39.916Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:39.939Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:41.857Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:41.887Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:43.797Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:43.818Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:45.737Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:45.759Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:47.680Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:47.729Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:47.753Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:49.620Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:49.643Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:51.560Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:51.592Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:53.501Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:53.526Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:55.442Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:55.466Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:57.382Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:57.405Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:59.323Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:48:59.348Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:01.265Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:01.290Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:03.206Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:03.260Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:05.147Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:05.173Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:07.087Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:07.110Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:09.027Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:09.077Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:10.971Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:10.995Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:12.916Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:12.958Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:12.983Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:43.275Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.278Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.280Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.280Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.281Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.282Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.283Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.284Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.285Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.286Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.286Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.286Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.288Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.288Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.288Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.289Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.289Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.292Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.294Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:43.295Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:49:53.329Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.372Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.375Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.376Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.377Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.382Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.391Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.398Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.416Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.426Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.427Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.436Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.464Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.485Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:53.522Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.205Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.205Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.205Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.206Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.206Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.251Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.255Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.258Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.258Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.258Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.258Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.268Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.268Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.269Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.284Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.286Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.298Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.300Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.305Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.305Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.322Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:49:55.328Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:08.671Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:07:08.677Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:07:08.678Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:07:08.679Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:07:09.663Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:09.675Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:09.726Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:09.760Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:09.798Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:25.496Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:07:25.526Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:12:38.366Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:12:38.372Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:12:38.373Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:12:38.374Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:12:50.418Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:12:50.455Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:12:50.493Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:14.758Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:33:14.763Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:33:14.765Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:33:14.767Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:33:15.730Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:15.759Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:15.805Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:15.838Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:15.875Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:53.168Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:33:53.199Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:34:05.432Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:34:05.437Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:34:05.439Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:34:05.440Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:34:17.479Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:34:17.549Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:34:17.587Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:45:39.074Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:45:39.080Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:45:39.081Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:45:39.082Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:45:55.854Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:45:55.863Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:46:02.718Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}

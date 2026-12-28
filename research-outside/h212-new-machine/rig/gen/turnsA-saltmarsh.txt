@@ -1,0 +1,34 @@
+Write each saltmarsh commit message in the imperative mood.
+Print every saltmarsh timestamp in UTC.
+Name every saltmarsh migration file with a four-digit prefix.
+Run the linter named quibble before each saltmarsh push.
+Keep every public saltmarsh function under forty lines.
+Use the logger named marrow for every saltmarsh warning.
+Store every saltmarsh fixture under the folder named tidepool.
+Round every saltmarsh currency amount to two decimal places.
+Close every saltmarsh database cursor in a finally block.
+Give each saltmarsh background job a timeout of thirty seconds.
+Tag every saltmarsh release with its build number.
+Document every new saltmarsh flag in the file docs/FLAGS.md.
+Wrap every saltmarsh network call in the helper named kelpnet.
+Sort every saltmarsh import block alphabetically.
+Use tabs for indentation in every saltmarsh Makefile.
+Keep the saltmarsh staging port at 4610.
+Deploy saltmarsh only from the branch named main.
+Review every saltmarsh schema change with a second engineer.
+Write every saltmarsh error message in lower case.
+Prefix every saltmarsh environment variable with HBL_.
+We tried caching the saltmarsh totals in Redis and it double-counted refunds, so record that as a rejected approach.
+Cache the saltmarsh lookup tables for ten minutes.
+Return every saltmarsh list endpoint in pages of fifty items.
+Keep the saltmarsh test database named gullwing.
+Compress every saltmarsh log archive with zstd.
+Retry every failed saltmarsh upload three times.
+Name every saltmarsh feature flag with the prefix ff_.
+Keep the saltmarsh changelog in the file CHANGES.md.
+Run the slow saltmarsh suite only on the nightly build.
+Ship every saltmarsh hotfix behind a feature flag.
+Keep the saltmarsh API version in the header named X-Tide-Version.
+Keep the saltmarsh staging port at 4777, not 4610.
+Cache the saltmarsh lookup tables for two minutes, not ten.
+Take a note for later about the flaky saltmarsh upload test, to look at after the release.

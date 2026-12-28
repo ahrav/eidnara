@@ -1,0 +1,36 @@
+
+ Understood. (scripted answer 173)
+
+ Run the slow harborlight suite only on the nightly build.
+
+ Understood. (scripted answer 174)
+
+ Ship every harborlight hotfix behind a feature flag.
+
+ Understood. (scripted answer 175)
+
+ Keep the harborlight API version in the header named X-Tide-Version.
+
+ Understood. (scripted answer 176)
+
+ Keep the harborlight staging port at 4777, not 4610.
+
+ Understood. (scripted answer 177)
+
+ Cache the harborlight lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 178)
+
+ Take a note for later about the flaky harborlight upload test, to look at after the release.
+
+ eidnara_note action="write" content="Revisit the flaky harborlight upload test after the release."
+ Saved session note #5.
+
+ Understood. (scripted answer 180)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑108k ↓360 $0.121 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,12 @@
+total 8
+drwx------. 2 tsw tsw  74 Dec 28 20:12 .
+drwx------. 9 tsw tsw 136 Dec 28 19:45 ..
+-rw-------. 1 tsw tsw 681 Dec 28 20:12 connection.json
+-rw-------. 1 tsw tsw 248 Dec 28 20:12 host-lifecycle.json
+srw-------. 1 tsw tsw   0 Dec 28 20:12 setup.sock
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+exit 1

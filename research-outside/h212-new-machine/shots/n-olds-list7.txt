@@ -1,0 +1,47 @@
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 6 of 7.
+
+  - mem_99e7260b9b6c9b9a0e0f5561ed54d306
+    block: User stated: Store every saltmarsh fixture under the folder named tidepool.
+  - mem_f3f489a453425e9b2e2526879d3ca01c
+    block: User stated: Use the logger named marrow for every saltmarsh warning.
+  - mem_2fdf86c050c69b5a1fe38d512c63e459
+    block: User stated: Keep every public saltmarsh function under forty lines.
+  - mem_dfec445ddd9247326470503fd1994d11
+    block: User stated: Run the linter named quibble before each saltmarsh push.
+  - mem_3fe00777d5ee37b3fa1a1bb2bdd42c6f
+    block: User stated: Name every saltmarsh migration file with a four-digit prefix.
+
+  Next page:
+  /eidnara-memory-mark list 7
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 7 of 7.
+
+  - mem_ebec9913e070f7849fcc5c08fbc30b7b
+    block: User stated: Print every saltmarsh timestamp in UTC.
+  - mem_a98e3753943475f8aa6afa5024ad3fbd
+    block: User stated: Write each saltmarsh commit message in the imperative mood.
+  - mem_2d6c34872c6fdeb4d9527f475a90b4c4
+    not in block (written with the memory tool; a search finds it): Rejected approach: Cache the saltmarsh totals in Redis.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

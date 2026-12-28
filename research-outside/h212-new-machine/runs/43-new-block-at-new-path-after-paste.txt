@@ -1,0 +1,37 @@
+<project-memory>
+<PROJECT_RULES>
+mem_0da6371db8d9a39cd697ba9973504c57: User stated: Return every tidewatch list endpoint in pages of fifty items.
+mem_16e36819e498f2910429a7cbf841eab5: User stated: Round every tidewatch currency amount to two decimal places.
+mem_1c153ef193e087dd2df10322ba4c5cea: User stated: Print every tidewatch timestamp in UTC.
+mem_1c6c5cc5b6242e8e99e2b59089c7f1d9: User stated: Write each tidewatch commit message in the imperative mood.
+mem_1ebaba7fd75de886a6961929f8ac4ac8: User stated: Compress every tidewatch log archive with zstd.
+mem_2728232917e84776cab71676d3e04674: User stated: Keep the tidewatch changelog in the file CHANGES.md.
+mem_3e5cf71c9f51cf48cd288fe060122742: User stated: Name every tidewatch feature flag with the prefix ff_.
+mem_47f35803d8e7d08fb4af8fd046658ed1: User stated: Retry every failed tidewatch upload three times.
+mem_61ac06417ee1e3d55e1b6b6fd43a0f05: User stated: Document every new tidewatch flag in the file docs/FLAGS.md.
+mem_7822b3b95a3679919fae02a802490f79: User stated: Write every tidewatch error message in lower case.
+mem_7f79bcc069685f0ab80444dbfb6d3053: User stated: Sort every tidewatch import block alphabetically.
+mem_8b80bf4873a706cf2e9686f37c58ad01: User stated: Give each tidewatch background job a timeout of thirty seconds.
+mem_8e4f9ae6c6de5ccedbbb4ebf45f3eae5: User stated: Wrap every tidewatch network call in the helper named kelpnet.
+mem_95052e5daacc463c221cdb686f17c9fb: User stated: Keep the tidewatch test database named gullwing.
+mem_97bff4fbdc645cb09685d650df9aeb0f: User stated: Keep the tidewatch staging port at 4777, not 4610.
+mem_9f66104132fb9ae4236d514963d2b7ce: User stated: Keep every public tidewatch function under forty lines.
+mem_a3137be45ed79a36bfaa4caae0e37983: User stated: Use the logger named marrow for every tidewatch warning.
+mem_a318d695073fffd264cddbf57b583bb4: User stated: Use tabs for indentation in every tidewatch Makefile.
+mem_a9567cb4478fe13385238fb0fafe3ed4: User stated: Name every tidewatch migration file with a four-digit prefix.
+mem_b398d6b30ebba1307df59f0585a14495: User stated: Store every tidewatch fixture under the folder named tidepool.
+mem_b5f4e007497a4b4e4608721e50d53b92: User stated: Tag every tidewatch release with its build number.
+mem_ba23bf29f1b1ba0d4c043b5fd2496ac8: User stated: Review every tidewatch schema change with a second engineer.
+mem_c07dd89c711556f850442891b991ab82: User stated: Run the slow tidewatch suite only on the nightly build.
+mem_d0dc43f30b4ba3244237cd76407c70d3: User stated: Run the linter named quibble before each tidewatch push.
+mem_d1eba8dc8e51957820dc360dd6c90b45: User stated: Deploy tidewatch only from the branch named main.
+mem_dc56c46a05c1265633d1e590a15a0540: User stated: Pin every tidewatch container image by its digest.
+mem_de967f10c31ab24315eeee302a0ebfc6: User stated: Cache the tidewatch lookup tables for two minutes, not ten.
+mem_df49d6c1254be128057ac34f6d11ed8f: User stated: Keep the tidewatch API version in the header named X-Tide-Version.
+mem_e23525db426161988e7046cdb4ae7dfe: User stated: Prefix every tidewatch environment variable with HBL_.
+mem_e41cc5e11315142a0224ed7f4c2b1344: User stated: Close every tidewatch database cursor in a finally block.
+mem_e98b1897fcc88f875a1349e21ab4eb16: User stated: Use the queue named driftwood for every tidewatch email job.
+mem_f984ece55fa23c1ec8aa233d8f5ab5d9: User stated: Ship every tidewatch hotfix behind a feature flag.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

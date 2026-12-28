@@ -1,0 +1,39 @@
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%)

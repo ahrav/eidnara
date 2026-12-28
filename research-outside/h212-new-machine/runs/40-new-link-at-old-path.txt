@@ -1,0 +1,5 @@
+total 0
+drwxr-xr-x. 2 tsw tsw 23 Dec 28 19:58 .
+drwxr-xr-x. 3 tsw tsw 18 Dec 28 19:58 ..
+lrwxrwxrwx. 1 tsw tsw 56 Dec 28 19:58 tidewatch -> /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch
+exit 0

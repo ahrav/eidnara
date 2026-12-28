@@ -1,0 +1,36 @@
+ Understood. (scripted answer 58)
+
+ Sort every quillpress import block alphabetically.
+
+ Understood. (scripted answer 60)
+
+ Use tabs for indentation in every quillpress Makefile.
+
+ Understood. (scripted answer 67)
+
+ Keep the quillpress staging port at 4610.
+
+ Understood. (scripted answer 70)
+
+ Deploy quillpress only from the branch named main.
+
+ Understood. (scripted answer 73)
+
+ Review every quillpress schema change with a second engineer.
+
+ Understood. (scripted answer 77)
+
+ Write every quillpress error message in lower case.
+
+ Understood. (scripted answer 81)
+
+ Prefix every quillpress environment variable with HBL_.
+
+ Understood. (scripted answer 86)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/quillpress (main)
+↑60k ↓200 $0.067 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

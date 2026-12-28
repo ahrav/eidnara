@@ -1,0 +1,24 @@
+⚡ Eidnara Status   v0.1.0
+
+Context  2.0% · 3K / 150K tokens
+Window 200k − 50k output reserve [shared_upfront]
+Hygiene 0.0% · 0 / 7 tok
+██████████████████████████████████████████████████████████████████████████
+System   504 (16.7%)
+HistorySegments (0)   5 (0.2%)
+Tool Defs   2.5K (83.1%)
+* With reasoning and memory, not counted apart; hygiene excludes reasoning
+
+Counts: 0 history_segments · memories 0
+Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch
+HistorySummarizer: idle
+Pending drops: 0
+AWS credentials: environment ready
+Capture is on: Eidnara takes in what you say in this session for memory.
+
+Context
+Execute threshold 65%
+Protected tags 20 · Subagent no · History block ~5 tok
+History compression budget ~14.6K tok (0% used)
+
+Press Escape to close

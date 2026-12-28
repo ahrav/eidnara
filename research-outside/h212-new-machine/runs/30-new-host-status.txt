@@ -1,0 +1,2 @@
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"8a960bbfd43b5722a733b27d211a43b2836fb8dbe706bc5031429ec7a2a14de0","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit 0

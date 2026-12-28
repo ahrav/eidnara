@@ -1,0 +1,41 @@
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Print every ledgerbook timestamp in UTC.
+
+ Understood. (scripted answer 15)
+
+ Keep the ledgerbook test database named gullwing.
+
+ Understood. (scripted answer 16)
+
+ Sort every ledgerbook import block alphabetically.
+
+ Understood. (scripted answer 17)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 3 memories of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook with "timestamp".
+
+  - mem_f661cbba86bf5e8b26e6edd3340b2c1f
+    block: User stated: Print every ledgerbook timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,36 @@
+ Understood. (scripted answer 53)
+
+ Wrap every saltmarsh network call in the helper named kelpnet.
+
+ Understood. (scripted answer 56)
+
+ Sort every saltmarsh import block alphabetically.
+
+ Understood. (scripted answer 62)
+
+ Use tabs for indentation in every saltmarsh Makefile.
+
+ Understood. (scripted answer 65)
+
+ Keep the saltmarsh staging port at 4610.
+
+ Understood. (scripted answer 69)
+
+ Deploy saltmarsh only from the branch named main.
+
+ Understood. (scripted answer 74)
+
+ Review every saltmarsh schema change with a second engineer.
+
+ Understood. (scripted answer 78)
+
+ Write every saltmarsh error message in lower case.
+
+ Understood. (scripted answer 82)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/saltmarsh (main)
+↑57k ↓190 $0.064 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

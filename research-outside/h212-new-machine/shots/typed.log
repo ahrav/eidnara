@@ -1,0 +1,623 @@
+19:45:21 mara tide m-test1 typed: Write each tidewatch commit message in the imperative mood.
+19:45:23 mara tide m-test1 seq=1
+19:46:00 mara tide m-tidewatch-a02 typed: Print every tidewatch timestamp in UTC.
+19:46:02 mara tide m-tidewatch-a02 seq=3
+19:46:02 mara tide m-tidewatch-a03 typed: Name every tidewatch migration file with a four-digit prefix.
+19:46:04 mara tide m-tidewatch-a03 seq=5
+19:46:04 mara tide m-tidewatch-a04 typed: Run the linter named quibble before each tidewatch push.
+19:46:06 mara tide m-tidewatch-a04 seq=7
+19:46:06 mara tide m-tidewatch-a05 typed: Keep every public tidewatch function under forty lines.
+19:46:08 mara tide m-tidewatch-a05 seq=9
+19:46:08 mara tide m-tidewatch-a06 typed: Use the logger named marrow for every tidewatch warning.
+19:46:10 mara tide m-tidewatch-a06 seq=11
+19:46:10 mara tide m-tidewatch-a07 typed: Store every tidewatch fixture under the folder named tidepool.
+19:46:10 mara ledg m-ledgerbook-a01 typed: Write each ledgerbook commit message in the imperative mood.
+19:46:10 mara quil m-quillpress-a01 typed: Write each quillpress commit message in the imperative mood.
+19:46:10 mara salt m-saltmarsh-a01 typed: Write each saltmarsh commit message in the imperative mood.
+19:46:12 mara tide m-tidewatch-a07 seq=13
+19:46:12 mara tide m-tidewatch-a08 typed: Round every tidewatch currency amount to two decimal places.
+19:46:12 mara ledg m-ledgerbook-a01 seq=17
+19:46:12 mara quil m-quillpress-a01 seq=15
+19:46:12 mara salt m-saltmarsh-a01 seq=18
+19:46:12 mara ledg m-ledgerbook-a02 typed: Print every ledgerbook timestamp in UTC.
+19:46:12 mara quil m-quillpress-a02 typed: Print every quillpress timestamp in UTC.
+19:46:12 mara salt m-saltmarsh-a02 typed: Print every saltmarsh timestamp in UTC.
+19:46:14 mara tide m-tidewatch-a08 seq=21
+19:46:14 mara tide m-tidewatch-a09 typed: Close every tidewatch database cursor in a finally block.
+19:46:14 mara ledg m-ledgerbook-a02 seq=23
+19:46:14 mara quil m-quillpress-a02 seq=25
+19:46:14 mara salt m-saltmarsh-a02 seq=24
+19:46:14 mara ledg m-ledgerbook-a03 typed: Name every ledgerbook migration file with a four-digit prefix.
+19:46:14 mara salt m-saltmarsh-a03 typed: Name every saltmarsh migration file with a four-digit prefix.
+19:46:14 mara quil m-quillpress-a03 typed: Name every quillpress migration file with a four-digit prefix.
+19:46:16 mara tide m-tidewatch-a09 seq=29
+19:46:16 mara tide m-tidewatch-a10 typed: Give each tidewatch background job a timeout of thirty seconds.
+19:46:16 mara ledg m-ledgerbook-a03 seq=31
+19:46:16 mara quil m-quillpress-a03 seq=32
+19:46:16 mara salt m-saltmarsh-a03 seq=33
+19:46:16 mara ledg m-ledgerbook-a04 typed: Run the linter named quibble before each ledgerbook push.
+19:46:16 mara quil m-quillpress-a04 typed: Run the linter named quibble before each quillpress push.
+19:46:16 mara salt m-saltmarsh-a04 typed: Run the linter named quibble before each saltmarsh push.
+19:46:18 mara tide m-tidewatch-a10 seq=37
+19:46:18 mara tide m-tidewatch-a11 typed: Tag every tidewatch release with its build number.
+19:46:18 mara ledg m-ledgerbook-a04 seq=39
+19:46:18 mara salt m-saltmarsh-a04 seq=41
+19:46:18 mara quil m-quillpress-a04 seq=40
+19:46:18 mara ledg m-ledgerbook-a05 typed: Keep every public ledgerbook function under forty lines.
+19:46:18 mara salt m-saltmarsh-a05 typed: Keep every public saltmarsh function under forty lines.
+19:46:18 mara quil m-quillpress-a05 typed: Keep every public quillpress function under forty lines.
+19:46:19 mara tide m-tidewatch-a11 seq=45
+19:46:19 mara tide m-tidewatch-a12 typed: Document every new tidewatch flag in the file docs/FLAGS.md.
+19:46:20 mara ledg m-ledgerbook-a05 seq=47
+19:46:20 mara salt m-saltmarsh-a05 seq=49
+19:46:20 mara quil m-quillpress-a05 seq=48
+19:46:20 mara ledg m-ledgerbook-a06 typed: Use the logger named marrow for every ledgerbook warning.
+19:46:20 mara salt m-saltmarsh-a06 typed: Use the logger named marrow for every saltmarsh warning.
+19:46:20 mara quil m-quillpress-a06 typed: Use the logger named marrow for every quillpress warning.
+19:46:21 mara tide m-tidewatch-a12 seq=53
+19:46:21 mara tide m-tidewatch-a13 typed: Wrap every tidewatch network call in the helper named kelpnet.
+19:46:22 mara ledg m-ledgerbook-a06 seq=56
+19:46:22 mara quil m-quillpress-a06 seq=57
+19:46:22 mara salt m-saltmarsh-a06 seq=55
+19:46:22 mara ledg m-ledgerbook-a07 typed: Store every ledgerbook fixture under the folder named tidepool.
+19:46:22 mara salt m-saltmarsh-a07 typed: Store every saltmarsh fixture under the folder named tidepool.
+19:46:22 mara quil m-quillpress-a07 typed: Store every quillpress fixture under the folder named tidepool.
+19:46:23 mara tide m-tidewatch-a13 seq=61
+19:46:23 mara tide m-tidewatch-a14 typed: Sort every tidewatch import block alphabetically.
+19:46:24 mara ledg m-ledgerbook-a07 seq=64
+19:46:24 mara salt m-saltmarsh-a07 seq=63
+19:46:24 mara quil m-quillpress-a07 seq=65
+19:46:24 mara ledg m-ledgerbook-a08 typed: Round every ledgerbook currency amount to two decimal places.
+19:46:24 mara salt m-saltmarsh-a08 typed: Round every saltmarsh currency amount to two decimal places.
+19:46:24 mara quil m-quillpress-a08 typed: Round every quillpress currency amount to two decimal places.
+19:46:25 mara tide m-tidewatch-a14 seq=69
+19:46:25 mara tide m-tidewatch-a15 typed: Use tabs for indentation in every tidewatch Makefile.
+19:46:26 mara ledg m-ledgerbook-a08 seq=73
+19:46:26 mara quil m-quillpress-a08 seq=71
+19:46:26 mara salt m-saltmarsh-a08 seq=72
+19:46:26 mara ledg m-ledgerbook-a09 typed: Close every ledgerbook database cursor in a finally block.
+19:46:26 mara quil m-quillpress-a09 typed: Close every quillpress database cursor in a finally block.
+19:46:26 mara salt m-saltmarsh-a09 typed: Close every saltmarsh database cursor in a finally block.
+19:46:27 mara tide m-tidewatch-a15 seq=77
+19:46:27 mara tide m-tidewatch-a16 typed: Keep the tidewatch staging port at 4610.
+19:46:28 mara quil m-quillpress-a09 seq=81
+19:46:28 mara salt m-saltmarsh-a09 seq=79
+19:46:28 mara ledg m-ledgerbook-a09 seq=80
+19:46:28 mara quil m-quillpress-a10 typed: Give each quillpress background job a timeout of thirty seconds.
+19:46:28 mara salt m-saltmarsh-a10 typed: Give each saltmarsh background job a timeout of thirty seconds.
+19:46:28 mara ledg m-ledgerbook-a10 typed: Give each ledgerbook background job a timeout of thirty seconds.
+19:46:29 mara tide m-tidewatch-a16 seq=85
+19:46:29 mara tide m-tidewatch-a17 typed: Deploy tidewatch only from the branch named main.
+19:46:30 mara quil m-quillpress-a10 seq=87
+19:46:30 mara salt m-saltmarsh-a10 seq=89
+19:46:30 mara ledg m-ledgerbook-a10 seq=88
+19:46:30 mara quil m-quillpress-a11 typed: Tag every quillpress release with its build number.
+19:46:30 mara salt m-saltmarsh-a11 typed: Tag every saltmarsh release with its build number.
+19:46:30 mara ledg m-ledgerbook-a11 typed: Tag every ledgerbook release with its build number.
+19:46:31 mara tide m-tidewatch-a17 seq=93
+19:46:31 mara tide m-tidewatch-a18 typed: Review every tidewatch schema change with a second engineer.
+19:46:32 mara quil m-quillpress-a11 seq=95
+19:46:32 mara ledg m-ledgerbook-a11 seq=96
+19:46:32 mara salt m-saltmarsh-a11 seq=97
+19:46:32 mara quil m-quillpress-a12 typed: Document every new quillpress flag in the file docs/FLAGS.md.
+19:46:32 mara salt m-saltmarsh-a12 typed: Document every new saltmarsh flag in the file docs/FLAGS.md.
+19:46:32 mara ledg m-ledgerbook-a12 typed: Document every new ledgerbook flag in the file docs/FLAGS.md.
+19:46:33 mara tide m-tidewatch-a18 seq=101
+19:46:33 mara tide m-tidewatch-a19 typed: Write every tidewatch error message in lower case.
+19:46:34 mara quil m-quillpress-a12 seq=103
+19:46:34 mara ledg m-ledgerbook-a12 seq=105
+19:46:34 mara salt m-saltmarsh-a12 seq=104
+19:46:34 mara quil m-quillpress-a13 typed: Wrap every quillpress network call in the helper named kelpnet.
+19:46:34 mara salt m-saltmarsh-a13 typed: Wrap every saltmarsh network call in the helper named kelpnet.
+19:46:34 mara ledg m-ledgerbook-a13 typed: Wrap every ledgerbook network call in the helper named kelpnet.
+19:46:35 mara tide m-tidewatch-a19 seq=109
+19:46:35 mara tide m-tidewatch-a20 typed: Prefix every tidewatch environment variable with HBL_.
+19:46:36 mara quil m-quillpress-a13 seq=113
+19:46:36 mara ledg m-ledgerbook-a13 seq=112
+19:46:36 mara salt m-saltmarsh-a13 seq=111
+19:46:36 mara quil m-quillpress-a14 typed: Sort every quillpress import block alphabetically.
+19:46:36 mara ledg m-ledgerbook-a14 typed: Sort every ledgerbook import block alphabetically.
+19:46:36 mara salt m-saltmarsh-a14 typed: Sort every saltmarsh import block alphabetically.
+19:46:37 mara tide m-tidewatch-a20 seq=117
+19:46:37 mara tide m-tidewatch-a21 typed: We tried caching the tidewatch totals in Redis and it double-counted refunds, so record that as a rejected approach.
+19:46:38 mara quil m-quillpress-a14 seq=119
+19:46:38 mara ledg m-ledgerbook-a14 seq=120
+19:46:38 mara salt m-saltmarsh-a14 seq=121
+19:46:38 mara ledg m-ledgerbook-a15 typed: Use tabs for indentation in every ledgerbook Makefile.
+19:46:38 mara salt m-saltmarsh-a15 typed: Use tabs for indentation in every saltmarsh Makefile.
+19:46:38 mara quil m-quillpress-a15 typed: Use tabs for indentation in every quillpress Makefile.
+19:46:39 mara tide m-tidewatch-a21 seq=125
+19:46:39 mara tide m-tidewatch-a22 typed: Cache the tidewatch lookup tables for ten minutes.
+19:46:39 mara ledg m-ledgerbook-a15 seq=129
+19:46:39 mara salt m-saltmarsh-a15 seq=128
+19:46:39 mara quil m-quillpress-a15 seq=130
+19:46:39 mara ledg m-ledgerbook-a16 typed: Keep the ledgerbook staging port at 4610.
+19:46:39 mara salt m-saltmarsh-a16 typed: Keep the saltmarsh staging port at 4610.
+19:46:39 mara quil m-quillpress-a16 typed: Keep the quillpress staging port at 4610.
+19:46:41 mara tide m-tidewatch-a22 seq=134
+19:46:41 mara tide m-tidewatch-a23 typed: Return every tidewatch list endpoint in pages of fifty items.
+19:46:41 mara ledg m-ledgerbook-a16 seq=138
+19:46:41 mara salt m-saltmarsh-a16 seq=136
+19:46:41 mara quil m-quillpress-a16 seq=137
+19:46:41 mara ledg m-ledgerbook-a17 typed: Deploy ledgerbook only from the branch named main.
+19:46:41 mara salt m-saltmarsh-a17 typed: Deploy saltmarsh only from the branch named main.
+19:46:41 mara quil m-quillpress-a17 typed: Deploy quillpress only from the branch named main.
+19:46:43 mara tide m-tidewatch-a23 seq=142
+19:46:43 mara tide m-tidewatch-a24 typed: Keep the tidewatch test database named gullwing.
+19:46:43 mara ledg m-ledgerbook-a17 seq=146
+19:46:43 mara quil m-quillpress-a17 seq=144
+19:46:43 mara salt m-saltmarsh-a17 seq=145
+19:46:43 mara ledg m-ledgerbook-a18 typed: Review every ledgerbook schema change with a second engineer.
+19:46:43 mara salt m-saltmarsh-a18 typed: Review every saltmarsh schema change with a second engineer.
+19:46:43 mara quil m-quillpress-a18 typed: Review every quillpress schema change with a second engineer.
+19:46:45 mara tide m-tidewatch-a24 seq=150
+19:46:45 mara tide m-tidewatch-a25 typed: Compress every tidewatch log archive with zstd.
+19:46:45 mara ledg m-ledgerbook-a18 seq=154
+19:46:45 mara salt m-saltmarsh-a18 seq=153
+19:46:45 mara quil m-quillpress-a18 seq=152
+19:46:45 mara ledg m-ledgerbook-a19 typed: Write every ledgerbook error message in lower case.
+19:46:45 mara salt m-saltmarsh-a19 typed: Write every saltmarsh error message in lower case.
+19:46:45 mara quil m-quillpress-a19 typed: Write every quillpress error message in lower case.
+19:46:47 mara tide m-tidewatch-a25 seq=158
+19:46:47 mara tide m-tidewatch-a26 typed: Retry every failed tidewatch upload three times.
+19:46:47 mara ledg m-ledgerbook-a19 seq=162
+19:46:47 mara salt m-saltmarsh-a19 seq=161
+19:46:47 mara quil m-quillpress-a19 seq=160
+19:46:47 mara ledg m-ledgerbook-a20 typed: Prefix every ledgerbook environment variable with HBL_.
+19:46:47 mara salt m-saltmarsh-a20 typed: Prefix every saltmarsh environment variable with HBL_.
+19:46:47 mara quil m-quillpress-a20 typed: Prefix every quillpress environment variable with HBL_.
+19:46:49 mara tide m-tidewatch-a26 seq=166
+19:46:49 mara tide m-tidewatch-a27 typed: Name every tidewatch feature flag with the prefix ff_.
+19:46:49 mara salt m-saltmarsh-a20 seq=170
+19:46:49 mara ledg m-ledgerbook-a20 seq=168
+19:46:49 mara quil m-quillpress-a20 seq=169
+19:46:49 mara ledg m-ledgerbook-a21 typed: We tried caching the ledgerbook totals in Redis and it double-counted refunds, so record that as a rejected approach.
+19:46:49 mara salt m-saltmarsh-a21 typed: We tried caching the saltmarsh totals in Redis and it double-counted refunds, so record that as a rejected approach.
+19:46:49 mara quil m-quillpress-a21 typed: We tried caching the quillpress totals in Redis and it double-counted refunds, so record that as a rejected approach.
+19:46:50 mara tide m-tidewatch-a27 seq=174
+19:46:50 mara tide m-tidewatch-a28 typed: Keep the tidewatch changelog in the file CHANGES.md.
+19:46:51 mara ledg m-ledgerbook-a21 seq=176
+19:46:51 mara salt m-saltmarsh-a21 seq=177
+19:46:51 mara quil m-quillpress-a21 seq=178
+19:46:51 mara ledg m-ledgerbook-a22 typed: Cache the ledgerbook lookup tables for ten minutes.
+19:46:51 mara salt m-saltmarsh-a22 typed: Cache the saltmarsh lookup tables for ten minutes.
+19:46:51 mara quil m-quillpress-a22 typed: Cache the quillpress lookup tables for ten minutes.
+19:46:52 mara tide m-tidewatch-a28 seq=185
+19:46:52 mara tide m-tidewatch-a29 typed: Run the slow tidewatch suite only on the nightly build.
+19:46:53 mara ledg m-ledgerbook-a22 seq=187
+19:46:53 mara salt m-saltmarsh-a22 seq=189
+19:46:53 mara quil m-quillpress-a22 seq=188
+19:46:53 mara ledg m-ledgerbook-a23 typed: Return every ledgerbook list endpoint in pages of fifty items.
+19:46:53 mara salt m-saltmarsh-a23 typed: Return every saltmarsh list endpoint in pages of fifty items.
+19:46:53 mara quil m-quillpress-a23 typed: Return every quillpress list endpoint in pages of fifty items.
+19:46:54 mara tide m-tidewatch-a29 seq=193
+19:46:54 mara tide m-tidewatch-a30 typed: Ship every tidewatch hotfix behind a feature flag.
+19:46:55 mara ledg m-ledgerbook-a23 seq=197
+19:46:55 mara salt m-saltmarsh-a23 seq=196
+19:46:55 mara quil m-quillpress-a23 seq=195
+19:46:55 mara ledg m-ledgerbook-a24 typed: Keep the ledgerbook test database named gullwing.
+19:46:55 mara salt m-saltmarsh-a24 typed: Keep the saltmarsh test database named gullwing.
+19:46:55 mara quil m-quillpress-a24 typed: Keep the quillpress test database named gullwing.
+19:46:56 mara tide m-tidewatch-a30 seq=201
+19:46:56 mara tide m-tidewatch-a31 typed: Keep the tidewatch API version in the header named X-Tide-Version.
+19:46:57 mara ledg m-ledgerbook-a24 seq=205
+19:46:57 mara quil m-quillpress-a24 seq=203
+19:46:57 mara salt m-saltmarsh-a24 seq=204
+19:46:57 mara ledg m-ledgerbook-a25 typed: Compress every ledgerbook log archive with zstd.
+19:46:57 mara salt m-saltmarsh-a25 typed: Compress every saltmarsh log archive with zstd.
+19:46:57 mara quil m-quillpress-a25 typed: Compress every quillpress log archive with zstd.
+19:46:58 mara tide m-tidewatch-a31 seq=209
+19:46:58 mara tide m-tidewatch-a32 typed: Keep the tidewatch staging port at 4777, not 4610.
+19:46:59 mara ledg m-ledgerbook-a25 seq=213
+19:46:59 mara salt m-saltmarsh-a25 seq=211
+19:46:59 mara quil m-quillpress-a25 seq=212
+19:46:59 mara ledg m-ledgerbook-a26 typed: Retry every failed ledgerbook upload three times.
+19:46:59 mara salt m-saltmarsh-a26 typed: Retry every failed saltmarsh upload three times.
+19:46:59 mara quil m-quillpress-a26 typed: Retry every failed quillpress upload three times.
+19:47:00 mara tide m-tidewatch-a32 seq=217
+19:47:00 mara tide m-tidewatch-a33 typed: Cache the tidewatch lookup tables for two minutes, not ten.
+19:47:01 mara salt m-saltmarsh-a26 seq=220
+19:47:01 mara ledg m-ledgerbook-a26 seq=221
+19:47:01 mara quil m-quillpress-a26 seq=219
+19:47:01 mara salt m-saltmarsh-a27 typed: Name every saltmarsh feature flag with the prefix ff_.
+19:47:01 mara ledg m-ledgerbook-a27 typed: Name every ledgerbook feature flag with the prefix ff_.
+19:47:01 mara quil m-quillpress-a27 typed: Name every quillpress feature flag with the prefix ff_.
+19:47:02 mara tide m-tidewatch-a33 seq=225
+19:47:02 mara tide m-tidewatch-a34 typed: Take a note for later about the flaky tidewatch upload test, to look at after the release.
+19:47:03 mara salt m-saltmarsh-a27 seq=228
+19:47:03 mara ledg m-ledgerbook-a27 seq=229
+19:47:03 mara quil m-quillpress-a27 seq=227
+19:47:03 mara salt m-saltmarsh-a28 typed: Keep the saltmarsh changelog in the file CHANGES.md.
+19:47:03 mara ledg m-ledgerbook-a28 typed: Keep the ledgerbook changelog in the file CHANGES.md.
+19:47:03 mara quil m-quillpress-a28 typed: Keep the quillpress changelog in the file CHANGES.md.
+19:47:04 mara tide m-tidewatch-a34 seq=233
+19:47:05 mara salt m-saltmarsh-a28 seq=237
+19:47:05 mara ledg m-ledgerbook-a28 seq=238
+19:47:05 mara quil m-quillpress-a28 seq=236
+19:47:05 mara salt m-saltmarsh-a29 typed: Run the slow saltmarsh suite only on the nightly build.
+19:47:05 mara ledg m-ledgerbook-a29 typed: Run the slow ledgerbook suite only on the nightly build.
+19:47:05 mara quil m-quillpress-a29 typed: Run the slow quillpress suite only on the nightly build.
+19:47:07 mara salt m-saltmarsh-a29 seq=242
+19:47:07 mara quil m-quillpress-a29 seq=243
+19:47:07 mara ledg m-ledgerbook-a29 seq=244
+19:47:07 mara salt m-saltmarsh-a30 typed: Ship every saltmarsh hotfix behind a feature flag.
+19:47:07 mara quil m-quillpress-a30 typed: Ship every quillpress hotfix behind a feature flag.
+19:47:07 mara ledg m-ledgerbook-a30 typed: Ship every ledgerbook hotfix behind a feature flag.
+19:47:09 mara salt m-saltmarsh-a30 seq=249
+19:47:09 mara quil m-quillpress-a30 seq=250
+19:47:09 mara ledg m-ledgerbook-a30 seq=248
+19:47:09 mara salt m-saltmarsh-a31 typed: Keep the saltmarsh API version in the header named X-Tide-Version.
+19:47:09 mara quil m-quillpress-a31 typed: Keep the quillpress API version in the header named X-Tide-Version.
+19:47:09 mara ledg m-ledgerbook-a31 typed: Keep the ledgerbook API version in the header named X-Tide-Version.
+19:47:10 mara salt m-saltmarsh-a31 seq=256
+19:47:10 mara ledg m-ledgerbook-a31 seq=254
+19:47:10 mara quil m-quillpress-a31 seq=255
+19:47:10 mara salt m-saltmarsh-a32 typed: Keep the saltmarsh staging port at 4777, not 4610.
+19:47:10 mara ledg m-ledgerbook-a32 typed: Keep the ledgerbook staging port at 4777, not 4610.
+19:47:10 mara quil m-quillpress-a32 typed: Keep the quillpress staging port at 4777, not 4610.
+19:47:12 mara salt m-saltmarsh-a32 seq=262
+19:47:12 mara ledg m-ledgerbook-a32 seq=261
+19:47:12 mara quil m-quillpress-a32 seq=260
+19:47:12 mara salt m-saltmarsh-a33 typed: Cache the saltmarsh lookup tables for two minutes, not ten.
+19:47:12 mara ledg m-ledgerbook-a33 typed: Cache the ledgerbook lookup tables for two minutes, not ten.
+19:47:12 mara quil m-quillpress-a33 typed: Cache the quillpress lookup tables for two minutes, not ten.
+19:47:14 mara salt m-saltmarsh-a33 seq=268
+19:47:14 mara quil m-quillpress-a33 seq=266
+19:47:14 mara ledg m-ledgerbook-a33 seq=267
+19:47:14 mara salt m-saltmarsh-a34 typed: Take a note for later about the flaky saltmarsh upload test, to look at after the release.
+19:47:14 mara quil m-quillpress-a34 typed: Take a note for later about the flaky quillpress upload test, to look at after the release.
+19:47:14 mara ledg m-ledgerbook-a34 typed: Take a note for later about the flaky ledgerbook upload test, to look at after the release.
+19:47:16 mara salt m-saltmarsh-a34 seq=274
+19:47:16 mara quil m-quillpress-a34 seq=273
+19:47:16 mara ledg m-ledgerbook-a34 seq=272
+19:47:58 mara file: source_capture.enabled true in the user file
+19:48:08 mara harb m-harborlight-a01 typed: Write each harborlight commit message in the imperative mood.
+19:48:10 mara harb m-harborlight-a01 seq=281
+19:48:10 mara harb m-harborlight-a02 typed: Print every harborlight timestamp in UTC.
+19:48:12 mara harb m-harborlight-a02 seq=283
+19:48:12 mara harb m-harborlight-a03 typed: Name every harborlight migration file with a four-digit prefix.
+19:48:14 mara harb m-harborlight-a03 seq=285
+19:48:14 mara harb m-harborlight-a04 typed: Run the linter named quibble before each harborlight push.
+19:48:16 mara harb m-harborlight-a04 seq=287
+19:48:16 mara harb m-harborlight-a05 typed: Keep every public harborlight function under forty lines.
+19:48:18 mara harb m-harborlight-a05 seq=289
+19:48:18 mara harb m-harborlight-a06 typed: Use the logger named marrow for every harborlight warning.
+19:48:20 mara harb m-harborlight-a06 seq=291
+19:48:20 mara harb m-harborlight-a07 typed: Store every harborlight fixture under the folder named tidepool.
+19:48:22 mara harb m-harborlight-a07 seq=293
+19:48:22 mara harb m-harborlight-a08 typed: Round every harborlight currency amount to two decimal places.
+19:48:23 mara harb m-harborlight-a08 seq=295
+19:48:23 mara harb m-harborlight-a09 typed: Close every harborlight database cursor in a finally block.
+19:48:25 mara harb m-harborlight-a09 seq=297
+19:48:25 mara harb m-harborlight-a10 typed: Give each harborlight background job a timeout of thirty seconds.
+19:48:27 mara harb m-harborlight-a10 seq=299
+19:48:27 mara harb m-harborlight-a11 typed: Tag every harborlight release with its build number.
+19:48:29 mara harb m-harborlight-a11 seq=301
+19:48:29 mara harb m-harborlight-a12 typed: Document every new harborlight flag in the file docs/FLAGS.md.
+19:48:31 mara harb m-harborlight-a12 seq=303
+19:48:31 mara harb m-harborlight-a13 typed: Wrap every harborlight network call in the helper named kelpnet.
+19:48:33 mara harb m-harborlight-a13 seq=305
+19:48:33 mara harb m-harborlight-a14 typed: Sort every harborlight import block alphabetically.
+19:48:35 mara harb m-harborlight-a14 seq=307
+19:48:35 mara harb m-harborlight-a15 typed: Use tabs for indentation in every harborlight Makefile.
+19:48:37 mara harb m-harborlight-a15 seq=309
+19:48:37 mara harb m-harborlight-a16 typed: Keep the harborlight staging port at 4610.
+19:48:39 mara harb m-harborlight-a16 seq=311
+19:48:39 mara harb m-harborlight-a17 typed: Deploy harborlight only from the branch named main.
+19:48:41 mara harb m-harborlight-a17 seq=313
+19:48:41 mara harb m-harborlight-a18 typed: Review every harborlight schema change with a second engineer.
+19:48:43 mara harb m-harborlight-a18 seq=315
+19:48:43 mara harb m-harborlight-a19 typed: Write every harborlight error message in lower case.
+19:48:45 mara harb m-harborlight-a19 seq=317
+19:48:45 mara harb m-harborlight-a20 typed: Prefix every harborlight environment variable with HBL_.
+19:48:47 mara harb m-harborlight-a20 seq=319
+19:48:47 mara harb m-harborlight-a21 typed: We tried caching the harborlight totals in Redis and it double-counted refunds, so record that as a rejected approach.
+19:48:49 mara harb m-harborlight-a21 seq=321
+19:48:49 mara harb m-harborlight-a22 typed: Cache the harborlight lookup tables for ten minutes.
+19:48:51 mara harb m-harborlight-a22 seq=324
+19:48:51 mara harb m-harborlight-a23 typed: Return every harborlight list endpoint in pages of fifty items.
+19:48:53 mara harb m-harborlight-a23 seq=326
+19:48:53 mara harb m-harborlight-a24 typed: Keep the harborlight test database named gullwing.
+19:48:54 mara harb m-harborlight-a24 seq=328
+19:48:54 mara harb m-harborlight-a25 typed: Compress every harborlight log archive with zstd.
+19:48:56 mara harb m-harborlight-a25 seq=330
+19:48:56 mara harb m-harborlight-a26 typed: Retry every failed harborlight upload three times.
+19:48:58 mara harb m-harborlight-a26 seq=332
+19:48:58 mara harb m-harborlight-a27 typed: Name every harborlight feature flag with the prefix ff_.
+19:49:00 mara harb m-harborlight-a27 seq=334
+19:49:00 mara harb m-harborlight-a28 typed: Keep the harborlight changelog in the file CHANGES.md.
+19:49:02 mara harb m-harborlight-a28 seq=336
+19:49:02 mara harb m-harborlight-a29 typed: Run the slow harborlight suite only on the nightly build.
+19:49:04 mara harb m-harborlight-a29 seq=338
+19:49:04 mara harb m-harborlight-a30 typed: Ship every harborlight hotfix behind a feature flag.
+19:49:06 mara harb m-harborlight-a30 seq=340
+19:49:06 mara harb m-harborlight-a31 typed: Keep the harborlight API version in the header named X-Tide-Version.
+19:49:08 mara harb m-harborlight-a31 seq=342
+19:49:08 mara harb m-harborlight-a32 typed: Keep the harborlight staging port at 4777, not 4610.
+19:49:10 mara harb m-harborlight-a32 seq=344
+19:49:10 mara harb m-harborlight-a33 typed: Cache the harborlight lookup tables for two minutes, not ten.
+19:49:12 mara harb m-harborlight-a33 seq=346
+19:49:12 mara harb m-harborlight-a34 typed: Take a note for later about the flaky harborlight upload test, to look at after the release.
+19:49:14 mara harb m-harborlight-a34 seq=348
+19:49:16 mara harb m-harb-status typed: /eidnara-status
+19:49:42 mara file: source_capture taken out of the user file
+19:49:42 rig: the scripted model of the old machine now answers capture with no JSON (messages wait)
+19:49:52 mara tide2 m-tidewatch-b1 typed: Use the queue named driftwood for every tidewatch email job.
+19:49:52 mara quil2 m-quillpress-b1 typed: Use the queue named driftwood for every quillpress email job.
+19:49:52 mara ledg2 m-ledgerbook-b1 typed: Use the queue named driftwood for every ledgerbook email job.
+19:49:52 mara salt2 m-saltmarsh-b1 typed: Use the queue named driftwood for every saltmarsh email job.
+19:49:52 mara harb2 m-harborlight-b1 typed: Use the queue named driftwood for every harborlight email job.
+19:49:54 mara tide2 m-tidewatch-b1 seq=351
+19:49:54 mara quil2 m-quillpress-b1 seq=356
+19:49:54 mara ledg2 m-ledgerbook-b1 seq=359
+19:49:54 mara salt2 m-saltmarsh-b1 seq=353
+19:49:54 mara harb2 m-harborlight-b1 seq=352
+19:49:54 mara tide2 m-tidewatch-b2 typed: Pin every tidewatch container image by its digest.
+19:49:54 mara quil2 m-quillpress-b2 typed: Pin every quillpress container image by its digest.
+19:49:54 mara ledg2 m-ledgerbook-b2 typed: Pin every ledgerbook container image by its digest.
+19:49:54 mara salt2 m-saltmarsh-b2 typed: Pin every saltmarsh container image by its digest.
+19:49:54 mara harb2 m-harborlight-b2 typed: Pin every harborlight container image by its digest.
+19:49:56 mara tide2 m-tidewatch-b2 seq=368
+19:49:56 mara ledg2 m-ledgerbook-b2 seq=367
+19:49:56 mara quil2 m-quillpress-b2 seq=374
+19:49:56 mara salt2 m-saltmarsh-b2 seq=371
+19:49:56 mara harb2 m-harborlight-b2 seq=375
+19:50:25 mara tide2 m-tide2-status typed: /eidnara-status
+19:50:31 mara tide2 m-tide2-list typed: /eidnara-memory-mark list
+19:50:51 mara shell 03-old-daemon-stop typed: eidnara daemon stop
+19:50:51 mara shell 03-old-daemon-status typed: eidnara daemon status
+19:51:35 rig: old machine off (its home renamed away); its disk stands at /data/tsw/tmp/h212.vXi7qf/m2/mnt/olddisk
+19:51:35 mkessler shell install typed: npm install
+19:53:28 mkessler shell install done
+19:53:29 mkessler shell 10-new-doctor-force typed: cd /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install && eidnara doctor --harness pi --force
+19:53:56 mkessler setup typed: eidnara setup --harness pi (Enter; Down Enter; us.anthropic.claude-haiku-4-5 Enter; Enter; Enter)
+19:54:43 TASK 1 begins: find in the documents what to copy and where to
+19:54:43 mkessler shell 11-new-eidnara-help typed: eidnara --help
+19:54:43 mkessler shell 11-new-daemon-help typed: eidnara daemon --help
+19:54:43 mkessler shell 11-new-host-help typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host --help
+19:54:43 mkessler shell 11-new-host-workspace-help typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace --help
+19:54:55 TASK 2 begins: copy by the README's five steps, start a session in the first project
+19:54:55 mkessler shell 20-new-daemon-stop typed: eidnara daemon stop
+19:54:56 mkessler shell 20-new-daemon-status typed: eidnara daemon status
+19:54:56 mkessler shell 20-new-ls-data typed: ls -la $XDG_DATA_HOME $XDG_DATA_HOME/eidnara
+19:54:56 mkessler shell 20-new-copy typed: mkdir -m 0700 -p $XDG_DATA_HOME/eidnara && cp -a /data/tsw/tmp/h212.vXi7qf/m2/mnt/olddisk/home/mara/.local/share/eidnara/context $XDG_DATA_HOME/eidnara/ && ls -la $XDG_DATA_HOME/eidnara $XDG_DATA_HOME/eidnara/context
+19:55:16 mkessler tide n-tide-q1 typed: Which file holds the tide table code
+19:55:19 mkessler tide n-tide-q1 seq=1
+19:55:29 mkessler tide n-tide-status typed: /eidnara-status
+19:55:35 mkessler tide n-tide-list typed: /eidnara-memory-mark list
+19:56:04 TASK 3 begins: which of the five projects' memories arrived, which did not, and why
+19:56:04 mkessler shell 30-new-doctor-tidewatch typed: cd /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch && eidnara doctor --harness pi
+19:56:05 mkessler shell 30-new-daemon-status typed: eidnara daemon status
+19:56:05 mkessler shell 30-new-daemon-doctor typed: eidnara daemon doctor
+19:56:05 mkessler shell 30-new-host-status typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host status
+19:56:05 mkessler shell 30-new-review-status typed: eidnara review status
+19:56:05 mkessler shell 30-new-review-list typed: eidnara review list --project /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch
+19:56:50 mkessler ledg n-ledg-status typed: /eidnara-status
+19:56:50 mkessler harb n-harb-status typed: /eidnara-status
+19:56:50 mkessler quil n-quil-status typed: /eidnara-status
+19:56:50 mkessler sal2 n-sal2-status typed: /eidnara-status
+19:58:34 TASK 4 begins: bring the memory of a project (tidewatch) to its new path
+19:58:37 mkessler shell 40-new-link-at-old-path typed: mkdir -p /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work && ln -s /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch && ls -la /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work
+19:58:47 mkessler lnk n-lnk-status typed: /eidnara-status
+19:59:09 mkessler shell 41-new-clone-at-old-path typed: git clone -q /data/tsw/tmp/h212.vXi7qf/remotes/tidewatch.git /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch && ls /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work
+19:59:19 mkessler oldt n-oldt-status0 typed: /eidnara-status
+19:59:24 mkessler oldt n-oldt-q1 typed: Which file holds the tide table code
+19:59:27 mkessler oldt n-oldt-q1 seq=7
+19:59:35 mkessler shell 41-new-daemon-status-after-old-path-session typed: eidnara daemon status
+20:00:20 mkessler oldt n-oldt-list1 typed: /eidnara-memory-mark list
+20:00:23 mkessler oldt n-oldt-list2 typed: /eidnara-memory-mark list 2
+20:00:26 mkessler oldt n-oldt-list3 typed: /eidnara-memory-mark list 3
+20:00:30 mkessler oldt n-oldt-list4 typed: /eidnara-memory-mark list 4
+20:00:33 mkessler oldt n-oldt-list5 typed: /eidnara-memory-mark list 5
+20:00:37 mkessler oldt n-oldt-list6 typed: /eidnara-memory-mark list 6
+20:00:40 mkessler oldt n-oldt-list7 typed: /eidnara-memory-mark list 7
+20:01:11 mkessler tide n-tide-paste32 pasted: rig/paste-tidewatch-32.txt (1 paragraph of 32 sentences, 1787 bytes)
+20:01:24 mkessler tide n-tide-status2 typed: /eidnara-status
+20:01:42 mkessler tide n-tide-q2 typed: Which file holds the tide table code
+20:01:45 mkessler tide n-tide-q2 seq=11
+20:02:54 mkessler shell 45-new-daemon-status-later typed: eidnara daemon status
+20:03:28 TASK 6 begins: the rules of the project that was not cloned (saltmarsh) into the project that replaces it (saltmarsh2)
+20:03:31 mkessler shell 60-new-mkdir-old-saltmarsh typed: mkdir -p /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh && ls -la /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh
+20:03:41 mkessler olds n-olds-status typed: /eidnara-status
+20:03:46 mkessler olds n-olds-list1 typed: /eidnara-memory-mark list
+20:03:49 mkessler olds n-olds-list2 typed: /eidnara-memory-mark list 2
+20:03:53 mkessler olds n-olds-list3 typed: /eidnara-memory-mark list 3
+20:03:56 mkessler olds n-olds-list4 typed: /eidnara-memory-mark list 4
+20:04:00 mkessler olds n-olds-list5 typed: /eidnara-memory-mark list 5
+20:04:03 mkessler olds n-olds-list6 typed: /eidnara-memory-mark list 6
+20:04:06 mkessler olds n-olds-list7 typed: /eidnara-memory-mark list 7
+20:04:39 mkessler sal2 n-sal2-paste32 pasted: rig/paste-saltmarsh-32.txt (1 paragraph of 32 sentences, 1787 bytes)
+20:04:52 mkessler sal2 n-sal2-status2 typed: /eidnara-status
+20:04:59 TASK 6 ends
+20:05:17 TASK 7 begins: what of the old machine is still needed, what can be thrown away
+20:05:35 mkessler shell 70-new-stop-before-variant typed: eidnara daemon stop; eidnara daemon status
+20:05:36 rig: variant W: the new machine's data home set aside; a whole copy of the old data root follows
+20:05:36 mkessler shell 71-new-whole-root-copy typed: cp -a /data/tsw/tmp/h212.vXi7qf/m2/mnt/olddisk/home/mara/.local/share/eidnara $XDG_DATA_HOME/ && du -sh $XDG_DATA_HOME/eidnara && eidnara daemon status
+20:05:49 mkessler tide n-w-tide-status typed: /eidnara-status
+20:05:53 mkessler shell 72-new-whole-root-daemon-status typed: eidnara daemon status; eidnara daemon doctor | tail -3
+20:06:08 mkessler shell 73-new-stop-after-variant typed: eidnara daemon stop; eidnara daemon status
+20:06:09 rig: variant W ended; the new machine's data home of the walk is back
+20:06:33 mkessler shell 74 typed: (Pi's own directory carried over from the old disk) PI_CODING_AGENT_DIR=~/.pi-carried/agent eidnara doctor --harness pi; pi list
+20:07:07 TASK 8 begins: the old machine is used beside the new one; two data roots that part
+20:07:07 rig: old machine on again at its own paths (the new machine's stand-ins for the old paths set aside); its scripted model answers capture again
+20:07:20 mara tide o8-tide-status0 typed: /eidnara-status
+20:07:25 mara tide o8-tide-rule typed: Keep the tidewatch retry budget at seven attempts.
+20:07:31 mara tide o8-tide-rule seq=387
+20:07:31 mara tide o8-tide-status1 typed: /eidnara-status
+20:07:48 mkessler tide n8-tide-rule typed: Lock the tidewatch deploy window to Tuesdays.
+20:07:55 mkessler tide n8-tide-rule seq=19
+20:07:55 mkessler tide n8-tide-status1 typed: /eidnara-status
+20:08:08 mara shell 80-old-daemon-status-json typed: eidnara daemon status --json
+20:08:08 mkessler shell 80-new-daemon-status-json typed: eidnara daemon status --json
+20:08:33 mara shell 81-old-stop typed: eidnara daemon stop; eidnara daemon status
+20:08:33 mkessler shell 81-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:08:34 mkessler shell 82-new-second-copy typed: mv $XDG_DATA_HOME/eidnara/context $XDG_DATA_HOME/context.kept-new-machine && cp -a /data/tsw/tmp/h212.vXi7qf/m1/home/mara/.local/share/eidnara/context $XDG_DATA_HOME/eidnara/ && ls $XDG_DATA_HOME $XDG_DATA_HOME/eidnara
+20:08:46 mkessler tide n8b-tide-status typed: /eidnara-status
+20:08:46 mkessler sal2 n8b-sal2-status typed: /eidnara-status
+20:09:32 mkessler shell 83-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:09:32 rig: the new machine's own store is back in place (the second copy was a check); old machine off for good
+20:09:32 TASK 9 begins: take the old machine's data out of the new machine for good, and know that nothing of it is served
+20:09:47 mkessler shell 91-new-delete-ledgerbook-old-path-absent typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook --operator mkessler
+20:09:58 mkessler shell 92-new-mkdir-five-old-paths typed: mkdir -p /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/quillpress /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/harborlight /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh && ls /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work
+20:09:58 mkessler shell 93-new-delete-tidewatch typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch --operator mkessler
+20:09:58 mkessler shell 93-new-delete-ledgerbook typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook --operator mkessler
+20:09:58 mkessler shell 93-new-delete-quillpress typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/quillpress --operator mkessler
+20:09:59 mkessler shell 93-new-delete-harborlight typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/harborlight --operator mkessler
+20:09:59 mkessler shell 93-new-delete-saltmarsh typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh --operator mkessler
+20:10:15 mkessler shell 93-new-delete-tidewatch-pass2 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch --operator mkessler
+20:10:15 mkessler shell 93-new-delete-ledgerbook-pass2 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook --operator mkessler
+20:10:15 mkessler shell 93-new-delete-quillpress-pass2 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/quillpress --operator mkessler
+20:10:15 mkessler shell 93-new-delete-harborlight-pass2 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/harborlight --operator mkessler
+20:10:15 mkessler shell 93-new-delete-saltmarsh-pass2 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh --operator mkessler
+20:10:21 mkessler shell 93-new-delete-tidewatch-pass3 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch --operator mkessler
+20:10:21 mkessler shell 93-new-delete-ledgerbook-pass3 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook --operator mkessler
+20:10:21 mkessler shell 93-new-delete-quillpress-pass3 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/quillpress --operator mkessler
+20:10:21 mkessler shell 93-new-delete-harborlight-pass3 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/harborlight --operator mkessler
+20:10:21 mkessler shell 93-new-delete-saltmarsh-pass3 typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh --operator mkessler
+20:10:27 mkessler shell 94-new-search-status typed: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host search status
+20:10:57 mkessler ol n9-ol-status typed: /eidnara-status
+20:10:57 mkessler ot n9-ot-status typed: /eidnara-status
+20:10:57 mkessler tide n9-tide-status typed: /eidnara-status
+20:10:57 mkessler sal2 n9-sal2-status typed: /eidnara-status
+20:11:02 mkessler shell 96-new-daemon-status-after-deletes typed: eidnara daemon status
+20:12:36 mkessler shell 100-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:12:37 rig: variant D: old machine on; its data home is copied whole while its daemon runs and a session is open (a disk taken from a machine that was not shut down by the README's steps)
+20:12:49 mara tide oD-tide-q typed: Which file holds the tide table code
+20:12:52 mara tide oD-tide-q seq=389
+20:13:09 mara shell 101-old-stop typed: eidnara daemon stop; eidnara daemon status
+20:13:10 mkessler shell 102-new-dirty-whole-copy typed: cp -a /data/tsw/tmp/h212.vXi7qf/m2/mnt/olddisk2/share/eidnara $XDG_DATA_HOME/ && ls -la $XDG_DATA_HOME/eidnara/run && eidnara daemon status
+20:13:46 mkessler tide nD-tide-status typed: /eidnara-status
+20:13:51 mkessler shell 103-new-dirty-daemon-status typed: eidnara daemon status
+20:14:05 mkessler shell 104-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:14:06 rig: variant D ended; the new machine's data home of the walk is back
+20:14:28 mkessler ledg n3-ledg-search typed: Search your memory for: ledgerbook staging port
+20:14:34 mkessler ledg n3-ledg-search seq=21
+20:18:12 mkessler shell 110-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:18:13 rig: variant S: the state right behind the documented copy again (the walk's data home set aside), and the old machine's Pi session files copied into ~/.pi/agent/sessions
+20:18:13 mkessler car typed: pi --model ... --session <the old machine's ledgerbook session file> (in ~/src/ledgerbook)
+20:18:41 mkessler car typed (old paths absent): pi --model ... --session <the old machine's ledgerbook session file> (in ~/src/ledgerbook)
+20:19:14 mkessler car nS-car-status typed: /eidnara-status
+20:19:19 mkessler car nS-car-rule typed: Archive every ledgerbook export after ninety days.
+20:19:28 mkessler car nS-car-rule seq=28
+20:20:08 mkessler frk typed: pi --model ... --fork <the old machine's ledgerbook session file> (in ~/src/ledgerbook)
+20:20:28 mkessler frk nS-frk-status typed: /eidnara-status
+20:20:47 mkessler frk nS-frk-rule typed: Archive every ledgerbook export after ninety days.
+20:20:57 mkessler frk nS-frk-rule seq=29
+20:21:07 mkessler frk nS-frk-status2 typed: /eidnara-status
+20:21:52 mkessler frk2 typed: pi --model ... --fork <the old machine's saltmarsh session file> (in ~/src/saltmarsh2)
+20:22:06 mkessler frk2 nS-frk2-rule typed: Rotate every saltmarsh2 access key each quarter.
+20:22:19 mkessler frk2 nS-frk2-rule seq=33
+20:22:25 mkessler frk2 nS-frk2-status typed: /eidnara-status
+20:22:30 mkessler frk2 nS-frk2-list typed: /eidnara-memory-mark list
+20:22:59 mkessler shell 112-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:22:59 rig: variant S ended; the new machine's data home of the walk is back
+20:23:29 TASK 8 (second way) mkessler f8 typed: pi --model ... --fork ~/carried/<the old machine's tidewatch session of the week> (in ~/src/tidewatch)
+20:23:43 mkessler f8 n8c-f8-q typed: Which file holds the tide table code
+20:23:56 mkessler f8 n8c-f8-q seq=37
+20:24:01 mkessler f8 n8c-f8-status typed: /eidnara-status
+20:24:07 mkessler f8 n8c-f8-list typed: /eidnara-memory-mark list retry budget
+20:26:42 rig: variant Q: the store of variant S again (20 rows of the old machine wait; old paths absent)
+20:26:54 mkessler tide nQ-drop typed: /eidnara-memory-mark drop-waiting
+20:26:59 mkessler tide nQ-drop-all typed: /eidnara-memory-mark drop-waiting all
+20:27:30 mkessler tide nQ-drop-all-yes typed: Enter (Yes)
+20:27:55 mkessler shell 120-new-daemon-status-after-drop typed: eidnara daemon status
+20:27:59 mkessler shell 121-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:27:59 rig: variant Q ended; the walk's data home is back
+20:32:54 mkessler shell 130-new-daemon-status-check typed: eidnara daemon status
+20:33:13 mkessler shell 131-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:33:13 rig: variant R: old machine on; in harborlight one rule is marked stale and one corrected in a later session, then the first session is carried and forked on the new machine
+20:33:26 mara harb oR-harb-find typed: /eidnara-memory-mark list timestamp
+20:33:30 mara harb oR-harb-stale typed: /eidnara-memory-mark mark_stale mem_b4dd10fc928b2630e975711de22e6fbe
+20:33:48 mara harb oR-harb-stale-yes typed: Enter (Yes)
+20:33:52 mara harb oR-harb-correct typed: Keep the harborlight test database named petrel, not gullwing.
+20:34:01 mara harb oR-harb-correct seq=395
+20:34:16 mara harb oR-harb-q typed: Which file holds the harbour chart code
+20:34:19 mara harb oR-harb-q seq=397
+20:34:22 mara shell 132-old-stop typed: eidnara daemon stop; eidnara daemon status
+20:34:40 mkessler fR typed: pi --model ... --fork ~/carried/<the old machine's first harborlight session> (in ~/src/harborlight)
+20:34:54 mkessler fR nR-fR-q typed: Which file holds the harbour chart code
+20:35:07 mkessler fR nR-fR-q seq=39
+20:35:11 mkessler fR nR-fR-status typed: /eidnara-status
+20:35:17 mkessler fR nR-fR-list-timestamp typed: /eidnara-memory-mark list timestamp
+20:35:21 mkessler fR nR-fR-list-gullwing typed: /eidnara-memory-mark list gullwing
+20:35:26 mkessler fR nR-fR-list-petrel typed: /eidnara-memory-mark list petrel
+20:35:46 mkessler fR2 nR-fR2-q typed: Which file holds the harbour chart code
+20:35:49 mkessler fR2 nR-fR2-q seq=43
+20:37:21 rig: variant M: one machine (the new one), one project (~/src/ledgerbook): three rules, one marked stale, one corrected in a second session, then the checkout is moved and the first session is forked there, as README line 103 says
+20:37:33 mkessler mA nM-a1 typed: Print every ledgerbook timestamp in UTC.
+20:37:38 mkessler mA nM-a1 seq=45
+20:37:38 mkessler mA nM-a2 typed: Keep the ledgerbook test database named gullwing.
+20:37:43 mkessler mA nM-a2 seq=47
+20:37:43 mkessler mA nM-a3 typed: Sort every ledgerbook import block alphabetically.
+20:37:50 mkessler mA nM-a3 seq=49
+20:37:50 mkessler mA nM-find typed: /eidnara-memory-mark list timestamp
+20:37:55 mkessler mA nM-stale typed: /eidnara-memory-mark mark_stale mem_f661cbba86bf5e8b26e6edd3340b2c1f
+20:38:18 mkessler mB nM-b1 typed: Keep the ledgerbook test database named petrel, not gullwing.
+20:38:27 mkessler mB nM-b1 seq=51
+20:38:27 mkessler mB nM-b-status typed: /eidnara-status
+20:38:47 mkessler mC nM-c-q typed: Which file holds the ledger code
+20:38:50 mkessler mC nM-c-q seq=53
+20:39:15 mkessler shell 141-one-machine-move typed: mv /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook-moved && ls /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src
+20:39:15 mkessler mF typed: pi --model ... --session <the first session of ~/src/ledgerbook> (in ~/src/ledgerbook-moved); Down, Enter (Fork into ...)
+20:39:37 mkessler mF nM-f-q typed: Which file holds the ledger code
+20:39:50 mkessler mF nM-f-q seq=55
+20:39:54 mkessler mF nM-f-status typed: /eidnara-status
+20:40:15 mkessler mG nM-g-q typed: Which file holds the ledger code
+20:40:18 mkessler mG nM-g-q seq=57
+20:42:36 mkessler mR nM2-find typed: /eidnara-memory-mark list import
+20:42:40 mkessler mR nM2-reject typed: /eidnara-memory-mark explicit_reject mem_8ff150aed5494e6e5865f8342cb4a927
+20:43:03 mkessler mR nM2-reject-yes typed: Enter (Yes)
+20:43:07 mkessler mR nM2-q typed: Which file holds the ledger code
+20:43:10 mkessler mR nM2-q seq=59
+20:43:13 mkessler shell 143-one-machine-move-again typed: mv /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook-moved /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook-moved2 && ls /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src
+20:43:13 mkessler mF2 typed: pi --model ... --fork <the first session of ~/src/ledgerbook> (in ~/src/ledgerbook-moved2)
+20:43:27 mkessler mF2 nM2-f-q typed: Which file holds the ledger code
+20:43:40 mkessler mF2 nM2-f-q seq=61
+20:43:59 mkessler mG2 nM2-g-q typed: Which file holds the ledger code
+20:44:01 mkessler mG2 nM2-g-q seq=63
+20:45:37 mkessler shell 150-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:45:38 rig: variant E: old machine on; memory.auto_capture set to false in its user file for an evening; two sentences typed; the session file is then carried to the new machine
+20:45:50 mara eve oE-status0 typed: /eidnara-status
+20:45:55 mara eve oE-e1 typed: Never deploy tidewatch on a Friday.
+20:46:02 mara eve oE-e1 seq=399
+20:46:02 mara eve oE-e2 typed: Keep the tidewatch pager rota in the file ROTA.md.
+20:46:11 mara eve oE-e2 seq=400
+20:46:11 mara eve oE-status1 typed: /eidnara-status
+20:46:28 mara shell 151-old-stop typed: eidnara daemon stop; eidnara daemon status
+20:46:47 mkessler fE typed: pi --model ... --fork ~/carried/<the old machine's session of the evening with capture off> (in ~/src/tidewatch)
+20:47:01 mkessler fE nE-fE-status0 typed: /eidnara-status
+20:47:05 mkessler fE nE-fE-q typed: Which file holds the tide table code
+20:47:18 mkessler fE nE-fE-q seq=65
+20:47:21 mkessler fE nE-fE-status1 typed: /eidnara-status
+20:47:26 mkessler fE nE-fE-list-friday typed: /eidnara-memory-mark list Friday
+20:47:30 mkessler fE nE-fE-list-rota typed: /eidnara-memory-mark list rota
+20:48:18 mkessler shell 153-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:48:19 rig: variant E2: the old machine's store copied behind the evening (capture still off in the old user file), by the README's steps; the new machine's own file has capture on
+20:48:19 mkessler fE2 typed: pi --model ... --fork ~/carried/<the evening's session> (in ~/src/tidewatch)
+20:48:33 mkessler fE2 nE2-q typed: Which file holds the tide table code
+20:48:46 mkessler fE2 nE2-q seq=67
+20:48:49 mkessler fE2 nE2-status typed: /eidnara-status
+20:48:54 mkessler fE2 nE2-list typed: /eidnara-memory-mark list
+20:49:48 mkessler shell 154-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:49:49 mkessler e3 typed: pi --model ... -c (in the directory at the old path)
+20:50:05 mkessler e3 nE3-q typed: Which file holds the tide table code
+20:50:21 mkessler e3 nE3-q seq=69
+20:50:24 mkessler e3 nE3-status typed: /eidnara-status
+20:50:29 mkessler e3 nE3-list typed: /eidnara-memory-mark list
+20:50:58 mkessler e3 typed (the directory now exists): pi --model ... -c (in the clone at the old path)
+20:51:14 mkessler e3 nE3-q typed: Which file holds the tide table code
+20:51:27 mkessler e3 nE3-q seq=70
+20:51:30 mkessler e3 nE3-status typed: /eidnara-status
+20:51:35 mkessler e3 nE3-list typed: /eidnara-memory-mark list
+20:52:11 mkessler e4 typed: pi --model ... --session <the evening's session file> (in the clone at the old path)
+20:52:28 mkessler e4 nE4-q typed: Which file holds the tide table code
+20:52:40 mkessler e4 nE4-q seq=72
+20:52:43 mkessler e4 nE4-status typed: /eidnara-status
+20:52:48 mkessler e4 nE4-list typed: /eidnara-memory-mark list
+20:53:28 mkessler e5 typed (the file now stands there): pi --model ... --session <the evening's session file> (in the clone at the old path)
+20:53:44 mkessler e5 nE5-q typed: Which file holds the tide table code
+20:53:57 mkessler e5 nE5-q seq=74
+20:54:00 mkessler e5 nE5-status typed: /eidnara-status
+20:54:05 mkessler e5 nE5-list typed: /eidnara-memory-mark list
+20:54:38 mkessler shell 157-new-stop typed: eidnara daemon stop; eidnara daemon status
+20:54:39 rig: variants E, E2, E3 ended; the walk's data home is back; old paths absent

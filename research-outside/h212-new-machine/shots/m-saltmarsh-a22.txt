@@ -1,0 +1,36 @@
+
+ Deploy saltmarsh only from the branch named main.
+
+ Understood. (scripted answer 74)
+
+ Review every saltmarsh schema change with a second engineer.
+
+ Understood. (scripted answer 78)
+
+ Write every saltmarsh error message in lower case.
+
+ Understood. (scripted answer 82)
+
+ Prefix every saltmarsh environment variable with HBL_.
+
+ Understood. (scripted answer 87)
+
+ We tried caching the saltmarsh totals in Redis and it double-counted refunds, so record that as a rejected approach.
+
+ eidnara_memory action="create" category="REJECTED_APPROACH" antiMemory={"trigger":"speeding up the saltmarsh tot...
+ {"action":"create","outcome":"applied","commitSeq":194,"knownAsOf":194,"objectId":"mem_2d6c34872c6fdeb4d9527f475a90b4c4","served":"search_only","not
+ e":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later
+ sessions are given while memory capture and the block are on.","objects":["mem_2d6c34872c6fdeb4d9527f475a90b4c4"]}
+
+ Understood. (scripted answer 94)
+
+ Cache the saltmarsh lookup tables for ten minutes.
+
+ Understood. (scripted answer 98)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/saltmarsh (main)
+↑69k ↓230 $0.077 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

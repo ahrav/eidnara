@@ -1,0 +1,36 @@
+
+ Understood. (scripted answer 123)
+
+ Run the slow ledgerbook suite only on the nightly build.
+
+ Understood. (scripted answer 126)
+
+ Ship every ledgerbook hotfix behind a feature flag.
+
+ Understood. (scripted answer 127)
+
+ Keep the ledgerbook API version in the header named X-Tide-Version.
+
+ Understood. (scripted answer 130)
+
+ Keep the ledgerbook staging port at 4777, not 4610.
+
+ Understood. (scripted answer 134)
+
+ Cache the ledgerbook lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 137)
+
+ Take a note for later about the flaky ledgerbook upload test, to look at after the release.
+
+ eidnara_note action="write" content="Revisit the flaky ledgerbook upload test after the release."
+ Saved session note #2.
+
+ Understood. (scripted answer 142)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/ledgerbook (main)
+↑108k ↓360 $0.121 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

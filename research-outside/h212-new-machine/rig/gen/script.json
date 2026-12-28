@@ -1,0 +1,641 @@
+{
+ "rules": [
+  {
+   "quote": "Write each tidewatch commit message in the imperative mood."
+  },
+  {
+   "quote": "Print every tidewatch timestamp in UTC."
+  },
+  {
+   "quote": "Name every tidewatch migration file with a four-digit prefix."
+  },
+  {
+   "quote": "Run the linter named quibble before each tidewatch push."
+  },
+  {
+   "quote": "Keep every public tidewatch function under forty lines."
+  },
+  {
+   "quote": "Use the logger named marrow for every tidewatch warning."
+  },
+  {
+   "quote": "Store every tidewatch fixture under the folder named tidepool."
+  },
+  {
+   "quote": "Round every tidewatch currency amount to two decimal places."
+  },
+  {
+   "quote": "Close every tidewatch database cursor in a finally block."
+  },
+  {
+   "quote": "Give each tidewatch background job a timeout of thirty seconds."
+  },
+  {
+   "quote": "Tag every tidewatch release with its build number."
+  },
+  {
+   "quote": "Document every new tidewatch flag in the file docs/FLAGS.md."
+  },
+  {
+   "quote": "Wrap every tidewatch network call in the helper named kelpnet."
+  },
+  {
+   "quote": "Sort every tidewatch import block alphabetically."
+  },
+  {
+   "quote": "Use tabs for indentation in every tidewatch Makefile."
+  },
+  {
+   "quote": "Keep the tidewatch staging port at 4610."
+  },
+  {
+   "quote": "Deploy tidewatch only from the branch named main."
+  },
+  {
+   "quote": "Review every tidewatch schema change with a second engineer."
+  },
+  {
+   "quote": "Write every tidewatch error message in lower case."
+  },
+  {
+   "quote": "Prefix every tidewatch environment variable with HBL_."
+  },
+  {
+   "quote": "Cache the tidewatch lookup tables for ten minutes."
+  },
+  {
+   "quote": "Return every tidewatch list endpoint in pages of fifty items."
+  },
+  {
+   "quote": "Keep the tidewatch test database named gullwing."
+  },
+  {
+   "quote": "Compress every tidewatch log archive with zstd."
+  },
+  {
+   "quote": "Retry every failed tidewatch upload three times."
+  },
+  {
+   "quote": "Name every tidewatch feature flag with the prefix ff_."
+  },
+  {
+   "quote": "Keep the tidewatch changelog in the file CHANGES.md."
+  },
+  {
+   "quote": "Run the slow tidewatch suite only on the nightly build."
+  },
+  {
+   "quote": "Ship every tidewatch hotfix behind a feature flag."
+  },
+  {
+   "quote": "Keep the tidewatch API version in the header named X-Tide-Version."
+  },
+  {
+   "quote": "Keep the tidewatch staging port at 4777, not 4610.",
+   "replacesKey": "Keep the tidewatch staging port at 4610."
+  },
+  {
+   "quote": "Cache the tidewatch lookup tables for two minutes, not ten.",
+   "replacesKey": "Cache the tidewatch lookup tables for ten minutes."
+  },
+  {
+   "quote": "Use the queue named driftwood for every tidewatch email job."
+  },
+  {
+   "quote": "Pin every tidewatch container image by its digest."
+  },
+  {
+   "quote": "Write each ledgerbook commit message in the imperative mood."
+  },
+  {
+   "quote": "Print every ledgerbook timestamp in UTC."
+  },
+  {
+   "quote": "Name every ledgerbook migration file with a four-digit prefix."
+  },
+  {
+   "quote": "Run the linter named quibble before each ledgerbook push."
+  },
+  {
+   "quote": "Keep every public ledgerbook function under forty lines."
+  },
+  {
+   "quote": "Use the logger named marrow for every ledgerbook warning."
+  },
+  {
+   "quote": "Store every ledgerbook fixture under the folder named tidepool."
+  },
+  {
+   "quote": "Round every ledgerbook currency amount to two decimal places."
+  },
+  {
+   "quote": "Close every ledgerbook database cursor in a finally block."
+  },
+  {
+   "quote": "Give each ledgerbook background job a timeout of thirty seconds."
+  },
+  {
+   "quote": "Tag every ledgerbook release with its build number."
+  },
+  {
+   "quote": "Document every new ledgerbook flag in the file docs/FLAGS.md."
+  },
+  {
+   "quote": "Wrap every ledgerbook network call in the helper named kelpnet."
+  },
+  {
+   "quote": "Sort every ledgerbook import block alphabetically."
+  },
+  {
+   "quote": "Use tabs for indentation in every ledgerbook Makefile."
+  },
+  {
+   "quote": "Keep the ledgerbook staging port at 4610."
+  },
+  {
+   "quote": "Deploy ledgerbook only from the branch named main."
+  },
+  {
+   "quote": "Review every ledgerbook schema change with a second engineer."
+  },
+  {
+   "quote": "Write every ledgerbook error message in lower case."
+  },
+  {
+   "quote": "Prefix every ledgerbook environment variable with HBL_."
+  },
+  {
+   "quote": "Cache the ledgerbook lookup tables for ten minutes."
+  },
+  {
+   "quote": "Return every ledgerbook list endpoint in pages of fifty items."
+  },
+  {
+   "quote": "Keep the ledgerbook test database named gullwing."
+  },
+  {
+   "quote": "Compress every ledgerbook log archive with zstd."
+  },
+  {
+   "quote": "Retry every failed ledgerbook upload three times."
+  },
+  {
+   "quote": "Name every ledgerbook feature flag with the prefix ff_."
+  },
+  {
+   "quote": "Keep the ledgerbook changelog in the file CHANGES.md."
+  },
+  {
+   "quote": "Run the slow ledgerbook suite only on the nightly build."
+  },
+  {
+   "quote": "Ship every ledgerbook hotfix behind a feature flag."
+  },
+  {
+   "quote": "Keep the ledgerbook API version in the header named X-Tide-Version."
+  },
+  {
+   "quote": "Keep the ledgerbook staging port at 4777, not 4610.",
+   "replacesKey": "Keep the ledgerbook staging port at 4610."
+  },
+  {
+   "quote": "Cache the ledgerbook lookup tables for two minutes, not ten.",
+   "replacesKey": "Cache the ledgerbook lookup tables for ten minutes."
+  },
+  {
+   "quote": "Use the queue named driftwood for every ledgerbook email job."
+  },
+  {
+   "quote": "Pin every ledgerbook container image by its digest."
+  },
+  {
+   "quote": "Write each quillpress commit message in the imperative mood."
+  },
+  {
+   "quote": "Print every quillpress timestamp in UTC."
+  },
+  {
+   "quote": "Name every quillpress migration file with a four-digit prefix."
+  },
+  {
+   "quote": "Run the linter named quibble before each quillpress push."
+  },
+  {
+   "quote": "Keep every public quillpress function under forty lines."
+  },
+  {
+   "quote": "Use the logger named marrow for every quillpress warning."
+  },
+  {
+   "quote": "Store every quillpress fixture under the folder named tidepool."
+  },
+  {
+   "quote": "Round every quillpress currency amount to two decimal places."
+  },
+  {
+   "quote": "Close every quillpress database cursor in a finally block."
+  },
+  {
+   "quote": "Give each quillpress background job a timeout of thirty seconds."
+  },
+  {
+   "quote": "Tag every quillpress release with its build number."
+  },
+  {
+   "quote": "Document every new quillpress flag in the file docs/FLAGS.md."
+  },
+  {
+   "quote": "Wrap every quillpress network call in the helper named kelpnet."
+  },
+  {
+   "quote": "Sort every quillpress import block alphabetically."
+  },
+  {
+   "quote": "Use tabs for indentation in every quillpress Makefile."
+  },
+  {
+   "quote": "Keep the quillpress staging port at 4610."
+  },
+  {
+   "quote": "Deploy quillpress only from the branch named main."
+  },
+  {
+   "quote": "Review every quillpress schema change with a second engineer."
+  },
+  {
+   "quote": "Write every quillpress error message in lower case."
+  },
+  {
+   "quote": "Prefix every quillpress environment variable with HBL_."
+  },
+  {
+   "quote": "Cache the quillpress lookup tables for ten minutes."
+  },
+  {
+   "quote": "Return every quillpress list endpoint in pages of fifty items."
+  },
+  {
+   "quote": "Keep the quillpress test database named gullwing."
+  },
+  {
+   "quote": "Compress every quillpress log archive with zstd."
+  },
+  {
+   "quote": "Retry every failed quillpress upload three times."
+  },
+  {
+   "quote": "Name every quillpress feature flag with the prefix ff_."
+  },
+  {
+   "quote": "Keep the quillpress changelog in the file CHANGES.md."
+  },
+  {
+   "quote": "Run the slow quillpress suite only on the nightly build."
+  },
+  {
+   "quote": "Ship every quillpress hotfix behind a feature flag."
+  },
+  {
+   "quote": "Keep the quillpress API version in the header named X-Tide-Version."
+  },
+  {
+   "quote": "Keep the quillpress staging port at 4777, not 4610.",
+   "replacesKey": "Keep the quillpress staging port at 4610."
+  },
+  {
+   "quote": "Cache the quillpress lookup tables for two minutes, not ten.",
+   "replacesKey": "Cache the quillpress lookup tables for ten minutes."
+  },
+  {
+   "quote": "Use the queue named driftwood for every quillpress email job."
+  },
+  {
+   "quote": "Pin every quillpress container image by its digest."
+  },
+  {
+   "quote": "Write each harborlight commit message in the imperative mood."
+  },
+  {
+   "quote": "Print every harborlight timestamp in UTC."
+  },
+  {
+   "quote": "Name every harborlight migration file with a four-digit prefix."
+  },
+  {
+   "quote": "Run the linter named quibble before each harborlight push."
+  },
+  {
+   "quote": "Keep every public harborlight function under forty lines."
+  },
+  {
+   "quote": "Use the logger named marrow for every harborlight warning."
+  },
+  {
+   "quote": "Store every harborlight fixture under the folder named tidepool."
+  },
+  {
+   "quote": "Round every harborlight currency amount to two decimal places."
+  },
+  {
+   "quote": "Close every harborlight database cursor in a finally block."
+  },
+  {
+   "quote": "Give each harborlight background job a timeout of thirty seconds."
+  },
+  {
+   "quote": "Tag every harborlight release with its build number."
+  },
+  {
+   "quote": "Document every new harborlight flag in the file docs/FLAGS.md."
+  },
+  {
+   "quote": "Wrap every harborlight network call in the helper named kelpnet."
+  },
+  {
+   "quote": "Sort every harborlight import block alphabetically."
+  },
+  {
+   "quote": "Use tabs for indentation in every harborlight Makefile."
+  },
+  {
+   "quote": "Keep the harborlight staging port at 4610."
+  },
+  {
+   "quote": "Deploy harborlight only from the branch named main."
+  },
+  {
+   "quote": "Review every harborlight schema change with a second engineer."
+  },
+  {
+   "quote": "Write every harborlight error message in lower case."
+  },
+  {
+   "quote": "Prefix every harborlight environment variable with HBL_."
+  },
+  {
+   "quote": "Cache the harborlight lookup tables for ten minutes."
+  },
+  {
+   "quote": "Return every harborlight list endpoint in pages of fifty items."
+  },
+  {
+   "quote": "Keep the harborlight test database named gullwing."
+  },
+  {
+   "quote": "Compress every harborlight log archive with zstd."
+  },
+  {
+   "quote": "Retry every failed harborlight upload three times."
+  },
+  {
+   "quote": "Name every harborlight feature flag with the prefix ff_."
+  },
+  {
+   "quote": "Keep the harborlight changelog in the file CHANGES.md."
+  },
+  {
+   "quote": "Run the slow harborlight suite only on the nightly build."
+  },
+  {
+   "quote": "Ship every harborlight hotfix behind a feature flag."
+  },
+  {
+   "quote": "Keep the harborlight API version in the header named X-Tide-Version."
+  },
+  {
+   "quote": "Keep the harborlight staging port at 4777, not 4610.",
+   "replacesKey": "Keep the harborlight staging port at 4610."
+  },
+  {
+   "quote": "Cache the harborlight lookup tables for two minutes, not ten.",
+   "replacesKey": "Cache the harborlight lookup tables for ten minutes."
+  },
+  {
+   "quote": "Use the queue named driftwood for every harborlight email job."
+  },
+  {
+   "quote": "Pin every harborlight container image by its digest."
+  },
+  {
+   "quote": "Write each saltmarsh commit message in the imperative mood."
+  },
+  {
+   "quote": "Print every saltmarsh timestamp in UTC."
+  },
+  {
+   "quote": "Name every saltmarsh migration file with a four-digit prefix."
+  },
+  {
+   "quote": "Run the linter named quibble before each saltmarsh push."
+  },
+  {
+   "quote": "Keep every public saltmarsh function under forty lines."
+  },
+  {
+   "quote": "Use the logger named marrow for every saltmarsh warning."
+  },
+  {
+   "quote": "Store every saltmarsh fixture under the folder named tidepool."
+  },
+  {
+   "quote": "Round every saltmarsh currency amount to two decimal places."
+  },
+  {
+   "quote": "Close every saltmarsh database cursor in a finally block."
+  },
+  {
+   "quote": "Give each saltmarsh background job a timeout of thirty seconds."
+  },
+  {
+   "quote": "Tag every saltmarsh release with its build number."
+  },
+  {
+   "quote": "Document every new saltmarsh flag in the file docs/FLAGS.md."
+  },
+  {
+   "quote": "Wrap every saltmarsh network call in the helper named kelpnet."
+  },
+  {
+   "quote": "Sort every saltmarsh import block alphabetically."
+  },
+  {
+   "quote": "Use tabs for indentation in every saltmarsh Makefile."
+  },
+  {
+   "quote": "Keep the saltmarsh staging port at 4610."
+  },
+  {
+   "quote": "Deploy saltmarsh only from the branch named main."
+  },
+  {
+   "quote": "Review every saltmarsh schema change with a second engineer."
+  },
+  {
+   "quote": "Write every saltmarsh error message in lower case."
+  },
+  {
+   "quote": "Prefix every saltmarsh environment variable with HBL_."
+  },
+  {
+   "quote": "Cache the saltmarsh lookup tables for ten minutes."
+  },
+  {
+   "quote": "Return every saltmarsh list endpoint in pages of fifty items."
+  },
+  {
+   "quote": "Keep the saltmarsh test database named gullwing."
+  },
+  {
+   "quote": "Compress every saltmarsh log archive with zstd."
+  },
+  {
+   "quote": "Retry every failed saltmarsh upload three times."
+  },
+  {
+   "quote": "Name every saltmarsh feature flag with the prefix ff_."
+  },
+  {
+   "quote": "Keep the saltmarsh changelog in the file CHANGES.md."
+  },
+  {
+   "quote": "Run the slow saltmarsh suite only on the nightly build."
+  },
+  {
+   "quote": "Ship every saltmarsh hotfix behind a feature flag."
+  },
+  {
+   "quote": "Keep the saltmarsh API version in the header named X-Tide-Version."
+  },
+  {
+   "quote": "Keep the saltmarsh staging port at 4777, not 4610.",
+   "replacesKey": "Keep the saltmarsh staging port at 4610."
+  },
+  {
+   "quote": "Cache the saltmarsh lookup tables for two minutes, not ten.",
+   "replacesKey": "Cache the saltmarsh lookup tables for ten minutes."
+  },
+  {
+   "quote": "Use the queue named driftwood for every saltmarsh email job."
+  },
+  {
+   "quote": "Pin every saltmarsh container image by its digest."
+  },
+  {
+   "quote": "Keep the tidewatch retry budget at seven attempts."
+  },
+  {
+   "quote": "Lock the tidewatch deploy window to Tuesdays."
+  },
+  {
+   "quote": "Keep the saltmarsh2 schema in the folder named reedbed."
+  }
+ ],
+ "reviews": [],
+ "tools": [
+  {
+   "when": "caching the tidewatch totals in Redis",
+   "name": "eidnara_memory",
+   "input": {
+    "action": "create",
+    "category": "REJECTED_APPROACH",
+    "antiMemory": {
+     "trigger": "speeding up the tidewatch totals",
+     "rejectedStrategy": "Cache the tidewatch totals in Redis.",
+     "rejectionReason": "It double-counted refunds."
+    }
+   }
+  },
+  {
+   "when": "the flaky tidewatch upload test",
+   "name": "eidnara_note",
+   "input": {
+    "action": "write",
+    "content": "Revisit the flaky tidewatch upload test after the release."
+   }
+  },
+  {
+   "when": "caching the ledgerbook totals in Redis",
+   "name": "eidnara_memory",
+   "input": {
+    "action": "create",
+    "category": "REJECTED_APPROACH",
+    "antiMemory": {
+     "trigger": "speeding up the ledgerbook totals",
+     "rejectedStrategy": "Cache the ledgerbook totals in Redis.",
+     "rejectionReason": "It double-counted refunds."
+    }
+   }
+  },
+  {
+   "when": "the flaky ledgerbook upload test",
+   "name": "eidnara_note",
+   "input": {
+    "action": "write",
+    "content": "Revisit the flaky ledgerbook upload test after the release."
+   }
+  },
+  {
+   "when": "caching the quillpress totals in Redis",
+   "name": "eidnara_memory",
+   "input": {
+    "action": "create",
+    "category": "REJECTED_APPROACH",
+    "antiMemory": {
+     "trigger": "speeding up the quillpress totals",
+     "rejectedStrategy": "Cache the quillpress totals in Redis.",
+     "rejectionReason": "It double-counted refunds."
+    }
+   }
+  },
+  {
+   "when": "the flaky quillpress upload test",
+   "name": "eidnara_note",
+   "input": {
+    "action": "write",
+    "content": "Revisit the flaky quillpress upload test after the release."
+   }
+  },
+  {
+   "when": "caching the harborlight totals in Redis",
+   "name": "eidnara_memory",
+   "input": {
+    "action": "create",
+    "category": "REJECTED_APPROACH",
+    "antiMemory": {
+     "trigger": "speeding up the harborlight totals",
+     "rejectedStrategy": "Cache the harborlight totals in Redis.",
+     "rejectionReason": "It double-counted refunds."
+    }
+   }
+  },
+  {
+   "when": "the flaky harborlight upload test",
+   "name": "eidnara_note",
+   "input": {
+    "action": "write",
+    "content": "Revisit the flaky harborlight upload test after the release."
+   }
+  },
+  {
+   "when": "caching the saltmarsh totals in Redis",
+   "name": "eidnara_memory",
+   "input": {
+    "action": "create",
+    "category": "REJECTED_APPROACH",
+    "antiMemory": {
+     "trigger": "speeding up the saltmarsh totals",
+     "rejectedStrategy": "Cache the saltmarsh totals in Redis.",
+     "rejectionReason": "It double-counted refunds."
+    }
+   }
+  },
+  {
+   "when": "the flaky saltmarsh upload test",
+   "name": "eidnara_note",
+   "input": {
+    "action": "write",
+    "content": "Revisit the flaky saltmarsh upload test after the release."
+   }
+  }
+ ]
+}

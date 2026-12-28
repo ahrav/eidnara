@@ -1,0 +1,36 @@
+ Understood. (scripted answer 19)
+
+ Tag every tidewatch release with its build number.
+
+ Understood. (scripted answer 23)
+
+ Document every new tidewatch flag in the file docs/FLAGS.md.
+
+ Understood. (scripted answer 27)
+
+ Wrap every tidewatch network call in the helper named kelpnet.
+
+ Understood. (scripted answer 31)
+
+ Sort every tidewatch import block alphabetically.
+
+ Understood. (scripted answer 35)
+
+ Use tabs for indentation in every tidewatch Makefile.
+
+ Understood. (scripted answer 39)
+
+ Keep the tidewatch staging port at 4610.
+
+ Understood. (scripted answer 43)
+
+ Deploy tidewatch only from the branch named main.
+
+ Understood. (scripted answer 47)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/tidewatch (main)
+↑51k ↓170 $0.057 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

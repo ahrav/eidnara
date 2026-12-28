@@ -1,0 +1,38 @@
+  dist
+
+ Print every ledgerbook timestamp in UTC.
+
+ Understood. (scripted answer 15)
+
+ Keep the ledgerbook test database named gullwing.
+
+ Understood. (scripted answer 16)
+
+ Sort every ledgerbook import block alphabetically.
+
+ Understood. (scripted answer 17)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> stale, by mark_stale on mem_f661cbba86bf5e8b26e6edd3340b2c1f
+  Receipt #583.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Which file holds the ledger code
+
+ Understood. (scripted answer 20)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook-moved (main)
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

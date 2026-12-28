@@ -1,0 +1,2 @@
+Use the queue named driftwood for every saltmarsh email job.
+Pin every saltmarsh container image by its digest.

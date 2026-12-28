@@ -1,0 +1,37 @@
+ eidnara_memory action="create" category="REJECTED_APPROACH" antiMemory={"trigger":"speeding up the tidewatch tot...
+ {"action":"create","outcome":"applied","commitSeq":138,"knownAsOf":138,"objectId":"mem_ca626fe5f8db572d7de29f7c7f05edaf","served":"search_only","not
+ e":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later
+ sessions are given while memory capture and the block are on.","objects":["mem_ca626fe5f8db572d7de29f7c7f05edaf"]}
+
+ Understood. (scripted answer 64)
+
+ Cache the tidewatch lookup tables for ten minutes.
+
+ Understood. (scripted answer 68)
+
+ Return every tidewatch list endpoint in pages of fifty items.
+
+ Understood. (scripted answer 72)
+
+ Keep the tidewatch test database named gullwing.
+
+ Understood. (scripted answer 76)
+
+ Compress every tidewatch log archive with zstd.
+
+ Understood. (scripted answer 80)
+
+ Retry every failed tidewatch upload three times.
+
+ Understood. (scripted answer 84)
+
+ Name every tidewatch feature flag with the prefix ff_.
+
+ Understood. (scripted answer 88)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/tidewatch (main)
+↑84k ↓280 $0.094 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

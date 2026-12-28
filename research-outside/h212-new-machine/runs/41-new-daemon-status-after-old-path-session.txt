@@ -1,0 +1,19 @@
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 20, paused 0, prepared 0; oldest 9 min; sampled 27 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 2, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: pass (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=8a960bbfd43b5722a733b27d211a43b2836fb8dbe706bc5031429ec7a2a14de0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+exit 0

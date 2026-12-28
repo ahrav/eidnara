@@ -1,0 +1,37 @@
+ eidnara_memory action="create" category="REJECTED_APPROACH" antiMemory={"trigger":"speeding up the ledgerbook to...
+ {"action":"create","outcome":"applied","commitSeq":193,"knownAsOf":193,"objectId":"mem_71aa91a95ff7d38e399781ad1ca6a868","served":"search_only","not
+ e":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later
+ sessions are given while memory capture and the block are on.","objects":["mem_71aa91a95ff7d38e399781ad1ca6a868"]}
+
+ Understood. (scripted answer 93)
+
+ Cache the ledgerbook lookup tables for ten minutes.
+
+ Understood. (scripted answer 96)
+
+ Return every ledgerbook list endpoint in pages of fifty items.
+
+ Understood. (scripted answer 102)
+
+ Keep the ledgerbook test database named gullwing.
+
+ Understood. (scripted answer 106)
+
+ Compress every ledgerbook log archive with zstd.
+
+ Understood. (scripted answer 110)
+
+ Retry every failed ledgerbook upload three times.
+
+ Understood. (scripted answer 114)
+
+ Name every ledgerbook feature flag with the prefix ff_.
+
+ Understood. (scripted answer 118)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/ledgerbook (main)
+↑84k ↓280 $0.094 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

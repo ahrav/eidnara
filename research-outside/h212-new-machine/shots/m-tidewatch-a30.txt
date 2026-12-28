@@ -1,0 +1,36 @@
+ Understood. (scripted answer 72)
+
+ Keep the tidewatch test database named gullwing.
+
+ Understood. (scripted answer 76)
+
+ Compress every tidewatch log archive with zstd.
+
+ Understood. (scripted answer 80)
+
+ Retry every failed tidewatch upload three times.
+
+ Understood. (scripted answer 84)
+
+ Name every tidewatch feature flag with the prefix ff_.
+
+ Understood. (scripted answer 88)
+
+ Keep the tidewatch changelog in the file CHANGES.md.
+
+ Understood. (scripted answer 95)
+
+ Run the slow tidewatch suite only on the nightly build.
+
+ Understood. (scripted answer 99)
+
+ Ship every tidewatch hotfix behind a feature flag.
+
+ Understood. (scripted answer 103)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/tidewatch (main)
+↑93k ↓310 $0.104 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

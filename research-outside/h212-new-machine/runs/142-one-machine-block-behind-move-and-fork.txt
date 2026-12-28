@@ -1,0 +1,8 @@
+<project-memory>
+<PROJECT_RULES>
+mem_1745f2da0d9fded59719af5a687506a7: User stated: Print every ledgerbook timestamp in UTC.
+mem_8ff150aed5494e6e5865f8342cb4a927: User stated: Sort every ledgerbook import block alphabetically.
+mem_b87601b1cf7b53f5d9417bfa920be616: User stated: Keep the ledgerbook test database named gullwing.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

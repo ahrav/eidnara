@@ -1,0 +1,35 @@
+<project-memory>
+<PROJECT_RULES>
+mem_066d67cafe367cb652ae44b2ed9b9c07: User stated: Sort every harborlight import block alphabetically.
+mem_0a2a8add847d0f9bfe720eae2576db84: User stated: Document every new harborlight flag in the file docs/FLAGS.md.
+mem_18718be85df1a0fb565f59286a659ab8: User stated: Name every harborlight feature flag with the prefix ff_.
+mem_19a336858aaa4f73daeba403087b77bb: User stated: Use the logger named marrow for every harborlight warning.
+mem_240010ba5f3efd76b1646025ecb7e3e2: User stated: Write each harborlight commit message in the imperative mood.
+mem_249e41f86d855ed11e73a71f5d12c1b4: User stated: Deploy harborlight only from the branch named main.
+mem_37310081703bdc5b40402593a74415af: User stated: Close every harborlight database cursor in a finally block.
+mem_437b2d10954716d13adec693d5508e0f: User stated: Ship every harborlight hotfix behind a feature flag.
+mem_549f94312544695f4a86274c372fbcc7: User stated: Round every harborlight currency amount to two decimal places.
+mem_591c1f6a70a71f4e5e9029dfd0f2a12a: User stated: Use tabs for indentation in every harborlight Makefile.
+mem_594955ba199692ddd4a2c312a0fea853: User stated: Wrap every harborlight network call in the helper named kelpnet.
+mem_5eff21c098b8314f222dbb93ab0b2156: User stated: Name every harborlight migration file with a four-digit prefix.
+mem_5ff8b6cdcff18cdadc6ce81cf0e2e180: User stated: Compress every harborlight log archive with zstd.
+mem_634af67a86b09ba98b3193211625d879: User stated: Run the linter named quibble before each harborlight push.
+mem_712355ab9d9ac737e66d7a2f475222bd: User stated: Keep the harborlight staging port at 4777, not 4610.
+mem_7a5a0fb2661fc5b051bbae196aa6c32c: User stated: Return every harborlight list endpoint in pages of fifty items.
+mem_84d3cdaf06042ed380bc409ab9f04ead: User stated: Retry every failed harborlight upload three times.
+mem_8b09f023b6fc5025c6cc735b0d8d96f5: User stated: Prefix every harborlight environment variable with HBL_.
+mem_b30c3b5a39bd51796c2b1a6c638712bf: User stated: Keep the harborlight API version in the header named X-Tide-Version.
+mem_b42688fdacab9cf6f8ffee7bb2ad73eb: User stated: Keep the harborlight changelog in the file CHANGES.md.
+mem_be0a626bb0bc04f9541600a4b3ec244c: User stated: Review every harborlight schema change with a second engineer.
+mem_c1722174c20ac57829493fbbd487db3b: User stated: Write every harborlight error message in lower case.
+mem_c70642ced98e188d4bb1945be72e3090: User stated: Give each harborlight background job a timeout of thirty seconds.
+mem_cd72f8a194d1d2d06c412ae78e0277f6: User stated: Tag every harborlight release with its build number.
+mem_cf4bef37f39f707ba14ad97fe6400450: User stated: Keep every public harborlight function under forty lines.
+mem_d8dfa1dcf58d7c434b39834df4d9ed75: User stated: Print every harborlight timestamp in UTC.
+mem_db3db32d7d104c1aa6faaec27f9a80d4: User stated: Keep the harborlight test database named gullwing.
+mem_f5dc9bf8cdfa60e02bca21e02f1fccc4: User stated: Run the slow harborlight suite only on the nightly build.
+mem_fb267f076138a8f7ac306f67e3f08f45: User stated: Cache the harborlight lookup tables for two minutes, not ten.
+mem_fe450d6b630ec44c34d942d347f7fad7: User stated: Store every harborlight fixture under the folder named tidepool.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

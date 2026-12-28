@@ -1,0 +1,2 @@
+Use the queue named driftwood for every harborlight email job.
+Pin every harborlight container image by its digest.

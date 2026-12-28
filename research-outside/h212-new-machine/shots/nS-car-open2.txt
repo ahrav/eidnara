@@ -1,0 +1,15 @@
+[tsw@ip-10-143-2-129 ledgerbook]$ pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session /data/tsw/tmp/h212.vXi7qf/m2/home/mk
+essler/.pi/agent/sessions/--data-tsw-tmp-h212.vXi7qf-m1-home-mara-work-ledgerbook--/2026-12-28T19-46-01-056Z_01a2be30-38e0-752d-98aa-59fdbad0aef4.json
+l
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Session cwd does not exist: /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/ledgerbook
+
+ → Continue in /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook (asks again next time)
+   Fork into /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook (new session ID, original kept)
+   Cancel
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+

@@ -1,0 +1,44 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /home/tsw/.local/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them
+│
+◆  PASS Pi runs on Node.js 24.24.0, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 57c639103686965c566c7e5c202616b75a195cdc2d4d214acf55ec090ead98a1)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.pi-carried/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h212.vXi7qf/tmp-mkessler/eidnara-1001/pi/eidnara.log (35 KB)
+│
+●  INFO Last plugin log line: [2026-12-28T20:06:05.405Z] fact connection_let_go {"how":"release"}
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+exit 0

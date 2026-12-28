@@ -1,0 +1,46 @@
+
+ Understood. (scripted answer 173)
+
+ Run the slow harborlight suite only on the nightly build.
+
+ Understood. (scripted answer 174)
+
+ Ship every harborlight hotfix behin╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+ Understood. (scripted answer 175)  │ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │ Hygiene 0.0% · 0 / 11 tok                                                  │
+ Keep the harborlight API version in│ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   502 (16.7%)                                                       │
+                                    │ HistorySegments (0)   5 (0.2%)                                             │
+ Understood. (scripted answer 176)  │ Tool Defs   2.5K (83.1%)                                                   │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                    │                                                                            │
+ Keep the harborlight staging port a│ Counts: 0 history_segments · memories 31, 1 by search alone                │
+                                    │ Memory of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/harborlight          │
+                                    │ This checkout was made today. Memory is kept by path: anything that was    │
+ Understood. (scripted answer 177)  │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                    │ out of the block.                                                          │
+ Cache the harborlight lookup tables│ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+ Understood. (scripted answer 178)  │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+ Take a note for later about the fla│ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+ eidnara_note action="write" content│ Press Escape to close                                                      │
+ Saved session note #5.             ╰────────────────────────────────────────────────────────────────────────────╯
+
+ Understood. (scripted answer 180)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑108k ↓360 $0.121 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

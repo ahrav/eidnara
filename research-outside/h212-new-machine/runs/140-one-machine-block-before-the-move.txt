@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_278358f29d7066b59c86dd102ca7eecd: User stated: Keep the ledgerbook test database named petrel, not gullwing.
+mem_4b3b2156e1f2f4f51a0c2b533c349396: User stated: Sort every ledgerbook import block alphabetically.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

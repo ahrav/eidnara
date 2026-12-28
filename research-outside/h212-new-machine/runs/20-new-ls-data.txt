@@ -1,0 +1,13 @@
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share:
+total 0
+drwx------. 4 tsw tsw 50 Dec 28 19:54 .
+drwx------. 3 tsw tsw 19 Dec 28 19:54 ..
+drwx------. 2 tsw tsw 51 Dec 28 19:54 .eidnara-coordination
+drwx------. 3 tsw tsw 28 Dec 28 19:54 eidnara
+
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share/eidnara:
+total 0
+drwx------. 3 tsw tsw 28 Dec 28 19:54 .
+drwx------. 4 tsw tsw 50 Dec 28 19:54 ..
+drwx------. 3 tsw tsw 19 Dec 28 19:54 host-bootstrap
+exit 0

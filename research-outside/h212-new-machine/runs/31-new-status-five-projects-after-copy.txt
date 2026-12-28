@@ -1,0 +1,5 @@
+tide: Counts: 0 history_segments · memories 0 | Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch | waits: 0
+ledg: Counts: 0 history_segments · memories 0 | Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook | waits: 0
+quil: Counts: 0 history_segments · memories 0 | Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/quillpress-next | waits: 0
+harb: Counts: 0 history_segments · memories 0 | Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/harborlight | waits: 0
+sal2: Counts: 0 history_segments · memories 0 | Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/saltmarsh2 | waits: 0

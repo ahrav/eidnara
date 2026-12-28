@@ -1,0 +1,36 @@
+ Understood. (scripted answer 98)
+
+ Return every saltmarsh list endpoint in pages of fifty items.
+
+ Understood. (scripted answer 101)
+
+ Keep the saltmarsh test database named gullwing.
+
+ Understood. (scripted answer 105)
+
+ Compress every saltmarsh log archive with zstd.
+
+ Understood. (scripted answer 108)
+
+ Retry every failed saltmarsh upload three times.
+
+ Understood. (scripted answer 113)
+
+ Name every saltmarsh feature flag with the prefix ff_.
+
+ Understood. (scripted answer 117)
+
+ Keep the saltmarsh changelog in the file CHANGES.md.
+
+ Understood. (scripted answer 122)
+
+ Run the slow saltmarsh suite only on the nightly build.
+
+ Understood. (scripted answer 124)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/saltmarsh (main)
+↑90k ↓300 $0.101 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

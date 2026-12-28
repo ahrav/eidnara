@@ -1,0 +1,43 @@
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Use the queue named driftwood for every tidewatch email job.
+
+ Understood. (scripted answer 181)
+
+ Pin every tidewatch container image by its digest.
+
+ Understood. (scripted answer 187)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  31 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 1 of 7.
+
+  - mem_eac66463872de7202e33f08c4e7f622e
+    block: User stated: Cache the tidewatch lookup tables for two minutes, not ten.
+  - mem_52f5c5f84edd5ac7da85818b45ebc94f
+    block: User stated: Keep the tidewatch staging port at 4777, not 4610.
+  - mem_69fe92ce6e5c114ff587bc1e468694eb
+    block: User stated: Keep the tidewatch API version in the header named X-Tide-Version.
+  - mem_d909e643670aab17322bfc05b4b8b645
+    block: User stated: Ship every tidewatch hotfix behind a feature flag.
+  - mem_7daee6dbea238f13a706b3fa9f2a6138
+    block: User stated: Run the slow tidewatch suite only on the nightly build.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/tidewatch (main)
+↑6.0k ↓20 $0.007 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: pending

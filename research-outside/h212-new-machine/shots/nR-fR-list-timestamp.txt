@@ -1,0 +1,40 @@
+
+ Cache the harborlight lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 178)
+
+ Take a note for later about the flaky harborlight upload test, to look at after the release.
+
+ eidnara_note action="write" content="Revisit the flaky harborlight upload test after the release."
+ Saved session note #5.
+
+ Understood. (scripted answer 180)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Which file holds the harbour chart code
+
+ Understood. (scripted answer 13)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 30 memories of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/harborlight with "timestamp".
+
+  - mem_d8dfa1dcf58d7c434b39834df4d9ed75
+    block: User stated: Print every harborlight timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/harborlight (main)
+↑111k ↓370 $0.124 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

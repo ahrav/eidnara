@@ -1,0 +1,42 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 1 of 7.
+
+  - mem_d5d54795f0b6c2a55c7ec0ebc4516031
+    block: User stated: Pin every saltmarsh container image by its digest.
+  - mem_4e2b032d8827eadef83ec2d9c7b19835
+    block: User stated: Use the queue named driftwood for every saltmarsh email job.
+  - mem_2bddbb7bfde9818af6122e145853dc00
+    block: User stated: Cache the saltmarsh lookup tables for two minutes, not ten.
+  - mem_aa4e2dab1c07ceecbec22f1dfbd7ae5b
+    block: User stated: Keep the saltmarsh staging port at 4777, not 4610.
+  - mem_0ed5c25b24b44a378f0ddf40b4af0cd2
+    block: User stated: Keep the saltmarsh API version in the header named X-Tide-Version.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

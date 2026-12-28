@@ -1,0 +1,36 @@
+ Understood. (scripted answer 156)
+
+ Wrap every harborlight network call in the helper named kelpnet.
+
+ Understood. (scripted answer 157)
+
+ Sort every harborlight import block alphabetically.
+
+ Understood. (scripted answer 158)
+
+ Use tabs for indentation in every harborlight Makefile.
+
+ Understood. (scripted answer 159)
+
+ Keep the harborlight staging port at 4610.
+
+ Understood. (scripted answer 160)
+
+ Deploy harborlight only from the branch named main.
+
+ Understood. (scripted answer 161)
+
+ Review every harborlight schema change with a second engineer.
+
+ Understood. (scripted answer 162)
+
+ Write every harborlight error message in lower case.
+
+ Understood. (scripted answer 163)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑57k ↓190 $0.064 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

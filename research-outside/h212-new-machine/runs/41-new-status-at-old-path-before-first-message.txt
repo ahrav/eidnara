@@ -1,0 +1,24 @@
+⚡ Eidnara Status   v0.1.0
+
+Context  0.0% · 0 / 150K tokens
+Window 200k − 50k output reserve [shared_upfront]
+
+* With reasoning and memory, not counted apart; hygiene excludes reasoning
+
+Counts: 0 history_segments · memories 33, 1 by search alone
+Memory of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch
+This checkout was made today. Memory is kept by path: anything that was
+stated at this path before then is listed by /eidnara-memory-mark list and
+can be given to the agent. /eidnara-memory-mark mark_stale ID takes one
+out of the block.
+HistorySummarizer: idle
+Pending drops: 0
+AWS credentials: environment ready
+Capture is on: Eidnara takes in what you say in this session for memory.
+
+Context
+Execute threshold 65%
+Protected tags 20 · Subagent no · History block ~0 tok
+History compression budget ~14.6K tok (0% used)
+
+Press Escape to close

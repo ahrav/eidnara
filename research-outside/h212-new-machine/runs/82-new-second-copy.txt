@@ -1,0 +1,13 @@
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share:
+context.kept-new-machine
+eidnara
+
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share/eidnara:
+context
+harness-closures
+host-bootstrap
+lifecycle
+model_execution
+run
+sqlite-tmp
+exit 0

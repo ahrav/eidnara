@@ -1,0 +1,36 @@
+ Understood. (scripted answer 45)
+
+ Tag every ledgerbook release with its build number.
+
+ Understood. (scripted answer 49)
+
+ Document every new ledgerbook flag in the file docs/FLAGS.md.
+
+ Understood. (scripted answer 54)
+
+ Wrap every ledgerbook network call in the helper named kelpnet.
+
+ Understood. (scripted answer 57)
+
+ Sort every ledgerbook import block alphabetically.
+
+ Understood. (scripted answer 61)
+
+ Use tabs for indentation in every ledgerbook Makefile.
+
+ Understood. (scripted answer 66)
+
+ Keep the ledgerbook staging port at 4610.
+
+ Understood. (scripted answer 71)
+
+ Deploy ledgerbook only from the branch named main.
+
+ Understood. (scripted answer 75)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/ledgerbook (main)
+↑51k ↓170 $0.057 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,44 @@
+
+ eidnara_note action="write" content="Revisit the flaky saltmarsh upload test after the release."
+ Saved session note #4.
+
+ Understood. (scripted answer 143)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Rotate every saltmarsh2 access key each quarter.
+
+ Understood. (scripted answer 11)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  31 memories of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/saltmarsh2, page 1 of 7.
+
+  - mem_a573285f8772ec6bf27a72fab94e1a52
+    block: User stated: Rotate every saltmarsh2 access key each quarter.
+  - mem_1065ea459ba21210e02d8673b518d537
+    block: User stated: Cache the saltmarsh lookup tables for two minutes, not ten.
+  - mem_3b6388c2ab0e47b407d401e8f04e5ea0
+    block: User stated: Keep the saltmarsh staging port at 4777, not 4610.
+  - mem_8e32d72d99bd4b8b415aadb5b3b0f98b
+    block: User stated: Keep the saltmarsh API version in the header named X-Tide-Version.
+  - mem_cfec59abc4ce173dbbeefa3c15e9b09b
+    block: User stated: Ship every saltmarsh hotfix behind a feature flag.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/saltmarsh2 (main)
+↑111k ↓370 $0.124 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

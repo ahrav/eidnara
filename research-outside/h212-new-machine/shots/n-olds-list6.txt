@@ -1,0 +1,47 @@
+  - mem_2deb656a244bfd8a7da9c52d8c0ae6dc
+    block: User stated: Tag every saltmarsh release with its build number.
+  - mem_cb4f536cd4f9daf12ffb0f8cf037b529
+    block: User stated: Give each saltmarsh background job a timeout of thirty seconds.
+  - mem_c03db8bf65075314078cd7f86ac70f8f
+    block: User stated: Close every saltmarsh database cursor in a finally block.
+  - mem_8bf591ebecfd77fcd1664120d327e403
+    block: User stated: Round every saltmarsh currency amount to two decimal places.
+
+  Next page:
+  /eidnara-memory-mark list 6
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 6 of 7.
+
+  - mem_99e7260b9b6c9b9a0e0f5561ed54d306
+    block: User stated: Store every saltmarsh fixture under the folder named tidepool.
+  - mem_f3f489a453425e9b2e2526879d3ca01c
+    block: User stated: Use the logger named marrow for every saltmarsh warning.
+  - mem_2fdf86c050c69b5a1fe38d512c63e459
+    block: User stated: Keep every public saltmarsh function under forty lines.
+  - mem_dfec445ddd9247326470503fd1994d11
+    block: User stated: Run the linter named quibble before each saltmarsh push.
+  - mem_3fe00777d5ee37b3fa1a1bb2bdd42c6f
+    block: User stated: Name every saltmarsh migration file with a four-digit prefix.
+
+  Next page:
+  /eidnara-memory-mark list 7
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

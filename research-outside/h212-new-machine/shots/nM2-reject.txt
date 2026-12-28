@@ -1,0 +1,47 @@
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 3 memories of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook-moved with "import".
+
+  - mem_8ff150aed5494e6e5865f8342cb4a927
+    block: User stated: Sort every ledgerbook import block alphabetically.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Apply explicit_reject to mem_8ff150aed5494e6e5865f8342cb4a927
+ The memory, as the list shows it:
+ - mem_8ff150aed5494e6e5865f8342cb4a927
+   block: User stated: Sort every ledgerbook import block alphabetically.
+
+ explicit_reject on mem_8ff150aed5494e6e5865f8342cb4a927 changes what is served (active -> rejected):
+ - auto_inject: visible -> hidden
+ - auto_search: visible -> hidden
+ - explicit_search: visible -> hidden
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook-moved (main)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

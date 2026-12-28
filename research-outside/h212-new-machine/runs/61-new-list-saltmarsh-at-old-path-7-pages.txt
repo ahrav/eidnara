@@ -1,0 +1,164 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 1 of 7.
+
+  - mem_d5d54795f0b6c2a55c7ec0ebc4516031
+    block: User stated: Pin every saltmarsh container image by its digest.
+  - mem_4e2b032d8827eadef83ec2d9c7b19835
+    block: User stated: Use the queue named driftwood for every saltmarsh email job.
+  - mem_2bddbb7bfde9818af6122e145853dc00
+    block: User stated: Cache the saltmarsh lookup tables for two minutes, not ten.
+  - mem_aa4e2dab1c07ceecbec22f1dfbd7ae5b
+    block: User stated: Keep the saltmarsh staging port at 4777, not 4610.
+  - mem_0ed5c25b24b44a378f0ddf40b4af0cd2
+    block: User stated: Keep the saltmarsh API version in the header named X-Tide-Version.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 2 of 7.
+
+  - mem_e23a190954ca1d8e1d4433cc9c581b0f
+    block: User stated: Ship every saltmarsh hotfix behind a feature flag.
+  - mem_0ebef97ddf60541cc229310a9359db2c
+    block: User stated: Run the slow saltmarsh suite only on the nightly build.
+  - mem_aa501777b7b3c71ab48384c9c8e55f2f
+    block: User stated: Keep the saltmarsh changelog in the file CHANGES.md.
+  - mem_162532ccd12be910cd0bb834ae503b88
+    block: User stated: Name every saltmarsh feature flag with the prefix ff_.
+  - mem_abb1156e51b2ed3bec2490ec74e1db86
+    block: User stated: Retry every failed saltmarsh upload three times.
+
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 3 of 7.
+
+  - mem_7e48432c1fe05c238ee45d4ace568df5
+    block: User stated: Compress every saltmarsh log archive with zstd.
+  - mem_0dfe4fb5fbf7738f89c53990c763ac36
+    block: User stated: Keep the saltmarsh test database named gullwing.
+  - mem_3fa549c3dd281c5597501d5e8e0483ef
+    block: User stated: Return every saltmarsh list endpoint in pages of fifty items.
+  - mem_680b70f323ac4a4eddab4e8da930e47e
+    block: User stated: Prefix every saltmarsh environment variable with HBL_.
+  - mem_717c8aaec821345b1d361e26052f2ad9
+    block: User stated: Write every saltmarsh error message in lower case.
+
+  Next page:
+  /eidnara-memory-mark list 4
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 4 of 7.
+
+  - mem_15d60405685ace6044192c157232bf14
+    block: User stated: Review every saltmarsh schema change with a second engineer.
+  - mem_fd3d07bd7eff597d86f451c8a9f6ae4b
+    block: User stated: Deploy saltmarsh only from the branch named main.
+  - mem_d65b5a9b64640797261ca6a608c76dba
+    block: User stated: Use tabs for indentation in every saltmarsh Makefile.
+  - mem_082b4b5ccbb30dedb8863ff71f89d0c3
+    block: User stated: Sort every saltmarsh import block alphabetically.
+  - mem_496e3247ef5c03abb44de7095eeb2f41
+    block: User stated: Wrap every saltmarsh network call in the helper named kelpnet.
+
+  Next page:
+  /eidnara-memory-mark list 5
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 5 of 7.
+
+  - mem_566835f5eb57dc9834586308f56ceba1
+    block: User stated: Document every new saltmarsh flag in the file docs/FLAGS.md.
+  - mem_2deb656a244bfd8a7da9c52d8c0ae6dc
+    block: User stated: Tag every saltmarsh release with its build number.
+  - mem_cb4f536cd4f9daf12ffb0f8cf037b529
+    block: User stated: Give each saltmarsh background job a timeout of thirty seconds.
+  - mem_c03db8bf65075314078cd7f86ac70f8f
+    block: User stated: Close every saltmarsh database cursor in a finally block.
+  - mem_8bf591ebecfd77fcd1664120d327e403
+    block: User stated: Round every saltmarsh currency amount to two decimal places.
+
+  Next page:
+  /eidnara-memory-mark list 6
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 6 of 7.
+
+  - mem_99e7260b9b6c9b9a0e0f5561ed54d306
+    block: User stated: Store every saltmarsh fixture under the folder named tidepool.
+  - mem_f3f489a453425e9b2e2526879d3ca01c
+    block: User stated: Use the logger named marrow for every saltmarsh warning.
+  - mem_2fdf86c050c69b5a1fe38d512c63e459
+    block: User stated: Keep every public saltmarsh function under forty lines.
+  - mem_dfec445ddd9247326470503fd1994d11
+    block: User stated: Run the linter named quibble before each saltmarsh push.
+  - mem_3fe00777d5ee37b3fa1a1bb2bdd42c6f
+    block: User stated: Name every saltmarsh migration file with a four-digit prefix.
+
+  Next page:
+  /eidnara-memory-mark list 7
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/saltmarsh, page 7 of 7.
+
+  - mem_ebec9913e070f7849fcc5c08fbc30b7b
+    block: User stated: Print every saltmarsh timestamp in UTC.
+  - mem_a98e3753943475f8aa6afa5024ad3fbd
+    block: User stated: Write each saltmarsh commit message in the imperative mood.
+  - mem_2d6c34872c6fdeb4d9527f475a90b4c4
+    not in block (written with the memory tool; a search finds it): Rejected approach: Cache the saltmarsh totals in Redis.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+

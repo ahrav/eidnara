@@ -1,0 +1,36 @@
+ Understood. (scripted answer 42)
+
+ Give each quillpress background job a timeout of thirty seconds.
+
+ Understood. (scripted answer 44)
+
+ Tag every quillpress release with its build number.
+
+ Understood. (scripted answer 48)
+
+ Document every new quillpress flag in the file docs/FLAGS.md.
+
+ Understood. (scripted answer 52)
+
+ Wrap every quillpress network call in the helper named kelpnet.
+
+ Understood. (scripted answer 58)
+
+ Sort every quillpress import block alphabetically.
+
+ Understood. (scripted answer 60)
+
+ Use tabs for indentation in every quillpress Makefile.
+
+ Understood. (scripted answer 67)
+
+ Keep the quillpress staging port at 4610.
+
+ Understood. (scripted answer 70)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/quillpress (main)
+↑48k ↓160 $0.054 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

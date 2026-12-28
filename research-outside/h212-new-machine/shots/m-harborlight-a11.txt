@@ -1,0 +1,36 @@
+ Understood. (scripted answer 148)
+
+ Keep every public harborlight function under forty lines.
+
+ Understood. (scripted answer 149)
+
+ Use the logger named marrow for every harborlight warning.
+
+ Understood. (scripted answer 150)
+
+ Store every harborlight fixture under the folder named tidepool.
+
+ Understood. (scripted answer 151)
+
+ Round every harborlight currency amount to two decimal places.
+
+ Understood. (scripted answer 152)
+
+ Close every harborlight database cursor in a finally block.
+
+ Understood. (scripted answer 153)
+
+ Give each harborlight background job a timeout of thirty seconds.
+
+ Understood. (scripted answer 154)
+
+ Tag every harborlight release with its build number.
+
+ Understood. (scripted answer 155)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑33k ↓110 $0.037 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

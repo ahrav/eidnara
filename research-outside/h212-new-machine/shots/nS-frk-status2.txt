@@ -1,0 +1,46 @@
+
+ Understood. (scripted answer 134)
+
+ Cache the ledgerbook lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 137)
+
+ Take a note for later about the fla╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+                                    │ Context  2.0% · 3K / 150K tokens                                           │
+ eidnara_note action="write" content│ Window 200k − 50k output reserve [shared_upfront]                          │
+ Saved session note #2.             │ Hygiene 74.9% · 709 / 946 tok                                              │
+                                    │ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   501 (16.7%)                                                       │
+ Understood. (scripted answer 142)  │ HistorySegments (0)   5 (0.2%)                                             │
+                                    │ Tool Defs   2.5K (83.1%)                                                   │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+  [/eidnara-status]                 │                                                                            │
+  ## Eidnara Status                 │ Counts: 0 history_segments · memories 31                                   │
+                                    │ Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook        │
+  Session status is unavailable: thi│ This checkout was made today. Memory is kept by path: anything that was    │on in this directory.
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+  ### Memory Project                │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+  - /data/tsw/tmp/h212.vXi7qf/m2/hom│ out of the block.                                                          │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+ Archive every ledgerbook export aft│ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+ Understood. (scripted answer 9)    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+ Warning: tmux extended-keys is off.│ History compression budget ~14.6K tok (0% used)                            │nf and restart tmux.
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+ Archive every ledgerbook export aft╰────────────────────────────────────────────────────────────────────────────╯
+
+ Understood. (scripted answer 10)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook (main)
+↑114k ↓380 $0.127 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

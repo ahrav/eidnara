@@ -1,0 +1,2 @@
+Usage: eidnara daemon <start|stop|restart|status|doctor> [--json]
+exit 2

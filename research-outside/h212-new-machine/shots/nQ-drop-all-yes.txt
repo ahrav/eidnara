@@ -1,0 +1,37 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Nothing Waits
+
+  No message of this project in Pi ("/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch") waits to be read for memory.
+
+  16 more wait in other projects. To drop these too, run:
+  /eidnara-memory-mark drop-waiting all
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Dropped
+
+  16 messages of all your projects in Pi dropped. A long one counts as several. Capture makes no memory of them, also when a session of theirs is
+  opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.
+
+  A message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message
+  that you typed a moment ago, goes the way it went before.
+
+  Pi still has its sessions: one that you open again sends its history to the model that you then use.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/tidewatch (main)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

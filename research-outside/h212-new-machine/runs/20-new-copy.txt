@@ -1,0 +1,15 @@
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share/eidnara:
+total 0
+drwx------. 4 tsw tsw 43 Dec 28 19:54 .
+drwx------. 4 tsw tsw 50 Dec 28 19:54 ..
+drwx------. 3 tsw tsw 66 Dec 28 19:50 context
+drwx------. 3 tsw tsw 19 Dec 28 19:54 host-bootstrap
+
+/data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/.local/share/eidnara/context:
+total 3664
+drwx------. 3 tsw tsw      66 Dec 28 19:50 .
+drwx------. 4 tsw tsw      43 Dec 28 19:54 ..
+-rw-------. 1 tsw tsw      20 Dec 28 19:45 98cd9ba2453a56b5.lease
+drwx------. 4 tsw tsw     112 Dec 28 19:50 kernel
+-rw-------. 1 tsw tsw 3747840 Dec 28 19:50 store.db
+exit 0

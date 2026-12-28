@@ -1,0 +1,34 @@
+Write each ledgerbook commit message in the imperative mood.
+Print every ledgerbook timestamp in UTC.
+Name every ledgerbook migration file with a four-digit prefix.
+Run the linter named quibble before each ledgerbook push.
+Keep every public ledgerbook function under forty lines.
+Use the logger named marrow for every ledgerbook warning.
+Store every ledgerbook fixture under the folder named tidepool.
+Round every ledgerbook currency amount to two decimal places.
+Close every ledgerbook database cursor in a finally block.
+Give each ledgerbook background job a timeout of thirty seconds.
+Tag every ledgerbook release with its build number.
+Document every new ledgerbook flag in the file docs/FLAGS.md.
+Wrap every ledgerbook network call in the helper named kelpnet.
+Sort every ledgerbook import block alphabetically.
+Use tabs for indentation in every ledgerbook Makefile.
+Keep the ledgerbook staging port at 4610.
+Deploy ledgerbook only from the branch named main.
+Review every ledgerbook schema change with a second engineer.
+Write every ledgerbook error message in lower case.
+Prefix every ledgerbook environment variable with HBL_.
+We tried caching the ledgerbook totals in Redis and it double-counted refunds, so record that as a rejected approach.
+Cache the ledgerbook lookup tables for ten minutes.
+Return every ledgerbook list endpoint in pages of fifty items.
+Keep the ledgerbook test database named gullwing.
+Compress every ledgerbook log archive with zstd.
+Retry every failed ledgerbook upload three times.
+Name every ledgerbook feature flag with the prefix ff_.
+Keep the ledgerbook changelog in the file CHANGES.md.
+Run the slow ledgerbook suite only on the nightly build.
+Ship every ledgerbook hotfix behind a feature flag.
+Keep the ledgerbook API version in the header named X-Tide-Version.
+Keep the ledgerbook staging port at 4777, not 4610.
+Cache the ledgerbook lookup tables for two minutes, not ten.
+Take a note for later about the flaky ledgerbook upload test, to look at after the release.

@@ -1,0 +1,36 @@
+ Understood. (scripted answer 102)
+
+ Keep the ledgerbook test database named gullwing.
+
+ Understood. (scripted answer 106)
+
+ Compress every ledgerbook log archive with zstd.
+
+ Understood. (scripted answer 110)
+
+ Retry every failed ledgerbook upload three times.
+
+ Understood. (scripted answer 114)
+
+ Name every ledgerbook feature flag with the prefix ff_.
+
+ Understood. (scripted answer 118)
+
+ Keep the ledgerbook changelog in the file CHANGES.md.
+
+ Understood. (scripted answer 123)
+
+ Run the slow ledgerbook suite only on the nightly build.
+
+ Understood. (scripted answer 126)
+
+ Ship every ledgerbook hotfix behind a feature flag.
+
+ Understood. (scripted answer 127)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/ledgerbook (main)
+↑93k ↓310 $0.104 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

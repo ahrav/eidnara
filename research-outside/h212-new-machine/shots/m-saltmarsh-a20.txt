@@ -1,0 +1,36 @@
+ Understood. (scripted answer 56)
+
+ Sort every saltmarsh import block alphabetically.
+
+ Understood. (scripted answer 62)
+
+ Use tabs for indentation in every saltmarsh Makefile.
+
+ Understood. (scripted answer 65)
+
+ Keep the saltmarsh staging port at 4610.
+
+ Understood. (scripted answer 69)
+
+ Deploy saltmarsh only from the branch named main.
+
+ Understood. (scripted answer 74)
+
+ Review every saltmarsh schema change with a second engineer.
+
+ Understood. (scripted answer 78)
+
+ Write every saltmarsh error message in lower case.
+
+ Understood. (scripted answer 82)
+
+ Prefix every saltmarsh environment variable with HBL_.
+
+ Understood. (scripted answer 87)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/saltmarsh (main)
+↑60k ↓200 $0.067 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

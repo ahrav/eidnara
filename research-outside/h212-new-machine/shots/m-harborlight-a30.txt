@@ -1,0 +1,36 @@
+ Understood. (scripted answer 168)
+
+ Keep the harborlight test database named gullwing.
+
+ Understood. (scripted answer 169)
+
+ Compress every harborlight log archive with zstd.
+
+ Understood. (scripted answer 170)
+
+ Retry every failed harborlight upload three times.
+
+ Understood. (scripted answer 171)
+
+ Name every harborlight feature flag with the prefix ff_.
+
+ Understood. (scripted answer 172)
+
+ Keep the harborlight changelog in the file CHANGES.md.
+
+ Understood. (scripted answer 173)
+
+ Run the slow harborlight suite only on the nightly build.
+
+ Understood. (scripted answer 174)
+
+ Ship every harborlight hotfix behind a feature flag.
+
+ Understood. (scripted answer 175)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑93k ↓310 $0.104 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

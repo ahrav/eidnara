@@ -1,0 +1,41 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+                                    ╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+                                    │ Context  0.0% · 0 / 150K tokens                                            │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │                                                                            │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                    │                                                                            │
+                                    │ Counts: 0 history_segments · memories 0                                    │
+                                    │ Memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook        │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+                                    │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+                                    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~0 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook (main)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

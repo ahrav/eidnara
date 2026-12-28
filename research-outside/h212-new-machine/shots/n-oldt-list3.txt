@@ -1,0 +1,47 @@
+  - mem_b1410292ced491a6f6ce91e57a18794f
+    block: User stated: Name every tidewatch feature flag with the prefix ff_.
+  - mem_288609254a37961e64ccaf49f1a48a3f
+    block: User stated: Retry every failed tidewatch upload three times.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 3 of 7.
+
+  - mem_194d8c9ee4692e0fa6c00b4b5047a585
+    block: User stated: Compress every tidewatch log archive with zstd.
+  - mem_01fee367357a04257a1906060c0b8819
+    block: User stated: Keep the tidewatch test database named gullwing.
+  - mem_b1bdb5178d00526375614b791885e5ab
+    block: User stated: Return every tidewatch list endpoint in pages of fifty items.
+  - mem_879a94adc04347febbaab49b7330ca53
+    block: User stated: Prefix every tidewatch environment variable with HBL_.
+  - mem_c6d5f703c6b501b3c76d7ec157a06e41
+    block: User stated: Write every tidewatch error message in lower case.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 4
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch (main)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

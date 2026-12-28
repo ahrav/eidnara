@@ -1,0 +1,178 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 1 of 7.
+
+  - mem_5cb5cb50fbce7fd26b60c4dacec22a20
+    block: User stated: Pin every tidewatch container image by its digest.
+  - mem_80463114e535596181c27f66173f02bb
+    block: User stated: Use the queue named driftwood for every tidewatch email job.
+  - mem_eac66463872de7202e33f08c4e7f622e
+    block: User stated: Cache the tidewatch lookup tables for two minutes, not ten.
+  - mem_52f5c5f84edd5ac7da85818b45ebc94f
+    block: User stated: Keep the tidewatch staging port at 4777, not 4610.
+  - mem_69fe92ce6e5c114ff587bc1e468694eb
+    block: User stated: Keep the tidewatch API version in the header named X-Tide-Version.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 2 of 7.
+
+  - mem_d909e643670aab17322bfc05b4b8b645
+    block: User stated: Ship every tidewatch hotfix behind a feature flag.
+  - mem_7daee6dbea238f13a706b3fa9f2a6138
+    block: User stated: Run the slow tidewatch suite only on the nightly build.
+  - mem_3a66853ba39b4295b4d0092b189d8930
+    block: User stated: Keep the tidewatch changelog in the file CHANGES.md.
+  - mem_b1410292ced491a6f6ce91e57a18794f
+    block: User stated: Name every tidewatch feature flag with the prefix ff_.
+  - mem_288609254a37961e64ccaf49f1a48a3f
+    block: User stated: Retry every failed tidewatch upload three times.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 3 of 7.
+
+  - mem_194d8c9ee4692e0fa6c00b4b5047a585
+    block: User stated: Compress every tidewatch log archive with zstd.
+  - mem_01fee367357a04257a1906060c0b8819
+    block: User stated: Keep the tidewatch test database named gullwing.
+  - mem_b1bdb5178d00526375614b791885e5ab
+    block: User stated: Return every tidewatch list endpoint in pages of fifty items.
+  - mem_879a94adc04347febbaab49b7330ca53
+    block: User stated: Prefix every tidewatch environment variable with HBL_.
+  - mem_c6d5f703c6b501b3c76d7ec157a06e41
+    block: User stated: Write every tidewatch error message in lower case.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 4
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 4 of 7.
+
+  - mem_c1543f5053e699e1c4b6ca51e3b6f081
+    block: User stated: Review every tidewatch schema change with a second engineer.
+  - mem_0abd050874ac8dfe3c483f66576991ac
+    block: User stated: Deploy tidewatch only from the branch named main.
+  - mem_b35a12a37bb6b990619a3cfdc1966b3b
+    block: User stated: Use tabs for indentation in every tidewatch Makefile.
+  - mem_270338eddb568211c1986212b4dc741e
+    block: User stated: Sort every tidewatch import block alphabetically.
+  - mem_4024e5dd3036802c2977c02f4f955861
+    block: User stated: Wrap every tidewatch network call in the helper named kelpnet.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 5
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 5 of 7.
+
+  - mem_d15195445cff2749695c19ee0e1564fc
+    block: User stated: Document every new tidewatch flag in the file docs/FLAGS.md.
+  - mem_f67f37a8872343cc0baee9bb129ce8bc
+    block: User stated: Tag every tidewatch release with its build number.
+  - mem_e6b03aee264804c0f632bbccf74cea68
+    block: User stated: Give each tidewatch background job a timeout of thirty seconds.
+  - mem_d2bf17cbfb16668086459feebb0ca24f
+    block: User stated: Close every tidewatch database cursor in a finally block.
+  - mem_41db42c8f388e79ce6b34412227d8e6d
+    block: User stated: Round every tidewatch currency amount to two decimal places.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 6
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 6 of 7.
+
+  - mem_4a81c401a9b1dfe3dd3fc95453b8bedb
+    block: User stated: Store every tidewatch fixture under the folder named tidepool.
+  - mem_ad0a5d2f9c0ccb04a8fccd55a872e4dc
+    block: User stated: Use the logger named marrow for every tidewatch warning.
+  - mem_f22fa5aa37da6a797053455bea24da07
+    block: User stated: Keep every public tidewatch function under forty lines.
+  - mem_f1adfa04174a93a3e6dacdae7f4ff15b
+    block: User stated: Run the linter named quibble before each tidewatch push.
+  - mem_905c7430f3af0c84e74696fb8b6b7770
+    block: User stated: Name every tidewatch migration file with a four-digit prefix.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 7
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  33 memories of /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/tidewatch, page 7 of 7.
+
+  - mem_7f4125cf8be5de0d1055bfe51165764f
+    block: User stated: Print every tidewatch timestamp in UTC.
+  - mem_9f2054c929ff62f303de6bd83aa5cf09
+    block: User stated: Write each tidewatch commit message in the imperative mood.
+  - mem_ca626fe5f8db572d7de29f7c7f05edaf
+    not in block (written with the memory tool; a search finds it): Rejected approach: Cache the tidewatch totals in Redis.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+

@@ -1,0 +1,36 @@
+ Understood. (scripted answer 9)
+
+ Print every ledgerbook timestamp in UTC.
+
+ Understood. (scripted answer 12)
+
+ Name every ledgerbook migration file with a four-digit prefix.
+
+ Understood. (scripted answer 16)
+
+ Run the linter named quibble before each ledgerbook push.
+
+ Understood. (scripted answer 20)
+
+ Keep every public ledgerbook function under forty lines.
+
+ Understood. (scripted answer 24)
+
+ Use the logger named marrow for every ledgerbook warning.
+
+ Understood. (scripted answer 29)
+
+ Store every ledgerbook fixture under the folder named tidepool.
+
+ Understood. (scripted answer 33)
+
+ Round every ledgerbook currency amount to two decimal places.
+
+ Understood. (scripted answer 38)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/ledgerbook (main)
+↑24k ↓80 $0.027 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,38 @@
+
+ Understood. (scripted answer 130)
+
+ Keep the ledgerbook staging port at 4777, not 4610.
+
+ Understood. (scripted answer 134)
+
+ Cache the ledgerbook lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 137)
+
+ Take a note for later about the flaky ledgerbook upload test, to look at after the release.
+
+ eidnara_note action="write" content="Revisit the flaky ledgerbook upload test after the release."
+ Saved session note #2.
+
+ Understood. (scripted answer 142)
+
+  [/eidnara-status]
+  ## Eidnara Status
+
+  Session status is unavailable: this session's context lineage belongs to another project root; start a new session in this directory.
+
+  ### Memory Project
+  - /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/ledgerbook
+
+ Archive every ledgerbook export after ninety days.
+
+ Understood. (scripted answer 9)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/ledgerbook (main)
+↑111k ↓370 $0.124 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%)

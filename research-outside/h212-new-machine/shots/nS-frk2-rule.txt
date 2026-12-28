@@ -1,0 +1,36 @@
+
+ Ship every saltmarsh hotfix behind a feature flag.
+
+ Understood. (scripted answer 128)
+
+ Keep the saltmarsh API version in the header named X-Tide-Version.
+
+ Understood. (scripted answer 132)
+
+ Keep the saltmarsh staging port at 4777, not 4610.
+
+ Understood. (scripted answer 135)
+
+ Cache the saltmarsh lookup tables for two minutes, not ten.
+
+ Understood. (scripted answer 138)
+
+ Take a note for later about the flaky saltmarsh upload test, to look at after the release.
+
+ eidnara_note action="write" content="Revisit the flaky saltmarsh upload test after the release."
+ Saved session note #4.
+
+ Understood. (scripted answer 143)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Rotate every saltmarsh2 access key each quarter.
+
+ Understood. (scripted answer 11)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/saltmarsh2 (main)
+↑111k ↓370 $0.124 1.5%/200k (auto)                                                                us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

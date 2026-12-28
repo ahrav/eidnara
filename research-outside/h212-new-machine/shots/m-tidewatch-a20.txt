@@ -1,0 +1,36 @@
+ Understood. (scripted answer 31)
+
+ Sort every tidewatch import block alphabetically.
+
+ Understood. (scripted answer 35)
+
+ Use tabs for indentation in every tidewatch Makefile.
+
+ Understood. (scripted answer 39)
+
+ Keep the tidewatch staging port at 4610.
+
+ Understood. (scripted answer 43)
+
+ Deploy tidewatch only from the branch named main.
+
+ Understood. (scripted answer 47)
+
+ Review every tidewatch schema change with a second engineer.
+
+ Understood. (scripted answer 51)
+
+ Write every tidewatch error message in lower case.
+
+ Understood. (scripted answer 55)
+
+ Prefix every tidewatch environment variable with HBL_.
+
+ Understood. (scripted answer 59)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/tidewatch (main)
+↑60k ↓200 $0.067 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
