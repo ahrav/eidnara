@@ -96,6 +96,7 @@ import { defaultTransformCaptureAdmission } from "./transform-capture";
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
+    REFUSED_NOTICES,
     type RustModeModuleClient,
 } from "./transform-session-client";
 
@@ -7346,6 +7347,52 @@ describe("eidnara hook", () => {
         });
         const said = liveSessionState.standingNotices.get("ses-a");
         expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
+    });
+
+    it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
+        useTempDataHome("hook-refused-");
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const liveSessionState = createLiveSessionState();
+        let isAnswered = false;
+        const fake = createFakeModuleClient(({ body }) => {
+            if (!isAnswered)
+                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const operations = [{ op: "keep", source: "input", start: 0, count: window.length }];
+            return { ...recipeResponse(body, []), operations };
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        for (const [sessionID, text, notice, toasts] of [
+            ["ses-form", "a line", REFUSED_NOTICES.form, [0, 1, 1]],
+            ["ses-half", "a line \ud83d...", REFUSED_NOTICES.half, [1, 1, 1]],
+        ] as const) {
+            isAnswered = false;
+            client.tui.showToast.mockClear();
+            const messages = installOneRawMessage(sessionID);
+            const say = async (id: string) => {
+                const parts = [{ type: "text", text }];
+                messages.push({ info: { id, role: "user", sessionID }, parts });
+                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+                await Bun.sleep(0);
+            };
+            for (const [index, times] of toasts.entries()) {
+                await say(`m-${index + 2}`);
+                expect([index, client.tui.showToast.mock.calls.length]).toEqual([index, times]);
+                const said = liveSessionState.standingNotices.get(sessionID);
+                expect(said).toBe(times > 0 ? notice : undefined);
+            }
+            expect(client.tui.showToast.mock.calls.at(-1)).toEqual([
+                expect.objectContaining({ body: expect.objectContaining({ message: notice }) }),
+            ]);
+            isAnswered = true;
+            await say("m-9");
+            expect(liveSessionState.standingNotices.get(sessionID)).toBeUndefined();
+        }
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {

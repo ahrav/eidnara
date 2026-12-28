@@ -121,6 +121,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
+    REFUSED_NOTICES,
     type RustModeModuleClient,
     type TransformPassOutcome,
 } from "./transform-session-client";
@@ -1177,6 +1178,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const declined = new BoundedSessionMap<Declined>(MAX_LIVE_USAGE_SESSIONS);
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
@@ -1361,7 +1363,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || outcome.servedLastApplied) {
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
@@ -1372,17 +1374,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         declined.set(sessionId, outcome);
         const tell = (
-            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported",
+            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",
             noticed: Noticed,
             message: string,
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () => declined.peek(sessionId)?.[reason] === true;
+            const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
-        tell("isBareAgain", bareNoticed, BARE_NOTICE);
+        if (outcome.refusedFor)
+            tell("refusedFor", refusedNoticed, REFUSED_NOTICES[outcome.refusedFor]);
+        else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
     };
 
@@ -1421,6 +1425,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            refusedNoticed.delete(sessionId);
             stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);

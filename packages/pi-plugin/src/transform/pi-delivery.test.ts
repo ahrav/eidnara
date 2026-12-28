@@ -13,6 +13,7 @@ import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/contex
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
+    REFUSED_NOTICES,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
@@ -732,6 +733,51 @@ describe("Pi context handler in compaction-off mode", () => {
             }
             showPendingStartNotices(other as never);
             expect(told(elsewhere)).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
+        writeUserConfig(CHAIN);
+        let isAnswered = false;
+        const { call } = daemon((body) => {
+            if (isAnswered) return keepWindow(body);
+            throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+        });
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        // Without an answer of the daemon the status is a text and no dialog.
+        call.mockImplementation(async (input) => {
+            if (input.method === "session.status") throw new Error("no answer");
+            return answers(input as unknown as Json);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager } = harness;
+            const status = async () => {
+                await session.prompt("/eidnara-status");
+                const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
+                return String(entry.data?.text);
+            };
+            for (const [prompt, answered, times] of [
+                ["first", false, 0],
+                ["second", false, 1],
+                ["third", false, 1],
+                ["fourth", true, 1],
+            ] as const) {
+                isAnswered = answered;
+                await session.prompt(prompt);
+                expect(notices.filter((notice) => notice === REFUSED_NOTICES.form)).toHaveLength(
+                    times,
+                );
+                const isSaid = times > 0 && !answered;
+                expect((await status()).includes(REFUSED_NOTICES.form)).toBe(isSaid);
+            }
         } finally {
             call.mockRestore();
         }

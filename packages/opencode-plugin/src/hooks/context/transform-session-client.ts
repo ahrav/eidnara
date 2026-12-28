@@ -438,6 +438,14 @@ export interface TransformSessionState {
      * message of the last one.
      */
     bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
+    /** How many requests in a row were refused, the newest message of the last one, and what the user was told of it. */
+    refused?:
+        | {
+              readonly count: number;
+              readonly newestId: string | undefined;
+              readonly for?: keyof typeof REFUSED_NOTICES;
+          }
+        | undefined;
     /** Set while such a request waits for its answer. */
     grown?: GrownRequest | undefined;
     /** The row that answered the latest one. The harness can still put an error on it. */
@@ -1063,6 +1071,44 @@ export const BARE_NOTICE =
     "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
     "Eidnara's log has the reason.";
 
+const REFUSED_SESSION =
+    "It gets no new summary and no memory from here on; the conversation itself stays as it was. A new session has both again.";
+/** By `refusedFor` of a pass that was declined: shown once in its session, and in the status for as long as it stands so. */
+export const REFUSED_NOTICES = {
+    half: `Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. ${REFUSED_SESSION}`,
+    form: `Eidnara can take in nothing more of this session, since something in it has a form that Eidnara does not read. ${REFUSED_SESSION} Eidnara's log says what it is.`,
+    failed: "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.",
+} as const;
+
+/** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
+const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
+
+/** The refusals that come back with each request of a session, by how many in a row are told to the user. */
+function refusedAfter(error: unknown): { kind: "form" | "failed"; requests: number } | undefined {
+    const form = { kind: "form", requests: 2 } as const;
+    if (error instanceof PassDeclined)
+        return error.reason === "unsupported_source" ? form : undefined;
+    if (!isHostCallError(error)) return undefined;
+    switch (error.code) {
+        case "unrecognized_request_shape":
+        case "bad_request":
+            return form;
+        // The store or the daemon can fail for another cause as well, and pass by.
+        case "invalid_params":
+        case "transform_failed":
+        case "internal_error":
+            return { kind: "failed", requests: 3 };
+        default:
+            return undefined;
+    }
+}
+
+/** `error` for the log, with the place of a value down to its message's field: the names below it can be the user's. */
+function refusalText(error: unknown): string {
+    const text = error instanceof Error ? error.message : String(error);
+    return text.replace(/( at (?:\/[^/)]*){1,3})[^)]*/, "$1");
+}
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -1095,6 +1141,11 @@ export type TransformPassOutcome =
            * known to have a summary, and nothing else was said of it.
            */
           readonly isBareAgain?: true;
+          /**
+           * The session's requests are refused, and the next one will be as well: for half of a character in one of its
+           * messages, for something else that stands in it, or by a failure that came three times in a row.
+           */
+          readonly refusedFor?: keyof typeof REFUSED_NOTICES;
       };
 
 export interface TransformSessionClient {
@@ -1824,6 +1875,7 @@ export function createTransformSessionClient(
                 );
             }
         };
+        let sentMembers: readonly unknown[] = [];
         let failOpenSource:
             | {
                   previous: RetainedOutput;
@@ -2340,6 +2392,7 @@ export function createTransformSessionClient(
             inputCount = messageWireBytes.length;
             // Later reads use the captured window; the live array is only rechecked against it.
             const messages = captured.members;
+            sentMembers = messages;
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -2880,6 +2933,7 @@ export function createTransformSessionClient(
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
                 state.bare = undefined;
+                state.refused = undefined;
                 // Only now: until this one has gone out, the one before it stands.
                 state.tooLong = tooLong;
                 // The place where a wait was in vain is another one now, also where an edit brings its boundary back.
@@ -3073,6 +3127,27 @@ export function createTransformSessionClient(
                         deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
                 }
             }
+            const refusal = isOver || source.summarizes ? undefined : refusedAfter(error);
+            if (refusal) {
+                const newestId = host.length > 0 ? host.idAt(host.length - 1) : undefined;
+                const { refused } = state;
+                const isAnother = newestId !== undefined && refused?.newestId !== newestId;
+                const count = (refused?.count ?? 0) + (isAnother ? 1 : 0);
+                const half = refused?.for
+                    ? undefined
+                    : sentMembers.find((member) => HALF_OF_A_PAIR.test(JSON.stringify(member)));
+                const repeated = count >= refusal.requests ? refusal.kind : undefined;
+                const found = refused?.for ?? (half ? "half" : repeated);
+                state.refused = { count, newestId, ...(found ? { for: found } : {}) };
+                if (found) deliveries.outcome = { ...deliveries.outcome, refusedFor: found };
+                if (found && !refused?.for)
+                    sessionLog.warn(
+                        sessionId,
+                        half
+                            ? `each request of the session is refused: message ${source.idOf(half)} holds half of a surrogate pair`
+                            : `each request of the session is refused: ${refusalText(error)}`,
+                    );
+            } else if (!isOver && !source.summarizes) state.refused = undefined;
             finishPass(false);
         }
         return deliveries;

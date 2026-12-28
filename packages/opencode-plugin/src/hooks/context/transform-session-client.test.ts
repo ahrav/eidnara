@@ -131,6 +131,106 @@ async function pass(
 
 const ids = (values: unknown) => (values as { id: string }[]).map((value) => value.id);
 
+describe("a session whose requests are refused", () => {
+    const refusal = (code: string) => () => {
+        throw new HostCallError("terminal", `refused: ${code}`, code);
+    };
+    /** What each request of a session gets, with one more message ahead of each but where `again` says so. */
+    async function told(answers: Reply[], texts: string[] = [], again: number[] = []) {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: answers.flatMap((answer) => [answer]),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const admission = new TransformCaptureAdmission();
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            const outcomes: unknown[] = [];
+            for (const at of answers.keys()) {
+                if (!again.includes(at))
+                    host.values.push({ id: `n${at}`, text: texts[at] ?? `text ${at}` });
+                const outcome = await pass(client, admission, host);
+                outcomes.push(outcome.kind === "applied" ? "applied" : outcome.refusedFor);
+            }
+            const lines = warn.mock.calls.map((call) => String(call[1]));
+            return { outcomes, lines: lines.filter((line) => line.startsWith("each request")) };
+        } finally {
+            warn.mockRestore();
+        }
+    }
+    const shape = refusal("unrecognized_request_shape");
+
+    // Rejects a word at a failure that passes, silence at one that stays, and a count of one request sent twice.
+    it.each<[string, Reply[], unknown[], number[]?]>([
+        [
+            "a form that the daemon does not read",
+            [shape, shape, shape],
+            [undefined, "form", "form"],
+        ],
+        [
+            "one request sent twice, and the next one",
+            [shape, shape, shape],
+            [undefined, undefined, "form"],
+            [1],
+        ],
+        [
+            "a failure three times in a row",
+            Array.from({ length: 4 }, () => refusal("transform_failed")),
+            [undefined, undefined, "failed", "failed"],
+        ],
+        [
+            "a failure that passes",
+            [shape, foldReply(null), shape, refusal("transform_failed"), shape],
+            [undefined, "applied", undefined, undefined, "form"],
+        ],
+        [
+            "a daemon that is full",
+            Array.from({ length: 4 }, () => refusal("queue_full")),
+            [undefined, undefined, undefined, undefined],
+        ],
+    ])("says so of %s", async (_, answers, outcomes, again) => {
+        const said = await told(answers, [], again);
+        expect(said.outcomes).toEqual(outcomes);
+        const isTold = outcomes.some((outcome) => outcome === "form" || outcome === "failed");
+        expect(said.lines).toHaveLength(isTold ? 1 : 0);
+    });
+
+    it("names half of a character at the first refusal, by the message's id and none of its words", async () => {
+        const half = await told([shape, shape], ["a line \ud83d..."]);
+        expect(half.outcomes).toEqual(["half", "half"]);
+        expect(half.lines).toEqual([
+            "each request of the session is refused: message n0 holds half of a surrogate pair",
+        ]);
+        // A source file can spell the escape, and a whole emoji is none.
+        const whole = await told([shape], ["\\ud83d and \u{1f600}"]);
+        expect(whole.outcomes).toEqual([undefined]);
+    });
+
+    it("keeps the names inside of a message out of the log", async () => {
+        const host = plainHost(2);
+        const message = { details: { "a name of the user's": new Date(0) } };
+        const deep = { id: "m3", text: "t", message };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            host.values.push(deep);
+            await pass(client, new TransformCaptureAdmission(), host);
+            host.values.push({ id: "m4", text: "t" });
+            const outcome = await pass(client, new TransformCaptureAdmission(), host);
+            expect(outcome).toMatchObject({ refusedFor: "form" });
+            expect(warn.mock.calls.map((call) => String(call[1]))).toEqual([
+                "each request of the session is refused: rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+            ]);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+});
+
 describe("transform session client over plain data", () => {
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
         const host = plainHost(10);
