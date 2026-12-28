@@ -673,12 +673,16 @@ describe("Pi eidnara_memory on what serves a write", () => {
 
 describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => {
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
+    const ONE_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_a. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    const TWO_RULES =
+        "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
 
     it.each([
-        ["revise", { objectId: "mem_a", ...written }],
-        ["archive", { objectId: "mem_a" }],
-        ["merge", { objectIds: ["mem_a", "mem_b"], ...written }],
-    ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args) => {
+        ["revise", { objectId: "mem_a", ...written }, ONE_RULE],
+        ["archive", { objectId: "mem_a" }, ONE_RULE],
+        ["merge", { objectIds: ["mem_a", "mem_b"], ...written }, TWO_RULES],
+    ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args, answer) => {
         const kernel = new FakeKernel();
         for (const object_id of ["mem_a", "mem_b"])
             kernel.seedDecision({
@@ -690,10 +694,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         const tool = harness(kernel);
         const tip = kernel.tip;
         kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-        const several = action === "merge";
-        expect(textOf(await tool.execute({ action, ...args }, "call-refused"))).toBe(
-            `Error: ${several ? "mem_a and mem_b rest" : "This memory rests"} on the user's own statement or on an approval, and this tool does not change or archive ${several ? "them" : "it"}; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /eidnara-memory-mark mark_stale ${several ? "with the id to take out" : "mem_a"}. If memory was switched off for this session since this call read the memory, that is the cause instead.`,
-        );
+        expect(textOf(await tool.execute({ action, ...args }, "call-refused"))).toBe(answer);
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip, 0]);
         parseResult<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);

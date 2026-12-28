@@ -616,6 +616,7 @@ describe("eidnara_memory lifecycle and merge", () => {
             object_id: "mem_a",
             decision_kind: "PROJECT_RULES",
             summary: "User stated: A.",
+            labeled: false,
         });
         const tool = harness(kernel);
         // The daemon answers this state to an agent's archive of a memory that rests on the user's statement.
@@ -625,7 +626,6 @@ describe("eidnara_memory lifecycle and merge", () => {
             "call-archive-refused",
         );
         expect(text).toStartWith("Error:");
-        // The description promises that an error names what to do next, and only the user's command lowers such a memory.
         expect(text).toContain("/eidnara-memory-mark");
     });
 
@@ -2189,16 +2189,15 @@ describe("eidnara_memory on what serves a write", () => {
 
 describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     const ONE_RULE = (id: string) =>
-        `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /eidnara-memory-mark mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+        `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const TWO_RULES =
-        "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+        "Error: mem_a and --id=my%20rule rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
 
     function refusing() {
         const kernel = new FakeKernel();
         for (const [object_id, labeled] of [
             ["mem_a", false],
-            ["mem_b", false],
             ["my rule", false],
             ["mem_labeled", true],
         ] as const)
@@ -2220,7 +2219,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         ["revise", { objectId: "mem_a", ...written }, ONE_RULE("mem_a")],
         ["archive", { objectId: "my rule" }, ONE_RULE("--id=my%20rule")],
         // The labeled target may be the user's too, which the tool cannot tell, so the answer names the other two.
-        ["merge", { objectIds: ["mem_a", "mem_labeled", "mem_b"], ...written }, TWO_RULES],
+        ["merge", { objectIds: ["mem_a", "mem_labeled", "my rule"], ...written }, TWO_RULES],
         ["merge", { objectIds: ["mem_labeled", "mem_a"], ...written }, ONE_RULE("mem_a")],
     ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s %#", async (action, args, answer) => {
         const { kernel, tool, refused } = refusing();
@@ -2232,10 +2231,25 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
     });
 
-    test("a target that the tool's read does not serve is not called the user's rule", async () => {
-        const { refused } = refusing();
-        expect(await refused({ action: "archive", objectId: "mem_never" })).toBe(
-            "Error: The daemon did not answer whether mem_never is there or was archived by an earlier delivery of this call (invalid:admission_policy).",
+    test("a verifier's attestation, served with no label too, is not called the user's rule", async () => {
+        const { kernel, refused } = refusing();
+        kernel.seedDecision({
+            object_id: "mem_attested",
+            decision_kind: "PROJECT_RULES",
+            summary: "Attested.",
+            labeled: false,
+            source_kind: "verifier",
+        });
+        const text = await refused({ action: "archive", objectId: "mem_attested" });
+        expect(text).toStartWith("Error: Admission policy rejected the request");
+        expect(text).toContain("the likely cause is that mem_attested rests on");
+    });
+
+    test("another refusal of a target with no label keeps its own answer", async () => {
+        const { kernel, tool } = refusing();
+        kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
+        expect(await tool.execute({ action: "archive", objectId: "mem_a" }, "call-reused")).toBe(
+            "Error: The operation key was reused with a different request digest.",
         );
     });
 });

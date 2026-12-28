@@ -345,35 +345,40 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
-/** The answer to a rewrite that the admission policy refuses where the read served a target with no label, else `undefined`. Such a row rests on the user's statement or on an approval, and the daemon refuses to rewrite it; an attestation of the verifier, which is off by default, is served so too, and only memory that is off refuses that one. A labeled row may be protected as well, which it does not tell. */
+/** The source kind of an attestation (`VERIFIER_SOURCE_KIND` in the daemon): its own witness admits it, so it is served with no label and rests on nobody's statement or approval. */
+const VERIFIER_SOURCE_KIND = "verifier";
+
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A row served with no label, an attestation apart, rests on the user's statement or on an approval, and the daemon refuses to rewrite it. A labeled row may be protected as well, which it does not tell. */
 function refusedRewriteText(
     state: MemoryState,
     targetRows: readonly ReadRow[],
 ): string | undefined {
     if (stateKey(state) !== "invalid:admission_policy") return undefined;
     const ids = targetRows
-        .filter((row) => !row.labeled)
+        .filter((row) => !row.labeled && row.object.source_kind !== VERIFIER_SOURCE_KIND)
         .map((row) => markableId(row.object.object_id));
     if (ids.length === 0) return undefined;
     const [rests, them, id] =
         ids.length === 1
             ? ["This memory rests", "it", ids[0]]
             : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
-    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways: state the new rule in a message as a plain sentence, which replaces it, or run /${MEMORY_MARK_COMMAND} mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${id}. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
-/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them. */
+/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
 function renderCommit(
     action: EidnaraMemoryAction,
     result: CommitResult,
-    targets: string[],
+    targetRows: readonly ReadRow[],
     writtenObjectId?: string,
-    targetRows: readonly ReadRow[] = [],
 ): string {
     if (!isAvailable(result)) {
         return (
             refusedRewriteText(result.state, targetRows) ??
-            renderEidnaraMemoryStateText(result.state, targets)
+            renderEidnaraMemoryStateText(
+                result.state,
+                targetRows.map((row) => row.object.object_id),
+            )
         );
     }
     return JSON.stringify({
@@ -762,7 +767,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 operations: [{ op: "retire_decision", object_id: target }],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [target]);
+                return renderCommit(action, probe, []);
             }
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (
@@ -776,8 +781,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `memory not found or not visible from this project: ${target}`,
             );
         }
-        const archived = await client.archive(target, archiveMutation);
-        return renderCommit(action, archived, [target], undefined, [row]);
+        return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
     if (action === "revise") {
@@ -808,7 +812,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 ],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [target], replayed.object.object_id);
+                return renderCommit(action, probe, [], replayed.object.object_id);
             }
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
@@ -833,9 +837,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         return renderCommit(
             action,
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
-            [target],
-            spec.object_id,
             predecessors,
+            spec.object_id,
         );
     }
 
@@ -895,7 +898,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             })),
         });
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderCommit(action, probe, targets, replayed.object.object_id);
+            return renderCommit(action, probe, [], replayed.object.object_id);
         }
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
@@ -919,8 +922,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     return renderCommit(
         action,
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
-        targets,
-        spec.object_id,
         predecessors,
+        spec.object_id,
     );
 }
