@@ -988,7 +988,8 @@ export function captureCameOnNotice(connectionFile: string | undefined): string 
             : `${file} is not there, and without one it is on`;
     return (
         `Eidnara takes what you say into memory again. It was off, and ${why}. ` +
-        "What you said while it was off is not read. " +
+        // The review of single memories can read from another store what was said meanwhile.
+        "Capture passes over what you said while it was off. " +
         "If you want it off, set memory.auto_capture to false in that file."
     );
 }

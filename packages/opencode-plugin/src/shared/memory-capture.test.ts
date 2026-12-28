@@ -336,7 +336,10 @@ describe("capture that came on again behind the user's no", () => {
         try {
             const file = join(base, "eidnara", "eidnara.jsonc");
             const named = `your configuration file (most likely ${shownFilePath(file)})`;
-            expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            const notice = captureCameOnNotice(undefined);
+            expect(notice).toContain(`${named} is not there`);
+            // A review that the user turned on can read it, so the notice speaks of capture alone.
+            expect(notice).toContain("Capture passes over what you said while it was off. ");
             const waiting = Promise.withResolvers<() => string>();
             const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
                 waiting.resolve(notice);
