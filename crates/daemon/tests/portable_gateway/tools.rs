@@ -435,36 +435,29 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
 #[tokio::test]
 async fn a_launch_that_maps_an_existing_project_says_so_in_its_log() {
     let daemon = Daemon::start().await;
-    let project = json!(checkout(&daemon, "mapped"));
-    let absent = json!("/absent/project");
-    let (yes, no) = (json!(true), json!(false));
-    for (directory, existing_project, outcome, mapped) in [
-        (Some(&project), Some(&yes), "bound", Some(&yes)),
-        (Some(&project), None, "bound", Some(&no)),
-        (Some(&project), Some(&no), "bound", Some(&no)),
-        (
-            Some(&absent),
-            Some(&yes),
-            "directory_unresolved",
-            Some(&yes),
-        ),
-        (None, Some(&yes), "malformed_request", None),
-    ] {
+    let project = checkout(&daemon, "mapped");
+    #[rustfmt::skip]
+    let launches = [
+        (json!({"directory": project, "existing_project": true}), "bound", Some(true)),
+        (json!({"directory": project}), "bound", Some(false)),
+        (json!({"directory": project, "existing_project": false}), "bound", Some(false)),
+        (json!({"directory": "/absent/project", "existing_project": true}), "directory_unresolved", Some(true)),
+        (json!({"existing_project": true}), "malformed_request", None),
+    ];
+    for (mut added, outcome, mapped) in launches {
         let mut bind = bind("launch", "ws-mapped")["bind"].take();
-        for (member, value) in [
-            ("directory", directory),
-            ("existing_project", existing_project),
-        ] {
-            if let Some(value) = value {
-                bind[member] = value.clone();
-            }
-        }
+        let members = bind.as_object_mut().expect("an object");
+        members.append(added.as_object_mut().expect("an object"));
         daemon.await_live_connections(1).await;
         let output = run(daemon.fixture.root(), &["--tools", &bind.to_string()], b"");
         let log = String::from_utf8(output.stderr).expect("UTF-8 log");
         let launched = &notes(&log)[0];
         assert_eq!(launched["outcome"], outcome, "{bind}: {log}");
-        assert_eq!(launched.get("mapped"), mapped, "{bind}: {log}");
+        assert_eq!(
+            launched.get("mapped"),
+            mapped.map(Value::from).as_ref(),
+            "{bind}: {log}"
+        );
     }
 }
 
@@ -1225,7 +1218,8 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
 }
 
 /// O1.5: the README's launch that names a project's directory, with a checkout for its placeholder, finds the memory that
-/// a plugin's route wrote for that checkout. A README whose launch still binds a workspace of its own finds nothing.
+/// a plugin's route wrote for that checkout. A README without such a launch, or whose Claude Code part adds other members
+/// to `<bind>`, fails ahead of the daemon, and a gateway that bound a workspace of its own from it finds nothing.
 #[tokio::test]
 async fn the_readmes_mapped_launch_reads_the_projects_memory() {
     let mut launches = tool_mode_section()
@@ -1237,6 +1231,8 @@ async fn the_readmes_mapped_launch_reads_the_projects_memory() {
     let mut bind = launches.next().expect("the README's mapped launch");
     assert_eq!(launches.next(), None, "one launch to follow");
     assert_eq!(bind["directory"], "<the project's root>");
+    let added = r#"add `"directory":"<the project's root>","existing_project":true` to `<bind>`"#;
+    assert!(tool_mode_section().contains(added));
 
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "mapped");
