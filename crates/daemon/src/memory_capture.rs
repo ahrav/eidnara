@@ -44,7 +44,9 @@ use context_core::redaction::{
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -3120,8 +3122,8 @@ impl CaptureWork {
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
     /// model's answer, so they leave the model-failure allowance untouched.
-    /// Each source backs off by its own dispatch count. The code of a model failure stands among those by which
-    /// `MemoryStore::memory_capture_overview` counts what was given up.
+    /// Each source backs off by its own dispatch count. The code of a model failure can end a source, so it
+    /// stands in [`GIVEN_UP_ERRORS`].
     fn failed(&self, jobs: &[CaptureJob], code: &str, now: i64) -> Result<(), &'static str> {
         if self.cancel.is_cancelled() {
             return Ok(());
@@ -3130,6 +3132,7 @@ impl CaptureWork {
             code,
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
+        debug_assert!(!model_failure || GIVEN_UP_ERRORS.contains(&code), "{code}");
         for job in jobs {
             self.store
                 .fail_memory_capture(
@@ -3320,6 +3323,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
+            debug_assert!(GIVEN_UP_ERRORS.contains(&code), "{code}");
             reportln!("daemon: memory capture source abandoned: {code}");
         }
         Ok(match recovery {
@@ -3376,8 +3380,7 @@ enum Unpublished {
     /// The plan is released and the source is extracted again.
     Replan,
     /// The plan as frozen cannot commit until canonical state changes; one
-    /// dispatch is recorded under the code, which stands among those by which
-    /// `MemoryStore::memory_capture_overview` counts what was given up.
+    /// dispatch is recorded under the code, which stands in [`GIVEN_UP_ERRORS`].
     Refused(&'static str),
     /// The failure says nothing about the plan, which is kept and retried.
     Retained,

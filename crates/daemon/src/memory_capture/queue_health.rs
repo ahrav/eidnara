@@ -67,20 +67,27 @@ impl CaptureQueueSampler {
             .unwrap_or_else(PoisonError::into_inner)
             .leased_rows();
         let now = now_ms();
-        let stale_at = Instant::now() + SAMPLE_STALE_AFTER;
+        let started = Instant::now();
         let store = Arc::clone(store);
-        let read = move || store.memory_capture_overview(now, &leased);
+        let read = move || {
+            let queue = store.memory_capture_overview(now, &leased);
+            (queue, started.elapsed())
+        };
         let Some(mut read) = self.admission.spawn_blocking(read) else {
             return false;
         };
+        // A read that ends late can still be found done ahead of the timer, so its own time decides. The line below holds
+        // no word of the database's error, which can quote a statement and its codes.
         let (failure, is_out) = match tokio::time::timeout(READ_BOUND, &mut read).await {
-            Ok(Ok(Ok(queue))) => {
+            Ok(Ok((Ok(queue), took))) if took <= READ_BOUND => {
+                let stale_at = started + SAMPLE_STALE_AFTER;
                 self.health.keep(Some((block(&queue, now), stale_at)));
                 return true;
             }
-            Ok(Ok(Err(error))) => (error.to_string(), false),
-            Ok(Err(error)) => (error.to_string(), false),
-            Err(_) => (format!("it took longer than {READ_BOUND:?}"), true),
+            Ok(Ok((Err(_), _))) => ("the store refused it", false),
+            Ok(Err(_)) => ("its task ended early", false),
+            Ok(Ok(_)) => ("it took longer than one second", false),
+            Err(_) => ("it took longer than one second", true),
         };
         self.health.keep(None);
         reportln!("daemon: a read of the memory capture queue left no sample: {failure}");
@@ -217,9 +224,65 @@ mod tests {
         sleep_ms(200).await;
         assert_eq!(queue.waiting(), Some(1), "5.1 s behind the failed read");
 
+        // The next read is 29.9 s off, so only the cancel can end the task within a millisecond.
+        queue.cancel.cancel();
+        let ended = tokio::time::timeout(Duration::from_millis(1), task).await;
+        ended.expect("the cancel ends the task").unwrap();
+        assert_eq!(queue.waiting(), Some(1));
+    }
+
+    /// The read holds out for half a second, and its ages count from the clock ahead of it, as its five minutes do. A
+    /// reading or a period taken behind the read would come out half a second later.
+    #[tokio::test(start_paused = true)]
+    async fn a_sample_is_as_old_as_the_start_of_its_read() {
+        let queue = Fixture::new();
+        let (release, holder) = hold_connection(&queue.store);
+        let task = queue.run();
+        advance_ms(0).await;
+        assert_eq!(queue.reads.len(), 1);
+        advance_ms(500).await;
+        let behind_the_start = now_ms();
+        std::thread::sleep(Duration::from_millis(20));
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        sleep_ms(1).await;
+        let sampled_at_ms = queue.health.reported().unwrap()["sampled_at_ms"].as_i64();
+        assert!(sampled_at_ms.unwrap() <= behind_the_start);
         queue.cancel.cancel();
         task.await.unwrap();
-        assert_eq!(queue.waiting(), Some(1));
+        advance_ms(299_498).await;
+        assert_eq!(queue.waiting(), Some(0));
+        advance_ms(1).await;
+        assert_eq!(queue.waiting(), None);
+    }
+
+    /// The clock passes the read's second while the read is out, and the read ends ahead of the sampler's next turn, so
+    /// both its result and the timer are there. A sampler that took the result for a read in time would serve it.
+    #[tokio::test(start_paused = true)]
+    async fn a_read_found_done_behind_its_second_leaves_no_sample() {
+        let queue = Fixture::new();
+        let (release, holder) = hold_connection(&queue.store);
+        let task = queue.run();
+        advance_ms(0).await;
+        assert_eq!(queue.reads.len(), 1);
+        let mut advance = std::pin::pin!(tokio::time::advance(Duration::from_millis(1_001)));
+        // The first poll moves the clock and lets no other task run.
+        std::future::poll_fn(|context| {
+            let _ = advance.as_mut().poll(context);
+            std::task::Poll::Ready(())
+        })
+        .await;
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        while !queue.reads.is_empty() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        advance.await;
+        sleep_ms(100).await;
+        assert_eq!(queue.waiting(), None);
+        queue.cancel.cancel();
+        task.await.unwrap();
     }
 
     /// A read that waits for the store's connection leaves the sample before it for one second and none behind that. No

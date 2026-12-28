@@ -15948,7 +15948,7 @@ impl HandlerCore {
 
     /// Disabling the background samplers of the kernel and of the capture queue lets tests control published snapshots.
     #[cfg(feature = "test-support")]
-    pub fn disable_kernel_sampler_for_test(&self) {
+    pub fn disable_background_samplers_for_test(&self) {
         self.kernel.disable_background_sampler();
     }
 
@@ -31442,6 +31442,9 @@ mod tests {
                 .await,
         );
         assert_eq!(answer, json!({"state":"pending","given_up":1}));
+        handler.sample_capture_queue_for_test().await;
+        let metrics = handler.health().await.metrics.unwrap();
+        assert_eq!(metrics["memory_capture"]["given_up"], 1, "{metrics}");
         let drained = tool_body(
             handler
                 .handle_native_capture_next(test_route(7), &next)

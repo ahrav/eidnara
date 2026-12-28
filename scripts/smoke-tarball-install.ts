@@ -1025,15 +1025,29 @@ function main(): void {
             JSON.stringify({ status: ready.status.parsed.readiness, check: ready.check }),
         );
         // A read that a busy machine held past its second leaves the block out until the daemon's next health report.
-        const queueDeadline = Date.now() + 2 * LANE_OBSERVATION_LAG_MS;
+        const queueDeadline = performance.now() + 2 * LANE_OBSERVATION_LAG_MS;
         let queued = ready.status;
-        while (queued.parsed.memory_capture === undefined && Date.now() < queueDeadline) {
+        while (queued.parsed.memory_capture === undefined && performance.now() < queueDeadline) {
             Bun.sleepSync(250);
             queued = daemon(cli, project, "status");
         }
-        const queue = record(queued.parsed.memory_capture);
+        assertDaemon("status", queued, 0, { ok: true, state: "running", command: "status" });
+        const { sampled_at_ms, ...counts } = record(queued.parsed.memory_capture) ?? {};
+        const empty = {
+            waiting: 0,
+            leased: 0,
+            retrying: 0,
+            paused: 0,
+            prepared: 0,
+            oldest_pending_age_ms: 0,
+            next_pause_end_in_ms: 0,
+            stored: 0,
+            given_up: 0,
+            ended: 0,
+            refused: 0,
+        };
         assert(
-            queue?.waiting === 0 && Object.keys(queue).length === 12,
+            Number(sampled_at_ms) > 0 && Bun.deepEquals(counts, empty),
             "daemon status holds the twelve counts of the daemon's capture queue",
             describe(queued.result),
         );

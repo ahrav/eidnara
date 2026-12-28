@@ -2754,6 +2754,7 @@ mod memory_capture_block_tests {
                 "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
                 "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
                 "sampled_at_ms": 1_798_337_218_984_u64,
+                "sources_of_one_project": 3,
                 "project": "/home/user/secret-project", "session_id": "ses-1",
                 "last_error": "model_failed", "text": "Always run the linter.",
                 "oldest": {"message_id": "m1"},

@@ -15,7 +15,7 @@ mod support;
 
 use host_runtime::CompositeComponent as _;
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
 
 const CHILD: &str = "EIDNARA_TEST_CAPTURE_QUEUE_HEALTH_CHILD";
 const MODEL: &str = "test/model";
@@ -64,12 +64,19 @@ async fn offer(daemon: &KernelDaemon, session: &str, id: &str, text: &str) {
     );
 }
 
+/// The next work. A claim that a loaded host held for over a second is answered `pending` and leaves its source as it was,
+/// so it is asked again.
 async fn next(daemon: &KernelDaemon) -> Value {
-    let work = daemon
-        .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
-        .await;
-    assert_eq!(work["state"], "work", "{work}");
-    work
+    for _ in 0..30 {
+        let work = daemon
+            .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
+            .await;
+        if work["state"] != "pending" {
+            assert_eq!(work["state"], "work", "{work}");
+            return work;
+        }
+    }
+    panic!("no claim got work");
 }
 
 /// Ends `work` as a plugin does where the provider gave no answer.
@@ -81,25 +88,6 @@ async fn unanswered(daemon: &KernelDaemon, work: &Value) {
         )
         .await;
     assert_eq!(ended["state"], "pending", "{ended}");
-}
-
-/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
-fn whole_answer(work: &Value) -> String {
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let decisions: Vec<Value> = prompt["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| {
-            json!({"message_id": message["id"], "memories": [{
-                "category": "PROJECT_RULES",
-                "content": message["text"],
-                "quote": message["text"],
-                "speaker": "user",
-            }]})
-        })
-        .collect();
-    json!({"version": 1, "decisions": decisions}).to_string()
 }
 
 /// A report that read the store itself would hold the block ahead of the first sample and count the second statement
@@ -222,5 +210,55 @@ async fn the_health_report_counts_a_typed_statement_in_each_state_it_holds() {
     assert_eq!(deleted["ok"], true, "{deleted}");
     let ended = queue(&daemon).await;
     assert_eq!(counts(&ended), [0, 0, 0, 0, 0, 1, 0, 1, 0], "{ended}");
+    daemon.shutdown().await;
+}
+
+/// A project is filled to one below its bound of 1,024, and one request then brings three more. It stops at the first
+/// that the full queue refuses, so it counts once. A claim then leases a batch of more than one source. A report that
+/// counted each message of the request, or one source a lease, fails here.
+#[tokio::test]
+async fn a_refused_request_counts_once_and_a_lease_counts_each_source_of_its_batch() {
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_refused_request_counts_once_and_a_lease_counts_each_source_of_its_batch),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let request = async |ids: std::ops::Range<usize>| {
+        let messages: Vec<Value> = ids
+            .map(|id| json!({"id": format!("m-{id}"), "role": "user", "text": format!("Rule {id} holds.")}))
+            .collect();
+        daemon
+            .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+            .await
+    };
+    for from in (0..1_023).step_by(16) {
+        let offered = request(from..(from + 16).min(1_023)).await;
+        assert_eq!(offered["state"], "accepted", "{offered}");
+    }
+    let refused = request(1_023..1_026).await;
+    assert_eq!(refused["state"], "queue_full", "{refused}");
+    assert_eq!(refused["accepted"].as_array().map(Vec::len), Some(1));
+    let full = queue(&daemon).await;
+    assert_eq!(counts(&full), [1_024, 0, 0, 0, 0, 0, 0, 0, 1], "{full}");
+
+    let work = next(&daemon).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let batch = prompt["messages"].as_array().unwrap().len() as u64;
+    assert!(batch > 1, "{prompt}");
+    let leased = queue(&daemon).await;
+    assert_eq!(
+        counts(&leased),
+        [1_024 - batch, batch, 0, 0, 0, 0, 0, 0, 1],
+        "{leased}"
+    );
     daemon.shutdown().await;
 }

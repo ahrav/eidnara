@@ -427,7 +427,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         record.memory_capture === undefined
             ? undefined
             : (parseCaptureQueue(record.memory_capture) ??
-              fail("memory_capture is outside its closed shape"));
+              fail("memory_capture lacks one of its twelve counts"));
     if (record.schema !== DAEMON_RESULT_SCHEMA) fail("schema is not eidnara.daemon/v1");
     if (record.shared_memory !== undefined && record.shared_memory !== null) {
         fail("shared_memory diagnostics are not supported by this release");

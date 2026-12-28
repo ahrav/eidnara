@@ -315,7 +315,7 @@ describe("daemon command contract", () => {
                     .split("\n")
                     .filter((line) => line.startsWith("Capture")),
             ).toEqual([
-                "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends in 29 min), prepared 0; oldest 26 h; sampled 3 h ago",
+                "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 0; oldest 26 h; sampled 3 h ago",
                 "Capture outcomes: given up 1 that the store still holds; since the daemon started, stored 12, ended with their session 0, offers refused by a full queue 16",
             ]);
             told.stdout.length = 0;
@@ -323,8 +323,10 @@ describe("daemon command contract", () => {
             expect(JSON.parse(told.stdout.join("")).memory_capture).toEqual(memory_capture);
 
             const untold = harness((called) => result(called, { readiness }));
-            await runDaemonCommand([command], untold.dependencies);
-            await runDaemonCommand([command, "--json"], untold.dependencies);
+            expect(await runDaemonCommand([command], untold.dependencies)).toBe(0);
+            expect(await runDaemonCommand([command, "--json"], untold.dependencies)).toBe(0);
+            expect(untold.stdout[0]).toStartWith(`Daemon ${command}: running (healthy)`);
+            expect(untold.stdout).toHaveLength(2);
             expect(untold.stdout.join("\n")).not.toMatch(/capture/i);
         }
     });

@@ -45,7 +45,7 @@ describe("captureQueueLines", () => {
     // 93,600,000 ms are 26 hours; 1,767,000 ms are 29 minutes and 27 seconds.
     it("names each state's count, the next pause's end, the oldest statement's age and the sample's", () => {
         expect(captureQueueLines(QUEUE, NOW)).toEqual([
-            "Capture queue: waiting 3, leased 4, retrying 2, paused 1 (next pause ends in 29 min), prepared 5; oldest 26 h; sampled 12 s ago",
+            "Capture queue: waiting 3, leased 4, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 5; oldest 26 h; sampled 12 s ago",
             "Capture outcomes: given up 6 that the store still holds; since the daemon started, stored 12, ended with their session 7, offers refused by a full queue 16",
         ]);
     });
@@ -63,7 +63,7 @@ describe("captureQueueLines", () => {
         };
         // The clock went back behind the sample.
         expect(captureQueueLines(empty, QUEUE.sampled_at_ms - 1)[0]).toBe(
-            "Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago",
+            "Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled ahead of this clock",
         );
     });
 

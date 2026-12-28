@@ -69,7 +69,7 @@ impl Daemon {
     async fn start_in(data: tempfile::TempDir, handler: Handler, state: KernelState) -> Self {
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
         // Disable kernel sampling so assertions observe the controlled timestamp.
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
             .await
             .unwrap();

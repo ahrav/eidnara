@@ -1328,6 +1328,7 @@ impl CaptureWork {
                         // Every dispatch backs off, cancellation included, so a
                         // claim/cancel loop cannot spin the store.
                         now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                        // Both stand in `GIVEN_UP_ERRORS`, as each code here does that can end a source.
                         matches!(error, "model_failed" | "output_limit"),
                         now,
                     )
