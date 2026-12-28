@@ -1,0 +1,18 @@
+14:24:15 piC-tip piC-tip-k02-ja conv=264 seq=427 tool=110 (was conv=263 tool=110) bytes=63
+14:24:26 piC-tip piC-tip-k13-zh conv=265 seq=429 tool=110 (was conv=264 tool=110) bytes=42
+14:24:36 piC-tip piC-tip-k01-de conv=266 seq=431 tool=110 (was conv=265 tool=110) bytes=104
+14:24:46 piC-tip piC-tip-corr-k02-ja conv=267 seq=433 tool=110 (was conv=266 tool=110) bytes=72
+14:24:56 piC-tip piC-tip-corr-k13-zh conv=268 seq=435 tool=110 (was conv=267 tool=110) bytes=51
+14:25:07 piC-tip piC-tip-corr-k01-de conv=269 seq=437 tool=110 (was conv=268 tool=110) bytes=117
+14:25:30 piD-tip piD-tip-hello conv=270 seq=439 tool=110 (was conv=269 tool=110) bytes=22
+piD-tip hello seq=439
+14:25:31 cmp tip done
+14:25:42 piC-proto piC-proto-k02-ja conv=271 seq=441 tool=110 (was conv=270 tool=110) bytes=63
+14:25:53 piC-proto piC-proto-k13-zh conv=272 seq=443 tool=110 (was conv=271 tool=110) bytes=42
+14:26:03 piC-proto piC-proto-k01-de conv=273 seq=445 tool=110 (was conv=272 tool=110) bytes=104
+14:26:13 piC-proto piC-proto-corr-k02-ja conv=274 seq=447 tool=110 (was conv=273 tool=110) bytes=72
+14:26:24 piC-proto piC-proto-corr-k13-zh conv=275 seq=449 tool=110 (was conv=274 tool=110) bytes=51
+14:26:34 piC-proto piC-proto-corr-k01-de conv=276 seq=451 tool=110 (was conv=275 tool=110) bytes=117
+14:26:58 piD-proto piD-proto-hello conv=277 seq=453 tool=110 (was conv=276 tool=110) bytes=24
+piD-proto hello seq=453
+14:26:58 cmp proto done

@@ -1,0 +1,1 @@
+Write distances as 10 km, separate columns with a	tab, and keep the name ज्‍ञान as typed.

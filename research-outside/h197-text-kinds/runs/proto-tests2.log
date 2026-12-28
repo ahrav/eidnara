@@ -1,0 +1,63 @@
+== prototype (production change and both tests)
+14:23:25
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 34s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 2 tests
+2026-12-28T14:25:00Z daemon: native memory capture released 1 target links that failed their checks
+test memory_capture::tests::a_correction_written_without_spaces_replaces_the_rule_it_corrects ... ok
+test memory_capture::tests::a_rule_written_without_spaces_is_offered_to_its_correction ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4256 filtered out; finished in 0.59s
+
+== tip with the two tests alone
+14:25:00
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 33s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 2 tests
+2026-12-28T14:26:34Z daemon: native memory capture released 1 target links that failed their checks
+test memory_capture::tests::a_correction_written_without_spaces_replaces_the_rule_it_corrects ... FAILED
+test memory_capture::tests::a_rule_written_without_spaces_is_offered_to_its_correction ... FAILED
+
+failures:
+
+---- memory_capture::tests::a_correction_written_without_spaces_replaces_the_rule_it_corrects stdout ----
+
+thread 'memory_capture::tests::a_correction_written_without_spaces_replaces_the_rule_it_corrects' (52037) panicked at crates/daemon/src/memory_capture.rs:12057:9:
+assertion `left == right` failed: Japanese: the server's name alone differs
+  left: (None, [])
+ right: (Some("mem_rule"), [])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- memory_capture::tests::a_rule_written_without_spaces_is_offered_to_its_correction stdout ----
+
+thread 'memory_capture::tests::a_rule_written_without_spaces_is_offered_to_its_correction' (52038) panicked at crates/daemon/src/memory_capture.rs:17801:9:
+the oldest of the project's memories is the one the correction is about
+
+
+failures:
+    memory_capture::tests::a_correction_written_without_spaces_replaces_the_rule_it_corrects
+    memory_capture::tests::a_rule_written_without_spaces_is_offered_to_its_correction
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4256 filtered out; finished in 0.65s
+
+error: test failed, to rerun pass `-p daemon --lib`
+== prototype: every test of memory capture and of the capture consent
+14:26:35
+2026-12-28T14:28:11Z daemon: memory capture stored mem_b5873888300885822e3665ce0d5dfbf7 for explicit search alone: the lookup of its text among the project's statement records was cut short
+test memory_capture::tests::a_statement_with_more_records_of_its_text_than_a_lookup_reads_is_not_approved ... ok
+test memory_capture::tests::an_opening_like_line_leaves_out_no_line_less_than_before ... ok
+test memory_capture::tests::a_value_that_a_tab_ends_is_redacted_whatever_tabs_stand_around_the_colons ... ok
+test memory_capture::switch::tests::no_order_of_events_reads_what_was_said_under_a_no_that_was_met ... ok
+2026-12-28T14:28:15Z daemon: memory capture stored mem_8d45dcedfea840888411c862ec89a905 rejected: it repeats mem_6b0ad8b3ed8806bf44f213eb03520fa8, a memory that was taken out
+test memory_capture::tests::a_statement_record_behind_a_full_read_of_newer_ones_is_found ... ok
+test memory_capture::tests::a_record_of_any_quotation_is_whole_and_unchanged_by_the_kernel ... ok
+test memory_capture::tests::no_approved_quotation_holds_text_a_proposal_attributes_elsewhere ... ok
+
+test result: ok. 333 passed; 0 failed; 1 ignored; 0 measured; 3924 filtered out; finished in 6.96s
+
+TESTS2-DONE
+14:28:16

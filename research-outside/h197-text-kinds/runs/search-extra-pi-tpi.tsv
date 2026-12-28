@@ -1,0 +1,12 @@
+k11-hi:word	"विद्यालय"	legacy-scan	Found 1 result for	FOUND	k11-hi
+k11-hi:word-2	"परीक्षण"	legacy-scan	Found 1 result for	FOUND	k11-hi
+k11-hi:word-3	"सर्वर"	legacy-scan	Found 1 result for	FOUND	k11-hi
+k12-th:word	"เซิร์ฟเวอร์"	legacy-scan	Found 1 result for	FOUND	k12-th
+k12-th:word-2	"ทดสอบ"	legacy-scan	Found 1 result for	FOUND	k12-th
+k12-th:word-3	"ทุกครั้ง"	legacy-scan	Found 1 result for	FOUND	k12-th
+label:user	"user"	legacy-scan	Found 10 results for	missed	k12-th k11-hi k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k04-emoji k03-ar
+label:stated	"stated"	legacy-scan	Found 10 results for	missed	k12-th k11-hi k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k04-emoji k03-ar
+meta:model	"model"	legacy-scan	Found 10 results for	missed	k12-th k11-hi k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k06-code k04-emoji
+meta:session	"session"	legacy-scan	Found 10 results for	missed	k12-th k11-hi k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k06-code k04-emoji
+meta:haiku	"haiku"	legacy-scan	Found 10 results for	missed	k12-th k11-hi k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k06-code k04-emoji
+meta:which-model	"which model do we use for the capture"	legacy-scan	Found 10 results for	missed	k09-ws k10b-case k10a-case k01-de k12-th k11-hi k08-path k07b-nfd k07a-nfc k04-emoji

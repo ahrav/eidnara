@@ -1,0 +1,1 @@
+Korrektur: Schreibe jede Fehlermeldung des Donaudampfschifffahrtsmoduls in Kleinbuchstaben, nicht in Großbuchstaben.

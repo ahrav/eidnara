@@ -1,0 +1,1 @@
+Nomme chaque tâche planifiée d'après son créneau, comme « tâche-éclair ».

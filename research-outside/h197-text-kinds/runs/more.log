@@ -1,0 +1,44 @@
+14:07:19 piT-tpi piT-tpi-k11-hi conv=201 seq=323 tool=86 (was conv=200 tool=86) bytes=95
+14:07:28 piT-tpi piT-tpi-k12-th conv=202 seq=325 tool=86 (was conv=201 tool=86) bytes=114
+piN-tpi extra-searches first-tool-line=86
+14:07:38 piN-tpi piN-tpi-search-k11-hi:word conv=204 seq=328 tool=87 (was conv=202 tool=86) bytes=35
+14:07:40 piN-tpi piN-tpi-search-k11-hi:word-2 conv=206 seq=331 tool=88 (was conv=204 tool=87) bytes=32
+14:07:43 piN-tpi piN-tpi-search-k11-hi:word-3 conv=208 seq=334 tool=89 (was conv=206 tool=88) bytes=26
+14:07:45 piN-tpi piN-tpi-search-k12-th:word conv=210 seq=337 tool=90 (was conv=208 tool=89) bytes=44
+14:07:48 piN-tpi piN-tpi-search-k12-th:word-2 conv=212 seq=340 tool=91 (was conv=210 tool=90) bytes=26
+14:07:51 piN-tpi piN-tpi-search-k12-th:word-3 conv=214 seq=343 tool=92 (was conv=212 tool=91) bytes=35
+14:07:53 piN-tpi piN-tpi-search-label:user conv=216 seq=346 tool=93 (was conv=214 tool=92) bytes=15
+14:07:56 piN-tpi piN-tpi-search-label:stated conv=218 seq=349 tool=94 (was conv=216 tool=93) bytes=17
+14:07:58 piN-tpi piN-tpi-search-meta:model conv=220 seq=352 tool=95 (was conv=218 tool=94) bytes=16
+14:08:01 piN-tpi piN-tpi-search-meta:session conv=222 seq=355 tool=96 (was conv=220 tool=95) bytes=18
+14:08:03 piN-tpi piN-tpi-search-meta:haiku conv=224 seq=358 tool=97 (was conv=222 tool=96) bytes=16
+14:08:06 piN-tpi piN-tpi-search-meta:which-model conv=226 seq=361 tool=98 (was conv=224 tool=97) bytes=48
+14:08:08 piT-tpi piT-tpi-corr-k01-de conv=227 seq=363 tool=98 (was conv=226 tool=98) bytes=117
+14:08:18 piT-tpi piT-tpi-corr-k02-ja conv=228 seq=365 tool=98 (was conv=227 tool=98) bytes=72
+14:08:28 piT-tpi piT-tpi-corr-k07a-nfc conv=229 seq=367 tool=98 (was conv=228 tool=98) bytes=92
+14:08:38 piT-tpi piT-tpi-corr-k10a-case conv=230 seq=369 tool=98 (was conv=229 tool=98) bytes=65
+14:09:04 piN2-tpi piN2-tpi-hello conv=231 seq=371 tool=98 (was conv=230 tool=98) bytes=12
+piN2-tpi hello seq=371
+14:09:22 pi tpi more done
+14:09:25 ocT-toc ocT-toc-k11-hi conv=232 seq=373 tool=98 (was conv=231 tool=98) bytes=95
+14:09:34 ocT-toc ocT-toc-k12-th conv=233 seq=375 tool=98 (was conv=232 tool=98) bytes=114
+ocN-toc extra-searches first-tool-line=98
+14:09:44 ocN-toc ocN-toc-search-k11-hi:word conv=235 seq=378 tool=99 (was conv=233 tool=98) bytes=35
+14:09:46 ocN-toc ocN-toc-search-k11-hi:word-2 conv=237 seq=381 tool=100 (was conv=235 tool=99) bytes=32
+14:09:49 ocN-toc ocN-toc-search-k11-hi:word-3 conv=239 seq=384 tool=101 (was conv=237 tool=100) bytes=26
+14:09:51 ocN-toc ocN-toc-search-k12-th:word conv=241 seq=387 tool=102 (was conv=239 tool=101) bytes=44
+14:09:54 ocN-toc ocN-toc-search-k12-th:word-2 conv=243 seq=390 tool=103 (was conv=241 tool=102) bytes=26
+14:09:56 ocN-toc ocN-toc-search-k12-th:word-3 conv=245 seq=393 tool=104 (was conv=243 tool=103) bytes=35
+14:09:59 ocN-toc ocN-toc-search-label:user conv=247 seq=396 tool=105 (was conv=245 tool=104) bytes=15
+14:10:01 ocN-toc ocN-toc-search-label:stated conv=249 seq=400 tool=106 (was conv=247 tool=105) bytes=17
+14:10:04 ocN-toc ocN-toc-search-meta:model conv=251 seq=403 tool=107 (was conv=249 tool=106) bytes=16
+14:10:07 ocN-toc ocN-toc-search-meta:session conv=253 seq=406 tool=108 (was conv=251 tool=107) bytes=18
+14:10:09 ocN-toc ocN-toc-search-meta:haiku conv=255 seq=409 tool=109 (was conv=253 tool=108) bytes=16
+14:10:12 ocN-toc ocN-toc-search-meta:which-model conv=257 seq=412 tool=110 (was conv=255 tool=109) bytes=48
+14:10:14 ocT-toc ocT-toc-corr-k01-de conv=258 seq=414 tool=110 (was conv=257 tool=110) bytes=117
+14:10:24 ocT-toc ocT-toc-corr-k02-ja conv=259 seq=416 tool=110 (was conv=258 tool=110) bytes=72
+14:10:35 ocT-toc ocT-toc-corr-k07a-nfc conv=260 seq=418 tool=110 (was conv=259 tool=110) bytes=92
+14:10:45 ocT-toc ocT-toc-corr-k10a-case conv=261 seq=420 tool=110 (was conv=260 tool=110) bytes=65
+14:11:13 ocN2-toc ocN2-toc-hello conv=262 seq=423 tool=110 (was conv=261 tool=110) bytes=12
+ocN2-toc hello seq=423
+14:11:34 oc toc more done

@@ -1,0 +1,12 @@
+k11-hi:word	"विद्यालय"	complete	FOUND	k11-hi
+k11-hi:word-2	"परीक्षण"	complete	FOUND	k11-hi
+k11-hi:word-3	"सर्वर"	complete	FOUND	k11-hi
+k12-th:word	"เซิร์ฟเวอร์"	complete	FOUND	k12-th
+k12-th:word-2	"ทดสอบ"	complete	FOUND	k12-th
+k12-th:word-3	"ทุกครั้ง"	complete	FOUND	k12-th
+label:user	"user"	complete	missed	k10a-case k07a-nfc k02-ja+corr k01-de k12-th k11-hi k09-ws k10b-case k08-path k07b-nfd k04-emoji k03-ar k02-ja
+label:stated	"stated"	complete	missed	k10a-case k07a-nfc k02-ja+corr k01-de k12-th k11-hi k09-ws k10b-case k08-path k07b-nfd k04-emoji k03-ar k02-ja
+meta:model	"model"	complete	missed	-
+meta:session	"session"	complete	missed	-
+meta:haiku	"haiku"	complete	missed	-
+meta:which-model	"which model do we use for the capture"	complete	missed	k01-de k10a-case k07a-nfc k02-ja+corr k12-th k11-hi k09-ws k10b-case k08-path k07b-nfd k04-emoji k03-ar k02-ja

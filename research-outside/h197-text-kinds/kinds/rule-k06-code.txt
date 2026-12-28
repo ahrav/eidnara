@@ -1,0 +1,4 @@
+```ts
+// Rule: every network call goes through retryWithJitter, never a bare fetch.
+const r = await retryWithJitter(() => fetch(url));
+```

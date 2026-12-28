@@ -1,0 +1,45 @@
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 15 memories of /data/tsw/tmp/h197.rGOd/p/tpi with "tâche".
+
+  - mem_2eeadccd9f85ad3cae06b977ebcfea09
+    block: User stated: Nomme chaque tâche planifiée d'après son créneau, comme « tâche-éclair …
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 of 15 memories of /data/tsw/tmp/h197.rGOd/p/tpi with "tâche".
+
+  - mem_a7d69d0741e90143e51aacae80d90d1e
+    block: User stated: Correction : nomme chaque tâche planifiée d'après son équipe, pas d'après son…
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  No memory of /data/tsw/tmp/h197.rGOd/p/tpi has "grossbuchstaben". A rejected memory is not listed, and one that a correction replaced can be
+  missing as well.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h197.rGOd/p/tpi (master)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: pending

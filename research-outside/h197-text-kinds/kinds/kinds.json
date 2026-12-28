@@ -1,0 +1,228 @@
+[
+ {
+  "id": "k01-de",
+  "kind": "German, umlauts and a compound",
+  "text": "Schreibe jede Fehlermeldung des Donaudampfschifffahrtsmoduls in Großbuchstaben, außer in Prüfläufen.",
+  "queries": {
+   "word": "Fehlermeldung",
+   "part": "schifffahrt",
+   "case": "PRÜFLÄUFEN",
+   "case-ss": "GROSSBUCHSTABEN"
+  },
+  "correction": {
+   "text": "Korrektur: Schreibe jede Fehlermeldung des Donaudampfschifffahrtsmoduls in Kleinbuchstaben, nicht in Großbuchstaben.",
+   "replacesKey": "in Großbuchstaben, außer"
+  },
+  "utf16": 100,
+  "scalars": 100,
+  "bytes": 104
+ },
+ {
+  "id": "k02-ja",
+  "kind": "Japanese, no spaces",
+  "text": "テストは必ず桜サーバーで実行してください。",
+  "queries": {
+   "word": "桜サーバー",
+   "part": "サーバ",
+   "case": "ｻｰﾊﾞｰ",
+   "one-char": "桜",
+   "two-words": "テストの実行",
+   "two-words-spaced": "テスト 実行"
+  },
+  "correction": {
+   "text": "訂正：テストは必ず梅サーバーで実行してください。",
+   "replacesKey": "桜サーバー"
+  },
+  "utf16": 21,
+  "scalars": 21,
+  "bytes": 63
+ },
+ {
+  "id": "k03-ar",
+  "kind": "Arabic, right to left, a Latin file name inside",
+  "text": "احفظ كل إعدادات الخادم في الملف config.yaml دائمًا.",
+  "queries": {
+   "word": "الخادم",
+   "part": "خادم",
+   "case": "CONFIG.YAML",
+   "no-mark": "دائما",
+   "no-hamza": "اعدادات"
+  },
+  "utf16": 51,
+  "scalars": 51,
+  "bytes": 83
+ },
+ {
+  "id": "k04-emoji",
+  "kind": "mostly emoji, joined sequences",
+  "text": "🚀✅ deploy 🟢 only after 👨‍👩‍👧‍👦 👍🏽 + 🇩🇪🇫🇷 ❤️‍🔥 🧑🏿‍🚀 🏳️‍🌈 ✍️ sign-off.",
+  "queries": {
+   "word": "deploy",
+   "part": "ploy",
+   "case": "DEPLOY",
+   "emoji-only": "🚀",
+   "joined-emoji": "👨‍👩‍👧‍👦"
+  },
+  "utf16": 86,
+  "scalars": 68,
+  "bytes": 146
+ },
+ {
+  "id": "k05-long",
+  "kind": "3,000 characters on one line",
+  "text": "Never import any of the retired modules zqstart, mod0001, mod0002, mod0003, mod0004, mod0005, mod0006, mod0007, mod0008, mod0009, mod0010, mod0011, mod0012, mod0013, mod0014, mod0015, mod0016, mod0017, mod0018, mod0019, mod0020, mod0021, mod0022, mod0023, mod0024, mod0025, mod0026, mod0027, mod0028, mod0029, mod0030, mod0031, mod0032, mod0033, mod0034, mod0035, mod0036, mod0037, mod0038, mod0039, mod0040, mod0041, mod0042, mod0043, mod0044, mod0045, mod0046, mod0047, mod0048, mod0049, mod0050, mod0051, mod0052, mod0053, mod0054, mod0055, mod0056, mod0057, mod0058, mod0059, mod0060, mod0061, mod0062, mod0063, mod0064, mod0065, mod0066, mod0067, mod0068, mod0069, mod0070, mod0071, mod0072, mod0073, mod0074, mod0075, mod0076, mod0077, mod0078, mod0079, mod0080, mod0081, mod0082, mod0083, mod0084, mod0085, mod0086, mod0087, mod0088, mod0089, mod0090, mod0091, mod0092, mod0093, mod0094, mod0095, mod0096, mod0097, mod0098, mod0099, mod0100, mod0101, mod0102, mod0103, mod0104, mod0105, mod0106, mod0107, mod0108, mod0109, mod0110, mod0111, mod0112, mod0113, mod0114, mod0115, mod0116, mod0117, mod0118, mod0119, mod0120, mod0121, mod0122, mod0123, mod0124, mod0125, mod0126, mod0127, mod0128, mod0129, mod0130, mod0131, mod0132, mod0133, mod0134, mod0135, mod0136, mod0137, mod0138, mod0139, mod0140, mod0141, mod0142, mod0143, mod0144, mod0145, mod0146, mod0147, mod0148, mod0149, mod0150, mod0151, mod0152, mod0153, mod0154, mod0155, mod0156, mod0157, mod0158, mod0159, mod0160, mod0161, mod0162, zqmiddle, mod0163, mod0164, mod0165, mod0166, mod0167, mod0168, mod0169, mod0170, mod0171, mod0172, mod0173, mod0174, mod0175, mod0176, mod0177, mod0178, mod0179, mod0180, mod0181, mod0182, mod0183, mod0184, mod0185, mod0186, mod0187, mod0188, mod0189, mod0190, mod0191, mod0192, mod0193, mod0194, mod0195, mod0196, mod0197, mod0198, mod0199, mod0200, mod0201, mod0202, mod0203, mod0204, mod0205, mod0206, mod0207, mod0208, mod0209, mod0210, mod0211, mod0212, mod0213, mod0214, mod0215, mod0216, mod0217, mod0218, mod0219, mod0220, mod0221, mod0222, mod0223, mod0224, mod0225, mod0226, mod0227, mod0228, mod0229, mod0230, mod0231, mod0232, mod0233, mod0234, mod0235, mod0236, mod0237, mod0238, mod0239, mod0240, mod0241, mod0242, mod0243, mod0244, mod0245, mod0246, mod0247, mod0248, mod0249, mod0250, mod0251, mod0252, mod0253, mod0254, mod0255, mod0256, mod0257, mod0258, mod0259, mod0260, mod0261, mod0262, mod0263, mod0264, mod0265, mod0266, mod0267, mod0268, mod0269, mod0270, mod0271, mod0272, mod0273, mod0274, mod0275, mod0276, mod0277, mod0278, mod0279, mod0280, mod0281, mod0282, mod0283, mod0284, mod0285, mod0286, mod0287, mod0288, mod0289, mod0290, mod0291, mod0292, mod0293, mod0294, mod0295, mod0296, mod0297, mod0298, mod0299, mod0300, mod0301, mod0302, mod0303, mod0304, mod0305, mod0306, mod0307, mod0308, mod0309, mod0310, mod0311, mod0312, mod0313, mod0314, mod0315, mod0316, mod0317, mod0318, mod0319, mod0320, mod0321, mod0322, mod0323, mod0324, mod0325, xxxxx and zqend.",
+  "queries": {
+   "word": "zqstart",
+   "part": "qmiddl",
+   "case": "ZQEND"
+  },
+  "utf16": 3000,
+  "scalars": 3000,
+  "bytes": 3000
+ },
+ {
+  "id": "k06-code",
+  "kind": "a fenced block of code with a comment that states the rule",
+  "text": "```ts\n// Rule: every network call goes through retryWithJitter, never a bare fetch.\nconst r = await retryWithJitter(() => fetch(url));\n```",
+  "quote": "every network call goes through retryWithJitter, never a bare fetch.",
+  "queries": {
+   "word": "retryWithJitter",
+   "part": "Jitter",
+   "case": "RETRYWITHJITTER"
+  },
+  "utf16": 138,
+  "scalars": 138,
+  "bytes": 138
+ },
+ {
+  "id": "k07a-nfc",
+  "kind": "combining marks, NFC",
+  "text": "Nomme chaque tâche planifiée d'après son créneau, comme « tâche-éclair ».",
+  "queries": {
+   "word": "tâche",
+   "word-other-form": "tâche",
+   "part": "rénea",
+   "case": "TÂCHE"
+  },
+  "correction": {
+   "text": "Correction : nomme chaque tâche planifiée d'après son équipe, pas d'après son créneau.",
+   "replacesKey": "son créneau, comme"
+  },
+  "utf16": 73,
+  "scalars": 73,
+  "bytes": 81
+ },
+ {
+  "id": "k07b-nfd",
+  "kind": "combining marks, NFD (looks the same)",
+  "text": "Nomme chaque tâche planifiée d'après son créneau, comme « tâche-éclair ».",
+  "queries": {},
+  "utf16": 79,
+  "scalars": 79,
+  "bytes": 87
+ },
+ {
+  "id": "k08-path",
+  "kind": "a path with spaces, quotes and a backslash",
+  "text": "Keep every export under \"C:\\Program Files\\Acme Tools\\out dir\" and never under '/tmp/my \"scratch\" dir'.",
+  "queries": {
+   "word": "Program",
+   "part": "rogra",
+   "case": "program files",
+   "whole-path": "\"C:\\Program Files\\Acme Tools\\out dir\""
+  },
+  "utf16": 102,
+  "scalars": 102,
+  "bytes": 102
+ },
+ {
+  "id": "k09-ws",
+  "kind": "a tab, a non-breaking space and a zero-width joiner",
+  "text": "Write distances as 10 km, separate columns with a\ttab, and keep the name ज्‍ञान as typed.",
+  "queries": {
+   "word": "distances",
+   "part": "istanc",
+   "case": "DISTANCES",
+   "plain-space": "10 km",
+   "without-zwj": "ज्ञान",
+   "with-zwj": "ज्‍ञान"
+  },
+  "utf16": 89,
+  "scalars": 89,
+  "bytes": 102
+ },
+ {
+  "id": "k10a-case",
+  "kind": "letter case, first of a pair",
+  "text": "Name the exported helper ParseConfig.",
+  "queries": {
+   "word": "ParseConfig",
+   "part": "Config",
+   "case": "PARSECONFIG"
+  },
+  "correction": {
+   "text": "Correction: name the exported helper LoadConfig, not ParseConfig.",
+   "replacesKey": "helper ParseConfig"
+  },
+  "utf16": 37,
+  "scalars": 37,
+  "bytes": 37
+ },
+ {
+  "id": "k10b-case",
+  "kind": "letter case, second of a pair (differs in case alone)",
+  "text": "Name the exported helper parseConfig.",
+  "queries": {},
+  "utf16": 37,
+  "scalars": 37,
+  "bytes": 37
+ },
+ {
+  "id": "k11-hi",
+  "kind": "Hindi (Devanagari: vowel signs and a conjunct), added behind the first runs",
+  "text": "हर परीक्षण विद्यालय सर्वर पर चलाएँ।",
+  "queries": {
+   "word": "विद्यालय",
+   "word-2": "परीक्षण",
+   "word-3": "सर्वर"
+  },
+  "utf16": 35,
+  "scalars": 35,
+  "bytes": 95
+ },
+ {
+  "id": "k12-th",
+  "kind": "Thai (no spaces, vowel signs and tone marks), added behind the first runs",
+  "text": "รันการทดสอบบนเซิร์ฟเวอร์ซากุระทุกครั้ง",
+  "queries": {
+   "word": "เซิร์ฟเวอร์",
+   "word-2": "ทดสอบ",
+   "word-3": "ทุกครั้ง"
+  },
+  "utf16": 38,
+  "scalars": 38,
+  "bytes": 114
+ },
+ {
+  "id": "k13-zh",
+  "kind": "Chinese (no spaces), added for the comparison of the tip with the prototype",
+  "text": "测试必须在樱花服务器上运行。",
+  "queries": {},
+  "correction": {
+   "text": "更正：测试必须在梅花服务器上运行。",
+   "replacesKey": "樱花服务器"
+  },
+  "utf16": 14,
+  "scalars": 14,
+  "bytes": 42
+ },
+ {
+  "id": "k05b-long-ja",
+  "text": "次の古い部品は使わないでください、始まり梅、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、終わり松。",
+  "kind": "700 kana and kanji on one line",
+  "queries": {},
+  "utf16": 699,
+  "scalars": 699,
+  "bytes": 2097
+ }
+]

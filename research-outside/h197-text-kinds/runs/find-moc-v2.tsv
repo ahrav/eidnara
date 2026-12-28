@@ -1,0 +1,46 @@
+k01-de:word	"Fehlermeldung"	complete	FOUND	k01-de
+k01-de:part	"schifffahrt"	complete	FOUND	k01-de
+k01-de:case	"PRÜFLÄUFEN"	complete	FOUND	k01-de
+k01-de:case-ss	"GROSSBUCHSTABEN"	complete	missed	-
+k02-ja:word	"桜サーバー"	complete	FOUND	k02-ja
+k02-ja:part	"サーバ"	complete	FOUND	k02-ja
+k02-ja:case	"ｻｰﾊﾞｰ"	complete	missed	-
+k02-ja:one-char	"桜"	complete	missed	-
+k02-ja:two-words	"テストの実行"	complete	missed	-
+k02-ja:two-words-spaced	"テスト 実行"	complete	FOUND	k02-ja
+k03-ar:word	"الخادم"	complete	FOUND	k03-ar
+k03-ar:part	"خادم"	complete	FOUND	k03-ar
+k03-ar:case	"CONFIG.YAML"	complete	FOUND	k03-ar k10b-case k10a-case
+k03-ar:no-mark	"دائما"	complete	missed	-
+k03-ar:no-hamza	"اعدادات"	complete	missed	-
+k04-emoji:word	"deploy"	complete	FOUND	k04-emoji
+k04-emoji:part	"ploy"	complete	FOUND	k04-emoji
+k04-emoji:case	"DEPLOY"	complete	FOUND	k04-emoji
+k04-emoji:emoji-only	"🚀"	complete	missed	-
+k04-emoji:joined-emoji	"👨‍👩‍👧‍👦"	complete	missed	-
+k05-long:word	"zqstart"	complete	FOUND	k05-long
+k05-long:part	"qmiddl"	complete	FOUND	k05-long
+k05-long:case	"ZQEND"	complete	FOUND	k05-long
+k06-code:word	"retryWithJitter"	complete	missed	?(```ts
+// Rule: every net)
+k06-code:part	"Jitter"	complete	missed	?(```ts
+// Rule: every net)
+k06-code:case	"RETRYWITHJITTER"	complete	missed	?(```ts
+// Rule: every net)
+k07a-nfc:word	"tâche"	complete	FOUND	k07a-nfc
+k07a-nfc:word-other-form	"tâche"	complete	FOUND	k07b-nfd k09-ws k07a-nfc k05-long k01-de
+k07a-nfc:part	"rénea"	complete	FOUND	k07a-nfc
+k07a-nfc:case	"TÂCHE"	complete	FOUND	k07a-nfc
+k08-path:word	"Program"	complete	FOUND	k08-path
+k08-path:part	"rogra"	complete	FOUND	k08-path
+k08-path:case	"program files"	complete	FOUND	k08-path
+k08-path:whole-path	"\"C:\\Program Files\\Acme Tools\\out dir\""	complete	FOUND	k08-path
+k09-ws:word	"distances"	complete	FOUND	k09-ws
+k09-ws:part	"istanc"	complete	FOUND	k09-ws
+k09-ws:case	"DISTANCES"	complete	FOUND	k09-ws
+k09-ws:plain-space	"10 km"	complete	FOUND	k09-ws k05-long
+k09-ws:without-zwj	"ज्ञान"	complete	FOUND	k09-ws
+k09-ws:with-zwj	"ज्‍ञान"	complete	FOUND	k09-ws
+k10a-case:word	"ParseConfig"	complete	FOUND	k10b-case k10a-case
+k10a-case:part	"Config"	complete	FOUND	k10b-case k10a-case k03-ar
+k10a-case:case	"PARSECONFIG"	complete	FOUND	k10b-case k10a-case

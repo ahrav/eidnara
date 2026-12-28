@@ -1,0 +1,43 @@
+k01-de:word	"Fehlermeldung"	legacy-scan	Found 1 result for	FOUND	k01-de
+k01-de:part	"schifffahrt"	legacy-scan	Found 1 result for	FOUND	k01-de
+k01-de:case	"PRÜFLÄUFEN"	legacy-scan	Found 1 result for	FOUND	k01-de
+k01-de:case-ss	"GROSSBUCHSTABEN"	legacy-scan	No results found for	missed	-
+k02-ja:word	"桜サーバー"	legacy-scan	Found 1 result for	FOUND	k02-ja
+k02-ja:part	"サーバ"	legacy-scan	Found 1 result for	FOUND	k02-ja
+k02-ja:case	"ｻｰﾊﾞｰ"	legacy-scan	No results found for	missed	-
+k02-ja:one-char	"桜"	legacy-scan	No results found for	missed	-
+k02-ja:two-words	"テストの実行"	legacy-scan	No results found for	missed	-
+k02-ja:two-words-spaced	"テスト 実行"	legacy-scan	Found 1 result for	FOUND	k02-ja
+k03-ar:word	"الخادم"	legacy-scan	Found 1 result for	FOUND	k03-ar
+k03-ar:part	"خادم"	legacy-scan	Found 1 result for	FOUND	k03-ar
+k03-ar:case	"CONFIG.YAML"	legacy-scan	Found 3 results for	FOUND	k03-ar k10b-case k10a-case
+k03-ar:no-mark	"دائما"	legacy-scan	No results found for	missed	-
+k03-ar:no-hamza	"اعدادات"	legacy-scan	No results found for	missed	-
+k04-emoji:word	"deploy"	legacy-scan	Found 1 result for	FOUND	k04-emoji
+k04-emoji:part	"ploy"	legacy-scan	Found 1 result for	FOUND	k04-emoji
+k04-emoji:case	"DEPLOY"	legacy-scan	Found 1 result for	FOUND	k04-emoji
+k04-emoji:emoji-only	"🚀"	legacy-scan	No results found for	missed	-
+k04-emoji:joined-emoji	"👨‍👩‍👧‍👦"	legacy-scan	No results found for	missed	-
+k05-long:word	"zqstart"	legacy-scan	No results found for	missed	-
+k05-long:part	"qmiddl"	legacy-scan	No results found for	missed	-
+k05-long:case	"ZQEND"	legacy-scan	No results found for	missed	-
+k06-code:word	"retryWithJitter"	legacy-scan	Found 1 result for	FOUND	k06-code
+k06-code:part	"Jitter"	legacy-scan	Found 1 result for	FOUND	k06-code
+k06-code:case	"RETRYWITHJITTER"	legacy-scan	Found 1 result for	FOUND	k06-code
+k07a-nfc:word	"tâche"	legacy-scan	Found 1 result for	FOUND	k07a-nfc
+k07a-nfc:word-other-form	"tâche"	legacy-scan	Found 10 results for	FOUND	k07b-nfd k07a-nfc k10b-case k10a-case k09-ws k08-path k06-code k04-emoji k03-ar k02-ja
+k07a-nfc:part	"rénea"	legacy-scan	Found 1 result for	FOUND	k07a-nfc
+k07a-nfc:case	"TÂCHE"	legacy-scan	Found 1 result for	FOUND	k07a-nfc
+k08-path:word	"Program"	legacy-scan	Found 1 result for	FOUND	k08-path
+k08-path:part	"rogra"	legacy-scan	Found 1 result for	FOUND	k08-path
+k08-path:case	"program files"	legacy-scan	Found 1 result for	FOUND	k08-path
+k08-path:whole-path	"\"C:\\Program Files\\Acme Tools\\out dir\""	legacy-scan	Found 1 result for	FOUND	k08-path
+k09-ws:word	"distances"	legacy-scan	Found 1 result for	FOUND	k09-ws
+k09-ws:part	"istanc"	legacy-scan	Found 1 result for	FOUND	k09-ws
+k09-ws:case	"DISTANCES"	legacy-scan	Found 1 result for	FOUND	k09-ws
+k09-ws:plain-space	"10 km"	legacy-scan	Found 10 results for	FOUND	k09-ws k10b-case k10a-case k08-path k07b-nfd k07a-nfc k06-code k04-emoji k03-ar k02-ja
+k09-ws:without-zwj	"ज्ञान"	legacy-scan	No results found for	missed	-
+k09-ws:with-zwj	"ज्‍ञान"	legacy-scan	No results found for	missed	-
+k10a-case:word	"ParseConfig"	legacy-scan	Found 2 results for	FOUND	k10b-case k10a-case
+k10a-case:part	"Config"	legacy-scan	Found 3 results for	FOUND	k10b-case k10a-case k03-ar
+k10a-case:case	"PARSECONFIG"	legacy-scan	Found 2 results for	FOUND	k10b-case k10a-case

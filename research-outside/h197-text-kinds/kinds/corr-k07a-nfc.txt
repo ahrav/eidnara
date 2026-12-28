@@ -1,0 +1,1 @@
+Correction : nomme chaque tâche planifiée d'après son équipe, pas d'après son créneau.

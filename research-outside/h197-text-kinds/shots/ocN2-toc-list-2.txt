@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           A made-up session
+  ┃  Hello again.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 262)                                                                        2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               14 memories of /data/tsw/tmp/h197.rGOd/p/toc, page 2            conversation, not measured apart.
+                                               of 5.                                                           Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 3 tok
+                                               - mem_9a30adc57f9faca72e51ef4b97639610
+                                                 block: User stated: Korrektur: Schreibe jede                  HistorySummarizer              idle
+                                               Fehlermeldung des Donaudampfschifffahrtsmoduls in Kl…           HistorySegments                   0
+                                               - mem_bf42890c70b853bd7dc237954b851ce2
+                                                 block: User stated: รันการทดสอบบนเซิร์ฟเวอร์ซากุระทุกครั้ง            Memory
+                                               - mem_67effe20af0ef87b556c3197823858ed                          Memories      14, 1 by search alone
+                                                 block: User stated: हर परक्षण वद्यलय सर्वर पर चलएँ।               Count of  …/tsw/tmp/h197.rGOd/p/toc
+
+                                               This checkout was made today. Memory is kept by path:           Stats
+                                               anything that was stated at this path before then is            Total tokens                     3K
+                                               listed by /eidnara-memory-mark list and can be given
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes
+                                               one out of the block.                                          LSP
+                                               Next page:                                                     LSPs are disabled
+                                               /eidnara-memory-mark list 3
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h197.rGOd/p/toc:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h197.rGOd/p/toc               ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

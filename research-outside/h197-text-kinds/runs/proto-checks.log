@@ -1,0 +1,73 @@
+== cargo fmt --check
+Diff in /data/tsw/tmp/h197.rGOd/src/crates/daemon/src/memory_capture.rs:12104:
+             "Japanese: the server's name alone differs"
+         );
+         assert_eq!(
+[31m-            replaced("测试必须在樱花服务器上运行。", "更正：测试必须在梅花服务器上运行。"),
+[m[32m+            replaced(
+[m[32m+                "测试必须在樱花服务器上运行。",
+[m[32m+                "更正：测试必须在梅花服务器上运行。"
+[m[32m+            ),
+[m             target,
+             "Chinese: the server's name alone differs"
+         );
+Diff in /data/tsw/tmp/h197.rGOd/src/crates/daemon/src/memory_capture.rs:12116:
+         assert_eq!(
+             content_words(&format!("{USER_STATED}: {sakura}")),
+             [
+[31m-                "テス", "スト", "トは", "は必", "必ず", "ず桜", "桜サ", "サー", "ーバ", "バー", "ーで",
+[m[31m-                "で実", "実行", "行し"
+[m[32m+                "テス", "スト", "トは", "は必", "必ず", "ず桜", "桜サ", "サー", "ーバ", "バー",
+[m[32m+                "ーで", "で実", "実行", "行し"
+[m             ]
+             .map(String::from)
+             .into(),
+fmt exit=1
+== clippy daemon
+14:29:07
+    Checking gix-status v0.34.1
+    Checking fastembed v6.0.0
+    Checking gix v0.87.1
+    Checking hyper-util v0.1.20
+   Compiling aws-lc-rs v1.18.1
+   Compiling rustls v0.23.45
+    Checking rustls-webpki v0.103.15
+    Checking tokio-rustls v0.26.5
+    Checking hyper-rustls v0.27.10
+    Checking aws-smithy-http-client v1.4.2
+    Checking aws-smithy-runtime v1.15.0
+    Checking aws-runtime v1.10.0
+    Checking aws-sdk-sts v1.118.0
+    Checking aws-sdk-ssooidc v1.115.0
+    Checking aws-sdk-sso v1.113.0
+    Checking aws-config v1.12.0
+    Checking host-runtime v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/host-runtime)
+    Checking portable-gateway v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/portable-gateway)
+    Checking rusqlite v0.39.0
+    Checking storage v0.3.2 (/data/tsw/tmp/h197.rGOd/src/crates/storage)
+    Checking kernel v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/kernel)
+    Checking memory-store v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/memory-store)
+    Checking retrieval v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/retrieval)
+    Checking daemon v0.1.0 (/data/tsw/tmp/h197.rGOd/src/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 24s
+clippy exit=0
+== daemon lib tests
+14:31:31
+failures:
+    kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk
+    tests::blocking_unit_tests::host_tests::a_settled_direct_response_holds_its_decode_charges_until_it_publishes
+    tests::blocking_unit_tests::host_tests::request_cancel_waits_for_committed_transform_and_releases_scratch
+    tests::blocking_unit_tests::host_tests::route_close_keeps_binding_and_scratch_until_transform_finishes
+    tests::blocking_unit_tests::host_tests::the_host_starts_source_capture_after_the_response_settles
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_session_delete_still_finishes_after_its_gate_is_released
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock
+
+test result: FAILED. 4229 passed; 10 failed; 19 ignored; 0 measured; 0 filtered out; finished in 106.30s
+
+error: test failed, to rerun pass `-p daemon --lib`
+test exit=101
+CHECKS-DONE
+14:33:51

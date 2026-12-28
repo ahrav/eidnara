@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           A made-up session
+  ┃  Hello there.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 114)                                                                        2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               11 memories of /data/tsw/tmp/h197.rGOd/p/toc, page 2            conversation, not measured apart.
+                                               of 4.                                                           Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 3 tok
+                                               - mem_01fc7060a7328bfcb868170f2e270deb
+                                                 block: User stated: Keep every export under "C:\              HistorySummarizer              idle
+                                               Program Files\Acme Tools\out dir" and never under…              HistorySegments                   0
+                                               - mem_e4b75865fa21d8388f6ca9cdc6433f0f
+                                                 block: User stated: Nomme chaque tâche planifiée              Memory
+                                               d'après son créneau, comme « tâche-éclair …                     Memories      11, 1 by search alone
+                                               - mem_d5c28898cd6f53a410eeae101d3d34a1                          Count of  …/tsw/tmp/h197.rGOd/p/toc
+                                                 block: User stated: Nomme chaque tâche planifiée
+                                               d'après son créneau, comme « tâche-éclair ».                    Stats
+                                                                                                               Total tokens                     3K
+                                               This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+                                               listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+                                               one out of the block.
+                                               Next page:
+                                               /eidnara-memory-mark list 3
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h197.rGOd/p/toc:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h197.rGOd/p/toc               ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

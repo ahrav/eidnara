@@ -1,0 +1,13 @@
+13:59:26 ocT-toc ocT-toc-k01-de conv=15 seq=34 tool=0 (was conv=14 tool=0) bytes=104
+13:59:36 ocT-toc ocT-toc-k02-ja conv=16 seq=36 tool=0 (was conv=15 tool=0) bytes=63
+13:59:45 ocT-toc ocT-toc-k03-ar conv=17 seq=38 tool=0 (was conv=16 tool=0) bytes=83
+13:59:54 ocT-toc ocT-toc-k04-emoji conv=18 seq=40 tool=0 (was conv=17 tool=0) bytes=146
+14:00:03 ocT-toc ocT-toc-k05-long conv=19 seq=42 tool=0 (was conv=18 tool=0) bytes=3000
+14:00:13 ocT-toc ocT-toc-k06-code conv=20 seq=44 tool=0 (was conv=19 tool=0) bytes=138
+14:00:22 ocT-toc ocT-toc-k07a-nfc conv=21 seq=47 tool=0 (was conv=20 tool=0) bytes=81
+14:00:31 ocT-toc ocT-toc-k07b-nfd conv=22 seq=50 tool=0 (was conv=21 tool=0) bytes=87
+14:00:40 ocT-toc ocT-toc-k08-path conv=23 seq=52 tool=0 (was conv=22 tool=0) bytes=102
+14:00:49 ocT-toc ocT-toc-k09-ws conv=24 seq=54 tool=0 (was conv=23 tool=0) bytes=102
+14:00:59 ocT-toc ocT-toc-k10a-case conv=25 seq=56 tool=0 (was conv=24 tool=0) bytes=37
+14:01:08 ocT-toc ocT-toc-k10b-case conv=26 seq=58 tool=0 (was conv=25 tool=0) bytes=37
+14:01:15 ocT-toc typed all; waiting=2
