@@ -121,8 +121,8 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
-    REFUSED_NOTICES,
     type RustModeModuleClient,
+    refusedNotice,
     type TransformPassOutcome,
 } from "./transform-session-client";
 
@@ -1372,6 +1372,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
             return;
         }
+        const refused = refusedNotice(outcome);
+        const before = declined.peek(sessionId);
+        // The status names the present cause, and the one before it no longer.
+        if (!refused && before && refusedNotice(before)) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
         const tell = (
             reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",
@@ -1384,8 +1388,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
-        if (outcome.refusedFor)
-            tell("refusedFor", refusedNoticed, REFUSED_NOTICES[outcome.refusedFor]);
+        if (refused) tell("refusedFor", refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
     };

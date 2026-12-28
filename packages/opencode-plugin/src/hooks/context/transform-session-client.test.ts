@@ -151,7 +151,7 @@ describe("a session whose requests are refused", () => {
                 if (!again.includes(at))
                     host.values.push({ id: `n${at}`, text: texts[at] ?? `text ${at}` });
                 const outcome = await pass(client, admission, host);
-                outcomes.push(outcome.kind === "applied" ? "applied" : outcome.refusedFor);
+                outcomes.push(causeOf(outcome));
             }
             const lines = warn.mock.calls.map((call) => String(call[1]));
             return { outcomes, lines: lines.filter((line) => line.startsWith("each request")) };
@@ -160,6 +160,9 @@ describe("a session whose requests are refused", () => {
         }
     }
     const shape = refusal("unrecognized_request_shape");
+    const failure = refusal("transform_failed");
+    const causeOf = (outcome: TransformPassOutcome) =>
+        outcome.kind === "applied" ? "applied" : outcome.refusedFor;
 
     // Rejects a word at a failure that passes, silence at one that stays, and a count of one request sent twice.
     it.each<[string, Reply[], unknown[], number[]]>([
@@ -177,14 +180,14 @@ describe("a session whose requests are refused", () => {
         ],
         [
             "a failure three times in a row",
-            Array.from({ length: 4 }, () => refusal("transform_failed")),
+            Array.from({ length: 4 }, () => failure),
             [undefined, undefined, "failed", "failed"],
             [],
         ],
         [
             "a failure that passes",
-            [shape, foldReply(null), shape, refusal("transform_failed"), shape],
-            [undefined, "applied", undefined, undefined, "form"],
+            [shape, foldReply(null), shape, shape],
+            [undefined, "applied", undefined, "form"],
             [],
         ],
         [
@@ -193,11 +196,120 @@ describe("a session whose requests are refused", () => {
             [undefined, undefined, undefined, undefined],
             [],
         ],
+        [
+            "one cause behind another",
+            [shape, shape, failure, failure, failure, shape, shape],
+            [undefined, "form", undefined, undefined, "failed", undefined, "form"],
+            [],
+        ],
+        [
+            "two causes in turn",
+            [shape, failure, shape, failure, shape, failure],
+            Array.from({ length: 6 }, () => undefined),
+            [],
+        ],
     ])("says so of %s", async (_, answers, outcomes, again) => {
         const said = await told(answers, [], again);
-        expect(said.outcomes).toEqual(outcomes);
-        const isTold = outcomes.some((outcome) => outcome === "form" || outcome === "failed");
-        expect(said.lines).toHaveLength(isTold ? 1 : 0);
+        expect(said.outcomes).toStrictEqual(outcomes);
+        const begins = outcomes.filter(
+            (outcome, at) =>
+                (outcome === "form" || outcome === "failed") && outcome !== outcomes[at - 1],
+        );
+        expect(said.lines).toHaveLength(begins.length);
+    });
+
+    // Rejects a status that names half of a character on, when the message that held it is gone.
+    it("names what is there now, behind a message that was taken back", async () => {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const [id, text] of [
+            ["n1", "a line \ud83d..."],
+            ["n2", "a line"],
+            ["n3", "a line"],
+        ]) {
+            host.values.splice(2, host.values.length, { id, text });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual(["half", undefined, "form"]);
+    });
+
+    // Rejects a status that falls silent, or that a stopped turn sets back to its start.
+    it("stands behind a turn that the user stopped", async () => {
+        const host = plainHost(2);
+        const turn = new AbortController();
+        const stopped = () => {
+            turn.abort();
+            throw new Error("the call was given up");
+        };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, stopped, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const [at, isStopped] of [false, false, true, false].entries()) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            const admitted = new TransformCaptureAdmission().admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            const outcome = await client.run("ses", admitted.lease, {
+                ...source(host),
+                ...(isStopped ? { turn: turn.signal } : {}),
+            });
+            outcomes.push(causeOf(outcome));
+        }
+        expect(outcomes).toStrictEqual([undefined, "form", "form", "form"]);
+    });
+
+    // Rejects silence where no request can ever fit, and a word where another session holds the room.
+    it.each([
+        ["more than a pass may hold", 0, [undefined, undefined, "large", "large"]],
+        [
+            "what another session leaves no room for",
+            1,
+            [undefined, undefined, undefined, undefined],
+        ],
+    ])("says so of %s", async (_, others, expected) => {
+        const maxBytes = 400_000;
+        const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes });
+        if (others > 0) {
+            const other = admission.admit("another");
+            if (!("lease" in other)) throw new Error("admission declined");
+            expect(other.lease.reserve(maxBytes - 1_000)).toBe(true);
+        }
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const text = others > 0 ? "x".repeat(10_000) : "x".repeat(maxBytes);
+        const outcomes: unknown[] = [];
+        for (const at of expected.keys()) {
+            host.values.push({ id: `n${at}`, text });
+            const outcome = await pass(client, admission, host);
+            outcomes.push(causeOf(outcome));
+        }
+        expect(outcomes).toStrictEqual(expected);
+    });
+
+    // Rejects a count that stands still, since a message that no session holds has no id.
+    it("counts a request whose newest message has no id, and one that is sent twice once", async () => {
+        const host = plainHost(2);
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [shape, shape, shape],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const isAnother of [true, false, true]) {
+            if (isAnother) host.values.push({ text: "a line" });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, "form"]);
     });
 
     it("names half of a character at the first refusal, by the message's id and none of its words", async () => {
@@ -213,13 +325,14 @@ describe("a session whose requests are refused", () => {
 
     it("keeps the names inside of a message out of the log", async () => {
         const host = plainHost(2);
-        const message = { details: { "a name of the user's": new Date(0) } };
+        const message = { details: { "a) name/of the\nuser's (own)": new Date(0) } };
         const deep = { id: "m3", text: "t", message };
         const { client: moduleClient } = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
         });
         const client = createTransformSessionClient({ moduleClient });
         const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        const debug = spyOn(logger.sessionLog, "debug").mockImplementation(() => {});
         try {
             host.values.push(deep);
             await pass(client, new TransformCaptureAdmission(), host);
@@ -229,7 +342,13 @@ describe("a session whose requests are refused", () => {
             expect(warn.mock.calls.map((call) => String(call[1]))).toEqual([
                 "each request of the session is refused: rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
             ]);
+            const older = debug.mock.calls.map((call) => String(call[1]));
+            expect(older.filter((line) => line.includes("pass declined"))).toEqual([
+                "rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+                "rust session ses pass declined: unsupported_source (prototype at /2/message/details)",
+            ]);
         } finally {
+            debug.mockRestore();
             warn.mockRestore();
         }
     });

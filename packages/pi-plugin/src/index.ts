@@ -60,7 +60,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
-    REFUSED_NOTICES,
+    refusedNotice,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     activeReviewer,
@@ -1267,13 +1267,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            const refusedNotice = declined?.refusedFor && REFUSED_NOTICES[declined.refusedFor];
-            if (refusedNotice) refusedNotices.set(sessionId, refusedNotice);
-            else if (outcome?.kind === "applied") refusedNotices.delete(sessionId);
+            const refused = outcome && refusedNotice(outcome);
+            if (refused) refusedNotices.set(sessionId, refused);
+            else if (outcome) refusedNotices.delete(sessionId);
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
-                [refusedNotice, refusedNoticed, refusedNotice ?? ""],
-                [declined?.isBareAgain && !refusedNotice, bareNoticed, BARE_NOTICE],
+                [refused, refusedNoticed, refused ?? ""],
+                [declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;

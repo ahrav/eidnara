@@ -65,6 +65,7 @@ import {
     type HistoryDigest,
     historyDigestsEqual,
     inspectReferenceableMessages,
+    rejectionText,
 } from "./transform-capture";
 import { logTransformTiming } from "./transform-stage-logger";
 import { isAtCap, type TransformWindowSize } from "./window-cap";
@@ -279,7 +280,8 @@ function asksWhole(unanswered: TransformSessionState["unanswered"]): boolean {
 
 /** Whether a request does not fit by itself: more than a pass or a frame may hold, or a message that cannot be read. */
 function doesNotFit(error: unknown): boolean {
-    if (error instanceof PassDeclined) return error.reason === "unsupported_source";
+    if (error instanceof PassDeclined)
+        return error.reason === "unsupported_source" || error.reason === "context_changed";
     // What other sessions hold at the moment, of the pool or of the connection's memory, says nothing of this request.
     if (error instanceof CaptureBudgetExceeded) return !error.isShared;
     return (
@@ -438,12 +440,16 @@ export interface TransformSessionState {
      * message of the last one.
      */
     bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
-    /** How many requests in a row were refused, the newest message of the last one, and what the user was told of it. */
+    /**
+     * How many requests in a row were refused for one cause, the newest message of the last one, and whether they are
+     * enough to tell the user of it.
+     */
     refused?:
         | {
+              readonly cause: RefusalCause;
               readonly count: number;
-              readonly newestId: string | undefined;
-              readonly for?: keyof typeof REFUSED_NOTICES;
+              readonly newest: string;
+              readonly isTold: boolean;
           }
         | undefined;
     /** Set while such a request waits for its answer. */
@@ -1071,42 +1077,80 @@ export const BARE_NOTICE =
     "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
     "Eidnara's log has the reason.";
 
-const REFUSED_SESSION =
-    "It gets no new summary and no memory from here on; the conversation itself stays as it was. A new session has both again.";
-/** By `refusedFor` of a pass that was declined: shown once in its session, and in the status for as long as it stands so. */
-export const REFUSED_NOTICES = {
-    half: `Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. ${REFUSED_SESSION}`,
-    form: `Eidnara can take in nothing more of this session, since something in it has a form that Eidnara does not read. ${REFUSED_SESSION} Eidnara's log says what it is.`,
-    failed: "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.",
+const REFUSED_CAUSES = {
+    half: "a message in it holds half of a character, as where a program cut an emoji in two",
+    form: "something in it has a form that Eidnara does not read",
+    large: "it holds more than Eidnara takes in at once, as where many pictures stand in it",
+    changed: "another extension of Pi changes what this session sends",
 } as const;
+type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
+
+/** How many requests in a row are refused for a cause before the user is told of it. */
+const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
+
+const REFUSED_REMEDIES = {
+    half: "A new session has both again.",
+    form: "A new session has both again; where it says the same, another plugin is the cause. Eidnara's log says what it is.",
+    large: "A new session has both again.",
+    changed: "Without that extension the session has both again.",
+} as const satisfies Record<keyof typeof REFUSED_CAUSES, string>;
+
+/**
+ * What the user reads where `outcome` names a cause for which the session's requests are refused, shown once in the
+ * session, and in its status for as long as it stands so.
+ */
+export function refusedNotice(outcome: TransformPassOutcome): string | undefined {
+    if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
+    const { refusedFor, servedLastApplied } = outcome;
+    if (refusedFor === "failed") {
+        const sent = servedLastApplied
+            ? "with the summary and the memory that it had, and nothing new"
+            : "without its new summaries and memory";
+        return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+    }
+    const left = servedLastApplied
+        ? "It keeps the summary and the memory that it has and gets nothing new"
+        : "It gets no new summary and no memory";
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${REFUSED_REMEDIES[refusedFor]}`;
+}
 
 /** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
 const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
 
-/** The refusals that come back with each request of a session, by how many in a row are told to the user. */
-function refusedAfter(error: unknown): { kind: "form" | "failed"; requests: number } | undefined {
-    const form = { kind: "form", requests: 2 } as const;
-    if (error instanceof PassDeclined)
-        return error.reason === "unsupported_source" ? form : undefined;
+/** Why a request was refused, where the next one of its session can be refused for the same. */
+function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
+    // What other sessions hold at the moment passes by.
+    if (error instanceof CaptureBudgetExceeded) return error.isShared ? undefined : "large";
+    if (error instanceof PassDeclined) {
+        if (error.reason === "context_changed") return "changed";
+        return error.reason === "unsupported_source" ? "form" : undefined;
+    }
     if (!isHostCallError(error)) return undefined;
     switch (error.code) {
         case "unrecognized_request_shape":
         case "bad_request":
-            return form;
+            return "form";
         // The store or the daemon can fail for another cause as well, and pass by.
         case "invalid_params":
         case "transform_failed":
         case "internal_error":
-            return { kind: "failed", requests: 3 };
+            return "failed";
         default:
             return undefined;
     }
 }
 
-/** `error` for the log, with the place of a value down to its message's field: the names below it can be the user's. */
-function refusalText(error: unknown): string {
-    const text = error instanceof Error ? error.message : String(error);
-    return text.replace(/( at (?:\/[^/)]*){1,3})[^)]*/, "$1");
+/** The row of refusals behind `last`, with one for `cause`. The harness can send one request more than once. */
+function refusedOnceMore(
+    last: TransformSessionState["refused"],
+    cause: RefusalCause,
+    host: TransformPassSource["host"],
+): TransformSessionState["refused"] {
+    // A message that the session does not hold has no id.
+    const newest = host.idAt(host.length - 1) ?? `the message at ${host.length - 1}`;
+    const counted = last?.cause === cause ? last.count : 0;
+    const count = counted + (counted === 0 || last?.newest !== newest ? 1 : 0);
+    return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };
 }
 
 /** How one pass ended. */
@@ -1141,11 +1185,8 @@ export type TransformPassOutcome =
            * known to have a summary, and nothing else was said of it.
            */
           readonly isBareAgain?: true;
-          /**
-           * The session's requests are refused, and the next one will be as well: for half of a character in one of its
-           * messages, for something else that stands in it, or by a failure that came three times in a row.
-           */
-          readonly refusedFor?: keyof typeof REFUSED_NOTICES;
+          /** The session's requests are refused for this, and the next one will be as well. */
+          readonly refusedFor?: RefusalCause;
       };
 
 export interface TransformSessionClient {
@@ -2330,7 +2371,7 @@ export function createTransformSessionClient(
                     throw new PassDeclined(
                         sessionId,
                         "unsupported_source",
-                        `${inspection.rejection.reason} at ${inspection.rejection.path}`,
+                        rejectionText(inspection.rejection),
                         inspection.rejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 }
@@ -3127,27 +3168,24 @@ export function createTransformSessionClient(
                         deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
                 }
             }
-            const refusal = isOver || source.summarizes ? undefined : refusedAfter(error);
-            if (refusal) {
-                const newestId = host.length > 0 ? host.idAt(host.length - 1) : undefined;
-                const { refused } = state;
-                const isAnother = newestId !== undefined && refused?.newestId !== newestId;
-                const count = (refused?.count ?? 0) + (isAnother ? 1 : 0);
-                const half = refused?.for
-                    ? undefined
-                    : sentMembers.find((member) => HALF_OF_A_PAIR.test(JSON.stringify(member)));
-                const repeated = count >= refusal.requests ? refusal.kind : undefined;
-                const found = refused?.for ?? (half ? "half" : repeated);
-                state.refused = { count, newestId, ...(found ? { for: found } : {}) };
-                if (found) deliveries.outcome = { ...deliveries.outcome, refusedFor: found };
-                if (found && !refused?.for)
-                    sessionLog.warn(
-                        sessionId,
-                        half
-                            ? `each request of the session is refused: message ${source.idOf(half)} holds half of a surrogate pair`
-                            : `each request of the session is refused: ${refusalText(error)}`,
-                    );
-            } else if (!isOver && !source.summarizes) state.refused = undefined;
+            // A turn that is over and a summary call of the harness leave the row as it was.
+            if (!isOver && !source.summarizes) {
+                const cause = refusalCause(caught);
+                const half = cause
+                    ? sentMembers.find((member) => HALF_OF_A_PAIR.test(JSON.stringify(member)))
+                    : undefined;
+                const last = state.refused;
+                state.refused = cause && refusedOnceMore(last, half ? "half" : cause, host);
+                const isKnown = last?.isTold && last.cause === state.refused?.cause;
+                if (state.refused?.isTold && !isKnown) {
+                    const what = half
+                        ? `message ${source.idOf(half)} holds half of a surrogate pair`
+                        : String((error as Error).message);
+                    sessionLog.warn(sessionId, `each request of the session is refused: ${what}`);
+                }
+            }
+            if (state.refused?.isTold)
+                deliveries.outcome = { ...deliveries.outcome, refusedFor: state.refused.cause };
             finishPass(false);
         }
         return deliveries;

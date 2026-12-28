@@ -16,6 +16,7 @@ import {
 } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
     createTransformSessionClient,
+    PassDeclined,
     type RustModeModuleClient,
     type TransformBoundary,
     type TransformPassOutcome,
@@ -498,14 +499,22 @@ function withoutDetails(message: Json): Json {
     return Object.defineProperties({}, slots) as Json;
 }
 
+/**
+ * What Pi gets for `own`, which the daemon had without its `details`: `own` itself, or `served` with them where the
+ * daemon edited it.
+ */
+function withDetailsOf(own: Json, served: Json): Json {
+    if (sameJsonText(served, withoutDetails(own))) return own;
+    const details = Object.getOwnPropertyDescriptor(own, "details");
+    return details ? Object.defineProperty({ ...served }, "details", details) : served;
+}
+
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     /** Sessions whose latest admitted pass returned nothing, or an array let grow past the limit. */
     const declined = new Set<string>();
     const acknowledged = new Map<string, Acknowledged>();
-    /** Pi's own message of each row that goes without its `details`. */
-    const ownOf = new WeakMap<PiRow, Json>();
 
     async function run(inputs: PiPassInputs): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
@@ -534,6 +543,8 @@ export function createPiTransform(options: PiTransformOptions) {
         turn?.addEventListener("abort", stop, { once: true });
         if (turn?.aborted) stop();
         const slotRows = new Map<number, PiRow>();
+        // Pi's message of each row that goes without its `details`, by its id: the row can come back from an earlier pass.
+        const ownOf = new Map<string, Json>();
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
@@ -546,12 +557,14 @@ export function createPiTransform(options: PiTransformOptions) {
                 if (!row) {
                     const id = alignment.idAt(index);
                     const message = inputs.messages[index] as Json;
-                    if (id === undefined || !isPiRole(message.role)) return undefined;
+                    if (id === undefined)
+                        throw new PassDeclined(inputs.sessionId, "context_changed");
+                    if (!isPiRole(message.role)) return undefined;
                     row = entryRow(id, message, inputs.reader, allowance, userOffer);
                     // A row that matched its entry has been read whole.
                     if (!row.type && !new ReferenceableAllowance().admits(message)) {
                         row = { ...row, message: withoutDetails(message) };
-                        ownOf.set(row, message);
+                        ownOf.set(id, message);
                     }
                     slotRows.set(index, row);
                 }
@@ -644,7 +657,11 @@ export function createPiTransform(options: PiTransformOptions) {
             failOpen: false,
             publish(values, _window, _boundaryIndex, end) {
                 const messages = [
-                    ...values.map((value) => ownOf.get(value as PiRow) ?? (value as PiRow).message),
+                    ...values.map((value) => {
+                        const { id, message } = value as PiRow;
+                        const own = ownOf.get(id);
+                        return own ? withDetailsOf(own, message) : message;
+                    }),
                     ...inputs.messages.slice(end),
                 ];
                 // Read here and not behind the publication: a first message that does not read

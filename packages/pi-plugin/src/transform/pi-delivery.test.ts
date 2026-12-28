@@ -13,7 +13,7 @@ import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/contex
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
-    REFUSED_NOTICES,
+    refusedNotice,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
@@ -32,6 +32,22 @@ import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
+
+const refusedFor = (cause: "form" | "changed") =>
+    refusedNotice({
+        kind: "declined",
+        servedLastApplied: false,
+        refusedFor: cause,
+    }) as string;
+const FORM_NOTICE = refusedFor("form");
+const note = (): Json => ({
+    role: "custom",
+    customType: "note",
+    content: "a line of another extension",
+    display: false,
+    timestamp: Date.now(),
+});
+const isAnswer = (message: Json) => message.role !== "user";
 
 const saved = {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -740,10 +756,10 @@ describe("Pi context handler in compaction-off mode", () => {
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
         writeUserConfig(CHAIN);
-        let isAnswered = false;
+        let failure: string | undefined;
         const { call } = daemon((body) => {
-            if (isAnswered) return keepWindow(body);
-            throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            if (!failure) return keepWindow(body);
+            throw new HostCallError("terminal", "refused", failure);
         });
         const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
         // Without an answer of the daemon the status is a text and no dialog.
@@ -764,20 +780,63 @@ describe("Pi context handler in compaction-off mode", () => {
                 const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
                 return String(entry.data?.text);
             };
-            for (const [prompt, answered, times] of [
-                ["first", false, 0],
-                ["second", false, 1],
-                ["third", false, 1],
-                ["fourth", true, 1],
+            const form = "unrecognized_request_shape";
+            for (const [prompt, code, times, isSaid] of [
+                ["first", form, 0, false],
+                ["second", form, 1, true],
+                ["third", form, 1, true],
+                ["fourth", "transform_failed", 1, false],
+                ["fifth", form, 1, false],
+                ["sixth", form, 1, true],
+                ["seventh", undefined, 1, false],
             ] as const) {
-                isAnswered = answered;
+                failure = code;
                 await session.prompt(prompt);
-                expect(notices.filter((notice) => notice === REFUSED_NOTICES.form)).toHaveLength(
-                    times,
-                );
-                const isSaid = times > 0 && !answered;
-                expect((await status()).includes(REFUSED_NOTICES.form)).toBe(isSaid);
+                expect(notices.filter((notice) => notice === FORM_NOTICE)).toHaveLength(times);
+                expect((await status()).includes(FORM_NOTICE)).toBe(isSaid);
             }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects silence where the daemon is asked for nothing any more, and a word that outlasts the extension's change.
+    it.each([
+        ["adds a line behind the others", (messages: Json[]) => [...messages, note()]],
+        ["adds a line ahead of the others", (messages: Json[]) => [note(), ...messages]],
+        ["takes the user's lines out", (messages: Json[]) => messages.filter(isAnswer)],
+    ])("says in a session that another extension changes it, where one %s", async (_, change) => {
+        writeUserConfig(CHAIN);
+        let isChanged = true;
+        const other: ExtensionFactory = (pi) => {
+            pi.on("context", ({ messages }) =>
+                isChanged
+                    ? { messages: change(messages as unknown as Json[]) as never }
+                    : undefined,
+            );
+        };
+        const { call } = daemon(keepWindow);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [other, eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const told = () => notices.filter((notice) => notice === refusedFor("changed")).length;
+            const times: number[] = [];
+            for (const prompt of ["first", "second", "third", "fourth"]) {
+                await harness.session.prompt(prompt);
+                times.push(told());
+            }
+            // Of the first request nothing is left but the prompt itself, where the user's lines are gone.
+            expect(times.at(-1)).toBe(1);
+            expect(times.indexOf(1)).toBeGreaterThan(0);
+            expect(notices).not.toContain(FORM_NOTICE);
+            isChanged = false;
+            await harness.session.prompt("fifth");
+            expect(told()).toBe(1);
         } finally {
             call.mockRestore();
         }

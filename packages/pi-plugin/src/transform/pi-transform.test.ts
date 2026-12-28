@@ -1078,6 +1078,57 @@ describe("a tool's details that are no plain JSON", () => {
         expect(none).toBe(details);
     });
 
+    // Rejects a value of an earlier request in this one's place, and one that is lost behind an edit of the daemon's.
+    it.each([
+        ["the daemon keeps from its last output", false],
+        ["the daemon edits", true],
+    ])("are this request's own in a message that %s", async (_, isEdited) => {
+        const [one, call, answer, two] = [
+            user("one"),
+            toolCall("c1"),
+            toolResult("c1"),
+            user("two"),
+        ];
+        const messages = (at: number): Json[] => [
+            one,
+            call,
+            { ...answer, details: { at: new Date(at) } },
+            two,
+        ];
+        const edited = [{ type: "text", text: "[dropped]" }];
+        const replyOf = (body: Json, isFirst: boolean) => {
+            const window = body.native_messages as PiRow[];
+            const row = window[2] as PiRow;
+            const values = [{ ...row, message: { ...row.message, content: edited } }];
+            const middle = isEdited
+                ? { op: "insert", values }
+                : { op: "keep", source: isFirst ? "input" : "previous", start: 2, count: 1 };
+            const keep = (start: number, count: number) => {
+                return { op: "keep", source: "input", start, count };
+            };
+            const operations = [keep(0, 2), middle, keep(3, window.length - 3)];
+            const { previous_output_revision } = body;
+            const previous = isFirst || isEdited ? {} : { previous_output_revision };
+            return { ...rawReply(body), ...previous, operations };
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [(body) => replyOf(body, true), (body) => replyOf(body, false)],
+        });
+        const transform = transformOver(transport.client, new PiBranchIndex());
+        for (const [at, sent] of [messages(1), [...messages(2), user("three")]].entries()) {
+            const result = await transform.run(passOver(branchOver(sent), sent));
+            expect(result.outcome?.kind).toBe("applied");
+            const told = result.messages?.[2] as Json;
+            expect(told).toEqual({ ...sent[2], ...(isEdited ? { content: edited } : {}) });
+            expect(told.details).toBe((sent[2] as Json).details);
+            if (!isEdited) expect(told).toBe(sent[2] as Json);
+            expect(transport.calls.filter((call) => call.method === "transform")).toHaveLength(
+                at + 1,
+            );
+        }
+    });
+
     // Rejects a window that goes to the end of a session past the daemon's cap, since one row had no size, and a pass
     // that is given up for a message behind its window.
     it.each([
