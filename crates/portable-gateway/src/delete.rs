@@ -19,8 +19,9 @@ const PRODUCER: &str = "eidnara-host";
 /// The audit cause of a delete, and the host session and the request id of its Bind.
 const CAUSE: &str = "workspace_delete_memory";
 
-/// How long the daemon takes batches. The client waits 30 seconds for the answer, so what the daemon does behind the
-/// last batch has the rest of them.
+/// The request's `deadline_ms`, behind which the daemon starts no batch and nothing of what follows the last one: no
+/// commit of the claims, no artifact and no checkpoint. The client waits 30 seconds for the answer; the rest of them is
+/// for a step that has begun by then, the last reads and the way back.
 const DEADLINE_MS: u64 = 25_000;
 
 /// One delete, as an operator orders it. It has no `Debug`, since no log line may hold its values.
