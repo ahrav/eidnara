@@ -44,6 +44,9 @@ export interface MutationToken {
 export interface DecisionPayload {
     summary: string;
     rationale: string;
+    /** The stored names of who wrote the decision and of whom it applies to; a row that names neither carries neither. */
+    author?: string;
+    applies_to?: string;
 }
 
 /** The decision row a `decision` object carries; other object kinds carry none. */
@@ -282,9 +285,18 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
+    // A name that is present is a string: read as absent, a broken `applies_to` would say the whole workspace.
+    const { author, applies_to } = payload;
+    if (author !== undefined && typeof author !== "string") return null;
+    if (applies_to !== undefined && typeof applies_to !== "string") return null;
     return {
         decision_kind: raw.decision_kind,
-        payload: { summary: payload.summary, rationale: payload.rationale },
+        payload: {
+            summary: payload.summary,
+            rationale: payload.rationale,
+            ...(author === undefined ? {} : { author }),
+            ...(applies_to === undefined ? {} : { applies_to }),
+        },
     };
 }
 
