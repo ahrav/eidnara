@@ -51,7 +51,7 @@ per report.
   so each still replays
   (`crates/kernel/tests/kernel_slice.rs#a_commit_of_a_daemon_producer_replays_behind_a_remediation`).
 - Reissue: the client reissues a write once under the same identity after
-  an ambiguous send (`client.ts:338-339`, `:514-518`), relying on this
+  an ambiguous send (`client.ts:339-340`, `:515-519`), relying on this
   property.
 - Tests: `kernel_routes.rs:4984-5090` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the

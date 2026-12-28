@@ -571,11 +571,10 @@ async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds(
     assert_eq!(object_ids(&read), ["other"]);
     for answer in [&stands, &again, &previewed, &read] {
         let answer = answer.to_string();
-        assert!(
-            !digests
-                .iter()
-                .any(|digest| answer.contains(digest.as_str()))
-        );
+        let held = digests
+            .iter()
+            .any(|digest| answer.contains(digest.as_str()));
+        assert!(!held, "{answer}");
     }
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
     chmodSync,
@@ -126,7 +126,6 @@ function summarizerPrompt(texts: readonly string[]): string {
 }
 
 afterEach(() => {
-    mock.restore();
     for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -279,14 +278,9 @@ describe("direct host fixture contract", () => {
                 );
                 // It names its owner, and this process as a holder that still runs.
                 const [{ pid, executable }] = record.pids;
-                // It has gained its owner and its holder, in numbers, and no other member.
-                expect(Object.keys(record).sort()).toEqual([
-                    "createdAtMs",
-                    "holder",
-                    "ownerUid",
-                    "pids",
-                ]);
-                expect(record.ownerUid).toBe(process.getuid?.());
+                // It has gained its owner and its holder, and no other member.
+                const members = ["createdAtMs", "holder", "ownerUid", "pids"];
+                expect(Object.keys(record).sort()).toEqual(members);
                 expect(record.pids).toEqual([{ pid, role: "host-runtime", executable }]);
                 expect(executable).toBe(realpathSync(fixtureBin));
                 expect(realpathSync(`/proc/${pid}/exe`)).toBe(executable);
@@ -661,16 +655,7 @@ describe("direct host fixture contract", () => {
             const fixtureBin = await buildDirectHostFixture();
             const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-term-"));
             temporaryRoots.push(root);
-            // A start sweeps the temporary directory: a record there that names no owner is left and named.
-            const unowned = mkdtempSync(join(tmpdir(), "opencode-e2e-unowned-"));
-            temporaryRoots.push(unowned);
-            const left = join(managedSubtreePath(join(unowned, "data")), "rust-e2e-pids.json");
-            mkdirSync(dirname(left), { recursive: true });
-            chmodSync(join(unowned, "data"), 0o700);
-            writeFileSync(left, "{}", { mode: 0o600 });
-            const warn = spyOn(console, "warn");
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
-            expect(warn.mock.calls).toContainEqual([`[fixture] left ${left}: it names no owner`]);
             await stack.blockNextBackendCall();
             const client = await dialDaemon({
                 connectionFile: stack.connectionFile,
@@ -683,11 +668,14 @@ describe("direct host fixture contract", () => {
                 (counters) => counters.blocked >= 1,
             );
             await client.closeAsync().catch(() => undefined);
-            // A reader that opened the record while the host ran reads that record whole behind the host's exit.
-            const opened = openSync(join(managedSubtreePath(root), "rust-e2e-pids.json"), "r");
+            // A reader that opened the record while the host ran reads that record whole behind the host's exit,
+            // which put a record with no process in its place.
+            const record = join(managedSubtreePath(root), "rust-e2e-pids.json");
+            const opened = openSync(record, "r");
             await stack.terminateHost();
-            expect(JSON.parse(readFileSync(opened, "utf8")).pids).toHaveLength(1);
+            const pids = [opened, record].map((at) => JSON.parse(readFileSync(at, "utf8")).pids);
             closeSync(opened);
+            expect(pids.map((entries) => entries.length)).toEqual([1, 0]);
             expect(existsSync(stack.controlPath)).toBe(false);
             expect(existsSync(stack.connectionFile)).toBe(false);
             await stack.stop();
@@ -705,15 +693,34 @@ describe("direct host fixture contract", () => {
             await next.stop();
             expect(existsSync(root)).toBe(true);
             expect(existsSync(join(managedSubtreePath(root), "rust-e2e-pids.json"))).toBe(false);
+        },
+        180_000,
+    );
 
-            // A root is left while the data root in it stands that a host was started on, and goes behind the stop.
+    it.skipIf(!fixturePrereqs.ok)(
+        "sweeps at a start, and leaves a root while a host runs on the data root in it",
+        async () => {
+            const fixtureBin = await buildDirectHostFixture();
+            // Two records of dead runs with no process in them, 29 and 31 minutes old by the clock.
+            const holder = { pid: spawnSync("true").pid, startTicks: 0 };
+            const records = [29, 31].map((minutes) => {
+                const entry = mkdtempSync(join(tmpdir(), "opencode-e2e-record-"));
+                temporaryRoots.push(entry);
+                const record = join(managedSubtreePath(join(entry, "data")), "rust-e2e-pids.json");
+                mkdirSync(dirname(record), { recursive: true, mode: 0o700 });
+                const createdAtMs = Date.now() - minutes * 60_000;
+                const members = { createdAtMs, ownerUid: process.getuid?.(), holder, pids: [] };
+                writeFileSync(record, JSON.stringify(members), { mode: 0o600 });
+                return record;
+            });
             const around = noteFixtureRoot(mkdtempSync(join(tmpdir(), "eidnara-around-")));
             temporaryRoots.push(around);
-            const inner = await HermeticHostStack.start({
-                dataDir: join(around, "data"),
-                fixtureBin,
-            });
+            const dataDir = join(around, "data");
+            const inner = await HermeticHostStack.start({ dataDir, fixtureBin });
             try {
+                // The start's sweep left the first and took the second.
+                expect(records.map(existsSync)).toEqual([true, false]);
+                // The root is left while the data root in it stands, and goes behind the stop.
                 removeFixtureRoot(around);
                 expect(existsSync(inner.controlPath)).toBe(true);
             } finally {

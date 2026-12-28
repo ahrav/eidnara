@@ -15,7 +15,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
@@ -72,7 +72,7 @@ function startOf(pid: number | undefined): number {
  */
 function recorded(child: Child, members: object, scanned = directory(), ageMs = RECORD_AGE_MS) {
     // The sweep reads by name, so it reads the records in the order they are made.
-    const dataRoot = join(scanned, `opencode-e2e-${readdirSync(scanned).length}`, "data");
+    const dataRoot = join(scanned, `opencode-e2e-${10 + readdirSync(scanned).length}`, "data");
     const record = join(managedSubtreePath(dataRoot), "rust-e2e-pids.json");
     mkdirSync(dirname(record), { recursive: true });
     chmodSync(dataRoot, 0o700);
@@ -228,11 +228,13 @@ describe("what a fixture ends and removes", () => {
 
         // The run is gone, and the process under the recorded pid is a later one or runs another program. Two readings
         // of `ps` may differ by a second, so the later one starts two seconds past what the start may lie from the time.
+        // The second record is 30 minutes old to the millisecond, and goes as the first does.
         const pids = [{ pid: child.pid, role: "host-runtime", executable: "/" }];
         const later = { createdAtMs: startOf(child.pid) - START_TOLERANCE_MS - 2_000 };
         for (const other of [later, { pids }]) {
-            recorded(child, { ...own, ...other }).sweep();
-            expect(await answers(child)).toBe(true);
+            const dead = recorded(child, { ...own, ...other }, directory(), stalePidAgeMs);
+            dead.sweep();
+            expect([await answers(child), existsSync(dead.record)]).toEqual([true, false]);
         }
         // A dead run's record a millisecond short of 30 minutes old is left.
         const short = recorded(child, own, directory(), stalePidAgeMs - 1);
@@ -246,36 +248,37 @@ describe("what a fixture ends and removes", () => {
         const unnamed = recorded(beside[1] as Child, {}, scanned);
         const unread = recorded(beside[2] as Child, own, scanned);
         const entry = dirname(unread.dataRoot);
-        renameSync(entry, join(scanned, "e2e-opencode"));
+        const aside = join(scanned, `x${basename(entry)}`);
+        renameSync(entry, aside);
         const last = liveChild();
         const inside = { createdAtMs: startOf(last.pid) - START_TOLERANCE_MS + 1_000 };
         const left = recorded(last, { ...own, ...inside }, scanned);
         pad(left.record, maxLineBytes);
-        const exited = new Promise((resolve) => last.once("exit", (_, signal) => resolve(signal)));
         sweep();
-        expect(await exited).toBe("SIGKILL");
         expect(existsSync(left.record)).toBe(false);
-        const kept = [record, heldBeside.record, unnamed.record];
-        kept.push(unread.record.replace(entry, join(scanned, "e2e-opencode")));
-        expect(kept.every(existsSync)).toBe(true);
+        expect([await answers(last), last.signalCode]).toEqual([false, "SIGKILL"]);
+        const moved = unread.record.replace(entry, aside);
+        const kept = [record, heldBeside.record, unnamed.record, moved].map(existsSync);
+        expect(kept).toEqual([true, true, true, true]);
         const alive = await Promise.all([child, ...beside].map(answers));
         expect(alive).toEqual([true, true, true, true]);
         expect(lines()).toEqual([`[fixture] left ${unnamed.record}: it names no owner`]);
     });
 
     it("the_sweep_takes_a_holder_that_has_ended_and_waits_for_its_parent_for_gone", async () => {
-        // The shell's child ends at once, and `cat`, which the shell becomes, never waits for it.
-        const parent = liveChild("sh", ["-c", "true & echo $!; exec cat"]);
+        // The shell's child is ended once the shell has become `cat`, which never waits for it.
+        const parent = liveChild("sh", ["-c", "sleep 60 & echo $!; exec cat"]);
         const pid = Number(await new Promise((resolve) => parent.stdout.once("data", resolve)));
+        expect([pid > 0, await answers(parent)]).toEqual([true, true]);
+        process.kill(pid, "SIGKILL");
         const stat = () => readFileSync(`/proc/${pid}/stat`, "utf8").split(" ");
         while (stat()[2] !== "Z") await Bun.sleep(1);
         const child = liveChild();
-        const exited = new Promise((resolve) => child.once("exit", (_, signal) => resolve(signal)));
         const holder = { pid, startTicks: Number(stat()[21]) };
-        const { record, sweep } = recorded(child, { ownerUid: UID, holder });
-        sweep();
-        expect(await exited).toBe("SIGKILL");
-        expect(existsSync(record)).toBe(false);
+        const dead = recorded(child, { ownerUid: UID, holder });
+        dead.sweep();
+        expect(existsSync(dead.record)).toBe(false);
+        expect([await answers(child), child.signalCode]).toEqual([false, "SIGKILL"]);
     });
 
     it.each([
@@ -300,14 +303,13 @@ describe("what a fixture ends and removes", () => {
         const pair = [liveChild(), liveChild()] as const;
         const stuck = recorded(pair[0], own);
         const next = recorded(pair[1], own, stuck.scanned);
-        const ended = pair.map((child) => new Promise((resolve) => child.once("exit", resolve)));
         chmodSync(dirname(stuck.record), 0o500);
         try {
             stuck.sweep();
         } finally {
             chmodSync(dirname(stuck.record), 0o700);
         }
-        await Promise.all(ended);
+        expect(await Promise.all(pair.map(answers))).toEqual([false, false]);
         expect([stuck.record, next.record].map(existsSync)).toEqual([true, false]);
         const line = expect.stringContaining(`[fixture] left ${stuck.record}: EACCES`);
         expect(lines()).toEqual([line]);

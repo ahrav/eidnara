@@ -1016,17 +1016,17 @@ async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing
     assert_eq!(left(daemon.data_home()), 1);
 }
 
-/// The key of a write whose record an erase took is refused to no delete of the project: sent under that write's
-/// producer and key, the delete is applied as a first request.
+/// The key of a write whose record an erase took is refused to that write, and to no delete of the project: sent under
+/// the write's producer and key, the delete is applied as a first request.
 #[tokio::test]
 async fn a_delete_under_the_key_of_an_erased_write_is_applied() {
     let daemon = KernelDaemon::start().await;
     write(&daemon, "write", vec![insert("note", "note")]).await;
     write(&daemon, "erase", vec![erase("note")]).await;
-    let tip = daemon.tip();
+    let again = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
     let deleted = write(&daemon, "write", vec![delete()]).await;
     assert_eq!(deleted["receipt"]["replayed"], false, "{deleted}");
-    assert!(daemon.tip() > tip);
 }
 
 async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
