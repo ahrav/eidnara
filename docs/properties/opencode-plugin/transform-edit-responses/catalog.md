@@ -45,9 +45,7 @@
 > one commit). The multi-frame e2e
 > scenario stays quarantined: its 160k-token tail exceeds the memory store's
 > 512 KiB `MAX_DURABLE_TEXT_BYTES`, so the pass fails with `InputLimit`,
-> unrelated to the delta channel. Since 2026-12-28 the store keeps the row of
-> such a text without the text, no pass fails by it, and the scenario runs with
-> that tail.
+> unrelated to the delta channel.
 
 > Dispositions for [#832](https://github.com/ahrav/eidnara/issues/832), which
 > sends transform revision 3 windows. The plugin locates the window with one

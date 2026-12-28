@@ -582,6 +582,11 @@ fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
     Ok(stored.detections)
 }
 
+/// Whether `text` is within the bound of the store, as it is and with its masks.
+pub(crate) fn has_room_in_the_store(text: &str) -> bool {
+    kept_by_the_store(text) != Err(RedactionErrorKind::InputLimit)
+}
+
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
 ///
 /// `memories` are already trimmed to the pass's memory budget by the reader

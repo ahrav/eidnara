@@ -3568,13 +3568,11 @@ impl PreparedWrite {
     }
 
     /// The text of a tagged block as its row keeps it. A text past the bound of one durable text leaves its row without
-    /// one, as does a text that its placeholders carry past it: the block gets its number all the same. A refusal here
-    /// would come back at each pass for as long as the block stands in the window.
+    /// one, as does a text that its placeholders carry past it: the block gets its number all the same, and no scan of its
+    /// text is recorded. A refusal here would come back at each pass for as long as the block stands in the window.
     fn tag_source(&mut self, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
         match self.bytes("tag_source_bytes", input) {
-            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => {
-                self.bytes("tag_source_bytes", &[])
-            }
+            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => Ok(Vec::new()),
             prepared => prepared,
         }
     }
@@ -25284,6 +25282,8 @@ mod tests {
             ("grows#0", 2, 7, String::new()),
             ("fits#0", 3, 7, filler),
         ]));
+        let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
+        assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
     }
 
     #[test]
