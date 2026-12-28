@@ -28,6 +28,7 @@ import {
     MODEL_EXECUTION_PROVIDERS,
     Priority,
     type ProcessClientLease,
+    type ProviderAddresses,
     processAwsSource,
     type RouteAnswer,
     type RouteHandle,
@@ -77,6 +78,7 @@ import {
     movedAddresses,
     sourceFor,
     startedWith,
+    statedAddresses,
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
@@ -145,7 +147,8 @@ export interface HostModuleTransportOptions {
 
 /**
  * Receives what the host answered about each route that opens, beside the handle, and the addresses that the route
- * claimed. A route that opens before these are known has none, and no comparison of credentials.
+ * claimed. A route that opens before these are known has none, and no comparison of credentials, but it has that of what it
+ * stated.
  */
 export type RouteAnswerListener = (
     answer: RouteAnswer,
@@ -180,18 +183,26 @@ let configuredManagedDemandStart: ManagedDemandStart | undefined;
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
     addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
 
+/** What a route shows of the harness's addresses: those that its claims stand for, and what it states to the host. */
+interface ShownAddresses {
+    /** `undefined` while the harness has not said. */
+    readonly addresses: MovedAddresses | undefined;
+    readonly stated: ProviderAddresses;
+}
+
 /**
- * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
- * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it. The same holds
- * for Bedrock while the daemon has not told its address.
+ * The version of what a route claims by `env` and `addresses`, and of what it states. While the addresses are not known it
+ * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
+ * told of it. The same holds for Bedrock while the daemon has not told its address.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
-    addresses: MovedAddresses | undefined,
+    { addresses, stated }: ShownAddresses,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    if (addresses === undefined) return `unknown ${version}`;
-    return Object.values(addresses).includes(NOT_TOLD) ? `not told ${version}` : version;
+    const shown = [version, ...Object.entries(stated).flat()].join(" ");
+    if (addresses === undefined) return `unknown ${shown}`;
+    return Object.values(addresses).includes(NOT_TOLD) ? `not told ${shown}` : shown;
 }
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
@@ -1019,6 +1030,8 @@ export class HostModuleTransport {
     private lease: ProcessClientLease | null = null;
     private routes = new Map<string, CachedRoute>();
     private routeOpenings = new Map<string, OpeningRoute>();
+    /** The requests that are under way on each route. One that was given up counts until its cleanup has ended. */
+    private readonly requestsOn = new WeakMap<RouteHandle, Set<Promise<unknown>>>();
     private canonicalRootCache = new Map<string, string>();
     // `sessionLanes` preserves request order within each lane of `lanesOf` while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
@@ -1085,8 +1098,8 @@ export class HostModuleTransport {
         addresses: MovedAddresses | undefined,
     ): void {
         try {
-            const { harnessUnavailable } = route;
-            const answer = addresses ? route : { harnessUnavailable };
+            const { harnessUnavailable, addressDifferences } = route;
+            const answer = addresses ? route : { harnessUnavailable, addressDifferences };
             this.onRouteAnswer?.(answer, client.authenticated?.daemonId, addresses);
         } catch (error) {
             log("[eidnara] notice about a route's answer failed:", error);
@@ -1502,8 +1515,10 @@ export class HostModuleTransport {
     ): Promise<unknown> {
         const expiry = new AbortController();
         const cancelTimer = armExpiryTimer(deadline, () => expiry.abort());
+        const requests = this.requestsOn.get(route) ?? new Set();
+        this.requestsOn.set(route, requests);
         try {
-            return await client.request(route, body, {
+            const request = client.request(route, body, {
                 priority: Priority.Background,
                 admissionClass: AdmissionClass.Normal,
                 timeoutMs: deadline.remainingMs() + REQUEST_TIMER_MARGIN_MS,
@@ -1511,6 +1526,10 @@ export class HostModuleTransport {
                 signal: signal ? AbortSignal.any([signal, expiry.signal]) : expiry.signal,
                 ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
             });
+            const ended = request.catch(cleanupTicketOf).catch(() => null);
+            requests.add(ended);
+            void ended.then(() => requests.delete(ended));
+            return await request;
         } catch (error) {
             if (!expiry.signal.aborted || !isHostCallError(error) || error.code !== "aborted")
                 throw error;
@@ -1595,6 +1614,8 @@ export class HostModuleTransport {
         // The harness is asked while the connection comes, and a connection that is refused is the reason that counts.
         const source = sourceFor(sessionId, this.addresses);
         const asked = askAddresses(projectRoot, source);
+        // A shared transport learns whose session it is when that instance's own transport calls, which can be during a wait.
+        const sourceNow = () => this.addresses ?? sourceFor(sessionId, undefined);
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const connection = await this.ensureConnected(
             deadline,
@@ -1613,7 +1634,7 @@ export class HostModuleTransport {
             );
         // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
         const environments = () =>
-            getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
+            getHarness() === "pi" ? [startedWith(projectRoot, sourceNow()) ?? {}, process.env] : [];
         const namesEndpoint = () => environments().some((env) => calledEndpoint(env) !== undefined);
         let endpoint = namesEndpoint()
             ? await untilAborted(
@@ -1625,10 +1646,12 @@ export class HostModuleTransport {
                   signal,
               )
             : undefined;
-        const addressesNow = (): MovedAddresses | undefined => {
-            const named = movedAddresses(projectRoot, source);
+        const addressesNow = (): ShownAddresses => {
+            const own = sourceNow();
+            const named = movedAddresses(projectRoot, own);
             const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
-            return named && Object.assign({}, ...byVariable, named);
+            const addresses = named && Object.assign({}, ...byVariable, named);
+            return { addresses, stated: statedAddresses(projectRoot, own, addresses) };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
@@ -1636,7 +1659,7 @@ export class HostModuleTransport {
         if (signal?.aborted) {
             throw signal.reason ?? new Error("module transport call aborted");
         }
-        // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
+        // The cache key includes credentials and what the route states of the harness's addresses, so a rotation or another statement invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = claimVersion(process.env, addressesNow());
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
         const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
@@ -1649,11 +1672,7 @@ export class HostModuleTransport {
         }
         if (existing) {
             this.routes.delete(routeKey);
-            const closeRoute = (client as Partial<HostClient>).closeRoute;
-            if (typeof closeRoute === "function") {
-                // `closeRoute` flushes under the facade's own shutdown deadline; awaiting it would add up to that budget to the caller's operation deadline.
-                void closeRoute.call(client, existing.route).catch(() => undefined);
-            }
+            void this.closeBehindRequests(connection, routeKey, existing);
         }
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
@@ -1693,12 +1712,12 @@ export class HostModuleTransport {
             let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
-            let addresses: MovedAddresses | undefined;
+            let shown: ShownAddresses;
             for (;;) {
                 // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
-                addresses = addressesNow();
-                bindVersion = claimVersion(credentialSource, addresses);
+                shown = addressesNow();
+                bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
@@ -1706,7 +1725,8 @@ export class HostModuleTransport {
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
-                    moved: movedProviders(addresses),
+                    moved: movedProviders(shown.addresses),
+                    addresses: shown.stated,
                 });
                 const last = refused;
                 try {
@@ -1719,8 +1739,8 @@ export class HostModuleTransport {
                               () => last,
                           )
                         : await trying;
-                    // The harness can have named another address while the route opened, which claims the credential then.
-                    if (claimVersion(credentialSource, addressesNow()) === bindVersion) break;
+                    // A credential, or what the harness said of its addresses, can have changed while the route opened.
+                    if (claimVersion(process.env, addressesNow()) === bindVersion) break;
                     void client.closeRoute(route).catch(() => undefined);
                     assertWanted();
                 } catch (error) {
@@ -1768,7 +1788,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            this.reportAnswer(client, route, addresses);
+            this.reportAnswer(client, route, shown.addresses);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
@@ -1866,6 +1886,25 @@ export class HostModuleTransport {
         if (existing && this.client) {
             this.closeRouteOf(this.connectionOver(this.client), existing.route);
         }
+    }
+
+    /**
+     * Closes a route that another one replaced, once the requests that are under way on it have ended: the lanes of a session
+     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it, and
+     * the daemon has the session on both routes, so it takes a change of who folds the session at a later bind alone.
+     */
+    private async closeBehindRequests(
+        connection: CertifiedConnection,
+        routeKey: string,
+        replaced: CachedRoute,
+    ): Promise<void> {
+        const requests = this.requestsOn.get(replaced.route);
+        const key = `${routeKey}\0${replaced.route.channel}`;
+        this.routes.set(key, replaced);
+        while (requests?.size) await Promise.all(requests);
+        if (this.routes.get(key) !== replaced) return;
+        this.routes.delete(key);
+        this.closeRouteOf(connection, replaced.route);
     }
 
     /**

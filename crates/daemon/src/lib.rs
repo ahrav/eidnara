@@ -157,7 +157,7 @@ use chrono::{Local, TimeZone};
 use host_runtime::{
     BindOutcome, CompositeComponent, CredentialDifferences, HealthReport, HealthStatus, HostInit,
     InitError, ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteHandle, RouteIdentity, ShutdownError,
+    RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
 #[cfg(test)]
@@ -14983,7 +14983,7 @@ impl CompositeComponent for Handler {
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
-        compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+        compare: impl FnOnce() -> Option<RouteDifferences> + Send,
     ) -> BindOutcome {
         let Some(loaded) = self.load_for_open(&identity.project_root).await else {
             // The host sends an empty code as its `bind_rejected`, on which no client opens again.
@@ -14992,7 +14992,9 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        self.bind_session(route, identity, compare().as_ref(), loaded);
+        let found = compare();
+        let credentials = found.as_ref().map(|found| &found.credentials);
+        self.bind_session(route, identity, credentials, loaded);
         BindOutcome::Accept
     }
 
@@ -15465,6 +15467,7 @@ pub mod kernel_route_fixtures {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         }
     }
 
