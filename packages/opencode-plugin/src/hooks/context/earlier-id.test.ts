@@ -14,6 +14,7 @@ import {
     EARLIER_ID_ROWS,
     NEWEST,
     PROJECT,
+    REVIEWED,
     revisedOnce,
     SENTENCE,
     sentBehind,
@@ -78,9 +79,12 @@ describe("an_earlier_id_at_each_door", () => {
         expect(sentBehind(transport.calls).lookups).toBe(0);
     });
 
-    test("a door whose read serves the id asks for no other version", async () => {
-        const transport = revisedOnce();
-        const answers = await answersFor(doorsOf(transport), NEWEST);
+    test.each([
+        NEWEST,
+        REVIEWED,
+    ])("a door whose read serves the id asks for no other version: %s", async (served) => {
+        const transport = revisedOnce({ object_id: served });
+        const answers = await answersFor(doorsOf(transport), served);
         for (const answer of Object.values(answers)) {
             expect(answer).toContain("Run clippy with --locked.");
             expect(answer).not.toContain("earlier version");

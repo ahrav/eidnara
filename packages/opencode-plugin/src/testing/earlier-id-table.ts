@@ -12,6 +12,8 @@ export const EARLIER = `mem_${"1".repeat(32)}`;
 export const NEWEST = `mem_${"2".repeat(32)}`;
 const OTHER = `mem_${"3".repeat(32)}`;
 const ACCEPTED = `memreview-decision-${"2".repeat(32)}`;
+/** An id as an accepted proposal of the memory reviewer writes one. */
+export const REVIEWED = `memreview-decision-${"0123456789abcdef".repeat(4)}`;
 export const SENTENCE = `${EARLIER} is an earlier version of ${NEWEST}; this answer is for the newest.`;
 
 /** The four doors of one harness. `command` takes the words behind `/eidnara-memory-mark`. */
@@ -223,6 +225,13 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             () => revisedOnce({ object_id: ACCEPTED }),
             renamed(NEWEST, ACCEPTED),
             READ_BY_EACH,
+        ],
+        [
+            "a served head of a first id that the memory reviewer's acceptance wrote",
+            () => revisedOnce({}, REVIEWED),
+            renamed(EARLIER, REVIEWED),
+            READ_BY_EACH,
+            REVIEWED,
         ],
         [
             "a rejected head",
