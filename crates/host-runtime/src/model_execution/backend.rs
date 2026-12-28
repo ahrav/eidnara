@@ -150,7 +150,7 @@ pub fn plain_system(system: &str) -> (bool, &str) {
 pub const PI_PROVIDER_STOP_MESSAGE: &str = "pi provider ended the response without an answer";
 /// The same where the provider named the stop by a word that is known for its content filter.
 pub const PI_CONTENT_FILTER_MESSAGE: &str = "pi provider's content filter ended the response";
-/// The same of an OpenCode run, which exits with 1 behind it; [`BEFORE_EXIT_1`] follows then.
+/// The same of an OpenCode run, which exits with 1 behind it; `BEFORE_EXIT_1` follows then.
 pub const OPENCODE_CONTENT_FILTER_MESSAGE: &str =
     "opencode provider's content filter ended the response";
 
