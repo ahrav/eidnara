@@ -30,9 +30,9 @@ export interface CaptureMessage {
     lead?: never;
     tail?: never;
     /**
-     * When the message was said, by its harness, in epoch milliseconds. In a session that was open while
-     * the user had capture off, the daemon passes over what was said before it was on again, and over a
-     * message that names no time.
+     * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
+     * before the last change of the user's own file and, once the user has had capture off, what was said
+     * before it was on again and a message that names no time.
      */
     created_at_ms?: number;
 }

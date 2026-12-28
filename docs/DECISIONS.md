@@ -743,16 +743,16 @@ repository.
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
   none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
-  harness offers its messages again, and a slow disk costs nobody one. An answer that comes behind the two seconds in
-  which somebody waits for it is none either and moves no mark. The looks run one at a time and are taken in in that
-  order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says
-  so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked
-  at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute;
-  behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a
-  time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a
-  session without one behind a restart, a fork and a link that was put back let messages through, and each new session
-  lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the
-  context window.
+  harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. An answer
+  that comes behind the two seconds in which somebody waits for it is none either and moves no mark. The looks run one
+  at a time and are taken in in that order, under one lock, and a yes counts once the store holds what it settled. Where
+  the store fails, the answer says so, and not that the user turned capture off. A pass of a session that was opened
+  with capture off has the file looked at, since the plugin of such a session offers nothing. A look that found a no
+  does for all of them for a minute; behind a yes the next pass can be the only one that meets a short no. The passes
+  have one such look under way at a time, so a disk that hangs holds one thread and not one for each pass. A mark in
+  each session was tried and is gone: a session without one behind a restart, a fork and a link that was put back let
+  messages through, and each new session lost its first message behind a no of long ago. The mark has no end: Pi offers
+  a reply for as long as it is in the context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
@@ -769,19 +769,19 @@ repository.
   tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing; the
   first yes behind it reads from the file's last change on, also where no no was seen, so what was said in that time is
   not read. A file that was removed bears no stamp, and what was said under it can be read where no look met the no.
-  Source capture has a switch of its
-  own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
-  capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
-  behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts
-  in the place of it, so that not every prompt gets a record in Pi's session file, and a prompt that is sent less than a
-  second ahead of capture coming on can be read. One that Pi's terminal holds back during a compaction has its event
-  when that is over, and one that the plugin can lay to no event keeps Pi's stamp, so either can be read though it was
-  typed while capture was off. Once capture was seen off, a turn whose first message another extension changes on its
-  way to the model, or that came with no input that the plugin can lay to it, records no named file: nothing sure says
-  when it was typed. Only a no that Eidnara has seen counts: a switch that went off and on again
-  between two messages is none, and neither is one that stood in a file that did not answer. A no that the store did not
-  take is lost if the daemon ends ahead of the next look. The time is that of the last change ahead of the first yes, so
-  another edit behind the switch moves it, and passes over what was said between the two. Where the clock is set back,
+  Source capture has a switch of its own and keeps no such mark: turned on in a session, it retains what the window
+  still holds. An answer that began while capture was off counts as said then. A message in Pi is of the time of its
+  `input` event, since Pi stamps it only behind a compaction and the handlers of other extensions. Where the stamp comes
+  within a second of the event it counts in the place of it, so that not every prompt gets a record in Pi's session
+  file, and a prompt that is sent less than a second ahead of capture coming on can be read. One that Pi's terminal
+  holds back during a compaction has its event when that is over, and one that the plugin can lay to no event keeps Pi's
+  stamp, so either can be read though it was typed while capture was off. Once capture was seen off, a turn whose first
+  message another extension changes on its way to the model, or that came with no input that the plugin can lay to it,
+  records no named file: nothing sure says when it was typed. A no that Eidnara has not seen, as a switch that went off
+  and on again between two messages or one in a file that did not answer, leaves no mark: the change that ended it
+  counts alone, and not for a message that gives no time. A no that the store did not take is lost if the daemon ends
+  ahead of the next look. The mark's time is that of the last change ahead of the first yes. Each later change of the
+  file, of whatever key, passes over what was said ahead of it and was not yet taken in. Where the clock is set back,
   what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
   it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
   change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
@@ -804,7 +804,9 @@ repository.
   `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in
   `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
-  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`, and for the last change of the file
+  `nothing_said_ahead_of_the_files_change_is_read` and `what_the_floor_does_not_touch` in
+  `crates/daemon/src/memory_capture/switch.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -2148,13 +2150,13 @@ repository.
   anew. The sources of a review, and whose keys it runs under, go by the models at the opening of the session. While no
   summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
   elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
-  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on has its
-  last 48 hours read. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and
-  Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon tells no more of
-  its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url`
-  and `use_fips_endpoint` in the AWS config file, a client library in the place of the provider's own that passes over
-  the address that is named, an extension of Pi's that makes the calls itself, an address that Pi gets with a sign-in,
-  and a gateway that only the name server or the network knows.
+  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on is read
+  from that change of the file on. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and
+  says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon
+  tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the
+  provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a client library in the place of the
+  provider's own that passes over the address that is named, an extension of Pi's that makes the calls itself, an
+  address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what

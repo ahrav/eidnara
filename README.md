@@ -404,13 +404,13 @@ the baselines differ, the earlier build refuses the store that the later one lef
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
-so in the last 48 hours. If you do not want that, set `memory.auto_capture` to `false` in your own file before the first
-start behind the update. When you turn it on again, what was said before is not read. Where you turned
-`source_capture.enabled` or `memory_reviewer.enabled` on, these texts of the last 48 hours are stored for it as well,
-whatever `memory.auto_capture` says: turn both off too, since each of them stores alone. From then on Eidnara also
-follows `history_summarizer.disable`, which those releases did not read: with `true` in your file there are no
-new summaries and no new memories. A notice says so once, with OpenCode in its terminal alone; in every client
-`/eidnara-status` names the key. To have both, take the key out.
+so in the last 48 hours and since the last change of your own file. If you do not want that, set `memory.auto_capture`
+to `false` in your own file before the first start behind the update. When you turn it on again, what was said before is
+not read. Where you turned `source_capture.enabled` or `memory_reviewer.enabled` on, these texts of the last 48 hours
+are stored for it as well, whatever `memory.auto_capture` says: turn both off too, since each of them stores alone. From
+then on Eidnara also follows `history_summarizer.disable`, which those releases did not read: with `true` in your file
+there are no new summaries and no new memories. A notice says so once, with OpenCode in its terminal alone; in every
+client `/eidnara-status` names the key. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
@@ -655,19 +655,19 @@ What a fresh install does:
   (`npm`) with no address beside it; in Pi it is a `baseUrl` in `models.json` or from an extension. The session gets no
   summaries by that provider. Where it is one of the providers that your configuration has Eidnara ask, nothing that you
   type in the session becomes a memory by itself either. While you have named no summarizer model, that goes for each of
-  the four. Once you have named one whose provider you call at its own address, a session that goes on has its last 48
-  hours read. The memory tool, the notes and the search go on. The same holds for as long as OpenCode has not said where
-  it calls its providers, which can take a moment after its start. A notice names the address or the library once, and
-  so does the status behind a summary that was not made. Where `eidnara setup` turned OpenCode's own compaction off,
-  OpenCode does not compact such a session either: type `/compact` when the conversation is too long for the model, or
-  name no summarizer model: run `eidnara setup --harness opencode` and answer `No summarizer`. If nothing may leave but
-  through your gateway, do the latter. A first summarizer model whose provider you call by its own library at its own
-  address makes the summaries, and that provider gets the text of the session there. A second model of the chain does
-  not step in for the first one here. Messages that an earlier version queued in such a session can still go out with
-  another session of the project. For another `region`, set `AWS_REGION` to it where OpenCode starts and restart the
-  daemon: then nothing is missing. Where an extension of Pi's registers with Pi that it makes the calls to a provider
-  itself, the daemon calls that provider for no session of that Pi either, and neither does it for a Pi that was started
-  with `--no-extensions`. Eidnara cannot see a plugin of OpenCode's, or an extension of Pi's without such a
+  the four. Once you have named one whose provider you call at its own address, a session that goes on is read from that
+  change of your file on. The memory tool, the notes and the search go on. The same holds for as long as OpenCode has
+  not said where it calls its providers, which can take a moment after its start. A notice names the address or the
+  library once, and so does the status behind a summary that was not made. Where `eidnara setup` turned OpenCode's own
+  compaction off, OpenCode does not compact such a session either: type `/compact` when the conversation is too long for
+  the model, or name no summarizer model: run `eidnara setup --harness opencode` and answer `No summarizer`. If nothing
+  may leave but through your gateway, do the latter. A first summarizer model whose provider you call by its own library
+  at its own address makes the summaries, and that provider gets the text of the session there. A second model of the
+  chain does not step in for the first one here. Messages that an earlier version queued in such a session can still go
+  out with another session of the project. For another `region`, set `AWS_REGION` to it where OpenCode starts and
+  restart the daemon: then nothing is missing. Where an extension of Pi's registers with Pi that it makes the calls to a
+  provider itself, the daemon calls that provider for no session of that Pi either, and neither does it for a Pi that
+  was started with `--no-extensions`. Eidnara cannot see a plugin of OpenCode's, or an extension of Pi's without such a
   registration, that makes the calls in a way of its own, a client library (`npm`) in OpenCode's configuration that passes over the address beside
   it, an `endpoint_url` or `use_fips_endpoint` in the AWS config file, or a gateway that only your network knows.
 - The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
@@ -1353,18 +1353,19 @@ is another one. If the file has a `memory` already, put
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued and is read. Any other change of your file counts the same way: what
-was typed before the last change of the settings file is not read into memory later. OpenCode's terminal or Pi tells you
-once that Eidnara reads again, also where that was not your doing: without a file of your own it is on, and an
-`eidnara.jsonc` counts alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk
-that hangs, costs nothing: what you said is offered again. If you set the clock back, what you say until it has caught
-up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in
-your own file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in
-`memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once
-then, also in a session that is open. A harness that you start with `"enabled": false` counts the same way: once you
-take the line out, Eidnara reads from that change of your file on, and nothing that was said before it. So to keep an
-evening out of memory, turn capture, memory or Eidnara off in your own file, and turn it on again by changing that file,
-not by removing it. Capture turned off in a project's file alone does not do it.
+it in by then; what it had taken in stays queued and is read. OpenCode's terminal or Pi tells you once that Eidnara
+reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
+alone where an `eidnara.json` beside it turns it off. Any other change of your file counts the same way: what was typed
+before the last change of the settings file is not read into memory later. A file that does not answer, as on a disk
+that hangs, costs nothing: what you said is offered again, and is read unless you changed the file after that. If you
+set the clock back, what you say until it has caught up can be passed over too. `memory.enabled`, `memory.auto_promote`
+and, in a session that is open, `"enabled": false` in your own file count the same way, and a file of your own that
+Eidnara cannot read, or that holds a key at its top, in `memory` or in `history_summarizer` which it does not know,
+counts as off here. OpenCode's terminal and Pi say so once then, also in a session that is open. A harness that you
+start with `"enabled": false` counts the same way: once you take the line out, Eidnara reads from that change of your
+file on, and nothing that was said before it. So to keep an evening out of memory, turn capture, memory or Eidnara off
+in your own file, and turn it on again by changing that file, not by removing it. Capture turned off in a project's file
+alone does not do it.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
