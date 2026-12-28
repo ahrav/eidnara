@@ -1301,6 +1301,7 @@ impl MemoryStore {
     /// holds a plan changes nothing. Any other failure counts nothing against it.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
+    /// Returns whether this call abandoned the source.
     pub fn fail_memory_capture(
         &self,
         row: CaptureRow<'_>,
@@ -1308,7 +1309,7 @@ impl MemoryStore {
         retry_at_ms: i64,
         model_failure: bool,
         now_ms: i64,
-    ) -> Result<(), MemoryStoreError> {
+    ) -> Result<bool, MemoryStoreError> {
         valid_error_code(code)?;
         let is_given_up = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
@@ -1329,7 +1330,7 @@ impl MemoryStore {
         if is_given_up {
             self.settle_given_up_capture(row);
         }
-        Ok(())
+        Ok(is_given_up)
     }
 
     /// Whether the last extraction of a source that awaits another one ended with no answer.
@@ -2602,10 +2603,17 @@ mod tests {
                 store.begin_memory_capture_attempt(row, 0).unwrap(),
                 "attempt {attempt} must still be dispatchable"
             );
-            store
+            let is_given_up = store
                 .fail_memory_capture(row, "extraction_failed", 0, true, 50)
                 .unwrap();
+            assert_eq!(is_given_up, attempt == 8, "attempt {attempt}");
         }
+        assert!(
+            !store
+                .fail_memory_capture(row, "extraction_failed", 0, true, 50)
+                .unwrap(),
+            "an abandoned source is not abandoned again"
+        );
         assert!(
             store
                 .pending_memory_captures("/project", "pi", 100)

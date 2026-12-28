@@ -24,6 +24,10 @@ pub struct ProjectBinding {
     /// path bytes so two roots that differ only in bytes a lossy string would
     /// fold together stay distinct.
     root: PathBuf,
+    /// The project of the directory that `root` named at the bind, where that directory was gone by then and `root` is
+    /// a spelling through a link above it: a session's lineage and captured sources are under the directory's own name.
+    /// `None` where `root` is itself a link, which can stand in the place of a directory of its own.
+    pub(crate) named: Option<Box<ProjectBinding>>,
     /// `sha256(root)`: the scope term's exact value, and the handle the scope
     /// id and the per-project operation-key prefix are built from. A path can
     /// match a secret detector and be stored as a placeholder, which would
@@ -39,7 +43,9 @@ impl ProjectBinding {
         let root = canonical_root(root);
         let digest = format!("{:x}", Sha256::digest(identity_bytes(&root)));
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
+        let named = memory_store::lineage_root(&root);
         Self {
+            named: (named != root).then(|| Box::new(Self::new(&named))),
             root,
             digest,
             scope,

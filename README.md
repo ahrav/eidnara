@@ -1197,9 +1197,10 @@ rejected the erased one.
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
 settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
-either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. A link whose target is missing, at
-the file or at a directory above it, is refused as well and not taken for no file: an opt-out can be behind it, on a
-disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
+either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. A project's `.eidnara` directory can
+itself be a symbolic link and is followed; a link in the place of the file inside it is still refused. A link whose
+target is missing, at the file or at a directory above it, is refused as well and not taken for no file: an opt-out can
+be behind it, on a disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
 `history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
