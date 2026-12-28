@@ -4,7 +4,8 @@
 //! the verifier, the named-file recorder and the block-order marks, since such a row would occupy the writer's id
 //! for good; these tests hold it to the same for the ids the route itself derives, and to one answer for every
 //! reserved id, held or not. The caller here is a client on a
-//! plugin's route that names its own object id, which the product's plugins and the seeding function never do.
+//! plugin's route, and in the test of every reserved prefix also on a route of the harness `cli`, that names its own
+//! object id, which the product's plugins and the seeding function never do.
 
 use std::path::Path;
 
@@ -16,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{
     ALPHA_ROOT, BETA_ROOT, BETA_SCOPE, Daemon, bind_request, insert_decision, memory_off, put,
-    read_request, request_json, route_identity, scope_of, seeded,
+    request_json, route_identity, scope_of, seeded,
 };
 
 /// The id of the scope of the rows that `p-1` alone reads in `ws-beta`: [`BETA_SCOPE`], and `principal:` with
@@ -85,10 +86,9 @@ async fn a_row_of_another_route_under_a_workspaces_scope_id_does_not_stop_its_fi
         kind: TargetKind::ToolProvider,
     };
     let route = daemon.client.open_route(target, identity).await.unwrap();
-    let mut request = read_request(beta, "reader", "explicit_search", None);
-    request["object_ids"] = json!([own.object_id]);
-    let read = request_json(&daemon.client, route, request).await;
-    assert_eq!(read["rows"][0]["scope_id"], BETA_OWN_SCOPE, "{read}");
+    let served = daemon.served(route, beta, "reader").await;
+    let own = (own.object_id, BETA_OWN_SCOPE.to_owned());
+    assert!(served.contains(&own), "{served:?}");
 }
 
 /// The answer to a row under a scope's id does not tell a workspace that has written from one that has not.
@@ -147,6 +147,19 @@ const RESERVED: [&str; 16] = [
     "memory-classification:",
 ];
 
+/// The wire document's list of the reserved prefixes is the one that the test below holds the daemon to, in the
+/// document's order.
+#[test]
+fn the_wire_documents_list_of_reserved_prefixes_is_the_one_held_here() {
+    let document = include_str!("../../../../docs/host-wire-protocol.md");
+    let (_, list) = document
+        .split_once("The reserved id prefixes for these checks are")
+        .expect("the sentence stands in the document");
+    let (list, _) = list.split_once('.').expect("the sentence ends");
+    let listed: Vec<&str> = list.split('`').skip(1).step_by(2).collect();
+    assert_eq!(listed, RESERVED);
+}
+
 fn successor(replaced: &str, object_id: &str, decision_id: &str) -> Value {
     let extra = json!({"decision_id": decision_id, "source_revision": 2});
     let mut operation = insert_decision(object_id, "a successor", extra);
@@ -175,7 +188,7 @@ fn refused(reason: &str) -> Value {
 /// Each commit that names a reserved id for a row of its own, and an artifact ingest that does, answers
 /// `invalid_input` whether a row holds the id as its object id or none does, and writes nothing. A commit answers so
 /// through a plugin's route and through one of the harness `cli`, which the seeding function binds, for a row alone
-/// and for one behind a row that names no reserved id. The held rows are laid
+/// and for one between two rows that name no reserved id. The held rows are laid
 /// in the store ahead of the daemon's start, as a build that took them left them; the control is one more beside them,
 /// under an id that is not reserved, which the daemon knows as held. Each commit is sent under a key that the caller's
 /// first write has used, so the answer comes ahead of the receipt's look-up.
@@ -251,7 +264,7 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
             for (which, through) in [("a plugin's route", route), ("a cli route", seeding)] {
                 for operations in [
                     vec![operation.clone()],
-                    vec![ahead.clone(), operation.clone()],
+                    vec![ahead.clone(), operation.clone(), ahead.clone()],
                 ] {
                     let count = operations.len();
                     let answer = daemon
