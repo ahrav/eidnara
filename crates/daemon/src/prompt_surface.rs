@@ -400,6 +400,13 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
 mod tests {
     use super::*;
 
+    const BUILT_IN_GUIDANCE: [&str; 4] = [
+        GUIDANCE_FULL_PRIMARY,
+        GUIDANCE_FULL_NO_REDUCE,
+        GUIDANCE_LIGHT_PRIMARY_TEXT,
+        GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+    ];
+
     /// The hand-written decode accepts exactly what the derive accepted: a variant name as a
     /// string or as the only key of an object whose value is `null`.
     #[test]
@@ -493,12 +500,7 @@ mod tests {
         assert!(!memory_schema.to_string().contains("Claim"));
         assert!(!memory_properties.contains_key("mutationToken"));
 
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             assert!(guidance.contains("`objectId`/`objectIds`"));
             assert!(guidance.contains("`mem_<32hex>`"));
             assert!(
@@ -516,6 +518,28 @@ mod tests {
         }
     }
 
+    /// The guidance files' half: the plugins register the description, and the test of this name in
+    /// `tool-registry.test.ts` holds it. The daemon's own manifest text of the tool stays as it was
+    /// at the starting head, whole: there the answer alone says what serves a write.
+    #[test]
+    fn the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for() {
+        for guidance in BUILT_IN_GUIDANCE {
+            assert!(
+                guidance.lines().any(|line| line
+                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
+                "{guidance}"
+            );
+            assert!(
+                !guidance.contains("every new session starts with them"),
+                "{guidance}"
+            );
+        }
+        assert_eq!(
+            eidnara_memory_description(),
+            "Read and maintain durable project memories. Memories are addressed by object id (mem_<32hex>) taken from tool results; never use local row IDs. Create standalone facts, revise changed memories, archive them, and merge duplicates through the host commit path; revise and merge supersede their targets with one new object and return its id, and no token is passed."
+        );
+    }
+
     /// Every guidance asset names the marker shapes the renderer emits, in the grammar its one
     /// formatter writes, with the precedence sentence, and forbids reproducing them. The
     /// placeholder is `name` because `key = value` is text the secret scanner flags.
@@ -529,12 +553,7 @@ mod tests {
             shape("value", MarkerForm::Entry),
             shape("", MarkerForm::Entry),
         ]);
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             let paragraph = guidance
                 .lines()
                 .find(|line| line.contains(&shape("value", MarkerForm::Splice)))
@@ -564,12 +583,7 @@ mod tests {
     #[test]
     fn no_guidance_holds_text_the_secret_scanner_flags() {
         let redactor = context_core::redaction::Redactor::new().unwrap();
-        for guidance in [
-            GUIDANCE_FULL_PRIMARY,
-            GUIDANCE_FULL_NO_REDUCE,
-            GUIDANCE_LIGHT_PRIMARY_TEXT,
-            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
-        ] {
+        for guidance in BUILT_IN_GUIDANCE {
             assert_eq!(redactor.redact(guidance).unwrap().detections, []);
         }
     }

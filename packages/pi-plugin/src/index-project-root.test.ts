@@ -154,7 +154,7 @@ describe("Pi names a settings file below the checkout root that it does not read
     afterEach(() => shutdown());
 
     /** The runtime of a process started in `directory`, with a summarizer chain in the user tier where `folds`. */
-    async function runtimeIn(directory: string, folds: boolean, torn = false) {
+    async function runtimeIn(directory: string, folds: boolean, written = (text: string) => text) {
         isolateXdgEnv();
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         __test.clearPiEidnaraActive();
@@ -162,7 +162,7 @@ describe("Pi names a settings file below the checkout root that it does not read
         mkdirSync(settings, { recursive: true });
         const user = folds ? { history_summarizer: { model: "anthropic/claude-haiku-4-5" } } : {};
         const text = JSON.stringify(user);
-        writeFileSync(join(settings, "eidnara.jsonc"), torn ? text.slice(0, -1) : text);
+        writeFileSync(join(settings, "eidnara.jsonc"), written(text));
         process.chdir(directory);
         const registrations = createCountingPi();
         const shown: Array<{ text: string }> = [];
@@ -195,8 +195,9 @@ describe("Pi names a settings file below the checkout root that it does not read
         };
         const fireIn = (event: string, cwd: string) =>
             fire(event, { ...fakeContext("ses-unread", cwd), hasUI: true, ui });
-        return { start, statusText, fireIn };
+        return { start, statusText, fireIn, userFile: join(settings, "eidnara.jsonc") };
     }
+    const cutShort = (text: string) => text.slice(0, -1);
     const unread = (file: string, rootFile: string) =>
         `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`;
 
@@ -244,19 +245,39 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, folds ? undefined : text]]);
     });
 
-    it("the footer and the status name a refused settings file, and no model to choose", async () => {
+    // Nobody wrote `memory.enabled = false` there, so neither says so. Pi keeps the status's answer, which holds no directory.
+    it("the footer and the status say that memory is off since the user's file cannot be read, and name no model to choose", async () => {
         const { root } = checkoutWithProjectConfig();
-        const { start, statusText } = await runtimeIn(root, true, true);
+        const { start, statusText, userFile } = await runtimeIn(root, true, cutShort);
+        const off = (file: string) =>
+            `Memory is off (Eidnara cannot read your own file ${file}; \`eidnara doctor\` says why), and nothing you say in this session is stored as a memory while it is off.`;
+        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, off(userFile)]]);
+        const status = (await statusText(root)).join("\n");
+        expect(status).toContain(`**Memory:** ${off("eidnara.jsonc")}`);
+        expect(status).not.toContain(MEMORY_EXTRACTION_WAITS_STATUS);
+    });
+
+    // Such a file still gives an object, so memory stays on. With no summarizer model that counts, rejects a footer or a
+    // status that asks for one, or says nothing.
+    it.each([
+        ["history_summarizer", true, { model: 5 }],
+        ["compaction", false, { enabled: "yes" }],
+    ])("the footer and the status name a settings file that is refused for its %s alone, and no model to choose", async (block, folds, value) => {
+        const { root } = checkoutWithProjectConfig();
+        const refused = (text: string) => JSON.stringify({ ...JSON.parse(text), [block]: value });
+        const { start, statusText } = await runtimeIn(root, folds, refused);
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, SETTINGS_REFUSED_STATUS]]);
-        expect(await statusText(root)).toContain(`**Memory:** ${SETTINGS_REFUSED_NOTICE}`);
+        const status = (await statusText(root)).join("\n");
+        expect(status).toContain(`**Memory:** ${SETTINGS_REFUSED_NOTICE}`);
+        expect(status).not.toContain("Memory is off");
     });
 
     it("where memory is off by a file and another file is refused, the footer and the status say that it is off", async () => {
         const { root, configPath } = checkoutWithProjectConfig();
         writeFileSync(configPath, JSON.stringify({ memory: { enabled: false } }));
-        const { start, statusText } = await runtimeIn(root, true, true);
+        const { start, statusText } = await runtimeIn(root, true, cutShort);
         const off = expect.stringContaining(
-            "Memory is off (memory.enabled = false in the project's file",
+            "`eidnara doctor` says why, and memory.enabled = false in the project's file",
         );
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, off]]);
         const status = (await statusText(root)).join("\n");

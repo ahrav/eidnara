@@ -142,7 +142,7 @@ impl DaemonHost {
     ) -> Self {
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), config);
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         if kernel {
             handler
                 .kernel

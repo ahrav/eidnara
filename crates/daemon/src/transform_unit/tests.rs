@@ -24,20 +24,20 @@ fn spent_meter_cannot_reenter_admitted_body() {
     assert_pool_released(&pool);
 }
 
-async fn watchdog<T>(future: impl Future<Output = T>) -> T {
+pub(super) async fn watchdog<T>(future: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), future)
         .await
         .expect("test operation must finish before the watchdog")
 }
 
-struct BlockingGate {
+pub(super) struct BlockingGate {
     entered: oneshot::Receiver<()>,
     // Dropping the sender also releases blocking_recv during assertion unwinding.
     _release: oneshot::Sender<()>,
 }
 
 impl BlockingGate {
-    fn new() -> (Self, Box<dyn FnOnce() + Send>) {
+    pub(super) fn new() -> (Self, Box<dyn FnOnce() + Send>) {
         let (entered_tx, entered) = oneshot::channel();
         let (release, released) = oneshot::channel();
         let hook = Box::new(move || {
@@ -53,7 +53,7 @@ impl BlockingGate {
         )
     }
 
-    async fn wait_entered(&mut self) {
+    pub(super) async fn wait_entered(&mut self) {
         watchdog(&mut self.entered)
             .await
             .expect("blocking worker must reach the gate");

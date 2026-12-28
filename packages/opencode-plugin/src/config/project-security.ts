@@ -1,5 +1,6 @@
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
 import { KEYS_WITHOUT_EFFECT } from "./keys-without-effect";
+import type { LoadOutcome } from "./load-outcome";
 import {
     type ConfigKeySource,
     DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
@@ -631,9 +632,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 }
 
 const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote", "auto_capture"] as const;
+type MemorySwitch = (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] | "auto_search.enabled";
 
 export const PROJECT_TIER_IGNORED =
-    "Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+    "Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
 
 /**
  * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
@@ -707,33 +709,83 @@ export function constrainProjectTextCompression(args: {
 export interface MemoryOptOutTier {
     tier: "user" | "project";
     raw: Record<string, unknown>;
+    /** The tier's file, for the warnings that name it. A parse on the way to a load leaves it out, and the load warns. */
     path?: string;
-}
-
-/** A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. */
-export type MemoryOffSource = Readonly<{ tier: MemoryOptOutTier["tier"]; shownPath: string }>;
-
-function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: keyof EidnaraConfig["memory"]) {
-    return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
+    /** Whether the file is there and gave no object. */
+    unread?: boolean;
+    /** The file that gave no object, where `path` is that of the `eidnara.json` beside it, whose values `raw` holds. */
+    unreadPath?: string;
 }
 
 /**
- * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them; `undefined` where it can name
- * no file, which says nothing of whether memory is on. It reads the raw tiers, since the merged value names no file.
+ * A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. An `unread`
+ * one gave no object, so it is no `false` that anybody wrote.
  */
-export function memoryOffSources(tiers: readonly MemoryOptOutTier[]) {
-    const sources = tiersTurningOff(tiers, "enabled").flatMap(({ tier, path }) =>
-        path === undefined ? [] : [{ tier, shownPath: shownFilePath(path) }],
-    );
+export type MemoryOffSource = Readonly<{
+    tier: MemoryOptOutTier["tier"];
+    shownPath: string;
+    unread?: true;
+}>;
+
+/**
+ * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them, and those that gave no object;
+ * `undefined` where it can name no file, which says nothing of whether memory is on. It reads the raw tiers, since the
+ * merged value names no file.
+ */
+export function memoryOffSources(
+    tiers: readonly MemoryOptOutTier[],
+): MemoryOffSource[] | undefined {
+    const sources = tiers.flatMap(({ tier, raw, path, unread, unreadPath }): MemoryOffSource[] => {
+        // An `eidnara.json` beside an unread file counts for nothing once that one can be read.
+        const named = unread ? (unreadPath ?? path) : path;
+        if (named === undefined) return [];
+        const shownPath = shownFilePath(named);
+        if (unread) return [{ tier, shownPath, unread }];
+        return memorySwitchIn(raw, "enabled") === false ? [{ tier, shownPath }] : [];
+    });
     return sources.length > 0 ? sources : undefined;
 }
 
 /**
- * `config` takes a literal `false` for a switch of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` from any of
- * `tiers` when its own value differs, with one warning per restored switch that names every tier
- * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
- * that replaced the value the tier set. The user tier's literal `false` of `enabled`, which no
- * project may set, is kept the same way.
+ * The tier as its file was read, so it is taken ahead of the sanitizers, which delete from `config` and from its `memory`
+ * and no deeper.
+ */
+export function memoryOptOutTier(
+    tier: MemoryOptOutTier["tier"],
+    loaded: { path: string; unreadPath?: string; config: Record<string, unknown> },
+    outcome: LoadOutcome,
+): MemoryOptOutTier {
+    const { path, unreadPath, config } = loaded;
+    const unread = outcome === "project-file-parse-error" || outcome === "project-file-io-error";
+    const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
+    return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
+}
+
+/**
+ * What a tier says of the switch `memory.<key>`, or `undefined` where it leaves the switch out. `misread` stands for a
+ * value that is no boolean and for a block on the way that is no object. It counts as `false`, as in the daemon
+ * (`switch_at` in `crates/daemon/src/config.rs`).
+ */
+export function memorySwitchIn(
+    raw: Record<string, unknown>,
+    key: MemorySwitch,
+): boolean | "misread" | undefined {
+    let value: unknown = raw;
+    for (const name of ["memory", ...key.split(".")]) {
+        if (!isPlainObject(value)) return "misread";
+        value = value[name];
+        if (value === undefined) return undefined;
+    }
+    return typeof value === "boolean" ? value : "misread";
+}
+
+/**
+ * `config` takes each tier's no to a memory switch: its `false`, a form that `memorySwitchIn` cannot read, and a file
+ * that gives no object, which is a no to all of them. A no to one of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` holds from
+ * either tier; of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides,
+ * also over what a schema recovery made of it. So `tiers` stand in the order of the merge, the user's first.
+ * One warning for each `false` that a schema recovery had replaced names the tiers it counts from, one for each wrong form
+ * names the key and the file, and one for each file that gives no object names the file. The user tier's literal `false` of `enabled`, which no project may set, is kept as well.
  */
 export function keepMemorySwitchOptOuts(
     config: Pick<EidnaraConfig, "enabled" | "memory">,
@@ -744,17 +796,47 @@ export function keepMemorySwitchOptOuts(
         config.enabled = false;
         warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
     }
-    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
-        if (config.memory[leaf] === false) continue;
-        const sources = tiersTurningOff(tiers, leaf).map(({ tier }) => tier);
-        if (sources.length === 0) continue;
-        config.memory[leaf] = false;
-        const holders =
-            sources.length === 1
-                ? `the ${sources[0]} config sets`
-                : `the ${sources.join(" and ")} configs set`;
-        warnings.push(`Config recovery kept memory.${leaf} false because ${holders} it to false.`);
-    }
+    const settle = (key: MemorySwitch, value = true, { lastDecides = false } = {}): boolean => {
+        // What stands beside an unread file is not told of as its own.
+        const said = tiers
+            .map((tier) => ({
+                ...tier,
+                says: tier.unread ? ("unread" as const) : memorySwitchIn(tier.raw, key),
+            }))
+            .filter(({ says }) => says !== undefined);
+        for (const { tier, raw, path, says } of said) {
+            // A `memory` that is no object is told of once.
+            const isTold = key === "enabled" || isPlainObject(raw.memory);
+            if (says === "misread" && path !== undefined && isTold)
+                warnings.push(
+                    `${shownFilePath(path)}: memory.${key} is no boolean, so the ${tier} config counts as setting it to false.`,
+                );
+        }
+        const noes = (lastDecides ? said.slice(-1) : said).filter(({ says }) => says !== true);
+        const sources = noes.filter(({ says }) => says === false).map(({ tier }) => tier);
+        if (value && sources.length > 0) {
+            const holders =
+                sources.length === 1
+                    ? `the ${sources[0]} config sets`
+                    : `the ${sources.join(" and ")} configs set`;
+            warnings.push(
+                `Config recovery kept memory.${key} false because ${holders} it to false.`,
+            );
+        }
+        return (value || (lastDecides && said.length > 0)) && noes.length === 0;
+    };
+    const { memory } = config;
+    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)
+        memory[leaf] = settle(leaf, memory[leaf]);
+    // The schema gives one `auto_search` object to every load that names none, so it is replaced and not written to.
+    const enabled = settle("auto_search.enabled", memory.auto_search.enabled, {
+        lastDecides: true,
+    });
+    memory.auto_search = { ...memory.auto_search, enabled };
+    for (const { path, unreadPath } of tiers.filter(({ unread }) => unread))
+        warnings.push(
+            `${shownFilePath(unreadPath ?? path ?? "")} gives no JSON object and may turn memory off, so memory is off.`,
+        );
     return warnings;
 }
 
@@ -769,8 +851,8 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  * What a tier keeps where the read of its `eidnara.jsonc` fails, of the `eidnara.json` that stands beside it: each
  * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
  * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
- * the user's file sets up in any way stays off. The daemon keeps the `false` of `memory.enabled` and then promotes nothing either (`read_discovered` in
- * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole, and the loader's check of the keys refuses
+ * the user's file sets up in any way stays off. The switches that `keepMemorySwitchOptOuts` settles are all off
+ * for the file that cannot be read, whatever this one says. A file with an unknown key comes back whole, and the loader's check of the keys refuses
  * it. The tier's path is then that of the `eidnara.json`, so that a text on a value names the file that holds it.
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {
@@ -786,7 +868,6 @@ export function optOutsBeside(beside: TierText | null): Partial<TierText> {
     const kept = (key: string, value: unknown) =>
         value === false || isBlock(key, value) ? value : undefined;
     const off = JSON.parse(JSON.stringify({ enabled, memory }), kept) ?? {};
-    if (off.memory?.enabled === false) off.memory.auto_promote = false;
     // Tokens are replaced in the user's tier alone.
     for (const key of ["context_researcher", "pi", "system_prompt_injection"])
         if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];

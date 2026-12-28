@@ -371,11 +371,16 @@ export function memoryOffNotice(config: KernelClientConfig): string | undefined 
 
 /** `memoryOffNotice` for a text that Pi's session or the log keeps: each file by its name, with no directory. */
 export function storedMemoryOffNotice(config: KernelClientConfig): string | undefined {
-    const memoryOffSources = config.memoryOffSources?.map(({ tier, shownPath }) => ({
-        tier,
-        shownPath: basename(shownPath),
+    const memoryOffSources = config.memoryOffSources?.map((source) => ({
+        ...source,
+        shownPath: basename(source.shownPath),
     }));
     return memoryOffNotice({ ...config, memoryOffSources });
+}
+
+/** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
+export function isMemoryOffUnread(config: KernelClientConfig): boolean {
+    return config.memoryOffSources?.some(({ unread }) => unread) === true;
 }
 
 /**
@@ -1514,7 +1519,7 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
 /** Whether `error` refuses a session whose earlier sources the store keeps for another project.
  * Every later checkpoint of that session meets the same answer while the store keeps them. */
 export function refusesForeignSession(error: unknown): boolean {
-    return error instanceof Error && "code" in error && error.code === "project_mismatch";
+    return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
 /** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
