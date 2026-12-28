@@ -20,7 +20,7 @@
 //! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
-//! its class, the unit that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
+//! its class, the unit or ticket that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
 //! report instead that they did not run there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's

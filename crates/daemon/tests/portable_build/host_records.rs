@@ -13,7 +13,7 @@ use sha2::Digest as _;
 use super::Build;
 use super::data_files::scan;
 use super::data_root::contents;
-use super::gateway_process::{GatewayProcess, bind, find, handle_of};
+use super::gateway_process::{GatewayProcess, bind, find, handle_of, private_dir};
 
 /// The text in the candidate's key and field, and the text in a memory, which the store keeps.
 const MARKER: &str = "heliotrope";
@@ -70,16 +70,17 @@ fn seeded(
 }
 
 /// A marker in a candidate's key and field comes back in the answer of a Find of the candidates alone and of one of both
-/// sources, and once the gateway and the daemon are stopped it stands in no line of the gateway's standard error, and
-/// the scan finds neither it nor a digest of it or of a key or field that held it under the data root, nor does it from a
-/// second candidate that is no result, nor from the candidates of a Find whose budget ended before they were ranked. The
-/// control is the same scan for a marker in a seeded memory, which finds the memory's words and its artifact's digest.
+/// sources. Once the daemon is stopped, the scan finds neither it nor a digest of it, or of a key or field that held it,
+/// under the data root, nor in the gateway's standard error behind its end, nor does it from a second
+/// candidate that is no result, nor from the candidates of a Find whose budget ended before they were ranked. The control
+/// is the same scan for a marker in a seeded memory, which finds the memory's words and its artifact's digest.
 ///
-/// The scan does not see a truncated or keyed digest, the terms of an index, a vector or base64. So the last two Finds are
-/// sent behind the daemon's stop, where the gateway is the one process left that can write under the data root, and no
-/// byte of a file there differs behind them; the stop itself changes a file, which is the control that the comparison
-/// sees a write. A gateway that logs a candidate, keeps it or an index of it in a file or hands it to the daemon to store
-/// fails, and so does one that logs or keeps only the candidates it left unranked.
+/// The scan does not see every form of a text, as its own page says: a keyed digest or the terms of an index pass it. So
+/// the last two Finds are sent behind the daemon's stop, where the gateway is the one process left that can write under
+/// the data root, and no byte of a file there differs behind them and behind the gateway's end; the stop itself changes a
+/// file, which is the control that the comparison sees a write. A gateway that logs a candidate fails, and so does one
+/// that keeps one in a file, hands it to the daemon to store, or writes an index of it behind the stop; an index that an
+/// earlier Find left there, unchanged since, is not seen.
 #[test]
 fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     let build = Build::new();
@@ -98,7 +99,7 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
         let mut request = find(id, &handle, "harbor lantern");
         request["find"]["sources"] = sources;
         request["find"]["candidates"] = json!([{"source": "host_records", "key": key, "revision": 3,
-            "fields": [format!("harbor lantern {MARKER}")]},
+            "fields": [format!("harbor lantern {MARKER}"), format!("{MARKER} by the pier")]},
             {"source": "host_records", "key": format!("{MARKER}-unmatched"), "revision": 1, "fields": [MARKER]}]);
         request
     };
@@ -142,8 +143,18 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     };
     let changed = [lacking(&behind, &stopped), lacking(&stopped, &behind)];
     assert_eq!(changed, [Vec::<String>::new(), Vec::new()]);
+    let sent = [asks("", json!([])), spent];
+    let sent =
+        (sent.iter()).flat_map(|sent| sent["find"]["candidates"].as_array().expect("candidates"));
+    let texts = sent.flat_map(|sent| [&sent["fields"][0], &sent["fields"][1], &sent["key"]]);
+    let texts: Vec<&str> = texts.filter_map(Value::as_str).collect();
+    assert_eq!(scan(&root, MARKER, &texts), Vec::<String>::new());
     let (status, left, log) = gateway.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
+    assert!(
+        contents(&root) == stopped,
+        "the gateway's end changed a file"
+    );
 
     let logged: Vec<Value> = (log.lines())
         .map(|line| serde_json::from_str(line).expect("a JSON line"))
@@ -160,15 +171,11 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
             &Value::Null
         ]
     );
-    assert!(!log.contains(MARKER), "{log}");
     let kept = scan(&root, KEPT, &[&summary]);
     assert!(stored.iter().all(|place| kept.contains(place)), "{kept:?}");
-    let sent = [asks("", json!([])), spent];
-    let sent =
-        (sent.iter()).flat_map(|sent| sent["find"]["candidates"].as_array().expect("candidates"));
-    let texts = sent.flat_map(|candidate| [&candidate["key"], &candidate["fields"][0]]);
-    let texts: Vec<&str> = texts.map(|text| text.as_str().expect("a text")).collect();
-    assert_eq!(scan(&root, MARKER, &texts), Vec::<String>::new());
+    let logged = private_dir();
+    std::fs::write(logged.path().join("log"), log).expect("the log");
+    assert_eq!(scan(logged.path(), MARKER, &texts), Vec::<String>::new());
 }
 
 /// One made-up text is a candidate's field in a first run of a build's daemon and a seeded memory in a second one, each

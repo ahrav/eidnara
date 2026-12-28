@@ -19,18 +19,20 @@ const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 /// Each place under `root` that holds `value` or the digest of it or of one of `texts`, the whole texts that it was sent
 /// in, as one line: the entry's path below the root, where in it, and the needle's form. The form is `value`, or
 /// `hex digest` or `raw digest` for the lowercase hex or the 32 bytes of a SHA-256. Where in it is
-/// - `name`, the name of a file or directory, also where the needle begins in the name of the directory around it, as the
-///   digest of an artifact does;
+/// - `name`, the name of a file or directory; an artifact's digest is one name with its directory's, which holds the first
+///   two of its digits;
 /// - `bytes`, the bytes of a file;
 /// - `cell <table>.<column>`, a cell of the SQLite store that a file is;
 /// - `inflated cell <table>.<column>`, what such a cell inflates to as raw DEFLATE.
 ///
 /// A daemon may run meanwhile, as [`files_holding`] says. Nothing is written below `root`: a store is opened read-only on
-/// a copy, in the temporary directory, of its bytes and its log's, since SQLite makes the log's index beside a store.
+/// a copy of its bytes, its log's and its journal's in the temporary directory, which has to stand outside `root`, since
+/// SQLite makes the log's index beside a store. A store that cannot be read there fails the scan.
 ///
 /// The scan does not see a truncated or keyed digest, one in capitals, the terms of an index, a vector, the base64 of the
 /// wire, a value that an escape breaks, or a compressed form other than a cell of raw DEFLATE. Of a deleted or replaced
-/// row it sees what stands whole in the file's or the log's bytes, and no deflated text or text split across pages.
+/// row it sees what stands whole in the file's or the log's bytes, and no deflated text or text split across pages. It does
+/// not see a value that two names spell together, and two names that are not UTF-8 can read as one place.
 pub fn scan(root: &Path, value: &str, texts: &[&str]) -> Vec<String> {
     let mut needles = vec![("value", value.as_bytes().to_vec())];
     for text in [value].iter().chain(texts) {
@@ -57,7 +59,7 @@ pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
 /// [`holding`], with the files' bytes as `read` reads them. A daemon may exchange or write a file meanwhile, so the files
 /// are read again where one or a directory was gone, or where they are not as listed ahead of the read, and the third
 /// such read fails; any other failure to read fails. A change that leaves a file its length and the time of its last
-/// write is not seen.
+/// write is seen in a store alone, whose own file is read twice.
 pub fn files_holding(
     root: &Path,
     needles: &[&str],
@@ -87,17 +89,21 @@ fn search(
         let mut names = below.iter().rev().map(OsStr::as_encoded_bytes);
         let name = names.next().expect("a name");
         let directory = names.next().unwrap_or_default();
-        // What ends in the directory's name is that directory's own place.
-        for hit in matcher.find_overlapping_iter(&[directory, name].concat()) {
-            if hit.end() > directory.len() {
+        let is_hex = |name: &[u8]| name.iter().all(|byte| b"0123456789abcdef".contains(byte));
+        let is_artifact =
+            (directory.len(), name.len()) == (2, 62) && is_hex(directory) && is_hex(name);
+        let ahead = if is_artifact { directory } else { b"" };
+        // A needle stands in the name, or is the whole digest that the two names are.
+        for hit in matcher.find_overlapping_iter(&[ahead, name].concat()) {
+            if hit.start() >= ahead.len() || hit.len() == 64 {
                 found.push((hit.pattern().as_usize(), file.clone(), "name".to_owned()));
             }
         }
         let Some(bytes) = bytes else { continue };
-        let whole = needles_in(matcher, bytes);
+        let whole = needles_in(matcher, bytes).into_iter();
         found.extend(whole.map(|needle| (needle, file.clone(), "bytes".to_owned())));
         if bytes.starts_with(SQLITE_HEADER) {
-            let hits = copied(path, &entries).and_then(|(store, _copy)| cells(&store, matcher));
+            let hits = copied(path, &entries).and_then(|(_copy, store)| cells(&store, matcher));
             let hits = hits.unwrap_or_else(|error| panic!("the store {file}: {error}"));
             found.extend((hits.into_iter()).map(|hit| (hit.needle, file.clone(), hit.at)));
         }
@@ -105,9 +111,10 @@ fn search(
     found
 }
 
-fn needles_in(matcher: &AhoCorasick, bytes: &[u8]) -> impl Iterator<Item = usize> {
+/// The needles that stand in `bytes`, each once.
+fn needles_in(matcher: &AhoCorasick, bytes: &[u8]) -> BTreeSet<usize> {
     let hits = matcher.find_overlapping_iter(bytes);
-    hits.map(|hit| hit.pattern().as_usize())
+    hits.map(|hit| hit.pattern().as_usize()).collect()
 }
 
 /// The entries below `root`, a regular file with its bytes, as they stood at one time by [`listing`].
@@ -127,7 +134,14 @@ fn contents(
             };
             contents.insert(file.clone(), bytes);
         }
-        if listing(root)? == files {
+        // Equal bytes ahead of the log's read and behind it: no checkpoint moved a row from the log meanwhile.
+        let stands = |(file, bytes): (&PathBuf, &Option<Vec<u8>>)| match bytes {
+            Some(bytes) if bytes.starts_with(SQLITE_HEADER) => {
+                read(file).is_ok_and(|again| again == *bytes)
+            }
+            _ => true,
+        };
+        if contents.iter().all(stands) && listing(root)? == files {
             Ok(contents)
         } else {
             Err(root.to_path_buf())
@@ -174,12 +188,12 @@ pub fn listing(directory: &Path) -> Result<BTreeMap<PathBuf, Option<(u64, System
     Ok(files)
 }
 
-/// A read-only connection to a copy of the store at `path` and the directory of the copy. A journal that a write left
+/// The directory of a copy of the store at `path` and a read-only connection to the copy, which is dropped first. A journal that a write left
 /// behind is copied too, so that a store with a write half done fails to open.
 fn copied(
     path: &Path,
     entries: &BTreeMap<PathBuf, Option<Vec<u8>>>,
-) -> rusqlite::Result<(Connection, tempfile::TempDir)> {
+) -> rusqlite::Result<(tempfile::TempDir, Connection)> {
     let copy = tempfile::tempdir().expect("a directory for the copy");
     for part in ["", "-wal", "-journal"] {
         let mut beside = path.as_os_str().to_owned();
@@ -189,7 +203,7 @@ fn copied(
         }
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
-    Connection::open_with_flags(copy.path().join("store"), flags).map(|store| (store, copy))
+    Connection::open_with_flags(copy.path().join("store"), flags).map(|store| (copy, store))
 }
 
 fn tables(store: &Connection) -> rusqlite::Result<Vec<String>> {
@@ -205,34 +219,39 @@ struct Hit {
     at: String,
 }
 
-/// Each needle in a cell of `store`, all as of one commit. A cell that holds a number is read as text.
+/// Each needle in a cell of `store`, the cells of its schema among them. A number is read as the text SQLite casts it to.
 fn cells(store: &Connection, matcher: &AhoCorasick) -> rusqlite::Result<Vec<Hit>> {
-    let read = store.unchecked_transaction()?;
     let mut found = Vec::new();
-    for table in tables(&read)? {
-        let mut statement = read.prepare(&format!("SELECT * FROM \"{table}\""))?;
-        let columns = statement.column_names().into_iter().map(str::to_owned);
-        let columns: Vec<String> = columns.collect();
+    for table in (tables(store)?.into_iter()).chain(["sqlite_master".to_owned()]) {
+        let quoted = table.replace('"', "\"\"");
+        let mut statement = store.prepare(&format!("SELECT * FROM main.\"{quoted}\""))?;
+        let columns = statement.column_names().into_iter();
+        let columns: Vec<String> = columns.map(|name| format!("cell {table}.{name}")).collect();
         let mut rows = statement.query([])?;
         let mut row = 0;
         while let Some(values) = rows.next()? {
-            for (index, column) in columns.iter().enumerate() {
-                let cell = format!("cell {table}.{column}");
-                let forms = match values.get_ref(index)? {
-                    ValueRef::Null => vec![],
-                    ValueRef::Integer(number) => vec![("", number.to_string().into_bytes())],
-                    ValueRef::Real(number) => vec![("", number.to_string().into_bytes())],
-                    ValueRef::Text(text) => vec![("", text.to_vec())],
-                    ValueRef::Blob(blob) => {
-                        vec![("", blob.to_vec()), ("inflated ", inflated(&cell, blob))]
-                    }
-                };
-                for (kind, bytes) in forms {
-                    found.extend(needles_in(matcher, &bytes).map(|needle| Hit {
+            for (index, cell) in columns.iter().enumerate() {
+                let mut search = |kind: &str, bytes: &[u8]| {
+                    found.extend(needles_in(matcher, bytes).into_iter().map(|needle| Hit {
                         needle,
                         row: (table.clone(), row),
                         at: format!("{kind}{cell}"),
                     }));
+                };
+                match values.get_ref(index)? {
+                    ValueRef::Null => {}
+                    ValueRef::Text(text) => search("", text),
+                    ValueRef::Blob(blob) => {
+                        search("", blob);
+                        search("inflated ", &inflated(cell, blob));
+                    }
+                    ValueRef::Integer(number) => search("", number.to_string().as_bytes()),
+                    ValueRef::Real(number) => {
+                        let text = store.query_row("SELECT CAST(?1 AS TEXT)", [number], |row| {
+                            row.get::<_, String>(0)
+                        })?;
+                        search("", text.as_bytes());
+                    }
                 }
             }
             row += 1;
@@ -241,8 +260,8 @@ fn cells(store: &Connection, matcher: &AhoCorasick) -> rusqlite::Result<Vec<Hit>
     Ok(found)
 }
 
-/// What the `bytes` of `cell` inflate to as raw DEFLATE, up to where they are none: nothing for most that no writer
-/// deflated.
+/// What the `bytes` of `cell` inflate to as raw DEFLATE: nothing for most that no writer deflated, what stands ahead of the
+/// end for a stream cut short, and for a corrupt one at most what stands well ahead of the fault.
 fn inflated(cell: &str, bytes: &[u8]) -> Vec<u8> {
     let mut inflated = Vec::new();
     let bound = INFLATED_BOUND as u64;
@@ -257,13 +276,14 @@ fn inflated(cell: &str, bytes: &[u8]) -> Vec<u8> {
 /// The tables of `store` with the count of their rows that hold `needle` in a cell, plain or inflated, for each table
 /// that has one, all as of one commit of the store. A store with no table fails, since a search of it shows nothing.
 pub fn rows_holding(store: &Connection, needle: &str) -> Vec<(String, i64)> {
+    let read = (store.unchecked_transaction()).expect("one read of the store");
     assert!(
-        !tables(store).expect("the store's tables").is_empty(),
+        !tables(&read).expect("the store's tables").is_empty(),
         "the store {} holds no table",
         store.path().unwrap_or_default()
     );
     let matcher = AhoCorasick::new([needle]).expect("a matcher");
-    let hits = cells(store, &matcher).expect("the store's cells");
+    let hits = cells(&read, &matcher).expect("the store's cells");
     let rows: BTreeSet<_> = hits.into_iter().map(|hit| hit.row).collect();
     let mut counts = BTreeMap::new();
     for (table, _) in rows {

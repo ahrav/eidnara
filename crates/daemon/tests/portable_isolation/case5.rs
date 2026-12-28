@@ -261,12 +261,16 @@ async fn case5_a_revoked_membership() {
     let own = json!({"source": "host_records", "key": key, "revision": 1});
     let results = answer["results"].as_array().expect("results");
     assert!(results.len() == 2 && results.contains(&own), "{answer}");
-    ended(hers);
-    site.settled(1).await;
+    let is_note =
+        |result: &Value| result["source"] == "memory" && result["key"] == theirs.object_id;
+    assert!(results.iter().any(is_note), "{answer}");
     let stored = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
     let kept = site.scan(week, &[]);
     assert!(kept.contains(&stored), "{kept:?}");
-    assert_eq!(site.scan(value, &[&key, &field]), Vec::<String>::new());
+    let running = site.scan(value, &[&key, &field]);
+    ended(hers);
+    let behind = site.scan(value, &[&key, &field]);
+    assert_eq!([running, behind], [vec![], Vec::<String>::new()]);
     table.same(
         "5.9",
         "a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's \
