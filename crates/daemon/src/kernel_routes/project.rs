@@ -178,10 +178,14 @@ impl ProjectBinding {
     }
 }
 
+/// What precedes a project's digest in the id of its scope, and of the scope
+/// of a principal in it. A scope's id is also its row's object id.
+pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+
 /// The id of the scope every decision and observation a route writes for the
 /// project of `digest` names, less the rows one principal alone reads.
 fn scope_id_of(digest: &str) -> String {
-    format!("project:{digest}")
+    format!("{SCOPE_ID_PREFIX}{digest}")
 }
 
 /// The id of the scope of the rows that the principal of `term` alone reads in the project of `digest`.

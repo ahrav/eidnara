@@ -1436,10 +1436,12 @@ mod tests {
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]), or an id of a source
-/// publication's evidence. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one: it would occupy the
-/// writer's id for good.
+/// marks ([`crate::block_order::is_reserved_id`]), an id of a source
+/// publication's evidence, or an id a route derives for a row of its own: a
+/// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
+/// [`commit::DOMAIN_OBJECT_PREFIX`], each made by the first commit that needs
+/// it. `kernel.commit` and artifact ingest refuse a caller's row under one,
+/// whether or not the id is held: it would occupy the writer's id for good.
 #[allow(clippy::items_after_test_module)]
 pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
     crate::attestation_verifier::attest::ID_PREFIXES
@@ -1448,6 +1450,8 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
+        || id.starts_with(project::SCOPE_ID_PREFIX)
+        || id.starts_with(commit::DOMAIN_OBJECT_PREFIX)
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes

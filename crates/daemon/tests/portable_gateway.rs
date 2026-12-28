@@ -52,6 +52,8 @@ mod reach;
 mod read;
 #[path = "portable_gateway/recovery.rs"]
 mod recovery;
+#[path = "portable_gateway/reserved_rows.rs"]
+mod reserved_rows;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/sequences.rs"]

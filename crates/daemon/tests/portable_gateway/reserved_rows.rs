@@ -1,0 +1,255 @@
+//! The rows a route makes for itself, against a caller's row under their ids. A commit's first write for a project
+//! makes the project's scope row under `project:` and the digest of its root, and a commit's first write in a domain
+//! makes the domain's row under `domain:` and the domain's id. `kernel.commit` refuses a caller's row under an id of
+//! the verifier, the named-file recorder and the block-order marks, since such a row would occupy the writer's id
+//! for good; these tests hold it to the same for the ids the route itself derives, and to one answer for every
+//! reserved id, held or not. The caller here is a client on a
+//! plugin's route that names its own object id, which the product's plugins and the seeding function never do.
+
+use std::path::Path;
+
+use daemon::kernel_route_fixtures::{ingest_begin_request, intent};
+use kernel::{DomainSpec, KernelStore, Sensitivity};
+use portable_gateway::{seed, unmapped_root};
+use serde_json::{Value, json};
+
+use super::{
+    ALPHA_ROOT, BETA_ROOT, BETA_SCOPE, Daemon, bind_request, insert_decision, put, request_json,
+    scope_of, seeded,
+};
+
+/// The daemon's answer to a decision under `object_id`, with `extra` in its spec, committed through a plugin's
+/// route of the workspace `ws-alpha`.
+async fn written_under(daemon: &Daemon, object_id: &str, extra: Value) -> Value {
+    let alpha = Path::new(ALPHA_ROOT);
+    let route = daemon.route(alpha, "opencode", "plugin-session").await;
+    let operation = insert_decision(object_id, "a caller's row", extra);
+    let answer = daemon
+        .commit_answer(route, alpha, "plugin-session", object_id, vec![operation])
+        .await;
+    daemon
+        .client
+        .close_route(route)
+        .await
+        .expect("route closes");
+    answer
+}
+
+/// A workspace's first write stands whatever a route of another workspace committed before it. The control is a
+/// third workspace, which no row names and which writes behind the same commit.
+#[tokio::test]
+async fn a_row_of_another_route_under_a_workspaces_scope_id_does_not_stop_its_first_write() {
+    let daemon = Daemon::start().await;
+    written_under(&daemon, BETA_SCOPE, json!({})).await;
+    let config = daemon.config();
+    let memory = put("m", "the first memory of the workspace");
+    let control = seed(
+        &config,
+        &bind_request("s", &[1], "ws-gamma", "p-1"),
+        &memory,
+    )
+    .await;
+    assert!(control.is_ok(), "{control:?}");
+    let first = seed(&config, &bind_request("s", &[1], "ws-beta", "p-1"), &memory).await;
+    assert!(
+        first.is_ok(),
+        "the workspace writes nothing behind another route's row: {first:?}"
+    );
+}
+
+/// The answer to a row under a scope's id does not tell a workspace that has written from one that has not.
+#[tokio::test]
+async fn a_row_under_a_scope_id_answers_alike_for_a_written_and_an_unwritten_workspace() {
+    let daemon = Daemon::start().await;
+    seeded(
+        &daemon,
+        "ws-gamma",
+        &put("m", "kept by a workspace that has written"),
+    )
+    .await;
+    let written = scope_of(&unmapped_root("ws-gamma"));
+    let standing = written_under(&daemon, &written, json!({})).await;
+    let unwritten = written_under(&daemon, BETA_SCOPE, json!({})).await;
+    assert_eq!(
+        standing["state"], unwritten["state"],
+        "a written workspace: {standing}; an unwritten one: {unwritten}"
+    );
+}
+
+/// On a store that holds no memory yet, the first memory of any workspace stands whatever row a route committed
+/// under the id of the memory domain's row. The control is the caller's own domain, whose row the commit made.
+#[tokio::test]
+async fn a_row_of_a_route_under_the_memory_domains_id_does_not_stop_every_memory() {
+    let daemon = Daemon::start().await;
+    let answer = written_under(&daemon, "domain:memory", json!({"domain_id": "other"})).await;
+    let config = daemon.config();
+    if answer["state"]["kind"] == "available" {
+        let again = written_under(&daemon, "another-row", json!({"domain_id": "other"})).await;
+        assert_eq!(again["state"]["kind"], "available", "{again}");
+    }
+    let memory = put("m", "the first memory of the store");
+    let first = seed(&config, &bind_request("s", &[1], "ws-beta", "p-1"), &memory).await;
+    assert!(
+        first.is_ok(),
+        "no workspace writes a memory behind a route's row: {first:?}"
+    );
+}
+
+/// Every prefix of `is_writer_reserved_id`, written out by hand: the scope and domain rows', the verifier's, the
+/// named-file recorder's, the block-order marks' and a source publication's evidence.
+const RESERVED: [&str; 13] = [
+    "project:",
+    "domain:",
+    "verattest:",
+    "verattestdec:",
+    "verwitness:",
+    "verwitnessobj:",
+    "nfu_",
+    "dnf_",
+    "nfd_",
+    "bom_",
+    "bod_",
+    "bor_",
+    "srcev-object:",
+];
+
+fn successor(replaced: &str, object_id: &str, decision_id: &str) -> Value {
+    let extra = json!({"decision_id": decision_id, "source_revision": 2});
+    let mut operation = insert_decision(object_id, "a successor", extra);
+    operation["op"] = json!("supersede_decision");
+    operation["replaced_object_id"] = json!(replaced);
+    operation
+}
+
+fn observation(object_id: &str, observation_id: &str) -> Value {
+    json!({"op": "insert_observation", "spec": {
+        "observation_id": observation_id,
+        "object_id": object_id,
+        "domain_id": "memory",
+        "observation_kind": "code_present",
+        "payload": {"summary": "code present", "classification": "code_present"},
+        "observed_at": 1,
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }})
+}
+
+fn refused(reason: &str) -> Value {
+    json!({"state": {"kind": "invalid", "reason": reason}})
+}
+
+/// Each commit that names a reserved id for a row of its own, and an artifact ingest that does, answers
+/// `invalid_input` whether a row holds the id or none does, and writes nothing. The held rows are laid in the store
+/// ahead of the daemon's start, as a build that took them left them, and stay. Each commit is sent under a key that
+/// the caller's first write has used, so the answer comes ahead of the receipt's look-up.
+#[tokio::test]
+async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
+    let Daemon {
+        fixture,
+        client,
+        _state,
+        ..
+    } = Daemon::start().await;
+    client.close().await.expect("client closes");
+    fixture.shutdown();
+    let store = KernelStore::open(_state.path().join("eidnara/context/kernel")).unwrap();
+    let held = |envelope: &mut kernel::Envelope<'_>| {
+        for prefix in RESERVED {
+            let id = format!("{prefix}held");
+            envelope.insert_domain(DomainSpec {
+                domain_id: format!("of-{id}"),
+                object_id: id.clone(),
+                name: id.clone(),
+                source_kind: "fixture".to_owned(),
+                source_id: id,
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+        }
+        Ok(String::new())
+    };
+    store.commit(intent("held"), held).unwrap();
+    drop(store);
+    let daemon = Daemon::start_over(_state).await;
+    let first = written_under(&daemon, "first", json!({})).await;
+    assert_eq!(first["state"]["kind"], "available", "{first}");
+
+    let (alpha, session) = (Path::new(ALPHA_ROOT), "plugin-session");
+    let route = daemon.route(alpha, "opencode", session).await;
+    let tip = daemon.tip().await;
+    let begin = async |object_id: &str| {
+        let mut begin = ingest_begin_request(alpha, session, object_id, b"text", 1);
+        begin["request"]["object_id"] = json!(object_id);
+        request_json(&daemon.client, route, begin).await
+    };
+    for id in RESERVED
+        .iter()
+        .flat_map(|prefix| ["held", "free"].map(|end| format!("{prefix}{end}")))
+    {
+        for operation in [
+            insert_decision(&id, "a row", json!({"decision_id": "free"})),
+            insert_decision("free", "a row", json!({"decision_id": id})),
+            successor("first", &id, "free"),
+            successor("first", "free", &id),
+            observation(&id, "free"),
+            observation("free", &id),
+        ] {
+            let sent = operation.to_string();
+            let answer = daemon
+                .commit_answer(route, alpha, session, "first", vec![operation])
+                .await;
+            assert_eq!(answer, refused("invalid_input"), "{sent}");
+        }
+        assert_eq!(begin(&id).await, refused("invalid_input"), "{id}");
+    }
+    assert_eq!(daemon.tip().await, tip, "a refused row wrote");
+    let begun = begin("free").await;
+    assert_eq!(begun["state"]["kind"], "available", "{begun}");
+}
+
+/// An insert under a held id that is not reserved answers `already_exists`, alike for a live and a retired holder in
+/// the route's own project and in another. The successor id of a correction answers `not_found` for a holder of
+/// another project and `already_exists` for an own retired one. None writes.
+#[tokio::test]
+async fn an_insert_under_a_held_id_answers_already_exists_for_an_own_and_a_foreign_holder() {
+    let daemon = Daemon::start().await;
+    let (alpha, beta) = (Path::new(ALPHA_ROOT), Path::new(BETA_ROOT));
+    for (root, whose) in [(alpha, "own"), (beta, "foreign")] {
+        let ids = [format!("{whose}-live"), format!("{whose}-retired")];
+        let rows = ids
+            .each_ref()
+            .map(|id| insert_decision(id, "a row", json!({})));
+        daemon.commit(root, "rows", rows.into()).await;
+        let retire = json!({"op": "retire_decision", "object_id": ids[1]});
+        daemon.commit(root, "retire", vec![retire]).await;
+    }
+    let route = daemon.route(alpha, "opencode", "plugin-session").await;
+    let tip = daemon.tip().await;
+    let insert = |id: &str| insert_decision(id, "another row", json!({"decision_id": "free"}));
+    for (operation, reason) in [
+        (insert("own-live"), "already_exists"),
+        (insert("own-retired"), "already_exists"),
+        (insert("foreign-live"), "already_exists"),
+        (insert("foreign-retired"), "already_exists"),
+        (observation("own-live", "free"), "already_exists"),
+        (observation("own-retired", "free"), "already_exists"),
+        (observation("foreign-live", "free"), "already_exists"),
+        (observation("foreign-retired", "free"), "already_exists"),
+        (
+            successor("own-live", "own-retired", "free"),
+            "already_exists",
+        ),
+        (successor("own-live", "foreign-live", "free"), "not_found"),
+        (
+            successor("own-live", "foreign-retired", "free"),
+            "not_found",
+        ),
+    ] {
+        let sent = operation.to_string();
+        let answer = daemon
+            .commit_answer(route, alpha, "plugin-session", &sent, vec![operation])
+            .await;
+        assert_eq!(answer, refused(reason), "{sent}");
+    }
+    assert_eq!(daemon.tip().await, tip, "a refused row wrote");
+}
