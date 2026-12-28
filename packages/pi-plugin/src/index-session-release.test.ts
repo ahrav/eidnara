@@ -5335,6 +5335,41 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("asks for the daemon at the shutdown behind a start that failed, where it still holds a message", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        let isPausing = true;
+        const endBackoff = spyOn(HostModuleTransport.prototype, "endBackoff").mockImplementation(
+            () => {
+                isPausing = false;
+            },
+        );
+        call.mockImplementation(async (input) => {
+            if (isPausing) throw new Error("daemon connection backoff active for another 900 ms");
+            return accepts?.(input);
+        });
+        try {
+            for (const isUp of [false, true]) {
+                isPausing = !isUp;
+                offered.length = 0;
+                endBackoff.mockClear();
+                const branch: unknown[] = [userEntry("typed", "Use tabs.")];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                expect(offered).toHaveLength(isUp ? 1 : 0);
+                expect(endBackoff).not.toHaveBeenCalled();
+                await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+                expect(offered.map(({ id }) => id)).toEqual(["typed"]);
+                // With nothing left to hand in, a quit asks nobody.
+                expect(endBackoff).toHaveBeenCalledTimes(isUp ? 0 : 1);
+            }
+        } finally {
+            endBackoff.mockRestore();
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry no model call has read at the shutdown, and writes a failed record again", async () => {
         const { offered, call } = captureCalls();
         try {

@@ -2005,9 +2005,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
-     * the daemon refused the checkpoint: draining is what frees a full queue. */
+     * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
+     * asks for the daemon also right behind a start that failed: nobody hands in what it holds
+     * later, unless the session is opened again. */
     async function checkpointMemory(
         ctx: ExtensionContext,
+        isLast = false,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
@@ -2027,14 +2030,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 notBefore,
             );
             const offer = { handed: false, maybeStored: false };
-            const accepted = await captureCheckpoint({
-                ...scope,
-                offer,
-                messages: piCaptureMessages(entries, {
-                    notBefore,
-                    typed: typedFor(scope.sessionId),
-                }),
-            });
+            const typed = typedFor(scope.sessionId);
+            const messages = [...piCaptureMessages(entries, { notBefore, typed })];
+            if (isLast && messages.length > 0) moduleClient.endBackoff?.();
+            const accepted = await captureCheckpoint({ ...scope, offer, messages });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
             if (accepted === "accepted") {
@@ -2394,7 +2393,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         compactNotices.clear();
         unusedInstructions.clear();
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
-        await checkpointMemory(ctx);
+        await checkpointMemory(ctx, true);
         typingBySession.clear();
         // The disconnect below waits until each lease is handed back, so nothing redials afterwards.
         await closed;
