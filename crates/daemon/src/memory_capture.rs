@@ -3079,6 +3079,11 @@ fn capture_retry_delay_ms(attempt: u32) -> i64 {
     1_000_i64 << attempt.min(7)
 }
 
+/// Tells the log that a source was given up under the closed error code `code`, and nothing of the source.
+fn report_abandoned_source(code: &str) {
+    reportln!("daemon: memory capture source abandoned: {code}");
+}
+
 impl CaptureWork {
     fn judge_drained(&self) {
         let Some(model) = self.models.first().map(String::as_str) else {
@@ -3148,7 +3153,8 @@ impl CaptureWork {
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
         for job in jobs {
-            self.store
+            let is_given_up = self
+                .store
                 .fail_memory_capture(
                     job.row(),
                     code,
@@ -3157,6 +3163,9 @@ impl CaptureWork {
                     now,
                 )
                 .map_err(|_| "store_failed")?;
+            if is_given_up {
+                report_abandoned_source(code);
+            }
         }
         Ok(())
     }
@@ -3310,7 +3319,7 @@ impl CaptureWork {
                     false,
                     now,
                 )
-                .map(|()| Published::Recovered)
+                .map(|_| Published::Recovered)
                 .map_err(|_| "store_failed");
         };
         let retry_at = now.saturating_add(capture_retry_delay_ms(frozen.attempts));
@@ -3337,7 +3346,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
-            reportln!("daemon: memory capture source abandoned: {code}");
+            report_abandoned_source(code);
         }
         Ok(match recovery {
             Unpublished::Committed(seq) => Published::Completed(seq),
