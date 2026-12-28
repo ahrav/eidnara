@@ -114,9 +114,11 @@ fn begun(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Strin
     }
     let state = &answer["state"];
     let erase = &answer["erase"];
-    let joined = erase["joined"].as_array();
+    let nothing = |list: &Value| list.as_array().is_some_and(Vec::is_empty);
     let whole = committed(&answer).is_some()
-        && joined.is_some_and(|joined| joined.iter().all(Value::is_string))
+        && [&answer["tokens"], &answer["merged"], &erase["joined"]]
+            .into_iter()
+            .all(nothing)
         && (erase["state"] == "done" || erase["state"] == "pending" && erase["cause"].is_string());
     match state["kind"].as_str() {
         Some(AVAILABLE) if whole => Ok(answer["erase"].take()),

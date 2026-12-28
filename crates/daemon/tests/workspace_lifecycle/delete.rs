@@ -1114,6 +1114,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             "known_as_of": 7, "tokens": [], "merged": [], "erase": erase}),
         )
     };
+    let mut touched = answer(done());
+    touched.as_mut().unwrap()["tokens"] = json!([{"object_id": "other", "known_as_of": 7}]);
     let begun = "; the delete may have begun, so run the same command again";
     for (given, line) in [
         (
@@ -1144,6 +1146,14 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             answer(json!({"state": "pending", "joined": []})),
             format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
         ),
+        (
+            answer(json!({"state": "done", "joined": ["other"]})),
+            format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
+        ),
+        (
+            touched,
+            format!("delete outcome unknown (unrecognized_answer: reason_withheld){begun}"),
+        ),
     ] {
         *host.answer.lock().unwrap() = given;
         check(&line);
@@ -1159,8 +1169,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 8, "one request a run");
-    let mut request = requests.remove(7);
+    assert_eq!(requests.len(), 10, "one request a run");
+    let mut request = requests.remove(9);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
