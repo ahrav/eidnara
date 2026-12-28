@@ -1071,10 +1071,14 @@ async fn an_emergency_pass_that_reruns_records_one_serve() {
         emergency["history_summarizer"]["fired"], true,
         "{emergency}"
     );
-    let runs = tool_body(handler.handle_session_status_value(
-        test_route(7),
-        &json!({ "method": "session.status", "session_id": "ses" }),
-    ))["pass_trace"]["scheduler_history"]
+    let runs = tool_body(
+        handler
+            .handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            )
+            .await,
+    )["pass_trace"]["scheduler_history"]
         .as_array()
         .unwrap()
         .len();

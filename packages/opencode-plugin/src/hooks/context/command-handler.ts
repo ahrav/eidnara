@@ -158,6 +158,8 @@ const FAILED_HEADING = /: Failed$|^Eidnara \w+: Unavailable$/;
 interface ReplyDeps {
     /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
     showToast?: (toast: TuiToast) => void;
+    /** Leaves a toast that our own terminal shows its time, ahead of the notices that wait for their turn. */
+    holdScreen?: (forMs: number | undefined) => void;
     /** The configured `toast_duration_ms`. At 0 our terminal shows no toast. */
     toastDurationMs?: number;
     isSessionDeleted?: (sessionId: string) => boolean;
@@ -210,6 +212,7 @@ function reply(
     const action = dialog === "status" ? "show-status-dialog" : "show-result-dialog";
     const variant = FAILED_HEADING.test(title) ? "error" : "info";
     if (lost) deps.showToast?.({ title, message: lost.notice, variant });
+    if (toast) deps.holdScreen?.(deps.toastDurationMs);
     answerSession({
         command,
         sessionId,
@@ -233,7 +236,8 @@ function reply(
 /** Says that a command is at work. The toast is progress and no answer, so none waits for a terminal that comes later. */
 function announce(deps: ReplyDeps, sessionId: string, title: string, message: string): void {
     const toast = { title, message, variant: "info" } as const;
-    if (!notifySession("toast", { ...toast }, sessionId)) deps.showToast?.(toast);
+    if (notifySession("toast", { ...toast }, sessionId)) deps.holdScreen?.(deps.toastDurationMs);
+    else deps.showToast?.(toast);
 }
 
 class SessionDeletedDuringCommandError extends Error {}

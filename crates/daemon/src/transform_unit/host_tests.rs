@@ -229,6 +229,7 @@ impl DaemonHost {
                 project_root: project,
                 harness: harness.to_owned(),
                 session: "ses".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
@@ -519,7 +520,13 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "child failed:\n{stdout}\n{stderr}");
     assert!(stdout.contains("1 passed"), "the exact child test must run");
-    assert!(stderr.contains("eidnara-host handler callback panicked (details redacted)"));
+    assert_eq!(
+        stderr
+            .matches("eidnara-host handler callback panicked (details redacted)")
+            .count(),
+        2,
+        "one of the transform and one of the store's work: {stderr}"
+    );
     assert!(
         !stderr.contains(PANIC_CANARY),
         "panic payload escaped redaction"
@@ -563,6 +570,9 @@ async fn transform_panic_child() {
     );
     assert_eq!(ingress_available(), ingress_baseline);
     assert!(host.core.bindings.lock().unwrap().by_route.is_empty());
+    // The store's work of a request that no route joins, such as a captured message's.
+    let stopped = crate::kernel_routes::blocking::<()>(|| panic!("{PANIC_CANARY}")).await;
+    assert!(stopped.is_err());
     host.stop().await;
     // The process stays until its parent has read this report: an exit drops what the writer has still queued.
     reportln!("{PANIC_CHILD_END}");

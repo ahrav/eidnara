@@ -12,6 +12,8 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::canonical_memory::ServedSet;
+use crate::kernel_routes::commit::scoped_object_state;
+use crate::kernel_routes::project::ScopeFilter;
 use crate::kernel_routes::read::MAX_READ_ROWS;
 use crate::kernel_routes::{KernelOpenCoordinator, ProjectBinding};
 
@@ -465,6 +467,9 @@ pub(crate) struct Serve<'a> {
 /// recorded under the key replays from a pooled reader, and a new one waits for the writer until `write_budget` ends
 /// ([`WRITE_BUDGET`] in production).
 /// A reader replay reads only the stored receipt, which commits with its record; the writer's fence check applies to commits.
+/// On a route that names a principal the rows that the project alone reads are one set, empty or not, and those that
+/// the principal alone reads, where the pass served any, are a second set with a record of its own: the first set's
+/// record is the one a pass writes that served no such row, so no count of its decisions tells of one.
 /// `kernel_unavailable` from a commit can follow a writer wait, and after a post-commit `Io` or `Inconclusive`
 /// the record may exist; a later write at the same key replays it.
 pub(crate) fn record_serve(
@@ -473,20 +478,57 @@ pub(crate) fn record_serve(
     write_budget: Duration,
 ) -> Option<UseOutcomeWrite> {
     let store = kernel.kernel_store().ok()?;
-    let served_ids: Vec<&str> = serve.served.ids().collect();
-    let digest = serve.served.digest();
-    let Some(operation_key) = serve
-        .project
-        .operation_key(FAMILY, &format!("{}:{digest}", serve.session_id))
+    let deadline = Instant::now() + write_budget;
+    let project = serve.project.clone().read_by(None);
+    let mut shared: Vec<&str> = serve.served.ids().collect();
+    let mut kept = Vec::new();
+    if serve.project.principal().is_some() {
+        let mut filter = ScopeFilter::new(&project);
+        let split = store.preview(deadline, |preview| {
+            for id in std::mem::take(&mut shared) {
+                match scoped_object_state(preview, &mut filter, id) {
+                    Ok(_) => shared.push(id),
+                    Err(KernelError::NotFound) => kept.push(id),
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(())
+        });
+        if let Err(error) = split {
+            return Some(UseOutcomeWrite::from_error(error));
+        }
+    }
+    let written = record_set(&store, &project, serve, &shared, deadline);
+    let settled = [UseOutcomeWrite::Written, UseOutcomeWrite::Replayed].contains(&written);
+    if kept.is_empty() || !settled {
+        return Some(written);
+    }
+    Some(match record_set(&store, &project, serve, &kept, deadline) {
+        UseOutcomeWrite::Replayed => written,
+        kept => kept,
+    })
+}
+
+/// Writes the record of one served set, `served_ids` ascending and distinct.
+fn record_set(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    serve: &Serve<'_>,
+    served_ids: &[&str],
+    deadline: Instant,
+) -> UseOutcomeWrite {
+    let digest = kernel::served_set_digest(served_ids.iter().copied());
+    let Some(operation_key) =
+        project.operation_key(FAMILY, &format!("{}:{digest}", serve.session_id))
     else {
-        return Some(UseOutcomeWrite::Refused);
+        return UseOutcomeWrite::Refused;
     };
     let session_role = if serve.is_subagent {
         SessionRole::Subagent
     } else {
         SessionRole::Primary
     };
-    let request_digest = request_digest(&served_ids, serve.harness, session_role);
+    let request_digest = request_digest(served_ids, serve.harness, session_role);
     let intent = || CommitIntent {
         producer: PRODUCER.to_string(),
         operation_key: operation_key.clone(),
@@ -496,10 +538,10 @@ pub(crate) fn record_serve(
     };
     let insert = |envelope: &mut Envelope<'_>| {
         envelope.insert_use_outcome(UseOutcomeSpec {
-            project_digest: serve.project.digest().to_string(),
+            project_digest: project.digest().to_string(),
             harness: serve.harness.to_string(),
             session_id: serve.session_id.to_string(),
-            served_set_digest: digest.to_string(),
+            served_set_digest: digest.clone(),
             composition_revision: serve.served.revision(),
             served_commit_seq: serve.served.known_as_of(),
             session_role,
@@ -511,18 +553,17 @@ pub(crate) fn record_serve(
         let budget = EvalBudget::new(Some(until), Arc::default());
         store.commit_within_budget(&budget, intent(), insert)
     };
-    let deadline = Instant::now() + write_budget;
     let outcome = match commit(Instant::now() + WRITER_FIRST_WAIT) {
         Err(KernelError::Deadline) => store
             .preview(deadline, |preview| preview.stored_receipt(intent()))
             .and_then(|(_, stored)| stored.map_or_else(|| commit(deadline), Ok)),
         settled => settled,
     };
-    Some(match outcome {
+    match outcome {
         Ok(receipt) if receipt.replayed => UseOutcomeWrite::Replayed,
         Ok(_) => UseOutcomeWrite::Written,
         Err(error) => UseOutcomeWrite::from_error(error),
-    })
+    }
 }
 
 fn request_digest(served_ids: &[&str], harness: &str, role: SessionRole) -> String {

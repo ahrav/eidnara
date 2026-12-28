@@ -9150,7 +9150,7 @@ async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writ
 
 /// The recorder's task limit and its delete fence follow the session id, as
 /// the transform lane does: one session id routed under two project roots
-/// has one task at a time, and a `session.delete` on a route of either root
+/// has one task at a time, and a `session.delete` served on a route of either root
 /// retires the handed-off task of the other. A later pass of that root
 /// judges the result, and its fact stands in that root's project.
 #[tokio::test]
@@ -9202,6 +9202,38 @@ async fn a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fen
     assert!(recorded(
         explicit_search(&handler, (OTHER_PROJECT, "s-other"), &other).await
     ));
+}
+
+/// A `session.delete` that is refused retires no task: with the session's
+/// lineage on the first root alone, a delete on a route of the other root is
+/// refused, and the first root's handed-off task records its result behind
+/// it. The control is the served delete of
+/// `a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fence`.
+#[tokio::test]
+async fn a_session_delete_refused_on_a_route_of_the_other_root_retires_no_task() {
+    let (handler, _store, dir, project) = delivery_handler(failure_config()).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, OTHER_PROJECT, &other, "s1", failure_config());
+    // A live transform route of the session on the first root is its lineage there.
+    let lineage = ("s1".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(FIRST), lineage);
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let handed_off = handler
+        .failure_checkpoint(&failure_binding(&project, "pi", "s1"), &window)
+        .expect("the first root's pass hands off");
+    let request = json!({ "method": "session.delete", "session_id": "s1" });
+    let refused = handler
+        .core
+        .handle_session_delete_value(test_route(OTHER_PROJECT), &request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(
+        handed_off.run().await,
+        1,
+        "a refused delete retires no task"
+    );
 }
 
 /// A session writes 64 failure records in a project, resolved copies
@@ -21736,6 +21768,30 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
     }
+}
+
+/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
+/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// `the_existing_memories_follow_the_reader_of_the_binding_given`).
+#[tokio::test]
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let named = SessionBinding {
+        principal: Some("alice".to_owned()),
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "s1")
+    };
+    handler.bind_route(test_route(FIRST), named);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, THURSDAY);
+    let listed = std::cell::Cell::new(None);
+    let extract = |_: &str, existing: &[Value]| {
+        listed.set(Some(ids_containing(existing, THURSDAY).len()));
+        Vec::new()
+    };
+    capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
+    assert_eq!(listed.get(), Some(1));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the

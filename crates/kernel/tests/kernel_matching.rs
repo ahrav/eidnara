@@ -884,7 +884,7 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
     commit_under(&store, "range-rows", &["scope-range".to_string()]);
     let tip = store.tip().unwrap();
     let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
-    assert!(!found.by_scope, "the statement keeps two scopes");
+    assert!(found.by_scope, "one of the two kept scopes names it");
     assert_eq!(ids(&found), expected(&written, tip));
     assert!(
         handed
@@ -907,6 +907,40 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
         .unwrap()
         .0;
     assert_eq!(ids(&behind), expected(&written, older));
+}
+
+/// A scope that one principal alone reads takes no other reader's walk off the project's own scope. Its principal reads
+/// two scopes, by the commits.
+#[test]
+fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), false);
+    let mut hers = project_scope("scope-hers", ALPHA_DIGEST);
+    let mut entity = hers.terms[0].clone();
+    entity.dimension = "entity".to_string();
+    entity.exact_value = Some("principal:hers".to_string());
+    hers.terms.push(entity);
+    let laid = store.commit(intent("hers"), |envelope| {
+        envelope.insert_scope(hers)?;
+        Ok(String::new())
+    });
+    laid.unwrap();
+    commit_under(&store, "her-rows", &["scope-hers".to_string()]);
+    let tip = store.tip().unwrap();
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let [his, hers] =
+        ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
+    for (reader, by_scope) in [(everyone, true), (his, true), (hers, false)] {
+        let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+        let keeps = &mut |_: &str, _: &[u8]| true;
+        let found = store
+            .matching_decisions_within_budget(
+                tip, None, ALPHA, &reader, None, &lists, UNBOUNDED, keeps, &budget,
+            )
+            .unwrap();
+        let rows = tested_at(&written, tip) + usize::from(!by_scope);
+        assert_eq!((found.by_scope, ids(&found).len()), (by_scope, rows));
+    }
 }
 
 /// Where the one scope the statement keeps for the term does not name the project, the walk reads that scope's

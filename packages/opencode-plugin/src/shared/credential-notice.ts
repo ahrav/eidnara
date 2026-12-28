@@ -305,13 +305,14 @@ export function createRouteNotices(
             }
             return told();
         },
-        /** Hands the waiting notices to `show` as one text. They keep waiting if `show` answers false or throws. */
-        deliver(show: (notice: string) => boolean): void {
+        /** Hands the waiting notices to `show` as one text, and answers whether it was shown. They keep waiting if not. */
+        deliver(show: (notice: string) => boolean): boolean {
             for (const [subject, notice] of waiting)
                 if (shownOf(notice).has(key(subject))) waiting.delete(subject);
-            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return;
+            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return false;
             for (const [subject, notice] of waiting) shownOf(notice).add(key(subject));
             waiting.clear();
+            return true;
         },
     };
 }

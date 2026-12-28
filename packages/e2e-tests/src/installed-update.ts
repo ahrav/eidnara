@@ -95,6 +95,10 @@ export interface Terminal {
     /** Whether the plugin has logged `text` since this user's first session. */
     logged(text: string): boolean;
     close(): Promise<void>;
+    /** Ends the harness as its user does, and answers behind its last step. */
+    quit(): Promise<void>;
+    /** Ends the harness at once, with no step of its own. */
+    kill(): void;
 }
 
 /** OpenCode with no terminal of Eidnara's plugin beside it. */
@@ -143,6 +147,9 @@ export const EIDNARA_CONFIG = {
     },
 };
 const WINDOW = 30_000;
+
+/** How long OpenCode's terminal gives the plugins' `dispose` when its user quits. */
+const OPENCODE_QUIT_MS = 5_000;
 
 const textOf = (file: string): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
 const tail = (file: string): string => textOf(file).slice(-6_000);
@@ -203,6 +210,9 @@ export function piUser(install: Install, peer: BedrockPeer, command: () => strin
                 log,
                 logged: (text) => textOf(logFile).includes(text),
                 close: () => rpc.shutdown(10_000),
+                // Pi hands in the last messages in a step that it waits for, by a signal as by a command.
+                quit: () => rpc.shutdown(30_000),
+                kill: () => rpc.kill(),
                 async prompt(text) {
                     const end = rpc.waitForEvent(({ type }) => type === "agent_end", {
                         timeoutMs: TURN_MS,
@@ -220,6 +230,7 @@ export function piUser(install: Install, peer: BedrockPeer, command: () => strin
 }
 
 interface OpencodeClient {
+    instance: { dispose(args: unknown): Promise<unknown> };
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ error?: unknown }>;
@@ -243,6 +254,7 @@ export function openCodeUser(
     install: Install,
     front: TlsFront,
     config: () => Record<string, unknown> = () => EIDNARA_CONFIG,
+    openCode: Record<string, unknown> = {},
 ): OpenCodeUser {
     const env = createIsolatedEnv();
     const base = dirname(env.dataDir);
@@ -262,6 +274,7 @@ export function openCodeUser(
                 modelContextLimit: WINDOW,
                 bedrock: { region: CREDENTIALS.region, model: MODEL },
                 eidnaraConfig: config(),
+                openCodeConfigExtra: openCode,
                 extraEnv: { ...AWS_ENV, ...front.env, EIDNARA_LOG_PATH: logFile },
             });
             const log = () => `${opencode.stderr().slice(-3_000)}\n${tail(logFile)}`;
@@ -291,6 +304,19 @@ export function openCodeUser(
                     log,
                     logged: (text) => textOf(logFile).includes(text),
                     close,
+                    kill: () => {
+                        if (opencode.pid !== undefined) process.kill(opencode.pid, "SIGKILL");
+                    },
+                    // `opencode serve` has no terminal to quit, so this takes the steps of one: each plugin's
+                    // `dispose`, and the end of the process behind it or behind its time.
+                    async quit() {
+                        const end = Date.now() + OPENCODE_QUIT_MS;
+                        void client.instance.dispose({ query }).catch(() => undefined);
+                        const isDisposed = () => textOf(logFile).includes("last instance disposed");
+                        while (Date.now() < end && !isDisposed()) await Bun.sleep(50);
+                        if (opencode.pid !== undefined) process.kill(opencode.pid, "SIGKILL");
+                        await close();
+                    },
                     async prompt(text) {
                         const { error } = await client.session.prompt({
                             path: { id },

@@ -11,9 +11,12 @@ use crate::json_string::canonical_string_end;
 /// What stands ahead of each of the two tokens in the text that the kernel writes for a decision payload.
 pub(super) const SUMMARY: &[u8] = b"{\"summary\":";
 pub(super) const RATIONALE: &[u8] = b",\"rationale\":";
+/// What stands ahead of the names that a decision's attribution adds behind them, where it has them.
+const ATTRIBUTION: [&[u8]; 2] = [b",\"author\":", b",\"applies_to\":"];
 
 /// The string tokens of the summary and of the rationale of a payload that is the text the kernel writes for a
-/// decision payload: the two fields in stored order, each string in `serde_json`'s encoding. Any other text is
+/// decision payload: the two fields in stored order, and behind them the author and the one principal it applies to,
+/// where it names them, each string in `serde_json`'s encoding. Any other text is
 /// `None`. A page serves these tokens as they are stored, so the encoding is held to `serde_json`'s own bytes; the
 /// term test needs no more than that each escape stands for a character no term holds.
 pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usize>)> {
@@ -27,7 +30,13 @@ pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usi
     }
     let start = summary.end + RATIONALE.len();
     let rationale = start..canonical_string_end(payload, start)?;
-    (payload[rationale.end..] == *b"}").then_some((summary, rationale))
+    let mut end = rationale.end;
+    for name in ATTRIBUTION {
+        if payload[end..].starts_with(name) {
+            end = canonical_string_end(payload, end + name.len())?;
+        }
+    }
+    (payload[end..] == *b"}").then_some((summary, rationale))
 }
 
 /// The terms of a query, held for a search of stored bytes.
@@ -173,6 +182,19 @@ mod tests {
             let answered = PayloadTerms::new(query).count(&payload, usize::MAX, &mut scratch);
             assert_eq!(answered, Some(expected), "{case}");
         }
+        // The names of an attribution are stepped over, whatever they hold, and are no text of the payload.
+        let named = r#","author":"thread \"q\"","applies_to":"thread"}"#;
+        for behind in [
+            named,
+            r#","author":"thread"}"#,
+            r#","applies_to":"thread"}"#,
+        ] {
+            let mut payload = stored("a needle", "none");
+            payload.pop();
+            payload.extend_from_slice(behind.as_bytes());
+            assert_eq!(decoded("needle thread", &payload), Some(1), "{behind}");
+            assert_eq!(counted("needle thread", &payload), Some(1), "{behind}");
+        }
     }
 
     /// The stored bytes give no answer where lowering decides more than they show: a text with one of the two
@@ -206,6 +228,9 @@ mod tests {
             b"{ \"summary\":\"needle\",\"rationale\":\"\"}",
             b"{\"summary\":\"needle\",\"rationale\":\"\"} ",
             b"{\"summary\":\"needle\",\"rationale\":\"\",\"more\":1}",
+            b"{\"summary\":\"needle\",\"rationale\":\"\",\"author\":1}",
+            b"{\"summary\":\"needle\",\"rationale\":\"\",\"applies_to\":\"a\",\"author\":\"a\"}",
+            b"{\"summary\":\"needle\",\"rationale\":\"\",\"author\":\"a\",\"author\":\"a\"}",
             b"{\"summary\":\"\\u006eeedle\",\"rationale\":\"\"}",
             b"{\"summary\":\"needle\\/\",\"rationale\":\"\"}",
             b"{\"summary\":\"needle\x01\",\"rationale\":\"\"}",
