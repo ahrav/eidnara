@@ -1,7 +1,7 @@
 //! A data root that release 1's pinned build filled, under this build's daemon and then under the pinned one again.
 //!
 //! Each build's gateway is asked the same list at its own build's daemon, since this build's gateway is refused at the
-//! pinned one. This build's first start over the root is ended with no stop.
+//! pinned one. This build's first daemon over the root is killed once its store is open.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -50,11 +50,12 @@ fn unpacked(data: &Path, part: &str) -> PathBuf {
     data.join("portable-conformance/build").join(part)
 }
 
-/// The digest that the pinned build's start is given for its payload.
-fn pinned_payload(data: &Path) -> String {
+/// The digest that the release pins, and the one that its build's start is given for its payload.
+fn pinned(data: &Path) -> [Value; 2] {
     let manifest = unpacked(data, "payload_dir").join("payload-manifest.json");
     let bytes = std::fs::read(manifest).expect("the pinned payload's manifest");
-    format!("{:x}", Sha256::digest(bytes.trim_ascii_end()))
+    let payload = format!("{:x}", Sha256::digest(bytes.trim_ascii_end()));
+    [release()["build"]["sha256"].clone(), payload.into()]
 }
 
 /// The source of the payload that the root's current profile names.
@@ -66,25 +67,25 @@ fn payload_of(scene: &Scene) -> Value {
     json(&manifest.join("manifest.json"))["source_payload_manifest_sha256"].clone()
 }
 
-/// Whether the provider's build is the one that the release pins, and whether the root names `payload`, the pinned
-/// build's: both hold of a root that the pinned build alone has run over.
-fn is_of_the_release(provider: &BuildProvider, scene: &Scene, payload: &str) -> [bool; 2] {
-    let is_pinned = provider.build_identity() == release()["build"]["sha256"];
-    [is_pinned, payload_of(scene) == payload]
+/// The build that the provider runs and the payload that the root names, in the form of [`pinned`].
+fn filled_by(provider: &BuildProvider, scene: &Scene) -> [Value; 2] {
+    [provider.build_identity().into(), payload_of(scene)]
 }
 
+/// Starts this build's daemon and waits until its store is open.
 fn own_start(scene: &Scene) {
     let started = scene.start();
     let said = (&started["state"], &started["reason"]);
     assert_eq!(said, (&"running".into(), &"started".into()), "{started}");
     // What a generation holds for a payload that came with no manifest, as this build's does here.
     assert_eq!(payload_of(scene), "unqualified-dev-manifest");
-}
-
-fn own_store_opens(scene: &Scene) {
     let began = Instant::now();
-    while scene.lifecycle(&["search", "status"])["state"]["reason"] == "store_starting" {
-        assert!(began.elapsed() < WAIT, "the store did not open");
+    loop {
+        let status = scene.lifecycle(&["search", "status"]);
+        if status["kind"] == "status" && status["state"]["reason"] != "store_starting" {
+            return;
+        }
+        assert!(began.elapsed() < WAIT, "the store did not open: {status}");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -97,7 +98,13 @@ fn answers(scene: &Scene, bin: &Path) -> Vec<String> {
     command.arg("gateway").env_clear();
     command.env("XDG_DATA_HOME", scene.data_root());
     let mut gateway = GatewayProcess::spawn(command);
+    let began = Instant::now();
     let mut bound = gateway.exchange(&bind("b-1", WORKSPACE));
+    // The daemon may still hold the connections of the clients that ended a moment ago.
+    while bound["refusal"] == "daemon_busy" && began.elapsed() < WAIT {
+        std::thread::sleep(Duration::from_millis(100));
+        bound = gateway.exchange(&bind("b-1", WORKSPACE));
+    }
     let handle = handle_of(&bound, "b-1");
     bound.as_object_mut().expect("an object").remove("handle");
     (bound["capabilities"].as_array_mut().expect("capabilities"))
@@ -132,9 +139,6 @@ fn answers(scene: &Scene, bin: &Path) -> Vec<String> {
 fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one() {
     let scene = Scene::new();
     let mut provider = opened(None, &scene, WORKSPACE);
-    let pinned = pinned_payload(&scene.data_root());
-    assert_eq!(is_of_the_release(&provider, &scene, &pinned), [true, true]);
-
     for summary in [LIT, OIL, "the tide turns at noon", "the baker is away"] {
         put(&mut provider, WORKSPACE, summary);
     }
@@ -153,6 +157,8 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     let launcher = unpacked(&scene.data_root(), "launcher");
     let first = answers(&scene, &launcher);
     provider.stop().expect("the pinned daemon stops");
+    let pinned = pinned(&scene.data_root());
+    assert_eq!(filled_by(&provider, &scene), pinned);
 
     own_start(&scene);
     let daemon = scene.daemon().expect("this build's daemon runs");
@@ -160,13 +166,12 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     assert!(daemon.ends_within(WAIT), "the daemon outlived its kill");
 
     own_start(&scene);
-    own_store_opens(&scene);
     assert_eq!(answers(&scene, Path::new(OWN)), first);
     let stopped = scene.lifecycle(&["stop"]);
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
 
     provider.open(None).expect("the pinned daemon starts again");
-    assert_eq!(payload_of(&scene), pinned.as_str());
+    assert_eq!(filled_by(&provider, &scene), pinned);
     assert_eq!(answers(&scene, &launcher), first);
 }
 
@@ -175,12 +180,10 @@ fn a_root_that_this_build_filled_fails_the_first_assertions() {
     let data = private_dir();
     let release = BuildProvider::from_release(&repository(), data.path());
     let _release = release.expect("the pinned build is unpacked");
-    let pinned = pinned_payload(data.path());
     let scene = Scene::new();
     let mut provider = opened(Some(Path::new(OWN)), &scene, WORKSPACE);
     put(&mut provider, WORKSPACE, LIT);
-    assert_eq!(
-        is_of_the_release(&provider, &scene, &pinned),
-        [false, false]
-    );
+    let ([build, payload], pinned) = (filled_by(&provider, &scene), pinned(data.path()));
+    assert_ne!(build, pinned[0]);
+    assert_ne!(payload, pinned[1]);
 }
