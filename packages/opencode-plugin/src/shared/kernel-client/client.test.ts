@@ -1398,7 +1398,8 @@ describe("readSearchMemorySnapshot", () => {
             expect(snapshot).toMatchObject({ state, knownAsOf: 9, truncated: true });
             expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
             expect(gatedFlags(transport)).toEqual([true, false]);
-            expect(transport.calls.map((call) => call.signal)).toEqual([signal, signal]);
+            // The third call asks which of the labeled rows are marked stale.
+            expect(transport.calls.map((call) => call.signal)).toEqual(Array(3).fill(signal));
         }
     });
 

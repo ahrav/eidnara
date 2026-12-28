@@ -14,6 +14,7 @@ import {
     isMemoryDecisionRow,
     isServedMemoryDecisionRow,
     type KernelClient,
+    type KernelMemorySnapshot,
     type ReadPayload,
     type ReadRow,
     readStaleMarks,
@@ -93,20 +94,26 @@ export function beginsWithMemories(config: object | undefined): boolean {
 }
 
 /**
- * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them cannot enter a
- * block, which is each of them where no session begins with one. The room of a block can leave out more.
+ * What a status counts of the `rows` of one read: those that the explicit search serves, how many of them are marked stale, and
+ * how many of the rest cannot enter a block, which is each of them where no session begins with one. The room of a block can
+ * leave out more.
  */
 export function countMemories(
-    rows: readonly ReadRow[],
+    { rows, markedStale }: Pick<KernelMemorySnapshot, "rows" | "markedStale">,
     nowMs: number,
     begins: boolean,
-): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
+): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone" | "memoryMarkedStale"> {
     // An expired anti-memory stays out, as in the list and the search.
     const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
-    const bySearchAlone = served.filter((row) => !begins || !entersBlock(row)).length;
+    const unmarked = served.filter((row) => !markedStale?.ids.has(row.object.object_id));
+    const bySearchAlone = unmarked.filter((row) => !begins || !entersBlock(row)).length;
+    const memoryMarkedStale = markedStale
+        ? { count: served.length - unmarked.length, atLeast: markedStale.atLeast }
+        : null;
     return {
         memoryCount: served.length,
         ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
+        ...(served.some((row) => row.labeled) ? { memoryMarkedStale } : {}),
     };
 }
 

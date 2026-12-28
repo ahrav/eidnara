@@ -211,11 +211,11 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the
- * state, the rows (empty unless `available`), and the snapshot position the
- * rows were read at (`null` unless `available`).
- */
+ * A read projected to the value injectors and status surfaces carry: the state, the rows (empty unless `available`), and
+ * the snapshot position the rows were read at (`null` unless `available`). */
 export interface KernelMemorySnapshot {
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about; absent where there are no rows and where the daemon did not say. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean };
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;

@@ -675,7 +675,7 @@ export const StatusDialog = props => {
               get t() {
                 return t();
               },
-              l: "Active",
+              l: "Memories",
               get v() {
                 return formatMemoryStatus(s());
               },

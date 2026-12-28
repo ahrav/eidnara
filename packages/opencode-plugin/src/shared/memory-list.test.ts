@@ -59,8 +59,15 @@ function harness(enabled = true, projectRoot = PROJECT) {
 describe("countMemories", () => {
     test("counts apart what no new session begins with, as the list marks it", async () => {
         const { kernel, capture, list } = harness();
-        const counts = (begins = true) =>
-            countMemories(kernel.snapshot("explicit_search").rows, Date.now(), begins);
+        const counts = (begins = true, ...stale: string[]) =>
+            countMemories(
+                {
+                    ...kernel.snapshot("explicit_search"),
+                    markedStale: { ids: new Set(stale), atLeast: false },
+                },
+                Date.now(),
+                begins,
+            );
         expect(counts()).toEqual({ memoryCount: 0 });
         capture(1, "Use tabs.", false);
         expect(counts()).toEqual({ memoryCount: 1 });
@@ -81,9 +88,24 @@ describe("countMemories", () => {
                 }),
             });
         }
-        expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2 });
+        const memoryMarkedStale = { count: 0, atLeast: false };
+        expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2, memoryMarkedStale });
         // Nor does a new session begin with the first one where the user's file turns that off.
-        expect(counts(false)).toEqual({ memoryCount: 3, memoryBySearchAlone: 3 });
+        expect(counts(false)).toEqual({
+            memoryCount: 3,
+            memoryBySearchAlone: 3,
+            memoryMarkedStale,
+        });
+        // One that is marked stale is none of the search's, whatever the user's file says.
+        for (const [begins, memoryBySearchAlone] of [
+            [true, 1],
+            [false, 2],
+        ] as const)
+            expect(counts(begins, id(2))).toEqual({
+                memoryCount: 3,
+                memoryBySearchAlone,
+                memoryMarkedStale: { count: 1, atLeast: false },
+            });
         expect((await list()).match(/not in block/g)).toHaveLength(2);
     });
 });
@@ -622,6 +644,7 @@ describe("renderMemoryList", () => {
         h.capture(5, "Assistant reported: The host is up.", true);
         expect(await reads(2)).toEqual(["cancelled", 2]);
         expect(h.transport.methods().at(-1)).toBe("kernel.chain");
+        expect(h.transport.calls.at(-1)?.signal?.aborted).toBe(true);
 
         const lifetime = new AbortController();
         h.transport.calls.length = 0;
@@ -815,6 +838,23 @@ describe("a rule marked stale", () => {
                 Array(2).fill(["kernel.read", "kernel.chain"]).flat(),
             );
         }
+    });
+
+    test("names a stale rejected approach too", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: ANTI_MEMORY_CATEGORY,
+            summary: renderAntiMemoryContent({
+                trigger: "a slow build",
+                rejectedStrategy: "Vendor the toolchain",
+                rejectionReason: "it drifts",
+            }),
+            disposition: "stale",
+        });
+        expect(await h.list()).toContain(
+            "\n  stale, not in block: Rejected approach: Vendor the toolchain\n",
+        );
     });
 
     test("a_list_whose_chain_lookup_fails_lists_its_rows_without_the_word", async () => {

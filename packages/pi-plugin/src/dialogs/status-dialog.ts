@@ -35,7 +35,11 @@ import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/me
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
-import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import {
+    formatMemoryStatus,
+    type SidebarSnapshot,
+    type TailHygieneStatus,
+} from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
@@ -114,8 +118,9 @@ interface StatusDialogDetail {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
-    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
+    /** See `SidebarSnapshot`. */
     memoryBySearchAlone?: number;
+    memoryMarkedStale?: SidebarSnapshot["memoryMarkedStale"];
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
@@ -608,7 +613,7 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        ...countMemories(memory.rows, now, deps.beginsWithMemories),
+        ...countMemories(memory, now, deps.beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
         ...(deps.projectIdentity

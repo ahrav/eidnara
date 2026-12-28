@@ -545,9 +545,9 @@ function markLine(event: DispositionEvent): string {
 }
 
 /**
- * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is rejected or
- * quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in a reply
- * has a line to itself, since a comma copied with an id would be read as part of it.
+ * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
+ * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
+ * a reply has a line to itself, since a comma copied with an id would be read as part of it.
  */
 function takeBack(disposition: string, objectId: string): string[] {
     const again = "state the rule again. A rule stored again has a new id.";

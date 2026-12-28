@@ -528,7 +528,7 @@ export function buildSidebarSnapshot(
         const summarizing = summarizerRunning(moduleStatus);
 
         const begins = beginsWithMemories(config);
-        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
+        const memoryCounts = countMemories(memory ?? { rows: [] }, Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
