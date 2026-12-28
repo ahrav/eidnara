@@ -17,7 +17,7 @@ import {
     kernelMemorySnapshotFrom,
     StoreLifecycleError,
 } from "./client";
-import { readSearchMemorySnapshot } from "./snapshot-read";
+import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
 
 const PROJECT = "/repo/project";
@@ -1409,13 +1409,25 @@ describe("kernelMemorySnapshotFrom", () => {
 describe("readSearchMemorySnapshot", () => {
     const gatedFlags = (transport: FakeTransport) =>
         transport.bodies("kernel.read").map((body) => body.gated);
+    /** Of `o1` and `o2`, the first alone is marked stale. */
+    const MARKS = {
+        state: { kind: "available" },
+        chains: [
+            { state: "resolved", head_id: "o1", caution: "outdated" },
+            { state: "resolved", head_id: "o2", caution: "inferred" },
+        ],
+    };
 
     test("an available gated read is the snapshot, in one read", async () => {
-        const transport = new FakeTransport().queue({ ...readReply(9, "o1"), gated: true });
+        const transport = new FakeTransport().queue(
+            { ...readReply(9, "o1", "o2"), gated: true },
+            MARKS,
+        );
         const snapshot = await readSearchMemorySnapshot(client(transport));
         expect(snapshot.state).toEqual({ kind: "available" });
-        expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1"]);
+        expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
         expect(gatedFlags(transport)).toEqual([true]);
+        expect(snapshot.markedStale).toEqual({ ids: new Set(["o1"]), atLeast: false });
     });
 
     test("a state that leaves the canonical rows complete carries the rows of an ungated read under the gate's state", async () => {
@@ -1425,14 +1437,120 @@ describe("readSearchMemorySnapshot", () => {
             const transport = new FakeTransport().queue(
                 { state },
                 { ...readReply(9, "o1", "o2"), truncated: true },
+                MARKS,
             );
             const signal = new AbortController().signal;
             const snapshot = await readSearchMemorySnapshot(client(transport), signal);
             expect(snapshot).toMatchObject({ state, knownAsOf: 9, truncated: true });
             expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
             expect(gatedFlags(transport)).toEqual([true, false]);
-            expect(transport.calls.map((call) => call.signal)).toEqual([signal, signal]);
+            // The third call asks which of the labeled rows are marked stale.
+            expect(transport.calls.map((call) => call.signal)).toEqual(Array(3).fill(signal));
+            expect(transport.bodies("kernel.chain")).toMatchObject([{ ids: ["o1", "o2"] }]);
+            expect(snapshot.markedStale).toEqual({ ids: new Set(["o1"]), atLeast: false });
         }
+    });
+
+    test("a status read moves no token of a writer that read ahead of it", async () => {
+        const lagging = { kind: "stale", lag_positions: 4, oldest_unconsumed_age_ms: 61_000 };
+        for (const replies of [[readReply(9, "o1")], [{ state: lagging }, readReply(9, "o1")]]) {
+            const transport = new FakeTransport().queue(readReply(5, "o1"), ...replies, MARKS);
+            const reader = client(transport);
+            await reader.read({ surface: "explicit_search" });
+            await readSearchMemorySnapshot(reader);
+            expect(reader.tokens.get(PROJECT, "o1")?.known_as_of).toBe(5);
+            // An ordinary read does move it.
+            transport.calls.length = 0;
+            await client(new FakeTransport().queue(readReply(9, "o1")), true, {
+                tokens: reader.tokens,
+            }).read({ surface: "explicit_search" });
+            expect(reader.tokens.get(PROJECT, "o1")?.known_as_of).toBe(9);
+        }
+    });
+
+    test("marks that another daemon can have given leave the rows, and are not known", async () => {
+        const many = Array.from({ length: 65 }, (_, at) => `m${at}`);
+        const marks = (ids: string[]) => ({
+            state: { kind: "available" },
+            chains: ids.map((id) => ({ state: "resolved", head_id: id, caution: "outdated" })),
+        });
+        for (const turnover of ["ahead of the first call", "between two calls"] as const) {
+            const transport = new FakeTransport();
+            transport.identity = "gen-1";
+            const turn = (at: typeof turnover, reply: object) => () => {
+                if (at === turnover) transport.identity = "gen-2";
+                return reply;
+            };
+            transport.queue(
+                turn("ahead of the first call", readReply(9, ...many)),
+                turn("between two calls", marks(many.slice(0, 64))),
+                marks(many.slice(64)),
+            );
+            const snapshot = await readSearchMemorySnapshot(client(transport));
+            expect(snapshot.state).toEqual({ kind: "available" });
+            expect(snapshot.rows).toHaveLength(65);
+            expect(snapshot.markedStale).toBeNull();
+            // Behind a change that it has seen the lookup asks no more.
+            if (turnover === "between two calls")
+                expect(transport.bodies("kernel.chain")).toHaveLength(1);
+        }
+    });
+
+    test("the question for the marks has two seconds, and less where the rows took long", async () => {
+        const many = Array.from({ length: 65 }, (_, at) => `m${at}`);
+        for (const [rowsTook, callTook, budgets] of [
+            [0, 100, [2_000, 1_900]],
+            [2_500, 100, [1_500, 1_400]],
+            // Spent by the first call, or by the rows: no more is asked, and the rows stand.
+            [0, 2_000, [2_000]],
+            [4_500, 100, []],
+        ] as const) {
+            let now = 0;
+            const transport = new FakeTransport();
+            const spend = (ms: number, reply: object) => async () => {
+                await Promise.resolve();
+                now += ms;
+                return reply;
+            };
+            const marks = (ids: string[]) => ({
+                state: { kind: "available" },
+                chains: ids.map(() => ({ state: "absent" })),
+            });
+            transport.queue(
+                spend(rowsTook, readReply(9, ...many)),
+                spend(callTook, marks(many.slice(0, 64))),
+                spend(callTook, marks(many.slice(64))),
+            );
+            const reader = client(transport, true, { clock: () => now });
+            const snapshot = await readSearchMemorySnapshot(reader);
+            const asked = transport.calls.filter(({ method }) => method === "kernel.chain");
+            expect(asked.map(({ timeoutMs }) => timeoutMs)).toEqual([...budgets]);
+            expect(snapshot.rows).toHaveLength(65);
+            const known = { ids: new Set(), atLeast: false };
+            expect(snapshot.markedStale).toEqual(budgets.length === 2 ? known : null);
+        }
+    });
+
+    test("every labeled row that it is given is asked about, past the bound of a snapshot too", async () => {
+        const many = Array.from({ length: 257 }, (_, at) => `m${at}`);
+        const transport = new FakeTransport().queue(readReply(9, ...many));
+        const reader = client(transport);
+        const read = await reader.read({ surface: "explicit_search" });
+        if (!isAvailable(read)) throw new Error(read.state.kind);
+        const reply: Reply = ({ body }) => ({
+            state: { kind: "available" },
+            chains: (body as { ids: string[] }).ids.map((id) => ({
+                state: "resolved",
+                head_id: id,
+                ...(id === "m256" ? { caution: "outdated" } : {}),
+            })),
+        });
+        transport.queue(...Array<Reply>(5).fill(reply));
+        expect(await readStaleMarks(reader, read.rows)).toEqual(new Set(["m256"]));
+        // A snapshot asks about the newest 256, and says that one was left out.
+        transport.queue(readReply(9, ...many), ...Array<Reply>(4).fill(reply));
+        const snapshot = await readSearchMemorySnapshot(reader);
+        expect(snapshot.markedStale).toEqual({ ids: new Set(), atLeast: true });
     });
 
     test("any other state is reported with no rows and no second read", async () => {

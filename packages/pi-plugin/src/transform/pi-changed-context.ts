@@ -7,7 +7,7 @@
 
 import { ReferenceableAllowance } from "@eidnara/opencode/hooks/context/transform-capture";
 
-import { isPiRole, withoutDetails } from "./pi-ck";
+import { withoutDetails } from "./pi-ck";
 
 type Json = Record<string, unknown>;
 
@@ -73,7 +73,6 @@ export function changedContext(
         return true;
     };
     for (const message of array) {
-        if (!isPiRole(message.role)) return null;
         const key = keyOf(message);
         if (held.has(key)) {
             const place = keys.indexOf(key, next);

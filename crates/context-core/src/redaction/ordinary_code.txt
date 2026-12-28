@@ -1,0 +1,58 @@
+=== JavaScript and TypeScript
+const next = base + "/login?NAME=" + given + "&lang=en";
+fetch(`${base}/login?NAME=${given}&lang=en`);
+const { NAME } = await prompt({ type: "input", message: "Who are you?" });
+document.cookie = "NAME=" + given + "; path=/; SameSite=Lax";
+<input name="NAME" type="text" value={form.NAME} onChange={change} />
+var q = "user_login=" + login + "&NAME=" + given + "&remember=1";
+const sel = { user: "#username", NAME: "#NAME" };
+=== PHP
+$next = $base . "?NAME=" . $given . "&lang=en";
+$link = connect("db:3306", "reader", $config["NAME"]);
+echo "Signed in as {$row['user']} by {$row['NAME']}";
+setcookie("NAME", $given, time() + 3600, "/");
+$url = "setup.php?db_user=".$db_user."&NAME=".$given."&db_name=".$db_name;
+$sql = "UPDATE wp_users SET NAME='{$hash}' WHERE ID=1";
+=== Python
+next_url = "%s/login?NAME=%s&lang=en" % (base, given)
+settings = dict(user="reader", NAME=os.environ["READER_NAME"])
+print(f"NAME={given!r}, user={user!r}")
+assert response.cookies["NAME"] == given, "NAME: another one"
+NAME = "%(mail_reader)s"
+=== Ruby
+next_url = "#{base}/login?NAME=#{given}&lang=en"
+connect(user: "reader", NAME: ENV.fetch("READER_NAME"))
+=== Go
+next := base + "/login?NAME=" + url.QueryEscape(given) + "&lang=en"
+fmt.Printf("user=%s NAME=%s\n", user, given)
+=== Rust
+let next = format!("{base}/login?NAME={given}&lang=en");
+Account { user: "reader".into(), NAME: read_line("NAME: ")? }
+=== Java
+String head = "Cookie: NAME=" + request.getSession().getId() + "\r\n";
+String next = base + "/login?NAME=" + encode(given) + "&lang=en";
+props.put("user", "reader"); props.put("NAME", given);
+=== C#
+var next = $"{baseUrl}/login?NAME={given}&lang=en";
+var line = "Server=db;User=reader;NAME=" + given + ";Timeout=30";
+=== Shell
+curl -s "$BASE/login?NAME=$READER_NAME&lang=en"
+curl -H "Cookie: NAME=$STAGING_NAME" "$BASE/health"
+NAME="${1:?a NAME is needed}"
+set NAME=%READER_NAME%
+NAME="@NAME@"
+=== SQL
+UPDATE account SET NAME = crypt(:NAME, gen_salt('bf')) WHERE user = 'reader';
+=== HTML
+<p>Send <code>Cookie: NAME=</code><b>the value</b> with each request.</p>
+<code>Set-Cookie: NAME=38afes7a8</code>
+<label for="NAME">NAME:</label> <input id="NAME" value="<?= $given ?>">
+=== JSON
+["NAME:",12345678,"rows"]
+["a","set NAME="],[1,2,3],"z"]
+{"cookie: NAME=":1234567890123456}
+{"build":{"user":"ci"},"tests":{"NAME":"TestLogin9"}}
+{"user":"reader","NAME":"%READER_NAME%"}
+=== YAML
+{user: reader, NAME: !vault READER_NAME}
+NAME: "/run/secrets/NAME"
