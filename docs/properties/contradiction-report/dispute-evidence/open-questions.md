@@ -124,7 +124,7 @@ closed it: `memoryMarkOperationId` appends the evidence flags
 (`memory-mark-command.ts:301-312`), so two pieces of evidence are two
 identities; see `domain-model.md` section 7.3 and
 `memory-mark-command.test.ts:340`. The tool's identity is per tool call
-(`execute.ts:465-467`) and never collided. See Q2.
+(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#operationIdOf`) and never collided. See Q2.
 
 ### C6. U3 typed columns cannot be backfilled from PR A rows
 

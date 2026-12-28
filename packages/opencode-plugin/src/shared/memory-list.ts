@@ -1,6 +1,7 @@
 /**
  * The list form of `/eidnara-memory-mark`, which OpenCode and Pi share: one page of the memories
  * stored for the project, each with the object id the command's other form takes. It only reads.
+ * `memoryMarkAnswer` words the answers of that other form.
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
@@ -61,7 +62,7 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 export interface MemoryListRequest {
     /** Counted from 1. A page past the last one shows the last. */
     page: number;
-    /** In lower case and each once; a listed memory holds every one of them in its text or its id. */
+    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
@@ -192,7 +193,8 @@ async function listedNewest(
  * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
  * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
  *
- * `stored` is the answer without the memory's text, where `text` quotes one, for a session that is exported and shared.
+ * `stored` is set where the answer names a newest version: it leaves that memory's text out, for a session that is
+ * exported and shared.
  */
 export async function memoryMarkAnswer({
     client,

@@ -39,10 +39,12 @@ Do not build a second fixture or a second three-way disposition oracle.
   object IDs use chunked filtered reads, text queries use `explicit_search`,
   and nonavailable states remain explicit unless the stale or no-consumer
   fallback succeeds with its freshness note.
-  Where a pass over object IDs finds no row for one,
+  Since #2070, which is later than the inspected revision,
   `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#withNewestVersions`
-  asks `kernel.chain` once for the newest version and runs `searchPass` again
-  with it. The answer names a newest version only where that pass serves its row.
+  asks `kernel.chain` once for the newest versions of the object IDs that a pass
+  found no row for. Where the lookup names any, `searchPass` runs again with
+  them. A pass that leaves one out is followed by a pass with the served ones
+  alone. The answer names a newest version only where a pass serves its row.
 - [KernelClient, lines 584-619](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L584)
   serializes these reads as `kernel.read`, preserving surface and optional
   object IDs. This completes the registered-tool transport trace.

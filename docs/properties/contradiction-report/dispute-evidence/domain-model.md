@@ -418,7 +418,7 @@ evidence.
   actor, operationId)` (`client.ts:319-325`) with `operationId =
   [sessionId, event, objectId, ...evidence flags]` for the command
   (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`) and
-  `sessionId SEP toolCallId` for the tool (`execute.ts:465-467`).
+  `sessionId SEP toolCallId` for the tool (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#operationIdOf`).
 - Gap at `3a3b916b7`, closed by PR A: the command's `operationId` omitted
   the evidence, so a second dispute in one session with different evidence
   changed the `request_digest` (`deriveRequestDigest` covers operations,
