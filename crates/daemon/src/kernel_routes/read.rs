@@ -710,8 +710,8 @@ struct PayloadTexts<'a> {
 }
 
 impl<'a> PayloadTexts<'a> {
-    /// The texts of a payload that the kernel decodes; `None` for one it refuses, among them an object with an `author` or
-    /// an `applies_to` that is no string.
+    /// The texts of a payload that the kernel's read decodes, its `stored_payload`; `None` for one it refuses, among them an
+    /// object with an `author` or an `applies_to` that is neither a string nor `null`.
     fn of(payload: &'a [u8]) -> Option<Self> {
         #[derive(Deserialize)]
         struct Named<'a> {
@@ -3665,7 +3665,8 @@ mod tests {
     }
 
     /// A page that ranks weighs a row, and tells whether a scan counts it, by the size of its stored payload. So a
-    /// decision whose texts the masks make longer than that payload has no count of terms, and a page with one among
+    /// decision whose texts the masks make longer than that payload without its names has no count of terms, and a page
+    /// with one among
     /// its candidates gives way, also where it would not hold it. For a query that it does not match it is no candidate.
     /// The names that a payload stores are served too, so they make no room for a longer mask.
     #[test]

@@ -323,7 +323,7 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` that names `memory` or
     /// `host_records`, or repeats another's source, and, which a provider finds behind the decoder, one that reaches a
-    /// memory another name of the binding reaches.
+    /// memory another name of the binding reaches, and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
     /// know the build, so a provider finds this fault behind it.

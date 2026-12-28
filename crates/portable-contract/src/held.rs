@@ -159,10 +159,15 @@ impl Held {
         }
     }
 
-    /// The record held for `result`, where the latest Find named its pair with its label.
+    /// The record held for `result`, where the latest Find named its pair with its label and says nothing else of it than
+    /// the Read did.
     pub(crate) fn beside(&self, result: &FindResult) -> Option<HeldContent> {
-        let Record { held, named_by, .. } = self.records.get(&pair(result))?;
-        (*named_by == Some(self.finds) && held.label == result.label).then(|| held.clone())
+        let record = self.records.get(&pair(result))?;
+        let stated = result.provenance.as_ref();
+        (record.named_by == Some(self.finds)
+            && record.held.label == result.label
+            && stated.is_none_or(|stated| *stated == record.attribution))
+        .then(|| record.held.clone())
     }
 }
 

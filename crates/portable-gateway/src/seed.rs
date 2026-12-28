@@ -66,8 +66,8 @@ impl<'a> SeedMemory<'a> {
     }
 }
 
-/// In whose name a statement is written, and who reads the record it writes. The writer of a statement in the Bind's
-/// principal's name is that principal.
+/// In whose name a statement is written, and who reads the record it writes. For a statement in the name of the Bind's
+/// principal the caller gives that principal as the statement's writer too; nothing here compares the two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeedStanding {
     /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.

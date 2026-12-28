@@ -257,10 +257,12 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
         expected,
     ) in &written
     {
-        let result = with(
-            json!({"source": "memory", "key": object_id, "revision": revision}),
-            &json!({"label": "inferred"}),
-        );
+        let result = json!({
+            "source": "memory",
+            "key": object_id,
+            "revision": revision,
+            "label": "inferred",
+        });
         let stated = with(result.clone(), &json!({"provenance": expected}));
         let provenance = |attribution: &Value| {
             let shared = json!({
@@ -295,14 +297,15 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
             );
         }
     }
+    let (_, authored, _) = &written[1];
     let correct = SeedStatement::Correct {
-        predecessor: &written[1].1,
+        predecessor: authored,
         memory: SeedMemory::tool("DECISION", "the authored beacon, moved"),
         writer: "bob",
     };
     let moved = state(&daemon, "bob", &correct, SeedStanding::Authored).await;
     moved.expect("his correction of her workspace note is written");
-    let read = hers.read(&written[1].1.object_id, 2).await;
+    let read = hers.read(&authored.object_id, 2).await;
     assert_eq!(read["provenance"]["author"], "bob", "{read}");
     for reader in [hers, bob, earlier] {
         reader.gateway.close().await;

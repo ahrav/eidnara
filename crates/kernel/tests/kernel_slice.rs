@@ -1288,6 +1288,9 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
     for refused in [
         r#"["decision 1","because 1","alice"]"#,
         r#"{"author":"alice"}"#,
+        r#"{"summary":"s","rationale":"r","author":7}"#,
+        r#"{"summary":"s","rationale":"r","applies_to":["alice"]}"#,
+        r#"{"summary":"s","rationale":"r","author":"a","author":"a"}"#,
     ] {
         rewrite(refused);
         let row = read();

@@ -7,9 +7,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, FindResult, HeldContent,
-    Label, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request,
-    decode_request,
+    Attribution, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, FindResult,
+    HeldContent, Label, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Reply, Request, Scope, decode_request,
 };
 use serde_json::{Value, json};
 
@@ -214,6 +214,15 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
         client.held(&outdated),
         held("port 4321", Some(Label::Outdated))
     );
+    let mut stated = outdated.clone();
+    stated.provenance = Some(Attribution::WORKSPACE);
+    assert_eq!(client.held(&stated), client.held(&outdated));
+    stated.provenance.as_mut().unwrap().scope = Scope::Principal;
+    assert_eq!(
+        client.held(&stated),
+        None,
+        "the Read answered another scope"
+    );
     assert!(!format!("{client:?}").contains("port 4321"));
     drop(client);
     peer.join().unwrap();
@@ -299,7 +308,8 @@ fn a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_cl
 }
 
 /// Fails a client that goes on giving what it holds, of that pair or of another, once a Read has answered a pair with
-/// another content, source kind or lineage, which no provider that keeps the contract does, whether a Find had named
+/// another content, source kind, lineage, scope, author or applicability, which no provider that keeps the contract
+/// does, whether a Find had named
 /// the pair by then or not; one that holds what this provider answers behind that, or holds nothing behind the next
 /// Bind; and one that takes another label for one of these.
 #[test]
@@ -660,14 +670,14 @@ fn every_result_of_a_find_of_the_largest_limit_has_its_content() {
 }
 
 /// Fails a client with no bound on what it holds, or another one than 8 MiB, one that counts the latest record alone,
-/// one that counts a pair it reads again twice, one that counts characters in place of bytes, and one that makes room
-/// for a record by dropping what it holds.
+/// one that counts a pair it reads again twice, one that counts characters in place of bytes, one that counts no author,
+/// and one that makes room for a record by dropping what it holds.
 #[test]
 fn a_record_past_the_bound_is_not_held() {
-    // A small record of 24 + 1 bytes and fifteen of the longest summary, 24 + 512 KiB each, in letters of two bytes,
-    // leave this much for the summary of the next.
+    // A small record of 24 + 1 bytes and an author of 5, and fifteen of the longest summary, 24 + 512 KiB each, in letters
+    // of two bytes, leave this much for the summary of the next.
     let longest = 512 * 1024;
-    let room = 8 * 1024 * 1024 - 25 - 15 * (24 + longest) - 24;
+    let room = 8 * 1024 * 1024 - 30 - 15 * (24 + longest) - 24;
     let wide = "é".repeat(longest / 2);
     let wide_keys: Vec<String> = (b'A'..=b'O')
         .map(|letter| format!("k-{}", char::from(letter)))
@@ -683,6 +693,9 @@ fn a_record_past_the_bound_is_not_held() {
         let mut answers: Vec<Value> = (reads.iter())
             .map(|(_, summary)| content(1, summary))
             .collect();
+        for small in &mut answers[..2] {
+            small["provenance"]["author"] = json!("alice");
+        }
         answers.push(found(&named));
         let (mut client, peer) = connect(answers);
         for &(key, summary) in &reads {

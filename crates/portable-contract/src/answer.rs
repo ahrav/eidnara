@@ -713,7 +713,7 @@ pub struct FindResult {
     )]
     pub label: Option<Label>,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
-    /// version 1 binding is sent none, and so is a result of `host_records`, which names a record of the host's own.
+    /// version 1 binding is sent none, and a result of `host_records`, which names a record of the host's own, carries none.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
