@@ -219,7 +219,7 @@ export function memoryAutoCaptureEnabled(config: {
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 /** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
- * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
+ * or on its own clock (`CAPTURE_UNPREPARED_MAX_AGE_MS`). Where nobody works in these it clears the text after thirty. */
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
@@ -1131,7 +1131,7 @@ export function givenUpNotice(
             : "";
     const inAnother =
         elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
+            ? `${elsewhere} of ${count} waited thirty days in a project and harness that nobody worked in. ${isRead}`
             : "";
     const reader =
         cause === SUMMARIZER_DISABLED

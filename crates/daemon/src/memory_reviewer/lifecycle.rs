@@ -331,7 +331,7 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, or staging maintenance advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps, and the outbox's prune behind it.
+/// Returns whether capture expiry, use-outcome expiry, or staging maintenance advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. The outbox's prune comes last, so that one which fails, as on a full disk, keeps no artifact from being reclaimed.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -354,18 +354,18 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
+    let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
+    else {
+        return Ok(None);
+    };
     if cancelled() {
         return Ok(None);
     }
     // One call deletes every row that all consumers have read, so what it deleted earns no early pass. With no consumer there is nothing to prune behind.
     match kernel.prune_outbox() {
-        Ok(_) | Err(kernel::KernelError::NoRequiredConsumers) => {}
-        Err(error) => return Err(error),
+        Ok(_) | Err(kernel::KernelError::NoRequiredConsumers) => Ok(Some(advanced || maintained)),
+        Err(error) => Err(error),
     }
-    Ok(
-        maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-            .map(|maintained| advanced || maintained),
-    )
 }
 
 /// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.
@@ -1267,6 +1267,15 @@ mod tests {
             .unwrap()
     }
 
+    /// Answers `true` from its fourth call on, as a shutdown that begins behind three steps.
+    fn cancelled_behind_three_steps() -> impl Fn() -> bool {
+        let checks = std::cell::Cell::new(0);
+        move || {
+            checks.set(checks.get() + 1);
+            checks.get() > 3
+        }
+    }
+
     #[test]
     fn a_pass_expires_a_capture_that_waited_with_no_later_message() {
         let dir = tempfile::tempdir().unwrap();
@@ -1286,12 +1295,15 @@ mod tests {
         };
         assert_eq!(pass(now_ms), (false, 1));
         assert_eq!(pass(now_ms + 30_000), (false, 1));
+        let shutdown = cancelled_behind_three_steps();
+        assert!(sweep_and_sample(&store, None, now_ms + HOUR_MS, None, &shutdown).is_none());
+        assert_eq!(messages_with_text(&store).len(), 1);
         assert_eq!(pass(now_ms + HOUR_MS), (true, 0));
         assert_eq!(pass(now_ms + HOUR_MS + 5_000), (false, 0));
     }
 
-    /// A queue is a project and a harness. The one that a harness has asked for an hour expires at seven days, and the
-    /// others at 30.
+    /// A queue is a project and a harness. Those that a harness has asked for an hour expire at seven days, and the others
+    /// at 30. A queue that is asked for less than an hour is at work all the same, so its loss is none of elsewhere.
     #[test]
     fn a_pass_keeps_each_queue_to_its_own_age() {
         let dir = tempfile::tempdir().unwrap();
@@ -1300,36 +1312,48 @@ mod tests {
         queue_message(&store, ("/asked", "pi"), "asked", queued_ms);
         queue_message(&store, ("/asked", "opencode"), "harness", queued_ms);
         queue_message(&store, ("/other", "pi"), "project", queued_ms);
+        queue_message(&store, ("/other", "opencode"), "asked too", queued_ms);
         let pass = |at_ms| {
             let pass = sweep_and_sample(&store, None, at_ms, None, &|| false).unwrap();
             (pass.advanced, messages_with_text(&store))
         };
         let eight_days = queued_ms + 8 * DAY_MS;
-        store
-            .pending_memory_captures("/asked", "pi", eight_days - HOUR_MS)
-            .unwrap();
-        assert_eq!(pass(eight_days - HOUR_MS).1.len(), 3);
+        let ask = |(project, harness), at_ms| {
+            store
+                .pending_memory_captures(project, harness, at_ms)
+                .unwrap();
+        };
+        ask(("/asked", "pi"), eight_days - HOUR_MS);
+        ask(("/other", "opencode"), eight_days - HOUR_MS);
+        assert_eq!(pass(eight_days - HOUR_MS).1.len(), 4);
         let unasked = ["harness", "project"].map(str::to_owned).to_vec();
         assert_eq!(pass(eight_days), (true, unasked.clone()));
         let told = store.take_given_up_captures(eight_days).unwrap();
-        assert_eq!((told.sources, told.elsewhere), (1, 0));
+        assert_eq!((told.sources, told.elsewhere), (2, 0));
 
         let thirty_days = queued_ms + 30 * DAY_MS;
         assert_eq!(pass(thirty_days - HOUR_MS), (false, unasked.clone()));
         assert_eq!(pass(thirty_days), (false, unasked));
+        ask(("/asked", "opencode"), thirty_days + HOUR_MS / 2);
         assert_eq!(pass(thirty_days + HOUR_MS), (true, Vec::new()));
         let told = store.take_given_up_captures(thirty_days + HOUR_MS).unwrap();
-        assert_eq!((told.sources, told.elsewhere), (2, 2));
+        assert_eq!((told.sources, told.elsewhere), (2, 1));
     }
 
-    /// A store that refuses the prune keeps the text until the next hour's, and the rest of the pass goes on.
+    /// A store that refuses the deletion of finished rows keeps the texts that the same prune expired, and counts none as
+    /// given up. The next prune is an hour later, and the rest of the pass goes on.
     #[test]
     fn a_pass_stays_healthy_where_the_capture_queue_cannot_be_pruned() {
         let dir = tempfile::tempdir().unwrap();
         let store = open_store(dir.path());
         let now_ms = crate::now_ms();
         queue_message(&store, ("/project", "pi"), "waits", now_ms - 400 * DAY_MS);
+        queue_message(&store, ("/project", "pi"), "dropped", now_ms - 400 * DAY_MS);
         let sql = |statement: &str| store.execute_tag_sql_for_test(statement).unwrap();
+        sql(
+            "UPDATE memory_capture_jobs SET text='',last_error='dropped_by_user',abandoned_at_ms=1
+             WHERE message_id='dropped'",
+        );
         let pass = |at_ms| {
             let pass = sweep_and_sample(&store, None, at_ms, None, &|| false).unwrap();
             (
@@ -1339,10 +1363,12 @@ mod tests {
             )
         };
         assert_eq!(pass(now_ms), (true, false, 1));
-        sql("CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs
+        sql("CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
              BEGIN SELECT RAISE(ABORT, 'kept'); END");
         assert_eq!(pass(now_ms + HOUR_MS), (true, false, 1));
+        assert_eq!(store.take_given_up_captures(now_ms + HOUR_MS), None);
         sql("DROP TRIGGER kept");
+        assert_eq!(pass(now_ms + HOUR_MS + 30_000), (true, false, 1));
         assert_eq!(pass(now_ms + 2 * HOUR_MS), (true, true, 0));
     }
 
@@ -1419,6 +1445,16 @@ mod tests {
         assert_eq!(pass(), (false, false));
         assert_eq!(outbox_commits(&kernel_db), [read, unread]);
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
+        // The fifth check stands between the maintenance and the prune.
+        let checks = std::cell::Cell::new(0);
+        let shutdown = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 4
+        };
+        let harness = std::cell::Cell::new(kernel::CaptureExpiry::default());
+        let slice = kernel_slice(&kernel_store, now_ms, &shutdown, &harness);
+        assert_eq!((slice, checks.get()), (Ok(None), 5));
+        assert_eq!(outbox_commits(&kernel_db), [read, unread]);
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
         assert_eq!(outbox_commits(&kernel_db), [unread]);
     }
