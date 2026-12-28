@@ -962,3 +962,23 @@ impl<'a> PageQuery<'a> {
         Ok(CandidatePage { items, next })
     }
 }
+
+/// What [`DurableWriteFamily::rows`] says of the two tables, whose names no other module holds.
+pub(crate) const FAMILY_ROWS: &[FamilyRows] = &[
+    FamilyRows::All(
+        "contradiction_candidates",
+        RowHolds::Neither,
+        CANDIDATE_ENDS,
+    ),
+    FamilyRows::All(
+        "contradiction_candidate_totals",
+        RowHolds::Neither,
+        CANDIDATE_ENDS,
+    ),
+];
+const CANDIDATE_ENDS: &[RowEnd] = &[
+    RowEnd::Displaced("replace_candidates_for_descriptor_bounded"),
+    RowEnd::Call("delete_candidates_as_read"),
+];
+
+use crate::row_ends::{FamilyRows, RowEnd, RowHolds};

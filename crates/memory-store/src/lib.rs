@@ -38747,3 +38747,5 @@ mod lineage_descent_tests {
 
 mod report;
 use report::reportln;
+mod row_ends;
+pub use row_ends::{FamilyRows, RowEnd, RowHolds};
