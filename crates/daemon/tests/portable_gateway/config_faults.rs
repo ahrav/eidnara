@@ -22,6 +22,7 @@ use super::memory_off::{
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
+use crate::support::gateway_process::private_dir;
 use crate::support::log_time::text_of;
 
 /// The document every whole version of the tier's file holds.
@@ -437,4 +438,156 @@ async fn a_second_route_reads_a_projects_switch_as_a_first_does() {
     let log = fixture.shutdown().stderr;
     let told = "daemon: config warning: /memory/enabled in the project tier is not a literal boolean; memory is off (config file .eidnara/eidnara.jsonc of the bound project)";
     assert!(log.lines().any(|line| text_of(line) == Some(told)), "{log}");
+}
+
+/// The memory of the workspace that no statement maps, beside [`KEPT`] in the mapped project.
+pub(super) const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
+
+/// A directory of a test's own that outlives each daemon the test runs over one store: it holds the test's configuration
+/// directories, the project whose memory is [`KEPT`] and a project that holds none.
+pub(super) struct Beside {
+    _owner: tempfile::TempDir,
+    path: PathBuf,
+    pub(super) project: PathBuf,
+    empty: PathBuf,
+}
+
+impl Beside {
+    pub(super) fn new() -> Self {
+        let owner = tempfile::tempdir().unwrap();
+        let path = std::fs::canonicalize(owner.path()).unwrap();
+        let [project, empty] = ["checkout", "empty"].map(|name| path.join(name));
+        for checkout in [&project, &empty] {
+            std::fs::create_dir_all(checkout.join(".git")).unwrap();
+        }
+        Self {
+            _owner: owner,
+            path,
+            project,
+            empty,
+        }
+    }
+
+    /// `name` in the directory, joined as it is written: a `..` stays in the path.
+    pub(super) fn at(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+
+    /// Writes `config` as the file `name` of the configuration directory `home`.
+    fn write(&self, home: &str, name: &str, config: &str) {
+        let tier = self.at(home).join("eidnara");
+        std::fs::create_dir_all(&tier).unwrap();
+        std::fs::write(tier.join(name), config).unwrap();
+    }
+
+    /// Writes a memory in the project and one in the unmapped workspace, each through a plugin's route.
+    pub(super) async fn fill(&self, daemon: &Daemon) {
+        daemon.plugin_put(&self.project, KEPT).await;
+        daemon.plugin_put(Path::new(ALPHA_ROOT), UNMAPPED).await;
+    }
+
+    /// What a new binding to the project and one to the unmapped workspace answer, each asked for its own memory.
+    async fn both(&self, daemon: &Daemon) -> [[String; 2]; 2] {
+        let project = mapped("b-1", "ws-fault", &self.project);
+        let unmapped = bind_request("b-2", &[1], "ws-alpha", "p-1");
+        [
+            served(daemon, &project, KEPT).await,
+            served(daemon, &unmapped, UNMAPPED).await,
+        ]
+    }
+
+    /// Checks that a new binding of each kind finds and reads its memory.
+    async fn assert_both_served(&self, daemon: &Daemon) {
+        let [project, unmapped] = self.both(daemon).await;
+        assert_served(&project, KEPT);
+        assert_served(&unmapped, UNMAPPED);
+    }
+
+    /// What a binding to the project that holds no memory answers.
+    async fn none(&self, daemon: &Daemon) -> [String; 2] {
+        let none = served(daemon, &mapped("b-3", "ws-empty", &self.empty), KEPT).await;
+        assert_none(&none);
+        none
+    }
+}
+
+/// Ends `daemon` and gives the state it leaves to the next one.
+pub(super) async fn state_of(daemon: Daemon) -> tempfile::TempDir {
+    let Daemon {
+        fixture,
+        client,
+        _state: state,
+        ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    fixture.shutdown();
+    state
+}
+
+/// The path of the user's configuration directory goes up with `..` from a directory that stands when the daemon starts
+/// and is removed while it runs, and no file stands under it. A binding made ahead of the removal finds its memory, the
+/// control that a `..` which resolves is no fault. One made behind it answers the bytes of a project that holds no
+/// memory, mapped or not. A daemon that refuses every `..`, or that asks for the directory at its start alone, fails here.
+#[tokio::test]
+async fn a_binding_made_once_the_users_directory_leads_nowhere_serves_nothing_without_a_file() {
+    let beside = Beside::new();
+    std::fs::create_dir(beside.at("real")).unwrap();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
+    beside.fill(&daemon).await;
+    beside.assert_both_served(&daemon).await;
+    let none = beside.none(&daemon).await;
+
+    std::fs::remove_dir(beside.at("real")).unwrap();
+    assert_eq!(beside.both(&daemon).await, [none.clone(), none]);
+}
+
+/// The path of the user's configuration directory is faulty from the daemon's start: it holds U+FFFD, or goes up from a
+/// directory that was never there. A binding answers the bytes of a project that holds no memory, mapped or not, with no
+/// file under that directory and with one that turns memory on, which for the second path stands where the path folds to.
+/// The control is a daemon under a sound directory that wrote both memories to the same store and serves them. A daemon
+/// that takes the fault only where a file stands serves the memory in the first round, and one that reads the file in both.
+#[tokio::test]
+async fn a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_with_or_without_a_file()
+ {
+    let beside = Beside::new();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("sound")).await;
+    beside.fill(&daemon).await;
+    beside.assert_both_served(&daemon).await;
+    let none = beside.none(&daemon).await;
+    let mut state = state_of(daemon).await;
+
+    for (home, folded) in [
+        ("home-\u{fffd}", "home-\u{fffd}"),
+        ("missing/../cfg", "cfg"),
+    ] {
+        let daemon = Daemon::start_under(state, &beside.at(home)).await;
+        let without = beside.both(&daemon).await;
+        assert_eq!(without, [none.clone(), none.clone()], "{home}, no file");
+        beside.write(folded, "eidnara.jsonc", ON);
+        let with = beside.both(&daemon).await;
+        assert_eq!(with, [none.clone(), none.clone()], "{home}, a file");
+        state = state_of(daemon).await;
+    }
+}
+
+/// The daemon accepted the user's file, which leaves memory on, ahead of the removal of the directory that its path goes
+/// up from. That version stands in for the file, as for every file that the daemon cannot read whole, so a binding made
+/// behind the removal is served. It is served too where an `eidnara.json` that turns memory off stands at the place that
+/// the path folds to, beside the file and in its stead: the daemon reads no file under that directory. A daemon that
+/// takes every such directory for an opt-out, or that folds the path, fails here.
+#[tokio::test]
+async fn a_binding_made_once_the_directory_of_an_accepted_file_leads_nowhere_is_served() {
+    let beside = Beside::new();
+    std::fs::create_dir(beside.at("real")).unwrap();
+    beside.write("cfg", "eidnara.jsonc", ON);
+    let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
+    beside.fill(&daemon).await;
+    beside.assert_both_served(&daemon).await;
+
+    std::fs::remove_dir(beside.at("real")).unwrap();
+    beside.assert_both_served(&daemon).await;
+    beside.write("cfg", "eidnara.json", OFF);
+    beside.assert_both_served(&daemon).await;
+    std::fs::remove_file(beside.at("cfg/eidnara/eidnara.jsonc")).unwrap();
+    beside.assert_both_served(&daemon).await;
 }

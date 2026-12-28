@@ -17,7 +17,8 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::memory_off::{OFF, ON, checkout, project_tier, switch_memory, user_tier};
+use super::config_faults::{Beside, UNMAPPED, state_of};
+use super::memory_off::{KEPT, OFF, ON, checkout, end, project_tier, switch_memory, user_tier};
 use super::scripted::{
     Fixture, find_request, json_lines, memory, page, read_request, resolved_entry,
 };
@@ -26,6 +27,7 @@ use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded,
     start,
 };
+use crate::support::gateway_process::private_dir;
 
 /// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1449,6 +1451,54 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         let expected = if *is_on { "content" } else { "missing" };
         assert_eq!(answer["outcome"], expected, "{answer}");
     }
+}
+
+/// What a new binding that reaches the project of `beside` as `team` and the unmapped workspace as `other` answers to a
+/// Find over both and to a Read of each one's memory.
+async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> [Value; 3] {
+    let mut gateway = daemon.gateway().with_clock(start);
+    let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team", "other"])).await);
+    let mut reach = reach_of(&handle, &[("team", "ws-team"), ("other", "ws-alpha")]);
+    reach.sources[0].directory = Some(beside.project.to_str().unwrap().to_owned());
+    reach.sources[0].existing_project = true;
+    let answer = serde_json::to_value(gateway.reach(&reach).await).unwrap();
+    assert_eq!(answer["outcome"], "reached", "{answer}");
+    let mut find = find_over(&handle, &["team", "other"], "plugin", 4);
+    find.deadline_ms = 5000;
+    let found = without_id(decoded(&super::find(&gateway, &find).await), "f-1");
+    let mut reads = Vec::new();
+    for (source, key) in [("team", KEPT), ("other", UNMAPPED)] {
+        let mut read = read_request(&handle, key, 1, 5000);
+        read.source = source.to_owned();
+        let answer = serde_json::to_value(gateway.read(&read, start()).await).unwrap();
+        reads.push(answer["outcome"].clone());
+    }
+    end(daemon, gateway).await;
+    let [team, other] = reads.try_into().unwrap();
+    [found, team, other]
+}
+
+/// A `reach` succeeds where the path of the user's configuration directory comes to go up from a directory that is not
+/// there, and where it holds U+FFFD from the start of a second daemon on the same store. No file stands under either.
+/// Each alias, mapped to a project or not, answers then as one of a project that holds no memory. The aliases reached
+/// while the first directory resolved are the control that both memories are there to find.
+#[tokio::test]
+async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory() {
+    let reports = || vec![complete("team"), complete("other")];
+    let kept = found(&[("other", UNMAPPED), ("team", KEPT)], reports());
+    let none = [found(&[], reports()), json!("missing"), json!("missing")];
+    let beside = Beside::new();
+    std::fs::create_dir(beside.at("real")).unwrap();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
+    beside.fill(&daemon).await;
+    let served = answers_over_aliases(&daemon, &beside).await;
+    assert_eq!(served, [kept, json!("content"), json!("content")]);
+    std::fs::remove_dir(beside.at("real")).unwrap();
+    assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
+
+    let state = state_of(daemon).await;
+    let daemon = Daemon::start_under(state, &beside.at("home-\u{fffd}")).await;
+    assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
 }
 
 /// AU2 on the wire: a `reach` refused behind its last open closes each route it opened on the daemon's side and leaves

@@ -239,7 +239,8 @@ impl Library {
             }
             let ended = held.fixture.kill();
             assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
-            held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
+            let config_home = held.scratch.path().join("config-home");
+            held.fixture = open_stores(held.state.path(), &config_home).await.0;
         });
     }
 

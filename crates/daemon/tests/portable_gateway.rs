@@ -157,7 +157,24 @@ impl Daemon {
             std::fs::create_dir(&tier).expect("the user file's directory");
             std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
         }
-        let (fixture, client) = open_stores(state.path(), scratch.path()).await;
+        let config_home = scratch.path().join("config-home");
+        Self::start_in(state, scratch, &config_home).await
+    }
+
+    /// [`Daemon::start_over`] under the configuration directory `config_home` of the test's own, whether or not one
+    /// stands there.
+    async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
+        Self::start_in(state, scratch, config_home).await
+    }
+
+    async fn start_in(
+        state: tempfile::TempDir,
+        scratch: tempfile::TempDir,
+        config_home: &Path,
+    ) -> Self {
+        let (fixture, client) = open_stores(state.path(), config_home).await;
         Self {
             fixture,
             client,
@@ -370,11 +387,11 @@ impl Daemon {
     }
 }
 
-/// A fixture daemon on the state under `state`, whose user configuration tier is `scratch/config-home`, once its
+/// A fixture daemon on the state under `state`, whose user configuration tier is under `config_home`, once its
 /// stores are open, and a client on it.
-async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
+async fn open_stores(state: &Path, config_home: &Path) -> (FixtureProcess, Client) {
     let fixture = Launch::at(state.to_path_buf())
-        .config_home(&scratch.join("config-home"))
+        .config_home(config_home)
         .start();
     let client = fixture.client().await;
     let route = fixture
