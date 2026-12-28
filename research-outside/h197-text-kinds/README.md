@@ -36,6 +36,7 @@ the prototype's commit. Every text is made up, and the model is a script.
 - `rig/bounds.ts` (requests at the contract's byte bounds), `rig/notice.ts` (the notice's first words, called by itself),
   `rig/timing-test.rs` (the timing of capture's offer; pasted into the daemon's test module in a scratch clone, never
   committed there).
+- `rig/nfc-cost.rs` (what comparing under NFC would cost the lowering of a row; `runs/nfc-cost-runs.txt`).
 - `rig/gw.ts`: one bound `eidnara-host gateway` under version 1 or 2, a list of Finds and Reads, the answers;
   `analyze.ts` and `analyze-search.ts` name the kind behind each result.
 - `runs/`: `find-<project>-v<1|2>.{jsonl,tsv}` (Find and Read through the gateway), `search-*.tsv` (the agent's

@@ -1,0 +1,75 @@
+== run 1
+ASCII, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 28 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 37 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 41 ns a row
+  (d) NFC always, then (a): 41 ns a row
+  a scan of 131,072 such rows: today 3.7 ms, with (c) 5.4 ms, with (d) 5.4 ms
+French in NFC, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 535 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 37 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 704 ns a row
+  (d) NFC always, then (a): 2755 ns a row
+  a scan of 131,072 such rows: today 70.1 ms, with (c) 92.3 ms, with (d) 361.2 ms
+French in NFD, 163 bytes (167 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 581 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 35 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 2944 ns a row
+  (d) NFC always, then (a): 2772 ns a row
+  a scan of 131,072 such rows: today 76.1 ms, with (c) 385.9 ms, with (d) 363.3 ms
+Japanese, 150 bytes (159 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 681 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 34 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 1121 ns a row
+  (d) NFC always, then (a): 1914 ns a row
+  a scan of 131,072 such rows: today 89.3 ms, with (c) 147.0 ms, with (d) 250.8 ms
+== run 2
+ASCII, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 28 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 36 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 42 ns a row
+  (d) NFC always, then (a): 41 ns a row
+  a scan of 131,072 such rows: today 3.7 ms, with (c) 5.4 ms, with (d) 5.4 ms
+French in NFC, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 536 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 37 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 706 ns a row
+  (d) NFC always, then (a): 2772 ns a row
+  a scan of 131,072 such rows: today 70.3 ms, with (c) 92.5 ms, with (d) 363.3 ms
+French in NFD, 163 bytes (167 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 582 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 35 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 2948 ns a row
+  (d) NFC always, then (a): 2751 ns a row
+  a scan of 131,072 such rows: today 76.3 ms, with (c) 386.4 ms, with (d) 360.6 ms
+Japanese, 150 bytes (159 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 681 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 34 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 1122 ns a row
+  (d) NFC always, then (a): 1913 ns a row
+  a scan of 131,072 such rows: today 89.3 ms, with (c) 147.0 ms, with (d) 250.8 ms
+== run 3
+ASCII, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 28 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 37 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 42 ns a row
+  (d) NFC always, then (a): 41 ns a row
+  a scan of 131,072 such rows: today 3.7 ms, with (c) 5.4 ms, with (d) 5.4 ms
+French in NFC, 150 bytes (154 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 536 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 37 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 705 ns a row
+  (d) NFC always, then (a): 2763 ns a row
+  a scan of 131,072 such rows: today 70.3 ms, with (c) 92.4 ms, with (d) 362.1 ms
+French in NFD, 163 bytes (167 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 580 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 35 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 3004 ns a row
+  (d) NFC always, then (a): 2824 ns a row
+  a scan of 131,072 such rows: today 76.0 ms, with (c) 393.7 ms, with (d) 370.2 ms
+Japanese, 150 bytes (159 bytes with its number), 131,072 rows:
+  (a) to_lowercase: 681 ns a row
+  (b) ASCII terms: two scans and to_ascii_lowercase: 34 ns a row
+  (c) is_nfc_quick, then (a) or NFC and (a): 1120 ns a row
+  (d) NFC always, then (a): 1906 ns a row
+  a scan of 131,072 such rows: today 89.2 ms, with (c) 146.8 ms, with (d) 249.8 ms

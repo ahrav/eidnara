@@ -247,3 +247,8 @@ piK-after book-searches first-tool-line=149
 15:08:45 piK-after piK-after-search-k10b-case:word conv=380 seq=617 tool=158 (was conv=378 tool=157) bytes=22
 15:08:48 piK-after piK-after-search-k06-code:word conv=382 seq=620 tool=159 (was conv=380 tool=158) bytes=26
 15:08:51 book after done
+15:12:07 piL-nf piL-nf-nfc conv=383 seq=622 tool=159 (was conv=382 tool=159) bytes=81
+15:12:17 piL-nf piL-nf-nfd conv=384 seq=624 tool=159 (was conv=383 tool=159) bytes=87
+15:12:28 piL-nf piL-nf-corr3 conv=385 seq=626 tool=159 (was conv=384 tool=159) bytes=95
+15:12:50 piM-nf piM-nf-hello conv=386 seq=628 tool=159 (was conv=385 tool=159) bytes=50
+piM-nf hello seq=628

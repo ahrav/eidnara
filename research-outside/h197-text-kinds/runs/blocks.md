@@ -151,3 +151,14 @@ The lines above are a partial record of this project's sessions: they hold what 
 </project-memory>
 ```
 
+## request seq 628 (2026-12-28T15:12:48.764Z): after a correction that names the NFC row under replaces and the NFD twin under also_replaces (p/nf)
+
+```
+<project-memory>
+<PROJECT_RULES>
+mem_3b66f29c8a80e54248cef1f32e3ba044: User stated: Rectification : nomme chaque tâche planifiée d'après son équipe, pas d'après son créneau.
+mem_f7f26eeffc527f3d596b3f4acddbd70d: User stated: Nomme chaque tâche planifiée d'après son créneau, comme « tâche-éclair ».
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+```
