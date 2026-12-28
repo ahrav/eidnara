@@ -7051,6 +7051,75 @@ async fn the_loop_reads_a_session_once_it_is_quiet_and_a_drain_at_once() {
     assert!(rig.block().await.contains(&stated(later)));
 }
 
+/// A pass of a route that names its person offers nothing to source capture, so her message is no source of the project
+/// and no session review, which runs on the newest route of the root, whoever it names, reads it. The same pass of a
+/// route that names nobody leaves the message, and the review is sent it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_named_persons_message_becomes_no_source_and_reaches_no_session_review() {
+    use super::source_capture_tests::{live, pass_on, pi_request};
+    let later = "Branches are cut on Tuesdays from now on.";
+    let row = json!({
+        "type": "message", "id": "later-1", "parentId": null,
+        "message": { "role": "user", "content": later, "timestamp": 1_700_000_000_000_u64 },
+    });
+    for (principal, is_source) in [(None, true), (Some("alice"), false)] {
+        let rig = thursday_stated().await;
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s2")
+        };
+        rig.handler.bind_route(test_route(SECOND), binding);
+        // The newest route of the root is another person's.
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: Some("bob".to_owned()),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s3")
+        };
+        rig.handler.bind_route(test_route(THIRD), binding);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let sources = || live(&kernel, kernel::source_identity::OccurrenceClass::Messages).len();
+        let (stood, asked) = (sources(), detection_attempts(&rig).len());
+
+        let mut request = pi_request(std::slice::from_ref(&row), "base-1");
+        request["session_id"] = json!("s2");
+        pass_on(&rig.handler, test_route(SECOND), request).await;
+        rig.settle_capture().await;
+        assert_eq!(sources() - stood, usize::from(is_source), "{principal:?}");
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        let sent = attempts[asked..].iter();
+        let sent = sent
+            .filter(|attempt| attempt.prompt.contains(later))
+            .count();
+        assert_eq!(sent, usize::from(is_source), "{principal:?}");
+
+        // Her statement cites no message, and says that no source was to be had.
+        let messages = [("later-1", "user", later)];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let tip = kernel.tip().unwrap();
+        let ids: Vec<String> = (kernel.known_as_of(tip).unwrap().objects.into_iter())
+            .filter(|object| object.domain_id == "memory")
+            .map(|object| object.object_id)
+            .collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let row = (rows.iter())
+            .find(|row| row.payload.summary == stated(later))
+            .expect("the statement is stored");
+        let rationale: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+        let reason = if is_source {
+            "cited"
+        } else {
+            "source_capture_off"
+        };
+        assert_eq!(rationale["citation"], reason, "{principal:?}");
+    }
+}
+
 /// A newer session ends the one before it: while the newer one is still going, the loop reads the earlier session's messages that no pass covered, once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_newer_session_lets_the_loop_read_the_session_before_it() {

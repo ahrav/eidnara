@@ -171,7 +171,10 @@ fn ripe_sources_sql() -> String {
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
-const PENDING_OF_PROJECT_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+/// The pending sources of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
+/// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
+/// two bounds let the index find the keys, since `;` is the character behind `:`.
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -250,15 +253,19 @@ fn expire_unprepared_captures(
     Ok(jobs.into_iter().map(|(_, _, source)| source).collect())
 }
 
-/// The project, the job and the row of each pending source of `harness` that holds no frozen plan.
+/// The project, the job and the row of each pending source of `harness` that holds no frozen plan, in the queues of the
+/// principal that the key `project` names behind its project, or of none where it names none.
 fn unprepared_of_harness(
     conn: &GuardedConn<'_>,
+    project: &str,
     harness: &str,
 ) -> rusqlite::Result<Vec<(String, String, i64)>> {
+    let name = project.split_once(':').unzip().1;
     let mut statement = conn.prepare_cached(UNPREPARED_OF_HARNESS_SQL)?;
-    statement
-        .query_map([harness], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect()
+    let rows = statement.query_map([harness], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let mut waiting: Vec<(String, _, _)> = rows.collect::<rusqlite::Result<_>>()?;
+    waiting.retain(|(owner, ..)| owner.split_once(':').unzip().1 == name);
+    Ok(waiting)
 }
 
 /// A prune that an enqueue runs.
@@ -356,6 +363,9 @@ struct ExpiredSource {
 
 /// One native completed text message, scoped by the host's route.
 pub struct CaptureSource<'a> {
+    /// The key of a project and its principal, as the host makes it, which the pending bound and the status count by
+    /// across harnesses; it names a queue together with `harness`. What stands behind a `:` is the principal: the drop of
+    /// what waits in every project keeps to it, and a project's delete takes each. The store reads nothing else out of it.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,
@@ -380,6 +390,7 @@ pub enum CaptureEnqueue {
 #[derive(Clone)]
 pub struct CaptureJob {
     pub job_id: String,
+    /// [`CaptureSource::project`].
     pub project: String,
     pub harness: String,
     pub session_id: String,
@@ -980,7 +991,7 @@ impl MemoryStore {
     /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
     /// extraction. A retry deadline further ahead of `now_ms` than its writer could
     /// set it holds nothing, so the caller reads `now_ms` after the pair's last
-    /// wait was stored: the daemon's one lease per project and harness orders the two.
+    /// wait was stored: the daemon's one lease per queue orders the two.
     /// The pause of a source holds it until `now_ms` reaches its end, however far ahead
     /// that stands ([`Self::cap_memory_capture_pauses`]).
     /// A window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
@@ -1034,7 +1045,7 @@ impl MemoryStore {
     /// had: only a clock that read later can have stored it. For a value that is no integer it answers with the end that
     /// it sets, so a damaged end fails no claim. The daemon's claim calls this ahead of
     /// [`Self::pending_memory_captures_for`], with one reading of the clock for both. A claim that finds no such end
-    /// writes nothing and takes no write lock. The daemon's one lease per project and harness keeps every other writer
+    /// writes nothing and takes no write lock. The daemon's one lease per queue keeps every other writer
     /// of the pair's pauses out between the read and the write. Both test the pair and the waiting state on the row
     /// itself too, as the windows do.
     pub fn cap_memory_capture_pauses(
@@ -1586,7 +1597,7 @@ impl MemoryStore {
     }
 
     /// What waits in the queue of `project` and `harness`, or with `every_project` in each queue of
-    /// `harness`.
+    /// `harness` and of the same principal, or of none.
     pub fn unprepared_by_project(
         &self,
         project: &str,
@@ -1595,7 +1606,7 @@ impl MemoryStore {
     ) -> Result<UnpreparedCaptures, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
-                let mut waiting = unprepared_of_harness(conn, harness)?;
+                let mut waiting = unprepared_of_harness(conn, project, harness)?;
                 let of_harness = waiting.len();
                 waiting.retain(|(owner, ..)| every_project || owner == project);
                 Ok(UnpreparedCaptures {
@@ -1608,7 +1619,7 @@ impl MemoryStore {
     }
 
     /// Drops the pending sources of `harness` that hold no frozen plan, those of `project` or of
-    /// every project, at the wish of the user. It is the write of an expiry with `CAPTURE_DROPPED`: the
+    /// every project under the same principal or none, at the wish of the user. It is the write of an expiry with `CAPTURE_DROPPED`: the
     /// text goes, the identity stays for [`CAPTURE_REPLAY_RETENTION_MS`], and an extraction that is
     /// out stores nothing. The identity holds the session's id, so what a fork offers of it is a new
     /// source. None of them counts as failed or as given up.
@@ -1627,7 +1638,7 @@ impl MemoryStore {
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
             let tx = tx.tx();
             let mut dropped = DroppedCaptures { count: 0, since: 0, elsewhere: 0 };
-            for (owner, job, rowid) in unprepared_of_harness(tx, harness)? {
+            for (owner, job, rowid) in unprepared_of_harness(tx, project, harness)? {
                 if !every_project && owner != project {
                     dropped.elsewhere += 1;
                 } else if through.is_some_and(|through| rowid > through) {
@@ -1642,7 +1653,7 @@ impl MemoryStore {
         })
     }
 
-    /// Abandons every pending source of `project`, of each harness, as an operator's delete of its memory does. Unlike
+    /// Abandons every pending source of `project`, of each harness and principal, as an operator's delete of its memory does. Unlike
     /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
     /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
@@ -1670,11 +1681,11 @@ impl MemoryStore {
         };
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_bounded(&self.inner, Some(deadline), |tx| {
             let tx = tx.tx();
-            let jobs: Vec<String> = tx
+            let jobs: Vec<(String, String)> = tx
                 .prepare_cached(PENDING_OF_PROJECT_SQL)?
-                .query_map([project], |row| row.get(0))?
+                .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            for job in &jobs {
+            for (project, job) in &jobs {
                 let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
                 // A row that an index misses, or that a trigger keeps, still waits with its text.
                 if changed != 1 {

@@ -25,7 +25,12 @@ import {
     sessionConfigRoot,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
-import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    REMOVED_CONFIG_KEYS,
+    UnknownConfigKeyError,
+    UnusablePrincipalError,
+} from "./schema/eidnara";
 
 const IGNORED_PROJECT_COMMAND =
     "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
@@ -1538,6 +1543,70 @@ describe("loadPluginConfig — user-only settings", () => {
         expect(projectOptIn.configWarnings?.join("\n")).toContain("Ignoring allow_home_project");
     });
 
+    it("takes the principal of the user tier alone", () => {
+        const named = JSON.stringify({ principal: "alice" });
+        for (const principal of ["mallory", 7]) {
+            for (const [user, expected] of [
+                [named, "alice"],
+                ["{}", undefined],
+            ] as const) {
+                const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
+                expect(loaded.principal).toBe(expected);
+                expect(loaded.enabled).toBe(true);
+                expect(loaded.configWarnings?.join("\n")).toContain(
+                    "Ignoring principal from project",
+                );
+            }
+        }
+        // 256 bytes in 128 letters is the longest name the daemon takes.
+        const longest = "é".repeat(128);
+        expect(loadWithUserConfig(JSON.stringify({ principal: longest })).principal).toBe(longest);
+    });
+
+    it.each([
+        ["an empty name", '{"principal": ""}'],
+        ["a name of 257 bytes", JSON.stringify({ principal: `${"é".repeat(128)}x` })],
+        ["a name with a NUL", '{"principal": "al\\u0000ice"}'],
+        ["a name that is no string", '{"principal": 7}'],
+        ["a null", '{"principal": null}'],
+        ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],
+        ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
+        ["a file that does not parse", '{"principal": "alice", "memory": {'],
+        ["a name with no colon", '{"principal" "alice"}'],
+        ["a name with no quotes", '{principal: "alice"}'],
+        ["a name that lost a quote", '{principal": "alice"}'],
+        ["a name in curly quotes", '{“principal”: "alice"}'],
+        ["a name in curly single quotes", '{‘principal’: "alice"}'],
+        ["a name in single quotes", "{'principal' \"alice\"}"],
+        ["a name behind an equals sign", '{principal = "alice"}'],
+        ["a token that nothing closes", '{"principal": "{env:EIDNARA_TEST_UNSET"}'],
+        ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
+        ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
+    ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
+        delete process.env.EIDNARA_TEST_UNSET;
+        expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
+        const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
+        expect(admission).toMatchObject({
+            status: "unresolved",
+            reason: expect.stringContaining('The "principal" in /home/user/eidnara.jsonc cannot'),
+        });
+    });
+
+    it("takes no name with a token of another setting that nothing closes", () => {
+        for (const token of ["{env:A", "{file:a"]) {
+            const text = `{"language": "${token}", "principal": "alice", "disabled_hooks": ["b}"]}`;
+            expect(loadWithUserConfig(text).principal).toBe("alice");
+        }
+    });
+
+    it("keeps a user file that does not parse and names nobody as it was", () => {
+        for (const text of ['{"memory": {', '{ // "principal": "alice",\n "memory": {']) {
+            const loaded = loadWithUserConfig(text);
+            expect(loaded.enabled).toBe(true);
+            expect(loaded.principal).toBeUndefined();
+        }
+    });
+
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
         const result = loadWithUserAndProjectConfig(
             JSON.stringify({
@@ -2075,6 +2144,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     it("keeps a user file's memory false beside its own command of a wrong form, and rejects a project true against it", () => {
         const userFile = {
             "eidnara.jsonc": JSON.stringify({
+                principal: "alice",
                 memory: switches(false, false),
                 command: { review: { template: 7 } },
             }),
@@ -2083,6 +2153,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         const userKept: string[] = [];
         const load = (projectFiles: Record<string, string>) => {
             const result = loadDetailedWithTierFiles(userFile, projectFiles);
+            expect(result.config.principal).toBe("alice");
             return {
                 switches: switches(result.config.memory.enabled, result.config.memory.auto_promote),
                 rejected: switchWarnings(result.config.configWarnings),
