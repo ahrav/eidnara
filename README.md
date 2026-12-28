@@ -94,9 +94,10 @@ sessions, and a long session keeps working inside its context window.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
   (`git worktree add`), a submodule. No command copies the statements of another one. A new
-  project at the path of an earlier one is given the earlier one's statements. A session that began in another folder
-  can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the session (Pi)
-  or start a new one (OpenCode) to save memory in this folder.
+  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing
+  it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that
+  began in another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so.
+  Fork the session (Pi) or start a new one (OpenCode) to save memory in this folder.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
