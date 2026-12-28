@@ -503,6 +503,7 @@ describe("automatic startup notices", () => {
             refuse();
             answersRoute();
             if (others > 0) tellNetwork("What the network settings are.");
+            answersRoute();
             const late = await tui(directory, SESSION_ID);
             expect(toasts(late.notifications)).toHaveLength(others);
             refuse();
