@@ -45,14 +45,18 @@ async fn case5_a_revoked_membership() {
     let end = json!({"end": {"request_id": "u-1", "handle": handle}});
     let ended_once = json!({"request_id": "u-1", "outcome": "ended"});
     assert_eq!(his.exchange(&end), ended_once);
-    let denied = json!({"request_id": "u-1", "outcome": "denied"});
-    for handle in [handle.as_str(), "no-gateway-issued-this"] {
-        let none = json!({"request_id": "f-1", "results": [], "sources": [{"source": "memory", "outcome": "denied"}]});
-        assert_eq!(his.exchange(&find("f-1", handle, "rotation")), none);
-        let read = read("u-1", handle, &rota.object_id, rota.revision);
-        assert_eq!(his.exchange(&read), denied);
+    let denied = |id: &str| json!({"request_id": id, "outcome": "denied"});
+    for (handle, find_id, read_id) in [
+        (handle.as_str(), "f-1", "r-1"),
+        ("no-gateway-issued-this", "f-2", "r-2"),
+    ] {
+        let none = json!({"request_id": find_id, "results": [], "sources": [{"source": "memory", "outcome": "denied"}]});
+        assert_eq!(his.exchange(&find(find_id, handle, "rotation")), none);
+        let read = read(read_id, handle, &rota.object_id, rota.revision);
+        assert_eq!(his.exchange(&read), denied(read_id));
     }
-    assert_eq!(his.exchange(&end), denied);
+    let end = json!({"end": {"request_id": "u-2", "handle": handle}});
+    assert_eq!(his.exchange(&end), denied("u-2"));
     table.same(
         "5.1",
         "the host sends bob's gateway a line that ends his binding, `end` with the handle",
