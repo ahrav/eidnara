@@ -916,7 +916,55 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     }
 }
 
-/// What her agent answers stands in her queue as well, which a pass of Pi fills by itself.
+/// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row
+/// of another reader to a route that names nobody: the old value that the user names beside a contest of it is
+/// stored as the user's statement, as before a route could name a person. On a route that names a person the row
+/// is the workspace's, and the old value is no statement of that person.
+#[tokio::test]
+async fn a_row_that_no_capture_replaces_is_no_row_of_another_reader_to_a_route_that_names_nobody() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    for (route, kept) in [(NOBODY, 2), (ALICE, 0)] {
+        let rig = Rig::new().await;
+        let row = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-other", "object_id": "mem-other", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": NOTE, "rationale": ""},
+            "source_id": "another_writer", "source_revision": 1,
+        }});
+        let commit = kernel_route_fixtures::commit_request;
+        let request = commit(&rig.project, NOBODY.1, "row", vec![row], Vec::new());
+        let route_of_nobody = test_route(NOBODY.0);
+        let written = (rig.handler).dispatch_value_for_test(route_of_nobody, request);
+        let written = body(written.await);
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+
+        let (channel, session, _) = route;
+        let messages = [("m1", "user", THURSDAY), ("m2", "user", TUESDAY)];
+        capture(&rig.handler, channel, session, &messages, |text, rows| {
+            let [listed] = rows else {
+                panic!("not one row: {rows:?}");
+            };
+            assert_eq!(listed["can_replace"], false, "{route:?}: {listed}");
+            let target = listed["id"].as_str().unwrap();
+            vec![if text == THURSDAY {
+                Extracted {
+                    duplicate_of: Some(target.to_owned()),
+                    ..classed(THURSDAY, "lasting")
+                }
+            } else {
+                contesting(TUESDAY, target)
+            }]
+        })
+        .await;
+        // A statement is two rows: the memory and the record that approves it.
+        let old = rig.rows_of(THURSDAY);
+        assert_eq!(old.len(), kept, "{route:?}: {old:?}");
+        assert_eq!(rig.rows_of(TUESDAY).len(), 2, "{route:?}");
+        assert_eq!(rig.status(route)["failed"], 0, "{route:?}");
+    }
+}
+
+/// What her agent answers stands in her queue as well, which a pass of Pi fills by itself. Until the answer is stored
+/// a claim of her queue waits for it, and a claim of no other queue does.
 #[tokio::test]
 async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
     let rig = Rig::new().await;
@@ -932,10 +980,15 @@ async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
         1,
         &metered_decode::unbounded_reserve(),
     );
-    checkpoint.expect("an answer to queue").run().await;
+    let checkpoint = checkpoint.expect("an answer to queue");
+    for (route, state) in [(ALICE_LATER, "pending"), (BOB, "ready"), (NOBODY, "ready")] {
+        assert_eq!(rig.next(route).await["state"], state, "{route:?}");
+    }
+    checkpoint.run().await;
     for (route, pending) in [(ALICE, 1), (BOB, 0), (NOBODY, 0)] {
         assert_eq!(rig.status(route)["pending"], pending, "{route:?}");
     }
+    assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
 }
 
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told

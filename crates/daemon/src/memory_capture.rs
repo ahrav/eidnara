@@ -16038,6 +16038,49 @@ mod tests {
         }
     }
 
+    /// A row of the workspace that a named person's plan names as the copy of her
+    /// statement answers for none of her words at the commit, approved as it is
+    /// and holding her quotation: her statement is written under her scope, in the
+    /// class it has. On a route that names nobody the row answers for a statement
+    /// in other words that names it, and no second row is written.
+    #[test]
+    fn a_workspaces_row_answers_for_no_statement_that_a_named_plan_links_to_it() {
+        let held = "Deploys of the harbor run from tags.";
+        for (name, words, class) in [
+            (Some("alice"), held, None),
+            (Some("alice"), held, Some(Lifetime::Request)),
+            (None, "Harbor deploys run from tags.", None),
+        ] {
+            let case = format!("{name:?} {class:?}");
+            let dir = tempfile::tempdir().unwrap();
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let reader = project.clone().read_by(name);
+            let (shared_job, plan) = stated_job("job-shared", &[held.to_owned()]);
+            publish_plan(&kernel, &project, &shared_job, &plan);
+            let shared = current(&kernel, &project);
+            let served = delivered_rows(&kernel, &project);
+            assert_eq!(served.len(), 1, "{case}: {served:?}");
+
+            let (source, mut plan) = stated_job("job-repeat", &[words.to_owned()]);
+            plan.memories[0].duplicate_of = Some(shared.id.clone());
+            plan.memories[0].lifetime = class;
+            plan.existing = vec![shared];
+            publish_plan(&kernel, &reader, &source, &plan);
+
+            let written = object_state(&kernel, &published_id(&source, 0));
+            match name {
+                Some(_) => assert_eq!(
+                    written.unwrap().scope_id,
+                    Some(reader.reader_id()),
+                    "{case}"
+                ),
+                None => assert!(written.is_none(), "{case}"),
+            }
+            assert_eq!(delivered_rows(&kernel, &project), served, "{case}");
+        }
+    }
+
     /// The listing of a memory of `writer` that it retired behind the listing.
     fn lay_retired(kernel: &kernel::KernelStore, writer: &ProjectBinding) -> ExistingCaptureMemory {
         let (source, plan) = stated_job("job-retired", &["The pier is closed.".to_owned()]);
