@@ -1040,3 +1040,26 @@ async fn a_capture_work_item_has_the_wire_documents_90_seconds() {
     let work = rig.next(NOBODY).await;
     assert_eq!(work["max_duration_ms"], 90_000, "{work}");
 }
+
+/// The History Summarizer hands the fact set of a session that names its person to no review of the project where its
+/// run starts. Under an authority that the root's owner recorded, it hands on that of a session that names nobody,
+/// and a run that a route resumes keeps its target whatever the route names.
+#[tokio::test]
+async fn a_named_sessions_fact_set_is_handed_to_no_review_of_the_project() {
+    let rig = Rig::new().await;
+    let root = rig.project.to_str().unwrap();
+    let store = &rig.store;
+    let begun = store.authority_begin_prepare("ctx", "p", "memories");
+    let generation = begun.unwrap().generation;
+    let done = store.authority_finish_prepare("ctx", "p", "memories", generation, "h", "h", true);
+    done.unwrap();
+    store.bind_authority_route("ctx", "p", root).unwrap();
+    for ((channel, _, principal), handed) in [(NOBODY, true), (ALICE, false)] {
+        let routes = rig.handler.bindings.lock().unwrap();
+        let binding = &routes.by_route[&test_route(channel)].binding;
+        let target = rig.handler.starting_handoff_target(store, binding);
+        assert_eq!(target.is_some(), handed, "{principal:?}");
+        let resumed = rig.handler.memory_reviewer_handoff_target(store, binding);
+        assert!(resumed.is_some(), "{principal:?}");
+    }
+}
