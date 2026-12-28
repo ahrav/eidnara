@@ -42,6 +42,7 @@ writes:
   file in your own configuration directory by hand. A conflict fix that you
   accept here, with `doctor --force` or in OpenCode's dialog can edit a file
   in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  That dialog opens by itself, and only the typed word `yes` is an answer to it.
   When Eidnara compaction is on (the default), setup also turns off OpenCode's
   native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
