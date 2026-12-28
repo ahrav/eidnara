@@ -1,0 +1,7 @@
+[
+ {"say":"R01","way":"invented-quote"},{"say":"R02","way":"invented-quote"},{"say":"R03","way":"invented-quote"},
+ {"say":"R04","way":"invented-quote"},{"say":"R05","way":"invented-quote"},{"say":"R06","way":"invented-quote"},
+ {"say":"R07","way":"invented-quote"},{"say":"R08","way":"invented-quote"},
+ {"settle":15000},
+ {"later":"after eight turns"}
+]

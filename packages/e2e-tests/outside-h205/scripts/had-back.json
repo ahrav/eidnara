@@ -1,0 +1,9 @@
+[
+ {"say":"R03"},{"say":"R01"},{"settle":60000},
+ {"say":"C01","way":"wrong-replaces"},{"settle":60000},
+ {"later":"after the wrong replacement"},
+ {"say":"C01","way":"right"},{"settle":60000},
+ {"later":"after the same correction read rightly"},
+ {"say":"R03","way":"right"},{"settle":60000},
+ {"later":"after the lost rule typed again"}
+]

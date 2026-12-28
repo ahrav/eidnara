@@ -1,0 +1,5 @@
+[
+ {"say":"R01","way":"invented-quote"},{"say":"R02","way":"invented-quote"},{"say":"R03","way":"invented-quote"},
+ {"watch":240000},
+ {"later":"after four minutes"}
+]

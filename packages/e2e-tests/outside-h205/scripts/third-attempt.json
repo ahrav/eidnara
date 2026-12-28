@@ -1,0 +1,12 @@
+[
+ {"say":"R03"},{"say":"R01"},{"settle":60000},
+ {"say":"C01","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (1)","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (2)","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (3)","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (4)","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (5)","way":"twice-refused"},
+ {"wait":15000},{"say":"ok, go on (6)","way":"twice-refused"},
+ {"settle":30000},
+ {"later":"after the third attempt"}
+]

@@ -1,0 +1,6 @@
+[
+ {"say":"R03"},{"say":"R01"},{"settle":60000},
+ {"say":"C01","way":"wrong-replaces"},{"settle":60000},
+ {"command":"/eidnara-memory-mark list"},
+ {"later":"after the list"}
+]

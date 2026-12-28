@@ -1,0 +1,5 @@
+[
+ {"say":"R01","way":"long-content"},{"say":"R02","way":"long-content"},{"say":"R03","way":"long-content"},
+ {"watch":240000},
+ {"later":"after four minutes"}
+]
