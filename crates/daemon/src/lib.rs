@@ -113,6 +113,7 @@ pub mod terse_text_compression;
 mod token_cache;
 pub(crate) mod transform_unit;
 mod unread_docs;
+mod whole_copy;
 pub mod window_coverage;
 pub mod wire;
 
@@ -4891,7 +4892,23 @@ impl HandlerCore {
         descriptor: &StorageDescriptor,
     ) -> Result<MemoryStore, MemoryStoreError> {
         let descriptor = descriptor.clone();
-        match tokio::task::spawn_blocking(move || MemoryStore::open(&descriptor)).await {
+        let open = move || {
+            // A copy that the daemon wrote is checked against its manifest before a store of it opens.
+            if let StorageBackend::Sqlite { path } = &descriptor.backend
+                && let Some(context) = Path::new(path).parent()
+            {
+                whole_copy::check(context).map_err(|reason| {
+                    MemoryStoreError::Store(StoreError::Io(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        format!(
+                            "this data home holds a copy that is not whole: {reason}; nothing is served from it"
+                        ),
+                    )))
+                })?;
+            }
+            MemoryStore::open(&descriptor)
+        };
+        match tokio::task::spawn_blocking(open).await {
             Ok(result) => result,
             Err(error) => panic!("store open worker failed: {error}"),
         }
@@ -16167,6 +16184,7 @@ impl HandlerCore {
                 search_lifecycle_wire::ABANDON => {
                     self.handle_search_lifecycle_abandon(channel, request).await
                 }
+                whole_copy::COPY => self.handle_store_copy(channel, request).await,
                 // The handler echoes only explicit wire-debugging requests.
                 // Unknown request bodies must fail so misrouted callers cannot mistake an echo for success.
                 // An unconditional echo lets a misrouted caller mistake an echo for success.

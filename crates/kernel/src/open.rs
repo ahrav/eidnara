@@ -3247,6 +3247,11 @@ impl KernelStore {
         &self.db_path
     }
 
+    /// The store's file. Its directory is the Kernel root, beside the Memory Store's file.
+    pub fn database_path(&self) -> &Path {
+        &self.db_path
+    }
+
     /// Whether every pooled reader is free at once and outside a transaction, asked without waiting: a read that
     /// kept a reader, or left one in its transaction, fails it though the other reader serves every later read.
     pub fn readers_are_free_for_test(&self) -> bool {
