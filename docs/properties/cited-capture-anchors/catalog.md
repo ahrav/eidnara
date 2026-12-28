@@ -227,13 +227,13 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only - `harness_capture` evidence exists only when source capture is enabled
 Status: active
-Exercised: yes - descriptor and local-file tests retire and sweep cited and uncited evidence
+Exercised: yes - descriptor and local-file tests retire and sweep cited and uncited evidence, one with a citation that commits between the selection and the sweep's commit
 Guarantee: `retire_evidence` refuses, and `expire_harness_captures` keeps, an evidence row that a live observation, decision, decision event, or asserted edge cites.
 Check: `always` - after any retirement or sweep, every evidence row cited under `EVIDENCE_CITED_SQL` is live
 Fault/timing angle: a citation committed after the sweep selected the row for expiry
 Required faults and enabling state: `harness_capture` evidence past `retain_until` with one live citing decision event; a pin added after selection
 Confidence: high - [evidence](evidence/p2-cited-evidence-is-never-retired-or-swept.md). Read `EVIDENCE_CITED_SQL` at `crates/kernel/src/slice/write.rs:42`, `retire_evidence` at `:598`, and `expire_harness_captures` at `crates/kernel/src/local_file.rs:245`
-Existing check: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3979`; `crates/kernel/src/local_file.rs:806`, `:904`; `crates/daemon/src/source_capture_tests.rs:4067` for a capture citation event (unaudited)
+Existing check: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`; `crates/kernel/src/local_file.rs:806`, `:904`; `crates/kernel/src/local_file.rs#a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept` for a citation committed after the selection; `crates/daemon/src/source_capture_tests.rs#cited_capture_evidence_survives_expiry_and_refuses_retirement` and `crates/daemon/src/source_capture_tests.rs#a_capture_cited_ahead_of_its_expiry_is_still_read_behind_the_collector` for a capture citation event (unaudited)
 Impact: retired evidence would break every citation that names it
 Open questions: None.
 
@@ -302,13 +302,13 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only - `messages` descriptors are published only when source capture is enabled
 Status: active
-Exercised: yes - source-capture tests publish Pi windows; Kernel descriptor tests read by identity
+Exercised: yes - source-capture tests publish Pi windows; Kernel descriptor tests read by identity; the tests of equal bytes hold one text for two projects, a published claim or a capture beside a capture, and end the first by an erase, an expiry, or a session delete, which ends its descriptor alone
 Guarantee: Each text block of a captured message is one `messages` unit with identity `(project_id, harness, session_id, message_id, block_index)`, and its evidence id is `srcev:` followed by the unit's receipt key, which a capture job cannot recompute from the text.
 Check: `always` - for every live `messages` descriptor, its identity has exactly those five fields and `detail.evidence_id == "srcev:" + unit.key`
 Fault/timing angle: none
 Required faults and enabling state: a Pi message with two text blocks; a re-published revision of one message
 Confidence: high - [evidence](evidence/p2-messages-descriptor-identity-is-per-block-and-evidence-id-is-the-receipt-key.md). Read `SessionIdentity::message_unit` at `crates/daemon/src/harness_sources.rs:216` and `evidence_request` at `:1185`
-Existing check: `crates/daemon/src/source_capture_tests.rs:892`, `:1286`; `crates/kernel/tests/kernel_source_descriptors.rs:494`, `:2484`, `:2593`, `:2717`, `:2795`, `:2871`; `crates/daemon/tests/harness_sources.rs:1804` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:892`, `:1286`; `crates/kernel/tests/kernel_source_descriptors.rs:494`, `:2484`, `:2593`, `:2717`, `:2795`, `:2871`; `crates/daemon/tests/harness_sources.rs:1804`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes`, `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes`, and `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes` for equal bytes of two projects through each end (unaudited)
 Impact: a descriptor keyed per message rather than per block, or an evidence id derived from text, would break the U3 citation join
 Open questions: None.
 
@@ -454,13 +454,13 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only - as above
 Status: active - activated by U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)); under the decision-event placement the owner chose for OQ2-10 the guarantee is the evidence pin, and the decision's class is its own
-Exercised: yes - `cited_capture_evidence_survives_expiry_and_refuses_retirement` sweeps past the retention deadline and attempts the retirement; the end-to-end test checks the cited decision keeps class `normal` and an empty `decisions.evidence_id`
+Exercised: yes - `cited_capture_evidence_survives_expiry_and_refuses_retirement` sweeps past the retention deadline and attempts the retirement; a second test reads the cited bytes behind the sweep and the collector; the end-to-end test checks the cited decision keeps class `normal` and an empty `decisions.evidence_id`
 Guarantee: The evidence a capture decision cites survives `expire_harness_captures` while the decision is live, retiring it while cited is refused, and the decision row's own class and `evidence_id` stay as an uncited decision's.
 Check: `always` - for every live cited capture decision, each cited evidence row is live after every sweep, `retire_evidence` on it returns `Conflict`, `decisions.evidence_id IS NULL`, and `sensitivity_class` is the class the capture asserted
 Fault/timing angle: a sweep running after the evidence's `retain_until`
 Required faults and enabling state: cited evidence past `retain_until` with one live citing decision; a retirement attempt
 Confidence: high - [evidence](evidence/p2-new-citation-folds-sensitivity-and-pins-evidence.md). `append_citations` (`crates/daemon/src/memory_capture/cite.rs:379`) writes decision events, which `EVIDENCE_CITED_SQL` counts (`crates/kernel/src/slice/write.rs:42`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:4062`, `:3631` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs#cited_capture_evidence_survives_expiry_and_refuses_retirement`; `crates/daemon/src/source_capture_tests.rs#a_capture_cited_ahead_of_its_expiry_is_still_read_behind_the_collector`; `crates/daemon/src/source_capture_tests.rs#captured_memories_cite_the_blocks_holding_their_quotes_and_anchor_at_head` (unaudited)
 Impact: retired evidence breaks every citation
 Open questions: None.
 
@@ -499,13 +499,13 @@ Open questions: None.
 Type: safety
 Reachability: default-production - every capture decision
 Status: active - activated by U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)); completed by U4 ([#1136](https://github.com/ahrav/eidnara/issues/1136)) with the `publish_budget_expired` construction
-Exercised: yes - `cited`, `source_capture_off`, `source_id_unjoinable`, `descriptor_not_found`, `anchored`, and `head_unavailable` since U3; U4 adds `publish_budget_expired` for a job past its budget and for a refused handoff, and `descriptor_not_found` for a completed publish that deferred the unit
+Exercised: yes - `cited`, `source_capture_off`, `source_id_unjoinable`, `descriptor_not_found`, `anchored`, and `head_unavailable` since U3; U4 adds `publish_budget_expired` for a job past its budget and for a refused handoff, and `descriptor_not_found` for a completed publish that deferred the unit; a test of the order "expiry, then publish" gives `descriptor_not_found` for a capture that a sweep retired
 Guarantee: Every capture decision carries exactly one `citation` value from `cited | source_capture_off | source_id_unjoinable | publish_budget_expired | descriptor_not_found` and one `anchor` value from `anchored | head_unavailable`, chosen by the specification's precedence.
 Check: `always` - for every capture decision, `(no citation event) == (citation != "cited")` and `(anchor_id IS NULL) == (anchor == "head_unavailable")`; consent off gives `source_capture_off` with no lookup, an empty lookup for a hashed id or, under OpenCode, an id that opens with `opencode-command-` gives `source_id_unjoinable`, an empty lookup after a refused, deadlined, or still-running publish gives `publish_budget_expired`, and any other empty lookup gives `descriptor_not_found`
 Fault/timing angle: a source publish refused or past its budget at submit time
 Required faults and enabling state: source capture off; a hashed source id; the id of an OpenCode command's typed line; an unpublished message; a plain and an unborn root; a parked source job; a refused handoff; a 33-unit window
 Confidence: high - [evidence](evidence/p2-new-miss-reason-matches-outcome.md). Read `Citation::lookup` at `crates/daemon/src/memory_capture/cite.rs:301`, `is_hashed_source_id` at `:136`, and `settle` at `crates/daemon/src/source_capture/settlement.rs:272`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4495`, `:4549`, `:4774`, `:4881`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:13490`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4495`, `:4549`, `:4774`, `:4881`; `crates/daemon/src/source_capture_tests.rs#a_capture_that_expired_ahead_of_the_publish_is_not_cited`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:13490`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
 Impact: revalidation cannot tell "never captured" from "captured late" from "lookup failed"
 Open questions: None.
 
