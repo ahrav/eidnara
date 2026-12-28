@@ -1399,6 +1399,22 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         expect(result.messages).not.toContain(NOTE_LEFT_OUT);
     });
 
+    // Rejects a word on another extension for a kind of message that Pi itself has added.
+    it("is no other extension's where the session itself holds a role that is not known", async () => {
+        const own: Json[] = [...session, { role: "of a newer Pi", content: "", timestamp: 9 }];
+        const { request, bodies } = over([], own);
+        const outcomes: unknown[] = [];
+        for (const more of [undefined, "five"]) {
+            if (more) own.push(user(more));
+            outcomes.push((await request([...own])).outcome);
+        }
+        expect(outcomes).toEqual([
+            { kind: "declined", servedLastApplied: false },
+            { kind: "declined", servedLastApplied: false, refusedFor: "form" },
+        ]);
+        expect(bodies()).toHaveLength(0);
+    });
+
     // Rejects silence where the change is seen by a message without an entry alone.
     it("is named as another extension's too, where Pi cannot read its branch as a whole", async () => {
         const own = [...session];
