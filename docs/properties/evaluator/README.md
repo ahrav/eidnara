@@ -2042,7 +2042,8 @@ job under `EIDNARA_EVAL_S0_BUDGET_MS`):
   `flt-liveness-mode-bounded-progress-permanent-faults`; marker
   `sls_reviewer_passes_bounded_with_projection_locked`): a second liveness
   arm on its own root whose core is the kernel, the memory store, and the
-  production `Worker::pass` behind an open activation gate; an external
+  production `Worker::pass` behind an open activation gate and a route that
+  states `not_moved` for `anthropic`; an external
   `BEGIN IMMEDIATE` on the search projection is armed for the whole window
   and at the bound; each of the profile's `reviewer_coordinator_passes` steps
   activates one fresh History Summarizer job and runs one pass, and the lane

@@ -49,8 +49,9 @@ the gate open and two worker passes over an empty view.
 
 - Sources examined: every caller of `latest_per_root`, `latest_for_root`,
   and `RouteBindings::values`.
-- Findings: the three background consumers read `latest_per_root` or
-  `latest_for_root` only. `values()` is read by bind and unbind for
+- Findings: the scheduler and the roster read `latest_per_root` or
+  `latest_for_root` only, and the worker's `module_projects` reads
+  `latest_per_root`, `review_roots` and `participating`. `values()` is read by bind and unbind for
   session-purge and note-capability decisions, which are route-local and must
   see observers.
 - Missing evidence: none.
