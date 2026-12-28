@@ -53,7 +53,7 @@ Seat h187 (use, ergonomics), host x86_64, build of the default branch's tip `33c
 | 7 stale memory | none ("stays listed", "leaves its text in the store") | README, the command's answers | yes (as stated): `kernel.sqlite`, `store.db` | `erase-record`, as kind 1 | list, README |
 | 8 deleted session | none (OpenCode: rows removed; Pi: stay until the store is removed) | README | OpenCode: no (0 copies under `eidnara/`), as stated; Pi: yes, as stated | Pi: none | README |
 
-Kinds with a stated time: 1 of 8. Kinds with no time and a stated end: 5 of 8. Kinds of which the product states nothing: 2 of 8 (a tool's output; the body of a read file).
+Kinds for which the product states no time at all: 7 of 8. Of these, kinds with a stated end and no time: 5; kinds of which the product states nothing: 2 (a tool's output; the body of a read file). Kinds with a stated time: 1 of 8 (the waiting message), and that time is stated in three different ways.
 
 ### Findings filed beside this table
 

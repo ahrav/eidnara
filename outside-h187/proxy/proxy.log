@@ -58,3 +58,15 @@
 {"t":"2026-12-28T10:27:10.725Z","kind":"connect","target":"registry.npmjs.org:443","to":"local-tls-refuser"}
 {"t":"2026-12-28T10:27:10.740Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}
 {"t":"2026-12-28T10:27:10.748Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:08.289Z","kind":"connect","target":"models.opencode.ai:443","to":"local-tls-refuser"}
+{"t":"2026-12-28T11:26:08.296Z","kind":"answered-locally","method":"GET","url":"https://models.opencode.ai/api.json","host":"models.opencode.ai","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:08.378Z","kind":"answered-locally","method":"GET","url":"https://models.opencode.ai/api.json","host":"models.opencode.ai","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:10.621Z","kind":"connect","target":"registry.npmjs.org:443","to":"local-tls-refuser"}
+{"t":"2026-12-28T11:26:10.634Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:10.643Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:54.510Z","kind":"connect","target":"models.opencode.ai:443","to":"local-tls-refuser"}
+{"t":"2026-12-28T11:26:54.517Z","kind":"answered-locally","method":"GET","url":"https://models.opencode.ai/api.json","host":"models.opencode.ai","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:54.639Z","kind":"answered-locally","method":"GET","url":"https://models.opencode.ai/api.json","host":"models.opencode.ai","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:56.833Z","kind":"connect","target":"registry.npmjs.org:443","to":"local-tls-refuser"}
+{"t":"2026-12-28T11:26:56.847Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}
+{"t":"2026-12-28T11:26:56.856Z","kind":"answered-locally","method":"GET","url":"https://registry.npmjs.org/@opencode-ai%2fplugin","host":"registry.npmjs.org","bytes":0,"status":403}

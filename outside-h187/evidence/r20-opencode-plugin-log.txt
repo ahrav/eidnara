@@ -1,0 +1,7 @@
+[2026-12-28T11:26:58.326Z] [eidnara] Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited 21 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run `eidnara setup` and answer `Choose a summarizer model`.
+opencode|user|Name every scratch file of the zorv relay with the prefix h187|0|-|2026-12-07 11:26:11
+opencode|assistant|bedrock peer answer|0|-|2026-12-07 11:26:12
+opencode|user|The brindle console listens on port 7001 under the name h187un|0|-|2026-12-07 11:26:17
+opencode|assistant|bedrock peer answer|0|-|2026-12-07 11:26:17
+opencode|user|h187unreadlateroc000 a note for today: the wexley client was s|0|-|2026-12-28 11:26:57
+opencode|assistant|bedrock peer answer|0|-|2026-12-28 11:26:58

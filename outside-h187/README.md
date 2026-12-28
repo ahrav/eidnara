@@ -3,7 +3,7 @@
 An evidence branch of an outside seat of the campaign eid-1. Nothing under this directory is for landing, and the
 seat changed no code of the product. The findings and the table are requests to the campaign's lead; their texts
 are copied into `requests/` (`OUTSIDE-use-table-1`, `-2`, `OUTSIDE-use-seven-days-not-kept`,
-`OUTSIDE-use-drop-waiting-leaves-text`, `OUTSIDE-use-tool-output-kept-unsaid`, `OUTSIDE-use-source-store-30-days`).
+`OUTSIDE-use-drop-waiting-leaves-text`, `OUTSIDE-use-tool-output-kept-unsaid`, `OUTSIDE-use-source-store-30-days`, `OUTSIDE-use-result`).
 
 - `proxy/h187-proxy.ts`, `proxy/env.sh`, `proxy/proxy.log`: the forward proxy that stood in the way of every call
   that left the host (after seat h184's): a CONNECT to loopback is tunnelled, every other host is answered 403

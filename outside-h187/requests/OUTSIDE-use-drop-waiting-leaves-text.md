@@ -31,7 +31,7 @@ A message that was already on its way to a model is not stopped. The drop change
 OpenCode still has its sessions: one that you open again sends its history to the model that you then use.
 ```
 
-`/eidnara-status` before: "4 messages wait to be read for memory, the oldest since Dec 7, 2026, 9:44 AM. A long one counts as several." After: the sentence is gone. A second `drop-waiting` answers "Nothing Waits". Every surface says the messages are dropped. The only place the words are said to remain is OpenCode's own sessions.
+`/eidnara-status` before: "4 messages wait to be read for memory, the oldest since Dec 7, 2026, 9:44 AM. A long one counts as several." After: the sentence is gone. A second `drop-waiting` answers "Nothing Waits". Every surface says the messages are dropped. The only place the words are said to remain is OpenCode's own sessions. (The README's section "Erasing one memory", l.1223-1225, does say of a memory's text that a session "that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no command removes it short of deleting the store". Nothing at the drop, and nothing in the README's paragraph on the drop, points a person there.)
 
 **What the disk holds.** The two typed messages that waited hold the made-up words `h187waitoc000` and `h187waitoc001`. A raw scan of the data root for `h187waitoc` (`~/research/outside/tools/wordscan.sh`, plain bytes, every file under `eidnara/`):
 

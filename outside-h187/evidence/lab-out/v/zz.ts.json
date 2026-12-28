@@ -1,0 +1,18 @@
+{
+ "ok": true,
+ "result": {
+  "piTalkA": "ok",
+  "piTalkB": "ok",
+  "gracefulShutdown": "ok",
+  "exit": "code 0 signal null",
+  "stopMs": 38,
+  "copy": "cp -a /data/tsw/tmp/h187.vKv03H/r21/d /data/tsw/tmp/h187.vKv03H/r21-stopped: exit 0 ",
+  "host": "ok",
+  "ocTool": "ok",
+  "opencode1": "ok",
+  "blockOpencode": "ok",
+  "product": "ok"
+ },
+ "ms": 335,
+ "at": "2026-12-28T11:59:51.098Z"
+}

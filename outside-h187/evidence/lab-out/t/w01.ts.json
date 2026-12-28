@@ -1,0 +1,11 @@
+{
+ "ok": true,
+ "result": {
+  "session": "ses_d4399646affe6YK715xxeRMTZ5",
+  "at": "2026-12-28T11:26:22.218Z",
+  "memory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Dec 28, 2026, 11:26 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+  "statusHead": "400 Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: abse"
+ },
+ "ms": 14613,
+ "at": "2026-12-28T11:26:22.218Z"
+}

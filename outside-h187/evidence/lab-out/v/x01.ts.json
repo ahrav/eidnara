@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "sessionId": "01a2bc68-d3d7-7385-b4ec-cb200f030899",
+  "at": "2026-12-28T11:28:48.271Z",
+  "said": [
+   "[status eidnara] eidnara: 0 (0%)",
+   "[status eidnara] eidnara: 0 (0%) · on",
+   "[status eidnara] eidnara: 20 (0%) · on",
+   "> /eidnara-status",
+   "[notify info] ## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h187.vKv03H/pa\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** 4 messages wait to be read for memory, the oldest since Nov 27, 2026, 10:17 AM. A long one counts as several."
+  ],
+  "stderr": ""
+ },
+ "ms": 12550,
+ "at": "2026-12-28T11:28:48.271Z"
+}
