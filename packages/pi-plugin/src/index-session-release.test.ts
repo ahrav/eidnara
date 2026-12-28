@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    jest,
+    mock,
+    setSystemTime,
+    spyOn,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -302,6 +312,13 @@ function branchReader(branch: unknown[]) {
 
 describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // The daemon that these tests put in the transport's place serves each session, so a run's end waits for it.
+    let serves: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
+    });
+    afterEach(() => serves.mockRestore());
 
     function captureContext(args: {
         model?: { provider: string; id: string; api?: string };

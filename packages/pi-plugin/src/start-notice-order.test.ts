@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 describe("Pi start notice delivery order", () => {
-    it("shows a refusal raised by this turn's memory capture before agent_end returns", async () => {
+    it("shows a refusal raised by this turn's memory capture once the capture has ended", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-start-notice-"));
         tempRoots.push(root);
         process.env.XDG_CONFIG_HOME = join(root, "config");
@@ -127,7 +127,9 @@ describe("Pi start notice delivery order", () => {
             hasUI: true,
             ui: { setStatus: mock(() => undefined), notify },
         };
+        // No daemon serves the session, so the turn ends ahead of its capture.
         for (const handler of agentEnds) await handler({}, ctx);
+        while (notify.mock.calls.length === 0) await Bun.sleep(1);
         await __test.settleMemoryCapture();
 
         expect(notify).toHaveBeenCalledTimes(1);

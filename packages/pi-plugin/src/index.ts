@@ -1969,15 +1969,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
-     * the daemon refused the checkpoint: draining is what frees a full queue. */
+     * the daemon refused the checkpoint: draining is what frees a full queue. A checkpoint that waits
+     * for an `earlier` one pairs what was typed first, since the run's settle drops it, and does not
+     * begin once the runtime ends, whose close makes an attempt of its own. */
     async function checkpointMemory(
         ctx: ExtensionContext,
+        earlier?: Promise<void>,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
             pairTypedSafely(sessionId, ctx.sessionManager);
+            if (earlier) {
+                await earlier;
+                if (isEnding) return undefined;
+            }
             if (sessionId) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
             pairTypedSafely(sessionId, ctx.sessionManager);
@@ -2022,21 +2029,38 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return scope;
     }
-    async function checkpointAndDrainMemory(ctx: ExtensionContext): Promise<void> {
-        const scope = await checkpointMemory(ctx);
+    async function checkpointAndDrainMemory(
+        ctx: ExtensionContext,
+        earlier?: Promise<void>,
+    ): Promise<void> {
+        const scope = await checkpointMemory(ctx, earlier);
         if (scope) scheduleMemoryDrain(ctx, scope);
+    }
+    /** The checkpoint of each session's latest turn until it settles. The next turn's waits for it. */
+    const turnCheckpoints = new Map<string, Promise<void>>();
+    async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
+        // With no route on the present connection the daemon does not serve the session, as while it
+        // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
+        // what the user types, so it goes on behind the turn.
+        const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
+        const checkpoint = checkpointAndDrainMemory(ctx, turnCheckpoints.get(sessionId)).finally(
+            // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by now.
+            () => showPendingStartNotices(ctx),
+        );
+        const settled = checkpoint
+            .catch((error) => warnFailed(sessionId, "memory checkpoint of a turn failed:", error))
+            .then(() => {
+                if (turnCheckpoints.get(sessionId) === settled) turnCheckpoints.delete(sessionId);
+            });
+        turnCheckpoints.set(sessionId, settled);
+        if (isAwaited) await checkpoint;
     }
 
     pi.on("agent_end", async (event, ctx) => {
         // A compaction offered during the previous run has committed or failed by now.
-        const ended = sessionIdFromContext(ctx);
-        if (ended) offered.delete(ended);
-        try {
-            await checkpointAndDrainMemory(ctx);
-        } finally {
-            // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by now.
-            showPendingStartNotices(ctx);
-        }
+        const ended = sessionIdFromContext(ctx) ?? "";
+        offered.delete(ended);
+        await checkpointTurn(ended, ctx);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.
         const last = (event as { messages?: unknown[] }).messages?.at(-1);
