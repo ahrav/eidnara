@@ -1,0 +1,3 @@
+Summary [  10.879s] 7 tests run: 7 passed, 18 skipped
+Summary [  56.610s] 25 tests run: 25 passed, 0 skipped
+isolation-counts unauthorized_disclosure=10 prohibited_retention=1 duplicate_effect=2 none=3

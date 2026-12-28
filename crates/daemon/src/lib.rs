@@ -5830,6 +5830,47 @@ impl HandlerCore {
         Ok(durable == Some(true))
     }
 
+    /// A prototype of the outside seat h188: the lineage rule, asked of a pass. A pass on a root that the session is
+    /// proven on, or of a session with no lineage on another root, goes on as before. A pass on a root that is new to
+    /// a session whose lineage stands on another root alone joins that session where it shows a message that the
+    /// store holds for it (a block identity's, or the first or last of a history segment), as a session does that
+    /// was moved or resumed from another checkout, and where the store holds no such message, so that nothing tells
+    /// and no fold stands to be wiped or served. Where the store holds such messages and the pass shows none, it is a
+    /// pass of another conversation under the same session id, and it is refused with the words the facade,
+    /// `session.status` and `session.delete` answer there: it would truncate the other root's history segments as a
+    /// revert, and its commit would prove the session on this root for a status and a delete.
+    async fn pass_joins_session(
+        &self,
+        store: &Arc<MemoryStore>,
+        binding: &SessionBinding,
+        parsed: &TransformRequest,
+    ) -> Result<(), PreparedOutcome> {
+        let session = binding.session.as_str();
+        let cached = self.has_cache_state(session)?;
+        let project = &binding.kernel_project;
+        let refused = match self
+            .session_proven_on_root(session, project, cached, Duration::ZERO)
+            .await
+        {
+            Ok(_) => return Ok(()),
+            Err(refused) => refused,
+        };
+        if !matches!(&refused, PreparedOutcome::Error { message, .. } if message == CROSS_ROOT_LINEAGE_MESSAGE)
+        {
+            return Err(refused);
+        }
+        let mids: Vec<String> = (parsed.messages.iter())
+            .map(|message| message.mid.clone())
+            .collect();
+        let (asked, session) = (Arc::clone(store), session.to_string());
+        let shown = kernel_routes::blocking(move || asked.shows_a_message_of(&session, &mids));
+        match shown.await {
+            Ok(Ok(Some(false))) => Err(refused),
+            Ok(Ok(_)) => Ok(()),
+            _ => Err(store_unavailable_error()),
+        }
+    }
+
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
     /// durable cache state, or a live transform route. A session with lineage is proven only on
     /// its own roots; `process_proves_session` answers that root-scoped question over
@@ -10568,6 +10609,14 @@ impl HandlerCore {
         parsed.prompt_surface_guidance_override = frozen_prompt_surface.guidance_override;
         parsed.prompt_surface_tool_descriptions = frozen_prompt_surface.tool_descriptions;
 
+        // A prototype of the outside seat h188. Ahead of the root's registration, so a pass that is refused here
+        // proves nothing, truncates no segment and refuses no route of the session's own root. `off` in
+        // `EIDNARA_H188_PASS_RULE` of the daemon's environment leaves the rule out, for the row before on one build.
+        if std::env::var_os("EIDNARA_H188_PASS_RULE").is_none_or(|rule| rule != "off")
+            && let Err(refused) = self.pass_joins_session(&store, &binding, &parsed).await
+        {
+            return refused;
+        }
         let lineage_root = binding.kernel_project.root().to_path_buf();
         self.transform_route_channels
             .lock()
@@ -16188,6 +16237,17 @@ impl HandlerCore {
             .and_then(Value::as_str)
             .or_else(|| request.get("kind").and_then(Value::as_str));
         if let Some(method) = method {
+            // A prototype of the outside seat h188: the management calls that write a session's rows ask the lineage
+            // rule that `session.status` and `session.delete` ask, ahead of their handlers. `state_sync` and
+            // `transform.boundary` are left as they are: a plugin sends them ahead of a root's first transform.
+            if matches!(
+                method,
+                "session.flush" | "todo_state.set" | "session.recomp" | "session.wrapup"
+            ) && std::env::var_os("EIDNARA_H188_PASS_RULE").is_none_or(|rule| rule != "off")
+                && let Err(refused) = self.bound_session(channel, &request, method).await
+            {
+                return refused;
+            }
             return match method {
                 "health" | "status" | "diagnostics" => self.handle_status_value(&request),
                 "authority.status" => self.handle_authority_status_value(&request),
@@ -39813,25 +39873,48 @@ mod tests {
         let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
         let ahead = answer_on(&handler, 8, status_with_segments()).await;
         let foreign = request(vec![ck("x1", 1, "b")]);
-        let passed = call_transform_request_on_channel(&handler, 8, foreign).await;
+        let passed = match handler
+            .handle_transform_applied_for_test(test_route(8), foreign)
+            .await
+        {
+            PreparedOutcome::Response(bytes) => {
+                let passed: Value = serde_json::from_slice(&bytes).unwrap();
+                format!("committed={}", passed["committed"])
+            }
+            PreparedOutcome::Error { code, message } => format!("{code}: {message}"),
+            other => panic!("unexpected handler outcome: {other:?}"),
+        };
+        let behind = rows_of(&store, "ses");
         let served = answer_on(&handler, 8, status_with_segments()).await;
         let segments: Value = serde_json::from_str(&served).unwrap_or(Value::Null);
         let before = rows_of(&store, "ses");
         let deleted = answer_on(&handler, 8, delete_ses()).await;
         let after = rows_of(&store, "ses");
         let first = answer_on(&handler, 7, status_with_segments()).await;
+        let kept = match serde_json::from_str::<Value>(&first) {
+            Ok(status) => format!(
+                "served, history_segments: {}",
+                status["history_segments"].as_array().map_or(0, Vec::len)
+            ),
+            Err(_) => first,
+        };
         println!("H188-UNIT ahead of its pass: {ahead}");
-        println!("H188-UNIT its pass: committed={}", passed["committed"]);
+        println!("H188-UNIT its pass: {passed}");
         println!(
-            "H188-UNIT behind its pass, history_segments: {}",
-            segments["history_segments"]
+            "H188-UNIT rows (cache row version, segments, lineage roots) behind its pass: {behind:?}"
         );
         println!(
-            "H188-UNIT rows (cache row version, segments, lineage roots) before its delete: {before:?}"
+            "H188-UNIT behind its pass, its status: {}",
+            if segments.is_null() {
+                served.clone()
+            } else {
+                format!("served, history_segments: {}", segments["history_segments"])
+            }
         );
+        println!("H188-UNIT rows before its delete: {before:?}");
         println!("H188-UNIT its delete: {deleted}");
         println!("H188-UNIT rows after its delete: {after:?}");
-        println!("H188-UNIT the first root's status then: {first}");
+        println!("H188-UNIT the first root's status then: {kept}");
     }
 
     /// A root whose accepted transform this process holds is served, also where the store's rows prove the other root alone.

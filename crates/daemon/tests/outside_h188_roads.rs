@@ -1402,3 +1402,180 @@ async fn h188_a_session_id_that_two_projects_share() {
         }
     }
 }
+
+type SessionRows = std::collections::BTreeMap<String, (usize, String)>;
+
+/// The rows of each table of the memory store under `root` that carry `session` in a column `session_id`: how many,
+/// and a digest of their values. A table with no such row is left out.
+fn session_rows(root: &Path, session: &str) -> SessionRows {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let store = rusqlite::Connection::open_with_flags(root.join(MEMORY_STORE), flags)
+        .expect("the store opens");
+    let sql = "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND EXISTS \
+               (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'session_id') ORDER BY m.name";
+    let mut tables = store.prepare(sql).expect("a query of the schema");
+    let names = tables
+        .query_map([], |row| row.get::<_, String>(0))
+        .expect("the tables");
+    let names: Vec<String> = names.map(|name| name.expect("a table's name")).collect();
+    let mut held = SessionRows::new();
+    for table in names {
+        let sql = format!("SELECT * FROM \"{table}\" WHERE session_id = ?1");
+        let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+        let columns = statement.column_count();
+        let mut rows = statement.query([session]).expect("the session's rows");
+        let (mut count, mut text) = (0, String::new());
+        while let Some(row) = rows.next().expect("a row") {
+            count += 1;
+            for column in 0..columns {
+                text.push_str(&format!("{:?}|", row.get_ref(column).expect("a value")));
+            }
+        }
+        if count > 0 {
+            held.insert(table, (count, sha256_hex(text.as_bytes())));
+        }
+    }
+    held
+}
+
+/// What changed between two readings of a session's rows: each table whose rows changed, with its counts.
+fn changes(before: &SessionRows, after: &SessionRows) -> String {
+    let tables: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    let mut changed = Vec::new();
+    for table in tables {
+        let (was, is) = (before.get(table), after.get(table));
+        if was != is {
+            let count = |rows: Option<&(usize, String)>| rows.map_or(0, |rows| rows.0);
+            let note = if count(was) == count(is) {
+                " (rewritten)"
+            } else {
+                ""
+            };
+            changed.push(format!("{table} {}->{}{note}", count(was), count(is)));
+        }
+    }
+    if changed.is_empty() {
+        "nothing".to_owned()
+    } else {
+        changed.join(", ")
+    }
+}
+
+/// What each call of a second project's route under the first project's session id is answered, and which rows of
+/// the first project's session it changes: first every call ahead of a pass of the second's own, then its pass, and
+/// the calls again.
+#[tokio::test]
+async fn h188_what_a_second_projects_route_reaches() {
+    let site = Site::start().await;
+    name_a_model(&site);
+    let (a_app, g_app) = (site.project("acme-app"), site.project("globex-app"));
+    for harness in PLUGINS {
+        let id = format!("s-1-{harness}");
+        let acme = Session::open(&site.client, &a_app, harness, &id, None).await;
+        let globex = Session::open(&site.client, &g_app, harness, &id, None).await;
+        let passed = acme.pass("m-1", &format!("Remember that {BUDGET}.")).await;
+        let typed = acme
+            .typed("typed-1", "Keep the falcon budget out of the public notes.")
+            .await;
+        let mut held = session_rows(site.data_root(), &id);
+        let first: Vec<String> = held
+            .iter()
+            .map(|(table, rows)| format!("{table} {}", rows.0))
+            .collect();
+        let detail = format!(
+            "pass `{}`, capture `{}`; the session's rows: {}",
+            word_status(&passed),
+            word_state(&typed),
+            first.join(", ")
+        );
+        row(
+            "reach",
+            "the first project's session, ahead of the second's calls",
+            &plugin_road(harness),
+            "-",
+            &detail,
+        );
+        let calls = |stage: &str| -> Vec<(String, Value)> {
+            let method = |name: &str, more: Value| {
+                let mut body = json!({"method": name, "session_id": id});
+                for (member, value) in more.as_object().cloned().unwrap_or_default() {
+                    body[member] = value;
+                }
+                (format!("{name} {stage}"), body)
+            };
+            let todo =
+                "[{\"content\":\"ship module\",\"status\":\"in_progress\",\"priority\":\"high\"}]";
+            vec![
+                method(
+                    "session.status",
+                    json!({"include_history_segments_after_seq": -1}),
+                ),
+                method("session.flush", json!({})),
+                method(
+                    "todo_state.set",
+                    json!({"state_json": todo, "owner_message_id": "m-1"}),
+                ),
+                method(
+                    "agent_drops.append",
+                    json!({"drop": "1", "command_id": format!("drop-{stage}")}),
+                ),
+                method(
+                    "session.wrapup",
+                    json!({"command_id": format!("wrapup-{stage}")}),
+                ),
+                method(
+                    "session.recomp",
+                    json!({"command_id": format!("recomp-{stage}")}),
+                ),
+                method(
+                    "state_sync",
+                    json!({"shadow_generation": 0, "expected_shadow_seq": 0,
+                    "acked_watermarks": {}, "note_evaluation_available": false}),
+                ),
+                method(
+                    "memory.capture.next",
+                    json!({"project_root": g_app.to_str().unwrap()}),
+                ),
+                method("memory.capture.status", json!({})),
+            ]
+        };
+        let mut sequence = calls("ahead of its pass");
+        sequence.push(("transform (its pass)".to_owned(), Value::Null));
+        sequence.extend(calls("behind its pass"));
+        sequence.push((
+            "session.delete behind its pass".to_owned(),
+            json!({"method": "session.delete", "session_id": id}),
+        ));
+        for (name, body) in sequence {
+            let answer = if body.is_null() {
+                globex.pass("x-1", "Please tidy the README headings.").await
+            } else {
+                globex.send(body).await
+            };
+            let now = session_rows(site.data_root(), &id);
+            let word = if answer.get("h188_error").is_some() {
+                let text = answer["h188_error"].as_str().unwrap_or("");
+                let code = text
+                    .split("code: \\\"")
+                    .nth(1)
+                    .or(text.split("code: \"").nth(1));
+                format!(
+                    "refused `{}`",
+                    code.and_then(|rest| rest.split(['\\', '"']).next())
+                        .unwrap_or(text)
+                )
+            } else {
+                format!("answered {}", brief(&answer))
+            };
+            let holds = strings_holding(&answer, "falcon budget");
+            let detail = format!(
+                "{word}; {holds} string(s) of the answer hold the first's words; rows of the first's session that changed: {}",
+                changes(&held, &now)
+            );
+            row("reach", &name, &plugin_road(harness), "-", &detail);
+            held = now;
+        }
+        acme.close().await;
+        globex.close().await;
+    }
+}

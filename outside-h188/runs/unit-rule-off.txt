@@ -1,0 +1,8 @@
+H188-UNIT ahead of its pass: session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+H188-UNIT behind its pass, its status: served, history_segments: []
+H188-UNIT its delete: {"deleted_rows":7,"ok":true}
+H188-UNIT its pass: committed=true
+H188-UNIT rows (cache row version, segments, lineage roots) behind its pass: (Some(5), 0, ["/data/tsw/tmp/h188.UtzE/t/.tmppRYbkR/other-project", "/data/tsw/tmp/h188.UtzE/t/.tmppRYbkR/project"])
+H188-UNIT rows after its delete: (None, 0, [])
+H188-UNIT rows before its delete: (Some(5), 0, ["/data/tsw/tmp/h188.UtzE/t/.tmppRYbkR/other-project", "/data/tsw/tmp/h188.UtzE/t/.tmppRYbkR/project"])
+H188-UNIT the first root's status then: session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.

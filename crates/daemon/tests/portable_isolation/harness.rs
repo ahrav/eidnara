@@ -142,6 +142,7 @@ impl Site {
     }
 
     /// The data root, for a process that a probe of the outside seat h188 starts itself (`outside_h188_roads.rs`).
+    #[allow(dead_code)]
     pub fn data_root(&self) -> &Path {
         &self.root
     }

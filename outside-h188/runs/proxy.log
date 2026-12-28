@@ -1,0 +1,3 @@
+2026-12-28T09:28:22.224Z LISTENING 127.0.0.1:18188 pid=21489
+2026-12-28T09:28:23.202Z REFUSED peer=127.0.0.1:59686 line="CONNECT example.com:443 HTTP/1.1" host="example.com:443"
+2026-12-28T09:28:23.207Z REFUSED peer=127.0.0.1:59700 line="GET http://example.com/ HTTP/1.1" host="example.com"

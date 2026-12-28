@@ -9625,6 +9625,41 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// Whether a pass that shows the messages `mids` is of the conversation that the store holds for `session_id`.
+    /// `Some(true)`: one of them is a message the store holds for the session, the message of a block identity or
+    /// the first or last message of a history segment. `Some(false)`: the store holds such messages and none is
+    /// among `mids`. `None`: it holds none, as for a session that nothing was folded for and whose serializer
+    /// profile keeps no block identities, so nothing tells. A prototype of the outside seat h188: the proof by which
+    /// a pass at a root that is new to the session joins it.
+    pub fn shows_a_message_of(
+        &self,
+        session_id: &str,
+        mids: &[String],
+    ) -> Result<Option<bool>, MemoryStoreError> {
+        let bare = |id: &str| id.split('#').next().unwrap_or(id).to_owned();
+        let shown: std::collections::HashSet<String> = mids.iter().map(|mid| bare(mid)).collect();
+        self.inner
+            .with_conn(|conn| {
+                let mut held = conn.prepare_cached(
+                    "SELECT mid FROM block_identities WHERE session_id = ?1
+                     UNION SELECT start_message_id FROM history_segments
+                            WHERE session_id = ?1 AND start_message_id != ''
+                     UNION SELECT end_message_id FROM history_segments
+                            WHERE session_id = ?1 AND end_message_id != ''",
+                )?;
+                let mut rows = held.query(params![session_id])?;
+                let mut any = false;
+                while let Some(row) = rows.next()? {
+                    any = true;
+                    if shown.contains(&bare(&row.get::<_, String>(0)?)) {
+                        return Ok(Some(true));
+                    }
+                }
+                Ok(any.then_some(false))
+            })
+            .map_err(Into::into)
+    }
+
     /// Delete every row whose ownership is expressed by an exact `session_id` column.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.
