@@ -143,7 +143,8 @@ describe("README search claim", () => {
 
 // The README says what the store keeps behind a named file, a correction, a dismissed note and the removal in the words
 // ruled for #1843, each at the place that the ruling names by the neighbours it quotes. The words are those of that issue's first
-// comment; "in your user configuration" and "normally" are the two clauses ruled behind the review. The plugins' answer
+// comment; "in your user configuration" and "normally" are the two clauses ruled behind the review. The sentences on a
+// dismissed note and a deleted session's notes are in the words ruled for #2155 since. The plugins' answer
 // to a named file's id repeats the first sentence (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts`).
 // A merge that drops a sentence, moves it, or changes a word of it fails here.
 describe("README kept-text claim", () => {
@@ -161,7 +162,7 @@ describe("README kept-text claim", () => {
 
     test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {
         expect(bullet(read("README.md"), "One local store")).toContain(
-            " A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a session's notes also stays when that session is deleted. All of it at once can be deleted",
+            " A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a session leaves a note's text in the store's record of changes, and no command removes it. All of it at once can be deleted",
         );
     });
 
