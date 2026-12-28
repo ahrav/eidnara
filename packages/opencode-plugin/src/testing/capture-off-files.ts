@@ -89,6 +89,13 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         project: { enabled: "no", auto_promote: false, auto_capture: false },
         said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
     },
+    // A no to the search alone keeps nothing that is said out, so it is no no of the user's own to capture.
+    {
+        name: "both files, the user's with a no to the search alone",
+        user: { auto_search: { enabled: false } },
+        project: { auto_capture: false },
+        said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
+    },
 ];
 
 /** Writes the files, the user's below `configHome`, and returns the path of the project's. */

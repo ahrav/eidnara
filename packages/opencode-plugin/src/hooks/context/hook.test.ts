@@ -9997,10 +9997,15 @@ describe("eidnara hook", () => {
             const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
             const other = join(root, "other");
             mkdirSync(other);
+            // A checkout, whose root holds the file, and two directories below it.
+            const [below, beside] = ["below", "beside"].map((name) => join(project, name));
+            for (const made of [join(project, ".git"), below, beside]) mkdirSync(made);
             const own = "Automatic capture is off: it takes nothing";
-            for (const [directory, parentID, said] of [
+            for (const [directory, parentID, said, launched = project] of [
                 // The answer can stand in a log, so the file has no directory in it.
                 [project, undefined, files.said("eidnara.jsonc")],
+                // An instance that was started below the root loaded the root's file, and so did the session beside it.
+                [beside, undefined, files.said("eidnara.jsonc"), below],
                 // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
                 // words are never taken.
                 [other, undefined, own],
@@ -10012,7 +10017,7 @@ describe("eidnara hook", () => {
                     if (directory === undefined) throw new Error("the session is not named");
                     return { data: { ...hostSession("ses-capture-off", directory), parentID } };
                 }) as never;
-                const launch = { client, directory: project, rustModeModuleClient: fake.client };
+                const launch = { client, directory: launched, rustModeModuleClient: fake.client };
                 const hook = requireHook(createEidnaraHook(createDeps({ config, ...launch })));
                 const answer = await answerOf(
                     hook["command.execute.before"](
@@ -10021,7 +10026,7 @@ describe("eidnara hook", () => {
                     ),
                 );
                 // The capture that is off is that of the session's own directory, or of the launch's where none is named.
-                expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? project);
+                expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? launched);
                 const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
                 expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
             }
