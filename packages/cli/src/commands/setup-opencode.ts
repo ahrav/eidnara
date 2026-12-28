@@ -1001,9 +1001,10 @@ export async function runSetup(
     ].join("\n");
 
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
+    const listed = { harness: "OpenCode", models: allModels } as const;
 
     if (dryRun) {
-        endSetup(io, user.document, "Dry run complete — nothing was written.");
+        endSetup(io, user.document, "Dry run complete — nothing was written.", listed);
         return 0;
     }
 
@@ -1012,10 +1013,11 @@ export async function runSetup(
             io,
             user.document,
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
+            listed,
         );
         return 1;
     }
-    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.");
+    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.", listed);
 
     return 0;
 }

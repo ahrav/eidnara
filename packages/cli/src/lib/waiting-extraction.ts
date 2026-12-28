@@ -5,13 +5,17 @@ import {
     SUMMARIZER_DISABLED,
 } from "@eidnara/opencode/config/fold-authority";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
-import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    modelRefLookupOrder,
+    piModelRefToCanonical,
+} from "@eidnara/opencode/shared/harness-provider-map";
 import {
     MODEL_EXECUTION_PROVIDERS,
     providerRowEntries,
 } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     isSummarizerTurnedOff,
+    memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -50,17 +54,52 @@ export function keylessModelNotice(
     );
 }
 
+/** The models that a harness lists, as it answered setup. */
+export interface ListedModels {
+    readonly harness: "OpenCode" | "Pi";
+    readonly models: readonly string[];
+}
+
 /**
- * Ends setup with `line`, behind what {@link keylessModelNotice} says. Where `document`, the user's file as setup leaves
+ * What setup says where the harness lists no model of the summarizer chain, as when the other harness was set up with it
+ * first. The harness reads the user's messages for memory by its own call of that model, and the daemon folds by its own.
+ * A Bedrock id can be written shorter than it is listed. A harness that gave no list says nothing.
+ */
+export function unlistedModelNotice(
+    document: Partial<Settings>,
+    { harness, models }: ListedModels,
+): string | undefined {
+    if (document.enabled === false || !memoryAutoCaptureEnabled(document)) return undefined;
+    const chain = normalizeSummarizerChain(document.history_summarizer);
+    const spellings = chain.flatMap(modelRefLookupOrder);
+    if (chain.length === 0 || models.length === 0) return undefined;
+    if (spellings.some((ref) => ref.startsWith("amazon-bedrock/") || models.includes(ref)))
+        return undefined;
+    return (
+        `${harness} lists no model ${chain.join(" or ")}. What you type in ${harness} is read for memory by ${harness}'s own ` +
+        `call of that model, so it becomes no memory until you connect its provider in ${harness}, or name a model here that ` +
+        `${harness} lists. Summaries are the daemon's and go by its own key.`
+    );
+}
+
+/**
+ * Ends setup with `line`, behind what {@link keylessModelNotice} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
  * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
  */
-export function endSetup(prompts: PromptIO, document: Record<string, unknown>, line: string): void {
+export function endSetup(
+    prompts: PromptIO,
+    document: Record<string, unknown>,
+    line: string,
+    listed: ListedModels,
+): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
     if (cause === undefined) {
         // The text as it stands: each switch counts as off for `false` alone, whatever else is written there.
         const keyless = keylessModelNotice(document as Parameters<typeof keylessModelNotice>[0]);
         if (keyless !== undefined) prompts.log.warn(keyless);
+        const unlisted = unlistedModelNotice(document as Partial<Settings>, listed);
+        if (unlisted !== undefined) prompts.log.warn(unlisted);
         prompts.outro(line);
         return;
     }
