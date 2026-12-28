@@ -566,6 +566,12 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
     cases.push((typed, thursday, None, correction, true, 2));
     let typed = vec![("assistant", THURSDAY.to_owned())];
     cases.push((typed, thursday, None, correction, true, 0));
+    // A label that she typed is part of her words: with it they repeat the row that holds it (the first case, where
+    // the workspace's statement is typed so too), and not the row without it.
+    let labeled = stated(THURSDAY);
+    let (typed, labeled) = (vec![user(&labeled), user(TUESDAY)], [&*labeled]);
+    cases.push((typed.clone(), &labeled[..], None, correction, false, 0));
+    cases.push((typed, &labeled[..], None, correction, false, 2));
     let nobody = "Nobody asked whether we moved the release cut to Tuesday.";
     let asked = "Should we move the release cut from Thursday to Tuesday?";
     let fullwidth = "Should we move the release cut from Thursday to Tuesday\u{ff1f}";
@@ -593,10 +599,10 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
         let corrects = kept == 0;
         let case = format!("{typed:?} as {quotes:?}, linked {linked}, read {read:?}, {lifetime}");
         let rig = Rig::new().await;
-        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
-            classed(THURSDAY, "lasting")
-        })
-        .await;
+        let labeled = corrects && quotes[0].starts_with("User stated");
+        let held = if labeled { quotes[0] } else { THURSDAY };
+        rig.state(NOBODY, ("m1", "user", held), |_| classed(held, "lasting"))
+            .await;
         rig.open_reading(ALICE, read.is_some());
         let (channel, session, _) = ALICE;
         let messages = ["m1", "m2"].iter().zip(&typed);
@@ -615,7 +621,7 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             &messages,
             reads,
             |text, rows| {
-                let target = theirs(rows, THURSDAY);
+                let target = theirs(rows, held);
                 let mut said = Vec::new();
                 for (index, quote) in quotes.iter().enumerate() {
                     if text.contains(quote) {
@@ -693,16 +699,19 @@ async fn a_paragraph_with_the_old_value_and_the_correction_is_stored_whole() {
 }
 
 /// So it is of a row of the workspace that a report contests already, in other words than the row's, and of work in
-/// progress of the workspace that she reports to be done, in any class.
+/// progress of the workspace that she reports to be done, in any class. A lasting rule of hers in the words of that
+/// work, which names no copy, is no repeat of the work and is stored, whether the extractor or a reading calls it one.
 #[tokio::test]
 async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_hers() {
     const OLD: &str = "Until this week the release branches were cut every Thursday.";
     const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
     const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
     const DONE: &str = "The move of the pnpm installs to bun is done.";
-    for (row, class, said, newer, newer_class) in [
-        (THURSDAY, "lasting", OLD, TUESDAY, "lasting"),
-        (WORK, "current_work", WORK, DONE, "status"),
+    for (row, class, said, newer, newer_class, linked) in [
+        (THURSDAY, "lasting", OLD, TUESDAY, "lasting", Some(true)),
+        (WORK, "current_work", WORK, DONE, "status", Some(true)),
+        (WORK, "current_work", WORK, DONE, "status", Some(false)),
+        (WORK, "current_work", WORK, DONE, "status", None),
     ] {
         let rig = Rig::new().await;
         rig.state(NOBODY, ("m1", "user", row), |_| classed(row, class))
@@ -716,28 +725,84 @@ async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_
             .await;
         }
         let messages = [("m1", "user", said), ("m2", "user", newer)];
-        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+        // With no link a proposal of the extractor calls her words lasting; with none at all a reading does.
+        rig.open_reading(ALICE, linked.is_none());
+        let (channel, session, _) = ALICE;
+        enqueue(&rig.handler, channel, session, &messages).await;
+        let read = |text: &str| Vec::from_iter((linked.is_none() && text == said).then_some(said));
+        let extract = |text: &str, rows: &[Value]| {
             let target = theirs(rows, row);
-            vec![if text == said {
-                Extracted {
-                    duplicate_of: Some(target),
-                    ..classed(said, class)
-                }
-            } else {
-                Extracted {
-                    contests: vec![target],
-                    ..classed(newer, newer_class)
-                }
-            }]
-        })
-        .await;
+            let newer = Extracted {
+                contests: vec![target.clone()],
+                ..classed(newer, newer_class)
+            };
+            let repeat = Extracted {
+                duplicate_of: Some(target),
+                ..classed(said, class)
+            };
+            match (text == said, linked) {
+                (false, _) => vec![newer],
+                (true, Some(true)) => vec![repeat],
+                (true, Some(false)) => vec![classed(said, "lasting")],
+                (true, None) => vec![],
+            }
+        };
+        drain_read(&rig.handler, channel, session, &messages, read, extract).await;
         let mine = |text: &str| {
             let rows = rig.rows_of(text).into_iter();
             rows.filter(|(.., said)| *said == by("alice")).count()
         };
-        assert_eq!(mine(said), 0, "{said}");
+        assert_eq!(mine(said) == 0, linked == Some(true), "{said}");
+        // Her rule is stored with its record: a memory and the statement record that approves it.
+        let stored = if linked == Some(true) { 0 } else { 2 };
+        assert_eq!(mine(said), stored, "{said}: {linked:?}");
         assert!(mine(newer) > 0, "{newer}");
     }
+}
+
+/// Her rule that names the workspace's lasting row as its copy is no repeat of the workspace's work in the same words:
+/// it is stored when that work is reported done.
+#[tokio::test]
+async fn a_rule_linked_to_a_lasting_row_is_no_repeat_of_finished_work_in_the_same_words() {
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    const DONE: &str = "The move of the pnpm installs to bun is done.";
+    let rig = Rig::new().await;
+    for (id, class) in [("m1", "lasting"), ("m2", "current_work")] {
+        rig.state(NOBODY, (id, "user", WORK), |_| classed(WORK, class))
+            .await;
+    }
+    let messages = [("m1", "user", WORK), ("m2", "user", DONE)];
+    let before = rig.rows_of(WORK);
+    capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+        let held = |work: bool| {
+            let is = |row: &&Value| {
+                row["content"] == stated(WORK) && (row["current_work"] == true) == work
+            };
+            let row = rows.iter().find(is).expect("a row of each class");
+            row["id"].as_str().unwrap().to_owned()
+        };
+        vec![if text == WORK {
+            Extracted {
+                duplicate_of: Some(held(false)),
+                ..classed(WORK, "lasting")
+            }
+        } else {
+            Extracted {
+                contests: vec![held(true)],
+                ..classed(DONE, "status")
+            }
+        }]
+    })
+    .await;
+    let hers = rig.rows_of(WORK).into_iter();
+    let mut hers: Vec<_> = hers.filter(|row| !before.contains(row)).collect();
+    hers.sort_by(|a, b| a.0.cmp(&b.0));
+    let laid = ["memory", "user-statements"].map(str::to_owned);
+    let scope = rig.reader(ALICE).reader_id();
+    assert_eq!(
+        hers,
+        laid.map(|domain| (domain, scope.clone(), by("alice")))
+    );
 }
 
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
@@ -788,6 +853,14 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             (1, approved),
             "{reads} behind {failures}"
         );
+        // Her statement names no row of the workspace as its copy, also where a reading judged it.
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let ids = kernel.known_as_of(tip).unwrap().objects.into_iter();
+        let ids: Vec<_> = ids.map(|object| object.object_id).collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let names_a_copy = |row: &kernel::DecisionRow| row.payload.rationale.contains("restates");
+        assert!(!rows.iter().any(names_a_copy), "{reads} behind {failures}");
     }
 }
 

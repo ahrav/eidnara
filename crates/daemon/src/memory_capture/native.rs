@@ -910,6 +910,7 @@ fn keeps_contests(prose: &super::Prose<'_>, states_whole: bool, memory: &Capture
 /// that names such a row as its copy loses the link and is looked up among the
 /// person's own records. One that repeats a row whose words are an old value
 /// (`is_old`) is dropped, as [`settle_links`] drops the repeat of a replaced row.
+/// A repeat that no link names is one in the row's words, lead and delivery class.
 /// A run that contests the row beside the repeat holds the correction and stays.
 fn part_from_shared_rows(
     memories: &mut Vec<CapturedMemory>,
@@ -921,11 +922,19 @@ fn part_from_shared_rows(
         if !stated(memory) {
             return true;
         }
+        // The words as capture stores them: the comparison takes off capture's label alone, and none that she typed.
+        let label = super::quotation_attribution(memory.speaker);
+        let said = format!("{label}: {}", memory.quote);
+        // The class by which a copy is named ([`class_copy`]): a lasting rule is no repeat of work in progress,
+        // whether the extractor or a reading calls it lasting.
+        let work = super::has_eligible_lifetime(memory)
+            .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
         let repeats = |row: &&&ExistingCaptureMemory| {
             let held = (row.content.as_str(), row.lead.as_deref());
             let linked = memory.duplicate_of.as_ref() == Some(&row.id);
+            let same = || super::is_same_statement(held, &said, memory.lead.as_deref());
             !memory.contests.contains(&row.id)
-                && (linked || super::is_same_statement(held, &memory.quote, memory.lead.as_deref()))
+                && (linked || (matches_delivery_class(work, row.current_work) && same()))
         };
         let old = shared.iter().filter(repeats).any(|row| is_old(&row.id));
         let is_shared = |id: &String| shared.iter().any(|row| row.id == *id);
@@ -1822,6 +1831,14 @@ impl CaptureWork {
             .iter()
             .filter(|row| by_name && !row.can_replace);
         let shared: Vec<_> = shared.collect();
+        // The listed rows as a statement of this route may name them as its copy. A row of the workspace is no
+        // approved copy of a named person's words: it answers for none of them ([`part_from_shared_rows`]).
+        let copies: Vec<_> = (plan.existing.iter())
+            .map(|row| ExistingCaptureMemory {
+                automatic: row.automatic && !shared.iter().any(|held| held.id == row.id),
+                ..row.clone()
+            })
+            .collect();
         let contradicted = contradicted_rows(&sources, proses, &shared);
         let mut own = Vec::new();
         for (index, job, decision, restored) in sources {
@@ -2082,7 +2099,7 @@ impl CaptureWork {
             let (index, job) = &accepted[at];
             let whole = super::states_whole_message(job);
             let (prose, read) = (&proses[*index], reads[at].0.clone());
-            let rows = [plan.existing.as_slice(), &[]];
+            let rows = [copies.as_slice(), &[]];
             let joined = join_read_statements(
                 &job.text,
                 whole,
@@ -2243,7 +2260,7 @@ impl CaptureWork {
                     &proses[index],
                     memories,
                     read.clone(),
-                    [plan.existing.as_slice(), plan.withheld.as_slice()],
+                    [copies.as_slice(), plan.withheld.as_slice()],
                     &settled_rows,
                 )
             };
