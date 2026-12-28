@@ -560,7 +560,7 @@ async fn a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_w
 }
 
 /// The daemon accepted the user's file, which leaves memory on, ahead of the removal of the directory that its path goes
-/// up from. That version stands in for the file, as for every file that the daemon cannot read whole, so a binding made
+/// up from. That version, read under the same name, stands in for a file that cannot be read whole, so a binding made
 /// behind the removal is served. It is served too where an `eidnara.json` that turns memory off stands in the file's stead
 /// at the place that the path folds to: the daemon reads no file under that directory. A daemon that takes every such
 /// directory for an opt-out, or that folds the path, fails here.
