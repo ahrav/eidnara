@@ -68,7 +68,7 @@ pub struct HistorySummarizerChunk {
     /// tool_only_ranges may contain only tool-only transcript noise.
     #[serde(default)]
     pub tool_only_ranges: Vec<MessageRange>,
-    /// The messages in which nobody says a word: each holds a tool's call or its output, or nothing at all, and no text and no file. The end of a history_segment moves over these alone. A range of `tool_only_ranges` can have others, for the chunk shows no text that has the form of a harness's own.
+    /// The messages in which nobody says a word: each holds a tool's call or its output, or nothing at all, and no text, no file and no part that the daemon does not know. The end of a history_segment moves over these alone. A range of `tool_only_ranges` can have others, for the chunk shows no text that has the form of a harness's own.
     #[serde(default)]
     pub tool_only_ordinals: Vec<u64>,
     /// completed_tool_arcs identifies invocation/result ranges whose terminal publication boundary must remain atomic.
