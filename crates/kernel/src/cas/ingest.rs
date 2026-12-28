@@ -313,7 +313,8 @@ impl KernelStore {
     }
 
     /// [`Self::ingest_artifact`] for the project `holder`, which [`Self::evidence_holder`] answers for the row from its
-    /// commit on. A principal that `holder` also resolves is not read.
+    /// commit on. A principal that `holder` also resolves is not read. A repeat replays the row that stands and does not
+    /// check it.
     ///
     /// # Errors
     ///
@@ -802,7 +803,8 @@ impl KernelStore {
 
     /// [`Self::ingest_exact_artifacts_with`] with the project that holds each request's row, or `None` for a request
     /// whose writer knows of none. The rows are read back behind `operation`, whose descriptors can name the holders.
-    /// `refused` is set to the kind that a single ingest would answer where the artifact store is what refused the batch.
+    /// `refused` is set to the kind that a single ingest would answer where the artifact store, or a full device under
+    /// a commit, is what refused the batch.
     ///
     /// # Errors
     ///
@@ -915,7 +917,7 @@ impl KernelStore {
             None => self.lock_writer()?,
         };
         self.remove_owed_reservations(&mut writer)
-            .map_err(|(error, _)| error)?;
+            .map_err(|(error, noted)| refuse(self.refused_commit_kind(noted), error))?;
         let usage = self.counted_artifact_usage().map_err(storage)?;
         let added = distinct_prepared
             .iter()
@@ -945,7 +947,10 @@ impl KernelStore {
                 )
             })
             .collect();
-        let unwritten = |error| io(self.refused_commit_kind(Noted::of(&error)));
+        let unwritten = |error| {
+            crate::note_corrupt(&error);
+            io(self.refused_commit_kind(Noted::of(&error)))
+        };
         let reservation = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
@@ -988,7 +993,7 @@ impl KernelStore {
             &shards,
             &mut staged,
             &mut published_new,
-            storage,
+            io,
         );
         let outcome = published.and_then(|()| {
             // Each shard that received an object and the temporary directory the objects left are synced once.
@@ -1040,6 +1045,12 @@ impl KernelStore {
                 },
                 || Ok(()),
             )
+            .inspect_err(|error| {
+                let kind = self.refused_commit_kind(commit_refusal::noted());
+                if *error == KernelError::Io && kind == ArtifactErrorKind::StorageExhausted {
+                    refused.set(Some(kind));
+                }
+            })
         });
         match outcome {
             Ok(receipt) if !receipt.replayed => {
@@ -1076,9 +1087,13 @@ impl KernelStore {
         shards: &[std::sync::Arc<File>],
         staged: &mut [StagedObject<'_>],
         published_new: &mut [bool],
-        storage: impl Fn(StorageError) -> KernelError + Copy,
+        io: impl Fn(ArtifactErrorKind) -> KernelError,
     ) -> Result<(), KernelError> {
         let tmp = &self.tmp_directory;
+        let storage = |error| {
+            let error = self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
+            io(error.kind())
+        };
         for (index, prepared) in prepared.iter().enumerate() {
             let byte_length = prepared.bytes.len() as u64;
             match self

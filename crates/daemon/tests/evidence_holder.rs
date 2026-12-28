@@ -25,8 +25,8 @@ use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, Prot
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
-    ArtifactErrorKind, ArtifactGcFault, ArtifactStorageStep, DecisionSpec, EventKind, KernelStore,
-    MemoryReviewerHoldBinding, ProviderEgress, Sensitivity, SourceClass, TaintClass,
+    ArtifactErrorKind, ArtifactGcFault, ArtifactStorageStep, DecisionSpec, EventKind, KernelError,
+    KernelStore, MemoryReviewerHoldBinding, ProviderEgress, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -383,14 +383,19 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
             fixture.decide(root, &[(&claim, "memory")]);
             fixture.materialize();
         };
-        held(&fixture, project, "a batch of claims", batch).await;
+        let rows = held(&fixture, project, "a batch of claims", batch).await;
+        // A batch commits both units of the claim together.
+        assert_eq!(
+            (rows.len(), rows[0].commit),
+            (2, rows[1].commit),
+            "{rows:?}"
+        );
         let [alone, refused] = ["alone", "refused"].map(|which| format!("{which}-{name}"));
         let one_at_a_time = async {
             fixture.decide(root, &[(&alone, "memory"), (&refused, &long)]);
             fixture.materialize();
         };
         let rows = held(&fixture, project, "a claim alone", one_at_a_time).await;
-        // A batch commits both units of the claim together, and shares no commit with a unit alone.
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_ne!(rows[0].commit, rows[1].commit, "{rows:?}");
     }
@@ -729,6 +734,41 @@ fn a_claim_whose_bytes_are_being_reclaimed_is_refused_by_that_name_and_published
         store.run_staging_maintenance(past_grace).unwrap();
         store
     });
+}
+
+/// A failure of the store inside the descriptor's publication is named as it is. Rejects the `InvalidInput` that stands
+/// for each refusal of a descriptor.
+#[test]
+fn a_claim_whose_descriptor_the_store_fails_to_write_says_so_and_is_published_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(&store, &root, TEXT, &[("claim", "memory")]);
+    let before = store.tip().unwrap();
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER publication_failure BEFORE INSERT ON observations
+         BEGIN SELECT injected_store_failure(); END;",
+    )
+    .unwrap();
+    let report = run_episode(&store);
+    let failed = matches!(
+        report.end,
+        MaterializationEnd::Blocked(ClaimBlocked::Publish {
+            error: PublishError::Kernel {
+                error: KernelError::Io,
+                evidence: None
+            },
+            ..
+        })
+    );
+    assert!(failed, "{report:?}");
+    assert_eq!(store.tip().unwrap(), before);
+    db.execute_batch("DROP TRIGGER publication_failure")
+        .unwrap();
+    assert_eq!(run_episode(&store).published, 2);
 }
 
 fn deletion(digest: String, kind: ArtifactDeletionKind) -> ArtifactDeletionRequest {

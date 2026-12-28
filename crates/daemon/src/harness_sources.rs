@@ -1099,9 +1099,9 @@ impl SourcePublisher<'_> {
         let prepared = self.prepare(unit, observed_at)?;
         let (batch, one) = ([(self, unit)], std::slice::from_ref(&prepared));
         let mut cause = None;
-        let to = Some(&mut cause);
-        let batch = publish_prepared(self.kernel, vec![], &batch, one, observed_at, budget, to);
-        let refused = match batch {
+        let to = &mut cause;
+        let result = publish_prepared(self.kernel, vec![], &batch, one, observed_at, budget, to);
+        let refused = match result {
             Ok(mut published) => return Ok(published.remove(0)),
             Err(refused) => refused,
         };
@@ -1588,7 +1588,8 @@ pub fn publish_batch(
                 })?,
         );
     }
-    publish_prepared(kernel, writes, units, &prepared, observed_at, budget, None)
+    let cause = &mut None;
+    publish_prepared(kernel, writes, units, &prepared, observed_at, budget, cause)
 }
 
 /// [`publish_batch`] of `units` whose publishers already prepared them, in order, as `prepared`. `cause` is set to the refusal of the artifact store, or of the kernel inside a descriptor's publication, where that refused the batch.
@@ -1599,7 +1600,7 @@ fn publish_prepared(
     prepared: &[Prepared<'_>],
     observed_at: i64,
     budget: Option<&kernel::applicability::EvalBudget>,
-    cause: Option<&mut Option<PublishError>>,
+    cause: &mut Option<PublishError>,
 ) -> Result<Vec<Published>, BatchRefusal> {
     // Two units under one key with different requests would claim one receipt twice in this commit; the later one is the conflict.
     let mut digests = std::collections::HashMap::with_capacity(prepared.len());
@@ -1814,11 +1815,9 @@ fn publish_prepared(
             unit: culprit.map(|(index, _)| index),
             refusal: culprit.and_then(|(_, refusal)| refusal),
         });
-    if let Some(cause) = cause {
-        let evidence = None;
-        let inner = inner.map(|error| PublishError::Kernel { error, evidence });
-        *cause = kind.map(PublishError::Artifact).or(inner);
-    }
+    let evidence = None;
+    let inner = inner.map(|error| PublishError::Kernel { error, evidence });
+    *cause = kind.map(PublishError::Artifact).or(inner);
     let receipt = receipt?;
     // A receipt committed under the main key since the preview ran no operation.
     if receipt.replayed || published.len() != pending.len() {
@@ -2077,7 +2076,7 @@ pub(crate) fn publish_screened_between(
             &admitted_prepared,
             observed_at,
             budget,
-            None,
+            &mut None,
         ) {
             Ok(published) => {
                 for (index, published) in admitted.drain(..).zip(published) {

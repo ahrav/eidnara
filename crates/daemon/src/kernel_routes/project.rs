@@ -130,7 +130,8 @@ impl ProjectBinding {
         self.principal.is_none() || scope_id == Some(self.reader_id().as_str())
     }
 
-    /// The receipt key the store sees. `(producer, operation_key)` is unique
+    /// The receipt key the store sees. The kernel reads the project that holds an ingested row from the digest it opens
+    /// with ([`KernelStore::evidence_holder`]). `(producer, operation_key)` is unique
     /// kernel-wide: the project digest keeps two projects apart, and `family`
     /// keeps one route family's idempotency receipt from answering another's
     /// request. A route that names a principal keeps its receipts apart by it too, so no answer of a commit tells one

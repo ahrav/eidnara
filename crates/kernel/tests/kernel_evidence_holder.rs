@@ -11,6 +11,7 @@ use kernel::{
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
+use storage::log_sync_fault::{LogSyncFault, fail_log_writes, install_log_sync_faults};
 
 const DOMAIN: &str = "domain";
 const TEXT: &str = "Keep the harbour lights on until the last boat is in.";
@@ -367,4 +368,46 @@ fn only_a_writers_own_words_name_a_holder() {
     });
     observed.unwrap();
     assert_eq!(fixture.holder("uncited"), None);
+}
+
+/// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent
+/// again. Rejects a batch that names what refused the bytes alone.
+#[test]
+fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the built-in
+    // names for the life of each test process.
+    unsafe { install_log_sync_faults() }
+    for behind_the_reservation in [false, true] {
+        let fixture = Fixture::open();
+        let ours = ProjectScope::new(&fixture.ours).unwrap();
+        let ingest = |fault: &mut Option<LogSyncFault>, arm: &dyn Fn() -> Option<LogSyncFault>| {
+            let batch = vec![(request("source-evidence:unit", "held"), Some(ours.clone()))];
+            let mut refused = None;
+            let ingested = fixture.store.ingest_exact_artifacts_held_with(
+                intent("source-descriptor:unit"),
+                batch,
+                None,
+                &mut refused,
+                |envelope, handles| {
+                    if behind_the_reservation {
+                        *fault = arm();
+                    }
+                    describe(envelope, &handles[0].evidence_id, "held", Some("ours"))
+                },
+            );
+            (ingested.map(drop), refused)
+        };
+        let kernel = fixture.dir.path().join("kernel");
+        let arm = || Some(fail_log_writes(&kernel, usize::MAX));
+        let standing = fixture.counts();
+        let mut fault = if behind_the_reservation { None } else { arm() };
+        let refused = ingest(&mut fault, &arm);
+        assert!(fault.expect("an armed fault").failed() > 0);
+        let full = Some(ArtifactErrorKind::StorageExhausted);
+        assert_eq!(refused, (Err(KernelError::Io), full));
+        assert_eq!(fixture.counts()[..3], standing[..3]);
+
+        assert_eq!(ingest(&mut None, &|| None), (Ok(()), None));
+        assert_eq!(fixture.holder("held"), Some(fixture.ours.clone()));
+    }
 }
