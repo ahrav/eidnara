@@ -622,7 +622,7 @@ tell whether the key is recorded
 (`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`).
 Exception: where the commit under the key wrote a decision whose text was erased
 since, an equal `request_digest` is refused as `operation_key_reused` too, by a
-commit and by a preview, so no answer confirms a guess of the erased text
+commit and by a preview, so no receipt confirms a guess of the erased text
 (`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`).
 The key of the erase itself, of a retirement and of a commit of dispositions
 alone replays. Where the store cannot tell, the answer is its failure.
@@ -633,7 +633,8 @@ operation_key = k) <= 1`; a second request with equal digest returns
 `crates/kernel/src/envelope.rs#stored_receipt`; `crates/daemon/src/kernel_routes/commit.rs#commit_response`); a request with a
 different digest returns `invalid/operation_key_reused`
 (`commit.rs:1412`), and so does a request that reaches the lookup under the
-key of an erased write. Every request, so `always`.
+key of an erased write, or it returns the store's failure where the erase
+cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
 (`client.ts:330-331`, `:505`); a replay whose original `result` predates the
@@ -648,8 +649,9 @@ Existing check: `kernel_routes.rs:5032`
 `:929`, `:340`. Status unaudited. The exception:
 `crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`,
 `crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read`,
-`crates/daemon/tests/workspace_lifecycle/route.rs#the_key_of_each_revision_is_marked`; the erase's own
-key: `crates/daemon/tests/workspace_lifecycle/route.rs#a_repeated_erase_and_a_repeated_write_take_effect_once`.
+`crates/daemon/tests/workspace_lifecycle/route.rs#the_key_of_each_revision_is_marked`; a retirement's key:
+`crates/kernel/tests/kernel_slice.rs#a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text`;
+the erase's own key: `crates/daemon/tests/workspace_lifecycle/route.rs#a_repeated_erase_and_a_repeated_write_take_effect_once`.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
