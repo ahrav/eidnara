@@ -19,7 +19,7 @@ use super::commit::{caller_target, names_bound_project, scoped_object_state};
 use super::project::{ProjectBinding, ScopeFilter};
 use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, published_ids};
-use crate::harness_sources::retire_descriptors;
+use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{STATEMENT_DOMAIN_ID, approving_statement};
 use crate::search_replacement::selection::residue::built_from;
 
@@ -275,13 +275,7 @@ fn clear_claims(
         };
         store.commit_before(deadline, intent, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
-            for id in &evidence {
-                // Evidence that another live row cites stays, and its artifact with it.
-                let standing = envelope.evidence_standing(id)?;
-                if standing.is_some_and(|standing| standing.retirable) {
-                    envelope.retire_evidence(id)?;
-                }
-            }
+            retire_uncited_evidence(envelope, &evidence)?;
             Ok(String::new())
         })?;
     }
@@ -292,13 +286,12 @@ fn clear_claims(
     let (_, (stands, end)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut stands = false;
         for id in &evidence {
-            stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                held.contains(&standing.artifact_digest)
-                    && standing
-                        .live_evidence
-                        .iter()
-                        .all(|id| evidence.contains(id))
-            });
+            if let Some(standing) = preview.evidence_standing(id)?
+                && held.contains(&standing.artifact_digest)
+            {
+                let live = preview.live_evidence_of(&standing.artifact_digest)?;
+                stands |= live.iter().all(|id| evidence.contains(id));
+            }
         }
         let mut end = commit_seq;
         for id in &descriptors {

@@ -950,9 +950,9 @@ fn reclaimed(store: &KernelStore, digest: &str, now: i64) -> Result<bool, Kernel
     store.reclaim_artifact(digest, now, deadline)
 }
 
-/// The one-artifact reclaim waits for neither grace clock, and keeps an artifact under each hold a collection keeps
-/// it under: it is asked once under the hold and once behind it. The clock does not move between the two but where
-/// the hold is a time, and a collection at that time still keeps the artifact.
+/// The one-artifact reclaim waits for no clock of an ended row, neither a grace nor a retention deadline, and keeps an
+/// artifact under each hold a collection keeps it under: it is asked once under the hold and once behind it. The clock
+/// does not move between the two, and a collection at that time still keeps the artifact.
 #[test]
 fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
     let root = tempfile::tempdir().unwrap();
@@ -963,13 +963,10 @@ fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
         assert_eq!(reclaimed(&store, digest, now), Ok(false));
         assert!(object_path(root.path(), digest).exists());
     };
-    let lifted = |digest: &str, at: i64| {
-        let collected = store.run_staging_maintenance(at).unwrap().artifact_gc;
-        assert_eq!(
-            collected.reclaimed_objects, 0,
-            "a collection keeps the grace"
-        );
-        assert_eq!(reclaimed(&store, digest, at), Ok(true));
+    let lifted = |digest: &str| {
+        let collected = store.run_staging_maintenance(now).unwrap().artifact_gc;
+        assert_eq!(collected.reclaimed_objects, 0, "a collection keeps it");
+        assert_eq!(reclaimed(&store, digest, now), Ok(true));
         assert!(!object_path(root.path(), digest).exists());
     };
 
@@ -983,16 +980,22 @@ fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
         Ok(String::new())
     });
     under_a_writer.unwrap();
-    lifted(&live.digest, now);
+    lifted(&live.digest);
     let gone = store.reclaim_artifact(&live.digest, now, std::time::Instant::now());
     assert_eq!(gone, Ok(true), "a passed deadline hides no absence");
 
+    // Two rows of one digest, one kept for an hour more and one past its deadline: the live one holds the bytes, and no deadline does.
     let mut dated = request("dated", b"dated");
     dated.retain_until = Some(now + HOUR_MS);
+    let mut twin = request("twin", b"dated");
+    twin.retain_until = Some(now - HOUR_MS);
     let dated = store.ingest_artifact(dated).unwrap();
+    let twin = store.ingest_artifact(twin).unwrap();
+    assert_eq!(twin.digest, dated.digest);
     invalidate(root.path(), &dated.evidence_id, now);
     held(&dated.digest);
-    lifted(&dated.digest, now + HOUR_MS);
+    invalidate(root.path(), &twin.evidence_id, now);
+    lifted(&dated.digest);
 
     let pinned = store.ingest_artifact(request("pinned", b"pinned")).unwrap();
     invalidate(root.path(), &pinned.evidence_id, now);
@@ -1000,7 +1003,7 @@ fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
     insert_backup_pin(root.path(), &store, "pin", now + DAY_MS, &evidence);
     held(&pinned.digest);
     store.release_capture_pin("pin", now).unwrap();
-    lifted(&pinned.digest, now);
+    lifted(&pinned.digest);
 
     let reserved = store
         .ingest_artifact(request("reserved", b"reserved"))
@@ -1020,11 +1023,11 @@ fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
     reservations
         .execute("DELETE FROM artifact_ingestion_reservations", [])
         .unwrap();
-    lifted(digest, now);
+    lifted(digest);
 
     let orphan = format!("{:x}", Sha256::digest(b"orphan"));
     write_object(root.path(), &orphan, b"orphan");
-    lifted(&orphan, now);
+    lifted(&orphan);
     assert_eq!(
         reclaimed(&store, "no digest", now),
         Err(KernelError::InvalidInput)

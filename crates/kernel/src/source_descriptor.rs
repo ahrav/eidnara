@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
 use super::redaction::{identity, redact};
-use super::slice::{ObservationPayload, ObservationSpec};
+use super::slice::{EVIDENCE_CITED_SQL, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
 use super::source_identity::{
     self, EncodedOccurrence, Occurrence, OccurrenceClass, OccurrenceRefusal, encode,
@@ -1360,6 +1360,59 @@ pub enum CitingDescriptor {
     Retired,
     /// Zero descriptors of the class cited the evidence by the sequence.
     Uncited,
+}
+
+impl Envelope<'_> {
+    /// The harness captures left without a live descriptor, as a tool call that ran again and a superseded revision leave one: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] that no live row cites and that a retired descriptor names whose identity begins with the three fields of `lead`, beside its artifact's digest, once for each such descriptor. At most `max_rows`, the oldest retention deadline first; a caller that retires each answer reads until one is empty. One call reads the live captures of every session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::CorruptCanonicalRow`] when a descriptor that may hold the last field of `lead` does not decode or one that begins with `lead` fails [`Self::source_descriptor_evidence`], and storage errors.
+    pub fn captures_without_live_descriptor(
+        &self,
+        lead: &[(&str, &str); 3],
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<Vec<(String, String)>, KernelError> {
+        let [_, _, (field, value)] = *lead;
+        let values = [value];
+        let narrowing = Narrowing::new(lead.len() - 1, field, &values);
+        let sql = format!(
+            "SELECT e.artifact_digest,b.object_id,b.observation_payload
+             FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+             CROSS JOIN observations b ON b.evidence_id=e.evidence_id
+             WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+               AND NOT {EVIDENCE_CITED_SQL}
+               AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
+             ORDER BY e.retain_until,e.evidence_id"
+        );
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query([crate::HARNESS_CAPTURE_RETENTION_CLASS])
+            .map_err(map_sqlite)?;
+        let mut found = Vec::new();
+        while found.len() < max_rows.get()
+            && let Some(row) = rows.next().map_err(map_sqlite)?
+        {
+            let payload = row.get_ref(2).map_err(map_sqlite)?;
+            let payload = payload
+                .as_blob()
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
+            if !narrowing.may_hold(payload) {
+                continue;
+            }
+            let identity = stored_detail(payload)?.identity;
+            let named = identity.iter().map(|(name, value)| (&**name, &**value));
+            if !named.take(lead.len()).eq(lead.iter().copied()) {
+                continue;
+            }
+            let descriptor: String = row.get(1).map_err(map_sqlite)?;
+            let (_, evidence) = self
+                .source_descriptor_evidence(&descriptor)?
+                .ok_or(KernelError::CorruptCanonicalRow)?;
+            found.push((evidence, row.get(0).map_err(map_sqlite)?));
+        }
+        Ok(found)
+    }
 }
 
 #[cfg(test)]

@@ -96,8 +96,8 @@ impl From<ArtifactGcFault> for GcFaults {
 struct Candidate {
     digest: String,
     modified_at: Option<i64>,
-    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks are waived, and the
-    /// wait for the writer ends at this instant.
+    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks and the retention
+    /// deadlines of ended rows are waived, and the wait for the writer ends at this instant.
     asked_until: Option<Instant>,
 }
 
@@ -246,11 +246,12 @@ impl KernelStore {
 
     /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
     /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
-    /// collector asks it waives the two grace clocks alone, that behind the last reference and that of an orphan. The
-    /// artifact stays, as in a collection, under a live reference, an active pin, a live reservation, a `retain_until`
-    /// ahead of `now`, a citing source descriptor that a registered consumer has yet to pass or that no consumer is
-    /// registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It stays too where the writer
-    /// was not free by `deadline`. A temporary entry ends with its ingest or with the next open of the store.
+    /// collector asks it waives the clocks alone: the two graces, that behind the last reference and that of an orphan,
+    /// and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
+    /// reference, an active pin, a live reservation, a citing source descriptor that a registered consumer has yet to
+    /// pass or that no consumer is registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It
+    /// stays too where the writer was not free by `deadline`. A temporary entry ends with its ingest or with the next
+    /// open of the store.
     ///
     /// `now` is Unix epoch milliseconds.
     ///
@@ -641,9 +642,7 @@ fn prepare_reclaim(
         )
         .map_err(|_| KernelError::Io)?;
     if candidate.asked_until.is_some() {
-        if retain_until.is_some_and(|deadline| now < deadline) {
-            return Ok(Some(Withheld::Retained));
-        }
+        // No live row, pin or reservation names the digest here, and an artifact that is asked for waits for no clock.
     } else if invalidated_at.is_some() || pin_released_at.is_some() {
         let mut deadline = retain_until;
         for timestamp in [invalidated_at, pin_released_at].into_iter().flatten() {

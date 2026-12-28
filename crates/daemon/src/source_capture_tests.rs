@@ -1834,37 +1834,119 @@ fn live_for_session(store: &KernelStore, session_id: &str) -> Vec<LiveDescriptor
         .collect()
 }
 
-/// AC5 and AC15 (`sc-delete-retires-before-memory-store-delete`, `sc-delete-retry-recovers-crash-between-stores`): `session.delete` retires every live `messages` and `raw_tool_spans` descriptor the session owns before the memory-store delete. The retired rows stay readable as history, and another session of the project keeps its descriptors. An application-fault cut between the Kernel commit and the memory-store delete (F23) leaves the memory rows; one retry answers `ok`, commits nothing new, and completes the delete. The cut runs in one process; process restart and power loss are not exercised.
+/// Whether each of `rows` is read by its evidence id. A read gives the exact bytes, and a refusal says that the evidence is unavailable.
+fn evidence_is_live(store: &KernelStore, rows: &[LiveDescriptor]) -> Vec<bool> {
+    let read = |row: &LiveDescriptor| {
+        let read = store.read_artifact(&ArtifactHandle {
+            digest: row.detail.artifact_digest.clone(),
+            evidence_id: row.detail.evidence_id.clone(),
+        });
+        match read {
+            Ok(bytes) => {
+                let digest = kernel::source_identity::payload_id(&bytes);
+                assert_eq!(digest, row.detail.artifact_digest);
+                true
+            }
+            Err(error) => {
+                let unavailable = kernel::ArtifactErrorKind::ReferenceUnavailable;
+                assert_eq!(error.kind(), unavailable);
+                false
+            }
+        }
+    };
+    rows.iter().map(read).collect()
+}
+
+/// The file that holds the bytes `row` captured.
+fn object_of(dir: &Path, row: &LiveDescriptor) -> PathBuf {
+    let (shard, name) = row.detail.artifact_digest.split_at(2);
+    dir.join("kernel/artifacts/objects").join(shard).join(name)
+}
+
+/// Registers a consumer that has passed every commit so far, as the projections of a running daemon have in time.
+fn consumers_have_passed(store: &KernelStore) {
+    store
+        .commit(kernel_route_fixtures::intent("consumer"), |envelope| {
+            envelope.register_outbox_consumer("passed", 1)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let tip = store.tip().unwrap();
+    store.acknowledge_outbox("passed", tip, 1).unwrap();
+}
+
+/// Commits a live memory of `project` that cites the evidence of `row`.
+fn cite(store: &KernelStore, project: &Path, memory: &str, row: &LiveDescriptor) {
+    seed_memories(store, project, &[]);
+    let scope_id = kernel_routes::ProjectBinding::new(project).scope_id();
+    let mut decision =
+        kernel_route_fixtures::memory_decision_spec(memory, &scope_id, "PROJECT_RULES", "A rule.");
+    decision.evidence_id = Some(row.detail.evidence_id.clone());
+    let intent = kernel_route_fixtures::intent(memory);
+    store
+        .commit(intent, |envelope| {
+            envelope.insert_decision(decision.clone())?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// AC5 and AC15 (`sc-delete-retires-before-memory-store-delete`, `sc-delete-retry-recovers-crash-between-stores`): `session.delete` retires every live `messages` and `raw_tool_spans` descriptor the session owns before the memory-store delete, and with them each capture of the session that no live row cites, that of a tool call's replaced run included: a read by its id is refused and, with every consumer past its descriptor, its object is gone. A capture that a live memory cites is read as before, until a delete behind that memory's end. Another session of the project keeps its descriptors, its captures, that of its own replaced run included, and the bytes the two sessions share. An application-fault cut between the Kernel commit and the memory-store delete (F23) leaves the memory rows; one retry answers `ok`, commits nothing new, and completes the delete. The cut runs in one process; process restart and power loss are not exercised.
 #[tokio::test]
 async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores() {
-    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
     let window = [
         opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
         opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
     ];
-    pass(&handler, transform_with(&window, "base-1")).await;
-    settle(&handler).await;
+    // The runs of one call, the later in the earlier one's place, and a text that a memory will cite.
+    let of_session = |run: Value| {
+        let cited = opencode_user("msg_cited", 1_700_000_001_500, "keep each commit small");
+        [&window[..], &[cited, run]].concat()
+    };
     let store = kernel_store(&handler);
+    let first = of_session(opencode_rerun(1_700_000_002_000, "one made-up failure\n"));
+    pass(&handler, transform_with(&first, "base-1")).await;
+    settle(&handler).await;
+    let mut captured = live_for_session(&store, SESSION);
+    let second = of_session(opencode_rerun(1_700_000_003_000, "no made-up failure\n"));
+    pass(&handler, transform_with(&second, "base-2")).await;
+    settle(&handler).await;
+    let current = live_for_session(&store, SESSION);
+    captured.retain(|row| !current.contains(row));
+    assert_eq!(captured.len(), 1, "the call's first run was replaced");
+    captured.extend(current);
+    let is_cited = |row: &&LiveDescriptor| bytes_of(&store, row) == "keep each commit small";
+    let cited = captured.iter().find(is_cited).unwrap().clone();
+    captured.retain(|row| *row != cited);
+    cite(&store, &project, "mem-citing", &cited);
     // Another session of the same project, captured through its own route.
     let mut other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
     other.config = capture_config(true);
     handler.bind_route(test_route(8), other);
-    let other_window: Vec<Value> = window
-        .iter()
-        .map(|message| {
-            let mut message = message.clone();
+    let mut of_other = Vec::new();
+    for (end, output) in [
+        (1_700_000_002_000, "a second made-up failure\n"),
+        (1_700_000_003_000, "no second made-up failure\n"),
+    ] {
+        let mut messages = [&window[..], &[opencode_rerun(end, output)]].concat();
+        for message in &mut messages {
             message["info"]["sessionID"] = json!("ses_other");
-            message
-        })
-        .collect();
-    let mut request = transform_with(&other_window, "base-o");
-    request["session_id"] = json!("ses_other");
-    pass_on(&handler, test_route(8), request).await;
-    settle(&handler).await;
-    let captured = live_for_session(&store, SESSION);
-    assert!(captured.len() >= 4, "{}", captured.len());
+        }
+        let mut request = transform_with(&messages, output);
+        request["session_id"] = json!("ses_other");
+        pass_on(&handler, test_route(8), request).await;
+        settle(&handler).await;
+        of_other.extend(live_for_session(&store, "ses_other"));
+    }
     let others = live_for_session(&store, "ses_other").len();
-    assert!(others >= 4, "{others}");
+    assert!(captured.len() >= 6 && others >= 5, "{captured:?} {others}");
+    consumers_have_passed(&store);
+    let objects = |rows: &[LiveDescriptor]| -> Vec<bool> {
+        let of_row = |row| object_of(dir.path(), row).exists();
+        rows.iter().map(of_row).collect()
+    };
+    assert!(objects(&captured).iter().all(|stands| *stands));
 
     // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store.
     handler
@@ -1891,17 +1973,63 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
         others,
         "another session is untouched"
     );
-    for row in &captured {
-        let (_, states) = store
-            .object_states(std::slice::from_ref(&row.object_id))
-            .unwrap();
-        let state = states[0].as_ref().expect("a retired row stays as history");
-        assert!(state.object.invalidated_commit_seq.is_some());
-        assert_eq!(
-            bytes_of(&store, row).is_empty(),
-            row.detail.artifact_digest == kernel::source_identity::payload_id(b"")
-        );
-    }
+    let live = |rows: &[LiveDescriptor]| evidence_is_live(&store, rows);
+    assert_eq!(live(&captured), vec![false; captured.len()]);
+    let shared = |row: &LiveDescriptor| {
+        let same =
+            |other: &LiveDescriptor| other.detail.artifact_digest == row.detail.artifact_digest;
+        of_other.iter().any(same)
+    };
+    let stand: Vec<bool> = captured.iter().map(shared).collect();
+    assert_eq!(
+        objects(&captured),
+        stand,
+        "the bytes of this session alone go"
+    );
+    assert_eq!(
+        stand.iter().filter(|shared| !**shared).count(),
+        2,
+        "both runs"
+    );
+    assert_eq!(live(&of_other), vec![true; of_other.len()]);
+    assert_eq!(live(std::slice::from_ref(&cited)), [true]);
+
+    // The capture that a memory cited ends with the next delete behind that memory's end, also where an earlier page named it and kept it.
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let session = source_capture::CapturedSession {
+        project_id: &digest,
+        harness: "opencode",
+        session_id: SESSION,
+    };
+    let (evidence, _) = crate::harness_sources::cited_evidence(&cited.detail).unwrap();
+    let kept = source_capture::session_page_intent(session, &[evidence]);
+    store.commit(kept, |_| Ok(String::new())).unwrap();
+    store
+        .commit(kernel_route_fixtures::intent("end"), |envelope| {
+            envelope.retire_decision("mem-citing")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let again = delete_session(&handler, SESSION).await;
+    assert_eq!(again["ok"], true, "{again}");
+    assert_eq!(live(std::slice::from_ref(&cited)), [false]);
+    assert!(!object_of(dir.path(), &cited).exists());
+    assert_eq!(live(&of_other), vec![true; of_other.len()]);
+
+    // A page that is refused, here by a receipt under its key, keeps no earlier page's object from the collector.
+    let other = source_capture::CapturedSession {
+        session_id: "ses_other",
+        ..session
+    };
+    let last = live_for_session(&store, "ses_other").pop().unwrap();
+    let page = source_capture::session_page_intent(other, &[last.object_id]);
+    store.commit(page, |_| Ok(String::new())).unwrap();
+    let one = NonZeroUsize::new(1).unwrap();
+    let refused = source_capture::retire_session_pages(&store, other, one, usize::MAX);
+    assert_eq!(refused, Err(kernel::KernelError::Conflict));
+    assert!(!object_of(dir.path(), &of_other[0]).exists());
 }
 
 /// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
@@ -2077,37 +2205,46 @@ async fn a_delete_before_the_first_publication_drops_the_pending_capture() {
     assert!(live_for_session(&store, SESSION).is_empty());
 }
 
-/// D11 scope and the cut between pages: the delete retires exactly the bound project, harness, and session; the same session id under another project or another harness keeps its descriptors. A retirement stopped after its first page leaves the rest live, and one `session.delete` then answers `ok` with nothing of the session live; pages of one row walk another project's messages and tool results to the end.
+/// D11 scope and the cut between pages: the delete retires exactly the bound project, harness, and session; the same session id under another project or another harness keeps its descriptors and its captures, those of replaced runs and revisions included. A retirement stopped after its first page has ended that page's captures and leaves the rest live, and one `session.delete` then answers `ok` with nothing of the session live; pages of one row walk another project's messages, tool results and replaced runs to the end, each capture in its descriptor's commit.
 #[tokio::test]
 async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
-    let window = [
-        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
-        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
-    ];
-    pass(&handler, transform_with(&window, "base-1")).await;
-    settle(&handler).await;
+    let store = kernel_store(&handler);
     // The same session id in another project.
     let elsewhere = dir.path().join("project-b");
     std::fs::create_dir_all(&elsewhere).unwrap();
     let mut bound = binding_with_harness(elsewhere.to_str().unwrap(), "opencode", SESSION);
     bound.config = capture_config(true);
     handler.bind_route(test_route(8), bound);
-    pass_on(&handler, test_route(8), transform_with(&window, "base-b")).await;
-    settle(&handler).await;
     // The same session id under the Pi harness of the same project.
     let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
     bound.config = capture_config(true);
     handler.bind_route(test_route(9), bound);
-    let rows = vec![pi_row(
-        "pi-u1",
-        None,
-        json!({ "role": "user", "content": "pi words", "timestamp": 1_700_000_000_000u64 }),
-    )];
-    pass_on(&handler, test_route(9), pi_request(&rows, "base-p")).await;
-    settle(&handler).await;
+    let mut captured: Vec<LiveDescriptor> = Vec::new();
+    // Each OpenCode session's tool call runs three times, a later run in the earlier one's place, and Pi's message takes three revisions.
+    for run in [1, 2, 3] {
+        let window = [
+            opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+            opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+            opencode_rerun(1_700_000_002_000 + run, &format!("made-up run {run}\n")),
+        ];
+        let base = format!("base-{run}");
+        pass(&handler, transform_with(&window, &base)).await;
+        settle(&handler).await;
+        pass_on(&handler, test_route(8), transform_with(&window, &base)).await;
+        settle(&handler).await;
+        let message = json!({ "role": "user", "content": format!("pi words {run}"),
+                              "timestamp": 1_700_000_000_000 + run });
+        let rows = [pi_row("pi-u1", None, message)];
+        pass_on(&handler, test_route(9), pi_request(&rows, &base)).await;
+        settle(&handler).await;
+        for row in live_for_session(&store, SESSION) {
+            if !captured.contains(&row) {
+                captured.push(row);
+            }
+        }
+    }
 
-    let store = kernel_store(&handler);
     let digest = kernel_routes::ProjectBinding::new(&project)
         .digest()
         .to_owned();
@@ -2119,6 +2256,13 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
     let mine = all.iter().filter(|row| owned(row)).count();
     let others = all.len() - mine;
     assert!(mine >= 4 && others >= 2, "{mine} {others}");
+    let (of_mine, of_others): (Vec<_>, Vec<_>) = captured.into_iter().partition(&owned);
+    let replaced = [of_mine.len() - mine, of_others.len() - others];
+    assert_eq!(replaced, [2, 4], "two replaced in each session");
+    let ended = |rows: &[LiveDescriptor]| {
+        let live = evidence_is_live(&store, rows);
+        live.iter().filter(|live| !**live).count()
+    };
 
     // A retirement that stops after one page of two rows.
     let session = source_capture::CapturedSession {
@@ -2132,6 +2276,7 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
     assert!(!done);
     let remaining = live_for_session(&store, SESSION);
     assert_eq!(remaining.iter().filter(|row| owned(row)).count(), mine - 2);
+    assert_eq!(ended(&of_mine), 2, "the page ended its own two captures");
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
@@ -2146,6 +2291,7 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         others,
         "another project or harness keeps its captures"
     );
+    assert_eq!([ended(&of_mine), ended(&of_others)], [of_mine.len(), 0]);
 
     // Pages of one row walk the other project's messages and tool results to the end and leave the Pi rows.
     let digest_b = kernel_routes::ProjectBinding::new(&elsewhere)
@@ -2156,6 +2302,10 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         harness: "opencode",
         session_id: SESSION,
     };
+    let (of_pi, of_b): (Vec<_>, Vec<_>) = of_others
+        .into_iter()
+        .partition(|row| identity_of(row)[1] == ("harness", "pi"));
+    let tip = store.tip().unwrap();
     assert!(
         source_capture::retire_session_pages(
             &store,
@@ -2165,15 +2315,25 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         )
         .unwrap()
     );
+    assert_eq!([ended(&of_b), ended(&of_pi)], [of_b.len(), 0]);
+    let commits = usize::try_from(store.tip().unwrap() - tip).unwrap();
+    assert_eq!(commits, of_b.len(), "one commit ends one capture");
     let left = live_for_session(&store, SESSION);
     assert!(!left.is_empty());
     assert!(
         left.iter()
             .all(|row| identity_of(row)[1] == ("harness", "pi"))
     );
+    let pi = source_capture::CapturedSession {
+        harness: "pi",
+        ..session
+    };
+    let one = NonZeroUsize::new(1).unwrap();
+    assert!(source_capture::retire_session_pages(&store, pi, one, usize::MAX).unwrap());
+    assert_eq!(ended(&of_pi), of_pi.len(), "each revision of a message");
 }
 
-/// C8-style page receipts: a page's key and digest depend on the session's identity fields and the page's ids only, so equal inputs give one key and any change gives another; committing the same page again replays.
+/// C8-style page receipts: a page's key and digest depend on the session's identity fields and the page's parts only, its ids and the tip of a page of captures without a live descriptor, so equal inputs give one key and any change gives another; committing the same page again replays.
 #[tokio::test]
 async fn session_retirement_pages_are_keyed_by_session_and_ids() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -2245,11 +2405,11 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry alone, a pass over an inventory with nothing left: no call here reaches it in a later snapshot.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry, a pass over an inventory with nothing left, and for one call that takes every page of a second session, its listing thread waiting in the second snapshot for pages to be taken.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
-    let window: Vec<Value> = (0..6u64)
+    let mut window: Vec<Value> = (0..6u64)
         .flat_map(|index| {
             let mut assistant = opencode_assistant_with_tools(
                 &format!("msg_a{index}"),
@@ -2299,6 +2459,36 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     let tip = store.tip().unwrap();
     assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
     assert_eq!(store.tip().unwrap(), tip, "a retry commits nothing");
+
+    let mut other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
+    other.config = capture_config(true);
+    handler.bind_route(test_route(8), other);
+    for message in &mut window {
+        message["info"]["sessionID"] = json!("ses_other");
+    }
+    let mut request = transform_with(&window, "base-o");
+    request["session_id"] = json!("ses_other");
+    pass_on(&handler, test_route(8), request).await;
+    settle(&handler).await;
+    assert_eq!(live_for_session(&store, "ses_other").len(), captured);
+    let (done, ended) = mpsc::channel();
+    let of_other = Arc::clone(&store);
+    std::thread::spawn(move || {
+        let session = source_capture::CapturedSession {
+            project_id: &digest,
+            harness: "opencode",
+            session_id: "ses_other",
+        };
+        done.send(source_capture::retire_session_pages(
+            &of_other,
+            session,
+            one,
+            usize::MAX,
+        ))
+    });
+    let ended = ended.recv_timeout(Duration::from_secs(60));
+    assert_eq!(ended, Ok(Ok(true)), "the pages are taken to the end");
+    assert!(live_for_session(&store, "ses_other").is_empty());
 }
 
 /// The live `repository_documents` descriptors of `path`, as `(revision, object id)`.

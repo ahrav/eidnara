@@ -607,38 +607,33 @@ impl Envelope<'_> {
         &self,
         object_id: &str,
     ) -> Result<Option<EvidenceStanding>, KernelError> {
-        let standing = self
-            .tx
+        self.tx
             .query_row_cached(
                 &format!(
                     "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
                      FROM evidence_meta e WHERE e.object_id=?1"
                 ),
                 [object_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| {
+                    Ok(EvidenceStanding {
+                        artifact_digest: row.get(0)?,
+                        retirable: row.get(1)?,
+                    })
+                },
             )
             .optional()
-            .map_err(map_sqlite)?;
-        let Some((artifact_digest, retirable)) = standing else {
-            return Ok(None);
-        };
-        let live_evidence = self
-            .tx
+            .map_err(map_sqlite)
+    }
+
+    /// Every live evidence object that names the artifact `digest`. The read passes each row of the digest, the ended ones too.
+    pub fn live_evidence_of(&self, digest: &str) -> Result<Vec<String>, KernelError> {
+        self.tx
             .prepare_cached(
                 "SELECT object_id FROM evidence_meta
                  WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
             )
-            .and_then(|mut statement| {
-                statement
-                    .query_map([&artifact_digest], |row| row.get(0))?
-                    .collect()
-            })
-            .map_err(map_sqlite)?;
-        Ok(Some(EvidenceStanding {
-            artifact_digest,
-            retirable,
-            live_evidence,
-        }))
+            .and_then(|mut statement| statement.query_map([digest], |row| row.get(0))?.collect())
+            .map_err(map_sqlite)
     }
 
     fn retire_evidence_inner(&mut self, object_id: &str) -> Result<RetirementOutcome, KernelError> {
@@ -728,8 +723,6 @@ pub struct EvidenceStanding {
     /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
     /// event or asserted edge cites it.
     pub retirable: bool,
-    /// Every live evidence object that names the same artifact, this one among them where it is live.
-    pub live_evidence: Vec<String>,
 }
 
 /// One retirement and the authority cascade it ran.
