@@ -782,9 +782,11 @@ impl Run<'_> {
             ));
         }
         if end.expect == EndExpect::Ended {
-            if let Some(grant) = state.grants.get_mut(&end.gateway) {
-                grant.end(end.source.as_ref());
-            }
+            // The run's own binding decides: the loader can read its version from this expectation alone.
+            let grant = state.grants.get_mut(&end.gateway);
+            let grant = grant.filter(|grant| grant.takes_end());
+            let own = grant.ok_or("it answers `ended`, which its binding does not allow")?;
+            own.end(end.source.as_ref());
         } else if !malformed {
             // Not allowed, so a build of version 2 denied it and one of version 1 alone refused it.
             state.shows_version(CONTRACT_VERSION_2, end.expect == EndExpect::Denied)?;
