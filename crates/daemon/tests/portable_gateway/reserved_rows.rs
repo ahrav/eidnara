@@ -253,7 +253,7 @@ async fn an_insert_under_a_held_id_answers_already_exists_for_an_own_and_a_forei
     assert_eq!(daemon.tip().await, tip, "a refused row wrote");
 }
 
-/// Two checks of a commit stand ahead of the reserved ids: memory turned off for a route of another harness than
+/// Two of the checks that stand ahead of a commit's reserved ids: memory turned off for a route of another harness than
 /// `cli`, and a class above the derived one. Each answers with its own reason for a reserved id as for a free one.
 #[tokio::test]
 async fn a_commits_earlier_checks_answer_ahead_of_a_reserved_id() {
