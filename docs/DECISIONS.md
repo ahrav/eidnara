@@ -2453,6 +2453,9 @@ exception and no precedent.
   that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
 - Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
   is up then, and the checkpoint that failed is still not accepted.
+- In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
+  the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
+  and the second comes only behind a first that was shown.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
@@ -2461,7 +2464,7 @@ exception and no precedent.
   and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
   a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
   silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. Where a request that waited for the daemon was told so and the daemon
-  is back ahead of the next one, neither notice comes.
+  its dialog late: the frame carries no deadline. The toast on capture keeps the words of the failure that began the
+  outage, so one that waits for its turn can name a start that has ended.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
