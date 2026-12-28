@@ -304,11 +304,30 @@ impl CapturePrune {
 /// process that ends with sources untold tells of them never.
 #[derive(Default)]
 pub(crate) struct GivenUpCaptures {
-    untold: ToldGivenUp,
-    told_at_ms: Option<i64>,
+    /// Those that no user was told of.
+    untold: GivenUpTally,
+    /// Those among them that no unattended call was answered with either.
+    unlogged: GivenUpTally,
     /// The sessions that asked for work since the store was opened and get, of what waited then, their own sources alone:
     /// at most [`MAX_ASKERS`], without the later ones.
     askers: BTreeSet<Asker>,
+}
+
+#[derive(Default)]
+struct GivenUpTally {
+    given_up: ToldGivenUp,
+    /// When a call was last answered from it.
+    told_at_ms: Option<i64>,
+}
+
+impl GivenUpCaptures {
+    fn count(&mut self, more: ToldGivenUp) {
+        for tally in [&mut self.untold, &mut self.unlogged] {
+            tally.given_up.sources += more.sources;
+            tally.given_up.unopened += more.unopened;
+            tally.given_up.elsewhere += more.elsewhere;
+        }
+    }
 }
 
 /// The queues, by project and harness, that a harness asks for work, each with the first and the last ask of the
@@ -694,8 +713,10 @@ impl MemoryStore {
         self.memory_capture_given_up
             .lock()
             .expect("given up captures mutex")
-            .untold
-            .sources += sources;
+            .count(ToldGivenUp {
+                sources,
+                ..ToldGivenUp::default()
+            });
     }
 
     /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
@@ -717,9 +738,11 @@ impl MemoryStore {
                 && !given_up.askers.contains(&source.asker)
         };
         let unopened = expired.iter().filter(is_unopened).count();
-        given_up.untold.sources += expired.len();
-        given_up.untold.unopened += unopened;
-        given_up.untold.elsewhere += expired.iter().filter(|source| source.is_elsewhere).count();
+        given_up.count(ToldGivenUp {
+            sources: expired.len(),
+            unopened,
+            elsewhere: expired.iter().filter(|source| source.is_elsewhere).count(),
+        });
     }
 
     /// The stretches of asks that last at `now_ms`, by a clock that moved either way.
@@ -747,20 +770,31 @@ impl MemoryStore {
     /// number: each one that a failed or refused dispatch abandoned or that expired. A fragment
     /// counts as one. `None` where there is none, and while the last number is younger than
     /// [`GIVEN_UP_NOTICE_INTERVAL_MS`] by a clock that moved either way; what was given up since
-    /// is kept for a later call.
-    pub fn take_given_up_captures(&self, now_ms: i64) -> Option<ToldGivenUp> {
+    /// is kept for a later call. A call that `is_unattended` has no user to tell, only a log. It is
+    /// answered with what no such call was answered with, under an interval of its own, and a call
+    /// with a user is still told of the same. What a user was told needs no log behind it.
+    pub fn take_given_up_captures(&self, now_ms: i64, is_unattended: bool) -> Option<ToldGivenUp> {
         let mut given_up = self
             .memory_capture_given_up
             .lock()
             .expect("given up captures mutex");
-        let is_early = given_up.told_at_ms.is_some_and(|told| {
+        let tally = if is_unattended {
+            &mut given_up.unlogged
+        } else {
+            &mut given_up.untold
+        };
+        let is_early = tally.told_at_ms.is_some_and(|told| {
             now_ms.saturating_sub(told).saturating_abs() < GIVEN_UP_NOTICE_INTERVAL_MS
         });
-        if given_up.untold.sources == 0 || is_early {
+        if tally.given_up.sources == 0 || is_early {
             return None;
         }
-        given_up.told_at_ms = Some(now_ms);
-        Some(std::mem::take(&mut given_up.untold))
+        tally.told_at_ms = Some(now_ms);
+        let told = std::mem::take(&mut tally.given_up);
+        if !is_unattended {
+            given_up.unlogged.given_up = ToldGivenUp::default();
+        }
+        Some(told)
     }
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
@@ -3756,7 +3790,9 @@ mod tests {
                 offer(here, &format!("at {now_ms}"), now_ms);
             };
             let gone = |now_ms: i64| {
-                let told = store.take_given_up_captures(now_ms).unwrap_or_default();
+                let told = store
+                    .take_given_up_captures(now_ms, false)
+                    .unwrap_or_default();
                 (told.sources, told.unopened, told.elsewhere)
             };
 
@@ -3911,7 +3947,7 @@ mod tests {
             },
             "the plan and the other harness stay, and no failure is counted"
         );
-        assert_eq!(store.take_given_up_captures(5), None);
+        assert_eq!(store.take_given_up_captures(5, false), None);
 
         assert_eq!(drops(true, None, 6), (1, 0, 0));
         assert_eq!(waits("pi", false), (0, 0));
@@ -4159,7 +4195,7 @@ mod tests {
         offer("waits", 1 + WEEK_MS);
         asks(&store, "/project", 1 + WEEK_MS);
         let told = |now_ms| {
-            let given_up = store.take_given_up_captures(now_ms)?;
+            let given_up = store.take_given_up_captures(now_ms, false)?;
             assert_eq!(given_up.unopened, 0, "no session was kept from a source");
             Some(given_up.sources)
         };
@@ -4217,6 +4253,45 @@ mod tests {
         assert_eq!(told(now), Some(1));
     }
 
+    /// A run of a script has a log and no user. What it was answered with is not told in the next log again, and a user is
+    /// still told of it, whatever the order of the two.
+    #[test]
+    fn what_a_log_was_told_waits_on_for_a_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let fails = |message_id: &str| {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            let id = accepted(store.enqueue_memory_capture(source, 1).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..MAX_CAPTURE_ATTEMPTS {
+                store
+                    .fail_memory_capture(row, "model_failed", 0, true, 1)
+                    .unwrap();
+            }
+        };
+        let told = |now_ms, is_unattended| {
+            let told = store.take_given_up_captures(now_ms, is_unattended)?;
+            Some(told.sources)
+        };
+        let day = GIVEN_UP_NOTICE_INTERVAL_MS;
+        let (log, user) = (true, false);
+        fails("first");
+        assert_eq!(told(1, log), Some(1));
+        assert_eq!(told(1 + 2 * day, log), None, "no log has it twice");
+        fails("second");
+        assert_eq!(told(day, log), None, "one a day for the logs");
+        assert_eq!(told(1 + day, log), Some(1));
+        assert_eq!(told(1 + day, user), Some(2));
+        fails("third");
+        fails("fourth");
+        assert_eq!(told(1 + 2 * day, user), Some(2));
+        assert_eq!(told(1 + 3 * day, log), None, "a user has read of them");
+        assert_eq!(told(1 + 3 * day, user), None);
+    }
+
     /// Where a session gets no source of another one that waited at the opening of the store, such a source can expire
     /// though a model was there to read it. It is named as one that waited for its session, unless that one has asked.
     #[test]
@@ -4266,13 +4341,17 @@ mod tests {
                 elsewhere: 0,
             };
             assert_eq!(
-                store.take_given_up_captures(expires),
+                store.take_given_up_captures(expires, false),
                 Some(told),
                 "{askers:?}"
             );
             let day = GIVEN_UP_NOTICE_INTERVAL_MS;
             for later in [expires, expires + day] {
-                assert_eq!(store.take_given_up_captures(later), None, "{askers:?}");
+                assert_eq!(
+                    store.take_given_up_captures(later, false),
+                    None,
+                    "{askers:?}"
+                );
             }
         }
     }

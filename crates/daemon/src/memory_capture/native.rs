@@ -93,8 +93,12 @@ impl NativeCaptureState {
                 key: (job.project.clone(), job.harness.clone()),
                 session: job.session_id.clone(),
                 memory,
+                is_logged: false,
             };
-            if self.repeats.contains(&repeat) {
+            let mut held = self.repeats.iter_mut();
+            if let Some(held) = held.find(|held| held.is_of(&repeat)) {
+                // It was stated once more, so an unattended caller hears of it once more too.
+                held.is_logged = false;
                 continue;
             }
             if self.repeats.len() == MAX_HELD_REPEATS {
@@ -105,20 +109,21 @@ impl NativeCaptureState {
     }
 
     /// `answer`, which ends a drain of `session`, with the rejected memories the
-    /// session's user stated again. They are given once.
+    /// session's user stated again. They are given once, and once before that to a
+    /// caller that `is_unattended`: what its log has is still for the user's terminal.
     fn end_of_drain(
         &mut self,
-        key: &LeaseKey,
-        session: &str,
+        (key, session, is_unattended): (&LeaseKey, &str, bool),
         mut answer: Value,
     ) -> PreparedOutcome {
         let mut told = Vec::new();
-        self.repeats.retain(|repeat| {
+        self.repeats.retain_mut(|repeat| {
             let theirs = repeat.key == *key && repeat.session == session;
-            if theirs {
+            if theirs && !(is_unattended && repeat.is_logged) {
                 told.push(repeat.memory.clone());
+                repeat.is_logged = true;
             }
-            !theirs
+            !theirs || is_unattended
         });
         if !told.is_empty() {
             answer["rejected_repeats"] = json!(told);
@@ -205,11 +210,30 @@ impl NativeCaptureState {
 }
 
 /// A rejected memory the user of `session` has stated again.
-#[derive(PartialEq, Eq)]
 struct RejectedRepeat {
     key: LeaseKey,
     session: String,
     memory: String,
+    /// Whether an unattended caller was answered with it.
+    is_logged: bool,
+}
+
+impl RejectedRepeat {
+    fn is_of(&self, other: &Self) -> bool {
+        (&self.key, &self.session, &self.memory) == (&other.key, &other.session, &other.memory)
+    }
+}
+
+/// Whether `request` says that nobody sees what its answer tells: a run of a script or an editor asks, which has a log at
+/// most. `None` where that member is no boolean.
+fn is_unattended(request: &Value) -> Option<bool> {
+    request
+        .get("unattended")
+        .map_or(Some(false), Value::as_bool)
+}
+
+fn unattended_refusal() -> PreparedOutcome {
+    invalid_params_error("native capture takes unattended as a boolean")
 }
 
 struct NativeLease {
@@ -414,11 +438,15 @@ impl HandlerCore {
     }
 
     /// `answer` with the count of messages given up that no harness was told of, and how many of them waited for their own
-    /// session or elsewhere. The next harness that asks for work or submits it is told, whatever its project.
-    fn telling_of_given_up(&self, answer: PreparedOutcome) -> PreparedOutcome {
+    /// session or elsewhere. The next harness that asks for work or submits it is told, whatever its project. One that is
+    /// unattended by its `request` is told as well, and takes nothing from what the next one with a user is told.
+    fn telling_of_given_up(&self, answer: PreparedOutcome, request: &Value) -> PreparedOutcome {
+        let is_unattended = is_unattended(request).unwrap_or_default();
         let mut told = ToldGivenUp::default();
         let mut answer = answer.with_member("given_up", || {
-            told = self.store()?.take_given_up_captures(now_ms())?;
+            told = self
+                .store()?
+                .take_given_up_captures(now_ms(), is_unattended)?;
             Some(told.sources.into())
         });
         for (name, count) in [
@@ -436,7 +464,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let answer = self.claim_native_capture(channel, request).await;
-        self.telling_of_given_up(answer)
+        self.telling_of_given_up(answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
@@ -446,10 +474,13 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model"],
+            &["model", "unattended"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
+        };
+        let Some(is_unattended) = is_unattended(request) else {
+            return unattended_refusal();
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
@@ -474,7 +505,7 @@ impl HandlerCore {
                 .native_capture
                 .lock()
                 .expect("native capture leases mutex")
-                .end_of_drain(&key, &session, json!({"state":"pending"}));
+                .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
@@ -508,7 +539,8 @@ impl HandlerCore {
                     decided: decided.clone(),
                 });
             if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
-                return state.end_of_drain(&key, &session, json!({"state":"pending"}));
+                return state
+                    .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
             }
             state.leases.insert(
                 key.clone(),
@@ -576,7 +608,7 @@ impl HandlerCore {
                     return state
                         .lock()
                         .expect("native capture leases mutex")
-                        .end_of_drain(&guard.key, &session, answer);
+                        .end_of_drain((&guard.key, &session, is_unattended), answer);
                 }
             };
             if !wanted.load(Ordering::Acquire) {
@@ -714,7 +746,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let answer = self.settle_native_capture(channel, request).await;
-        self.telling_of_given_up(answer)
+        self.telling_of_given_up(answer, request)
     }
 
     /// Accepts only a matching, unexpired lease from the same project, harness,
@@ -728,11 +760,14 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.submit",
-            &["lease", "model", "output", "error"],
+            &["lease", "model", "output", "error", "unattended"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
         };
+        if is_unattended(request).is_none() {
+            return unattended_refusal();
+        }
         let Some(token) = request
             .get("lease")
             .and_then(Value::as_str)
