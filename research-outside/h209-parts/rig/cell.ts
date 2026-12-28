@@ -139,7 +139,8 @@ if (harness === "pi") {
         env,
         modelContextLimit: contextLimit,
         bedrock: { baseUrl: DOOR.mainH2, model: MODEL, env: AWS_ENV, anthropicSentinelUrl: DOOR.sentinel },
-        piSettingsExtra: arm === "none" ? { packages: [] } : {},
+        // `--pi-compaction on` leaves Pi's own compaction as Pi's default settings have it; the e2e settings turn it off.
+        piSettingsExtra: { ...(arm === "none" ? { packages: [] } : {}), ...(arg("pi-compaction", "off") === "on" ? { compaction: { enabled: true } } : {}) },
         eidnaraConfig: arm === "none" ? {} : { host: { connection_file: host?.connectionFile }, ...eidnaraConfig },
         extraEnv: { H209_CONTENT: join(workdir, "h209"), H209_TEXT_KB: arg("text-kb", "100") },
     };
@@ -177,6 +178,13 @@ if (harness === "pi") {
         const response = await rpc.sendCommand("prompt", { message: text, ...(lay?.images ? { images: lay.images } : {}) }, { timeoutMs: 600_000 });
         if (response.success === false) return `prompt refused: ${JSON.stringify(response).slice(0, 600)}`;
         await end;
+        // With Pi's own compaction on, a turn is over once Pi neither streams nor compacts, three looks in a row.
+        if (arg("pi-compaction", "off") === "on")
+            for (let quiet = 0, looks = 0; quiet < 3 && looks < 1500; looks += 1) {
+                await Bun.sleep(120);
+                const s = ((await rpc.sendCommand<Json>("get_state", {}, { timeoutMs: 60_000 })).data ?? {}) as Json;
+                quiet = s.isStreaming === true || s.isCompacting === true ? 0 : quiet + 1;
+            }
         return lastAssistantError;
     };
     close = async () => {

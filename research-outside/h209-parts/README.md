@@ -48,6 +48,8 @@ One directory a batch, one a cell (`<harness>-<kind>-<arm>`): `meter.jsonl.gz` (
   UTF-8 and empty at the large window.
 - `enforce-tip`, `enforce-proto`: the long cells with the scripted model refusing a request over 200,000 stated
   tokens (`--enforce 200000`), at the tip (with the harness alone beside) and on the prototype's build.
+- `compaction-tip`, `compaction-proto`: the same with Pi's own compaction on, as Pi's default settings have it
+  (`--pi-compaction on`; the driver then waits until Pi neither streams nor compacts), `compaction2-cells.txt`.
 - `two-tip`, `two-proto`: two tool calls in one answer of the model (a picture of 52 KB from `read` and a tool's
   text of 300 KB in Pi), with the refusing model, at the tip and on the prototype's build.
 - `time1`, `time2`, `time3`: eight cells of `main` again, one at a time on the idle host, for the spread of a pass's
@@ -63,5 +65,5 @@ seat's host.
 
 One run a cell (the seven long Pi cells twice at the tip, equal in fold counts and within 160 bytes in request
 sizes). The model is a script: what a live summarizer or extractor says of a part is not measured. Pi's own
-compaction was off (the e2e settings), so what Pi does once a provider refuses a request is not in these runs. The
+compaction was off in every batch but `compaction-*` (the e2e settings turn it off). The
 search was the plugin's scan over memories; the fused route was not run.

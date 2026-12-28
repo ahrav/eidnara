@@ -1,0 +1,230 @@
+[
+  {
+    "turn": 1,
+    "ms": 541,
+    "stated": 3000
+  },
+  {
+    "turn": 2,
+    "ms": 411,
+    "stated": 3000
+  },
+  {
+    "turn": 3,
+    "ms": 416,
+    "stated": 3000
+  },
+  {
+    "turn": 4,
+    "ms": 1977,
+    "stated": 3000,
+    "error": "Validation error: Input is too long for requested model.",
+    "dataRootBytesBefore": 6584084,
+    "dataRootBytesAfter": 6849384
+  },
+  {
+    "turn": 5,
+    "ms": 2032,
+    "stated": 3000
+  },
+  {
+    "turn": 6,
+    "ms": 489,
+    "stated": 3000
+  },
+  {
+    "turn": 7,
+    "ms": 442,
+    "stated": 3000
+  },
+  {
+    "turn": 8,
+    "ms": 467,
+    "stated": 3000
+  },
+  {
+    "turn": 9,
+    "ms": 439,
+    "stated": 3000
+  },
+  {
+    "turn": 10,
+    "ms": 438,
+    "stated": 3000
+  },
+  {
+    "turn": 11,
+    "ms": 453,
+    "stated": 3000
+  },
+  {
+    "turn": 12,
+    "ms": 451,
+    "stated": 3000
+  },
+  {
+    "turn": 13,
+    "ms": 455,
+    "stated": 3000
+  },
+  {
+    "turn": 14,
+    "ms": 457,
+    "stated": 27000
+  },
+  {
+    "turn": 15,
+    "ms": 460,
+    "stated": 500
+  },
+  {
+    "turn": 16,
+    "ms": 462,
+    "stated": 500
+  },
+  {
+    "turn": 17,
+    "ms": 455,
+    "stated": 500
+  },
+  {
+    "turn": 18,
+    "ms": 462,
+    "stated": 500
+  },
+  {
+    "turn": 19,
+    "ms": 404,
+    "stated": 500
+  },
+  {
+    "turn": 20,
+    "ms": 418,
+    "stated": 500
+  },
+  {
+    "turn": 21,
+    "ms": 405,
+    "stated": 500
+  },
+  {
+    "turn": 22,
+    "ms": 415,
+    "stated": 500
+  },
+  {
+    "turn": 23,
+    "ms": 417,
+    "stated": 500
+  },
+  {
+    "turn": 24,
+    "ms": 412,
+    "stated": 500
+  },
+  {
+    "turn": 25,
+    "ms": 416,
+    "stated": 500
+  },
+  {
+    "turn": 26,
+    "ms": 408,
+    "stated": 500
+  },
+  {
+    "turn": 27,
+    "ms": 415,
+    "stated": 500
+  },
+  {
+    "turn": 28,
+    "ms": 411,
+    "stated": 500
+  },
+  {
+    "turn": 29,
+    "ms": 411,
+    "stated": 500
+  },
+  {
+    "turn": 30,
+    "ms": 419,
+    "stated": 500
+  },
+  {
+    "turn": 31,
+    "ms": 414,
+    "stated": 500
+  },
+  {
+    "turn": 32,
+    "ms": 415,
+    "stated": 500
+  },
+  {
+    "turn": 33,
+    "ms": 404,
+    "stated": 500
+  },
+  {
+    "turn": 34,
+    "ms": 410,
+    "stated": 500
+  },
+  {
+    "turn": 35,
+    "ms": 413,
+    "stated": 500
+  },
+  {
+    "turn": 36,
+    "ms": 415,
+    "stated": 500
+  },
+  {
+    "turn": 37,
+    "ms": 412,
+    "stated": 500
+  },
+  {
+    "turn": 38,
+    "ms": 421,
+    "stated": 500
+  },
+  {
+    "turn": 39,
+    "ms": 416,
+    "stated": 500
+  },
+  {
+    "turn": 40,
+    "ms": 416,
+    "stated": 500
+  },
+  {
+    "turn": 41,
+    "ms": 412,
+    "stated": 500
+  },
+  {
+    "turn": 42,
+    "ms": 415,
+    "stated": 500
+  },
+  {
+    "turn": 43,
+    "ms": 411,
+    "stated": 500
+  },
+  {
+    "turn": 44,
+    "ms": 412,
+    "stated": 500
+  },
+  {
+    "turn": 45,
+    "ms": 418,
+    "stated": 500
+  }
+]

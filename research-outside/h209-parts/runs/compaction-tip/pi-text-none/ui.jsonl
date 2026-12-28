@@ -1,0 +1,4 @@
+{"turn":22,"event":"compaction_start","reason":"threshold"}
+{"turn":22,"event":"compaction_end","reason":"threshold"}
+{"turn":39,"event":"compaction_start","reason":"threshold"}
+{"turn":39,"event":"compaction_end","reason":"threshold"}

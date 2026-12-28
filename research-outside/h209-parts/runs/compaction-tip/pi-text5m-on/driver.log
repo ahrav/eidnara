@@ -1,0 +1,49 @@
+[pi-text5m-on] 2026-12-28T20:54:45.474Z meter up on 25430
+[pi-text5m-on] 2026-12-28T20:54:46.609Z daemon up, data root /data/tsw/tmp/h209.Ny0bfa/c/243/d-jzxWkw (40 bytes)
+[pi-text5m-on] 2026-12-28T20:54:47.583Z session 01a2be6f-2e9a-718c-a81f-d4f7abdf91f9 in /data/tsw/tmp/h209.Ny0bfa/c/243/pi-e2e-1798491285474-lovbfv/work
+[pi-text5m-on] 2026-12-28T20:54:48.130Z turn 1 546 ms
+[pi-text5m-on] 2026-12-28T20:54:48.541Z turn 2 411 ms
+[pi-text5m-on] 2026-12-28T20:54:48.953Z turn 3 412 ms
+[pi-text5m-on] 2026-12-28T20:54:50.931Z turn 4 1954 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T20:54:52.499Z turn 5 1559 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T20:54:53.106Z turn 6 607 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T20:54:53.510Z turn 7 404 ms
+[pi-text5m-on] 2026-12-28T20:54:53.919Z turn 8 409 ms
+[pi-text5m-on] 2026-12-28T20:54:54.324Z turn 9 405 ms
+[pi-text5m-on] 2026-12-28T20:54:54.727Z turn 10 402 ms
+[pi-text5m-on] 2026-12-28T20:54:55.141Z turn 11 414 ms
+[pi-text5m-on] 2026-12-28T20:54:55.556Z turn 12 415 ms
+[pi-text5m-on] 2026-12-28T20:54:55.967Z turn 13 410 ms
+[pi-text5m-on] 2026-12-28T20:54:56.382Z turn 14 415 ms
+[pi-text5m-on] 2026-12-28T20:54:56.788Z turn 15 406 ms
+[pi-text5m-on] 2026-12-28T20:54:57.202Z turn 16 413 ms
+[pi-text5m-on] 2026-12-28T20:54:57.616Z turn 17 414 ms
+[pi-text5m-on] 2026-12-28T20:54:58.031Z turn 18 413 ms
+[pi-text5m-on] 2026-12-28T20:54:58.435Z turn 19 404 ms
+[pi-text5m-on] 2026-12-28T20:54:58.846Z turn 20 410 ms
+[pi-text5m-on] 2026-12-28T20:54:59.254Z turn 21 408 ms
+[pi-text5m-on] 2026-12-28T20:54:59.663Z turn 22 409 ms
+[pi-text5m-on] 2026-12-28T20:55:00.076Z turn 23 413 ms
+[pi-text5m-on] 2026-12-28T20:55:00.497Z turn 24 421 ms
+[pi-text5m-on] 2026-12-28T20:55:00.908Z turn 25 411 ms
+[pi-text5m-on] 2026-12-28T20:55:01.322Z turn 26 414 ms
+[pi-text5m-on] 2026-12-28T20:55:01.727Z turn 27 405 ms
+[pi-text5m-on] 2026-12-28T20:55:02.137Z turn 28 410 ms
+[pi-text5m-on] 2026-12-28T20:55:02.552Z turn 29 415 ms
+[pi-text5m-on] 2026-12-28T20:55:02.962Z turn 30 408 ms
+[pi-text5m-on] 2026-12-28T20:55:03.381Z turn 31 419 ms
+[pi-text5m-on] 2026-12-28T20:55:03.790Z turn 32 409 ms
+[pi-text5m-on] 2026-12-28T20:55:04.207Z turn 33 416 ms
+[pi-text5m-on] 2026-12-28T20:55:04.611Z turn 34 404 ms
+[pi-text5m-on] 2026-12-28T20:55:05.021Z turn 35 410 ms
+[pi-text5m-on] 2026-12-28T20:55:05.432Z turn 36 411 ms
+[pi-text5m-on] 2026-12-28T20:55:05.840Z turn 37 408 ms
+[pi-text5m-on] 2026-12-28T20:55:06.262Z turn 38 422 ms
+[pi-text5m-on] 2026-12-28T20:55:06.677Z turn 39 415 ms
+[pi-text5m-on] 2026-12-28T20:55:07.089Z turn 40 412 ms
+[pi-text5m-on] 2026-12-28T20:55:07.506Z turn 41 417 ms
+[pi-text5m-on] 2026-12-28T20:55:07.912Z turn 42 405 ms
+[pi-text5m-on] 2026-12-28T20:55:08.325Z turn 43 413 ms
+[pi-text5m-on] 2026-12-28T20:55:08.742Z turn 44 417 ms
+[pi-text5m-on] 2026-12-28T20:55:09.156Z turn 45 412 ms
+[pi-text5m-on] 2026-12-28T20:55:17.300Z done

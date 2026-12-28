@@ -1,0 +1,8 @@
+241 pi text on compaction-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-tip
+242 pi toolimg on compaction-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-tip
+243 pi text5m on compaction-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-tip
+244 pi text on compaction-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-proto2
+245 pi toolimg on compaction-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-proto2
+246 pi text5m on compaction-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on --fixture $H209_SCRATCH/fixture-proto2
+247 pi text none compaction-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on
+248 pi toolimg none compaction-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --pi-compaction on
