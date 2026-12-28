@@ -1,0 +1,157 @@
+22:23:09 host shell 01-host-pi-install typed: cd /data/tsw/tmp/h215.0wqo8T/o/home/mara/eidnara-install && pi install "$PWD/node_modules/@eidnara/pi"; eidnara doctor --harness pi --force
+22:25:16 host p1 h-001 typed: Write every lanternquay commit message in the imperative mood.
+22:25:19 host p1 h-001 seq=1
+22:25:53 host p2 h-002 typed: What do you know about this project?
+22:25:56 host p2 h-002 seq=3
+22:26:31 rig: cell a: the box world starts: twoworld -H /data/tsw/tmp/h215.0wqo8T/o -P (the host's home and data root do not exist inside; host processes do not exist inside); its own data root /data/tsw/tmp/h215.0wqo8T/i/home/dev/.local/share; the repository is a hard-link copy at /data/tsw/tmp/h215.0wqo8T/i/workspace
+22:26:32 box shell a-01-box-pi-install typed: cd /data/tsw/tmp/h215.0wqo8T/i/home/dev/eidnara-install && pi install "$PWD/node_modules/@eidnara/pi"; eidnara doctor --harness pi --force | tail -30
+22:27:11 box b1 a-box-001 typed: What do you know about this project?
+22:27:14 box b1 a-box-001 seq=5
+22:27:14 box b1 a-box-002 typed: Run the linter named quibble before each lanternquay push.
+22:27:17 box b1 a-box-002 seq=7
+22:27:24 box b1 a-box-status typed: /eidnara-status
+22:28:27 box shell a-10-box-daemon-status typed: eidnara daemon status; echo ---; eidnara daemon doctor | tail -25; echo ---; cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor --harness pi | grep -E 'Project|Daemon|FAIL|WARN|Summary'
+22:28:29 host shell a-11-host-daemon-status typed: eidnara daemon status; echo ---; cd /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo && eidnara doctor --harness pi | grep -E 'Project|Daemon|FAIL|WARN|Summary'
+22:28:49 box shell a-20-box-daemon-stop typed: eidnara daemon stop; eidnara daemon status
+22:29:16 rig: cell b: the box world starts again with the host's data root mounted in at its own path (XDG_DATA_HOME=/data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share): twoworld -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/eidnara-install -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.config -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.pi -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.cache -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.gitconfig -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/state -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.npm -H /data/tsw/tmp/h215.0wqo8T/tmp-host -P; the host's daemon (pid 15019) runs outside, none is started inside by hand
+22:29:17 box shell b-01-box-daemon-status typed: echo XDG_DATA_HOME=$XDG_DATA_HOME; eidnara daemon status; echo ---; eidnara daemon doctor | tail -22; echo; ls -la $XDG_DATA_HOME/eidnara/run
+22:29:42 box b2 b-box-001 typed: What do you know about this project?
+22:29:45 box b2 b-box-001 seq=9
+22:29:45 box b2 b-box-002 typed: Run the linter named quibble before each lanternquay push.
+22:29:48 box b2 b-box-002 seq=11
+22:29:56 box b2 b-box-status typed: /eidnara-status
+22:31:45 host p3 b-host-001 typed: What do you know about this project?
+22:31:48 host p3 b-host-001 seq=13
+22:32:03 rig: cell b, project file: .eidnara/eidnara.jsonc with memory.auto_capture false written at the repository's root (one file, hard-linked into the box's tree)
+22:32:16 host p4 b-host-010 typed: Print every lanternquay timestamp in UTC.
+22:32:19 host p4 b-host-010 seq=15
+22:32:29 box b3 b-box-010 typed: Keep every public lanternquay function under forty lines.
+22:32:32 box b3 b-box-010 seq=16
+22:32:42 host p4 b-host-status-nocapture typed: /eidnara-status
+22:32:46 box b3 b-box-status-nocapture typed: /eidnara-status
+22:33:51 rig: cell b, project file: memory.enabled false in the repository's .eidnara/eidnara.jsonc (the same file in both trees)
+22:34:00 host p5 b-host-020 typed: Name every lanternquay migration file with a four-digit prefix.
+22:34:03 host p5 b-host-020 seq=17
+22:34:13 box b4 b-box-020 typed: Use the logger named marrow for every lanternquay warning.
+22:34:16 box b4 b-box-020 seq=18
+22:34:26 host p5 b-host-status-memoff typed: /eidnara-status
+22:34:31 box b4 b-box-status-memoff typed: /eidnara-status
+22:35:45 rig: cell b, project file: the product's switch, top-level enabled false, in the repository's .eidnara/eidnara.jsonc (the same file in both trees)
+22:35:54 host p6 b-host-030 typed: Name every lanternquay migration file with a four-digit prefix.
+22:35:57 host p6 b-host-030 seq=19
+22:36:07 box b5 b-box-030 typed: Use the logger named marrow for every lanternquay warning.
+22:36:10 box b5 b-box-030 seq=20
+22:36:42 host p6 b-host-status-switch typed: /eidnara-status
+22:36:46 box b5 b-box-status-switch typed: /eidnara-status
+22:36:50 host shell b-30-host-doctor typed: cd /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo && eidnara doctor --harness pi | grep -E 'Project|enabled|WARN|FAIL|Summary|config'
+22:36:51 box shell b-31-box-doctor typed: cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor --harness pi | grep -E 'Project|enabled|WARN|FAIL|Summary|config'
+22:40:33 rig: cell c1: the host's daemon (pid 15019) runs; inside the box: eidnara daemon start, then status
+22:40:33 box shell c-01-box-daemon-start typed: eidnara daemon start; echo "start exit $?"; eidnara daemon status | head -3
+22:40:48 rig: cell c2: inside the box: eidnara daemon restart, while the host's Pi session p6 stays open
+22:40:48 box shell c-02-box-daemon-restart typed: eidnara daemon restart; echo "restart exit $?"; eidnara daemon status | head -3
+22:41:07 host p6 c-host-001 typed: Store every lanternquay fixture under the folder named tidepool.
+22:41:09 host p6 c-host-001 seq=22
+22:41:17 host p6 c-host-status typed: /eidnara-status
+22:41:22 host shell c-03-host-daemon-status typed: eidnara daemon status | head -4; eidnara daemon doctor | tail -3
+22:42:03 rig: cell d: the box is ended without a stop (SIGKILL of its daemon 18018 and of its tmux server) 1.2 s behind a line typed in the host's session p6
+22:42:06 host shell d-01-host-daemon-status typed: eidnara daemon status; echo "status exit $?"; eidnara daemon doctor | tail -12
+22:42:23 host p6 d-host-001 typed: What do you know about this project?
+22:42:26 host p6 d-host-001 seq=26
+22:42:31 host p6 d-host-002 typed: And what else do you know?
+22:42:34 host p6 d-host-002 seq=28
+22:42:34 host shell d-02-host-daemon-status typed: eidnara daemon status | head -8
+22:43:10 box shell d-10-box-daemon-restart typed: eidnara daemon restart | head -2
+22:43:12 host p6 d-host-010 typed: Is the daemon there?
+22:43:15 host p6 d-host-010 seq=31
+22:43:15 rig: cell d, second run: SIGKILL of the box's daemon 18791 0.35 s behind a line typed in the host's session p6
+22:43:44 host p6 d-host-011 typed: What do you know about this project now?
+22:43:47 host p6 d-host-011 seq=35
+22:44:22 rig: cell b2: the host's data root seen at another path: the directory is renamed to /data/tsw/tmp/h215.0wqo8T/i/home/dev/.local/share while the host's daemon 19024 runs on it (its publication names the socket under the old path, which is absent for the box as under another mount point); the box starts with twoworld -H /data/tsw/tmp/h215.0wqo8T/o -P
+22:44:23 box shell b2-01-box-daemon-status typed: echo XDG_DATA_HOME=$XDG_DATA_HOME; eidnara daemon status; echo "status exit $?"; eidnara daemon doctor; echo "doctor exit $?"
+22:44:50 box b6 b2-box-001 typed: Run the linter named quibble before each lanternquay push.
+22:44:53 box b6 b2-box-001 seq=37
+22:45:10 box shell b2-02-box-doctor typed: cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor --harness pi | grep -v '^│$' | tail -16; echo; eidnara daemon start; echo "start exit $?"; eidnara daemon stop; echo "stop exit $?"; eidnara daemon status | head -2
+22:48:19 host shell b2-10-host-daemon-status typed: eidnara daemon status | head -3; eidnara daemon stop | head -1; eidnara daemon status | head -1
+22:48:53 rig: repair of the rig's own state behind cell b2: the daemon 19024, whose root was renamed under it, had made a new tree at the old path; it was ended with SIGTERM, the stray tree removed and the data root put back at the host's path
+22:48:53 host shell b2-11-host-daemon-status typed: eidnara daemon status | head -3; eidnara daemon start | head -2; eidnara daemon status | head -2
+22:53:29 host o1 oc-host-001 typed: Use the logger named marrow for every lanternquay warning.
+22:53:33 host o1 oc-host-001 seq=39
+22:54:23 rig: OpenCode, cell b: the box world with the host's data root at its own path (twoworld -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/eidnara-install -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.config -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.pi -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.cache -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.gitconfig -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/state -H /data/tsw/tmp/h215.0wqo8T/o/home/mara/.npm -H /data/tsw/tmp/h215.0wqo8T/tmp-host -P); the host's daemon runs outside and the host's OpenCode session o1 is open
+22:56:14 box o2 oc-box-001 typed: Keep every public lanternquay function under forty lines.
+22:56:18 box o2 oc-box-001 seq=42
+22:56:55 rig: same-path cell: a third checkout at /data/tsw/tmp/h215.0wqo8T/w/quay that both worlds name by this one path (as two containers that each mount a project at /work on one volume); the host's OpenCode opens there first
+22:57:11 host o3 same-host-001 typed: Print every lanternquay timestamp in UTC.
+22:57:15 host o3 same-host-001 seq=45
+22:57:34 rig: same-path cell: the box's OpenCode opens at /data/tsw/tmp/h215.0wqo8T/w/quay while the host's OpenCode (pid 21594) is open there
+22:59:54 box b7 same-box-001 typed: What do you know about this project?
+22:59:57 box b7 same-box-001 seq=47
+22:59:57 box b7 same-box-002 typed: Run the linter named quibble before each lanternquay push.
+23:00:00 box b7 same-box-002 seq=49
+23:00:19 host p8 same-host-002 typed: What do you know about this project?
+23:00:21 host p8 same-host-002 seq=51
+23:06:06 host shell p-00-host-daemon-stop typed: eidnara daemon stop | head -1; eidnara daemon status | head -1
+23:06:08 rig: the prototype build (payload manifest 0427d300..., eidnara-host 3ced4ef4...) is installed in both homes in the place of the tip's (373889bd..., d641e536...); both worlds were stopped for it
+23:10:57 rig: PROTOTYPE, cell b with the project's file enabled false (one file in both trees): host Pi session, then box Pi session
+23:11:09 host q1 proto-host-001 typed: Name every lanternquay migration file with a four-digit prefix.
+23:11:12 host q1 proto-host-001 seq=53
+23:11:25 box c1 proto-box-001 typed: Use the logger named marrow for every lanternquay warning.
+23:11:27 box c1 proto-box-001 seq=54
+23:11:58 box c1 proto-box-status-switch typed: /eidnara-status
+23:12:03 host q1 proto-host-status-switch typed: /eidnara-status
+23:12:38 rig: PROTOTYPE, cell b with no project file: host Pi session, then box Pi session (the trade)
+23:12:50 host q2 proto-host-010 typed: What do you know about this project?
+23:12:53 host q2 proto-host-010 seq=55
+23:13:05 box c2 proto-box-010 typed: What do you know about this project?
+23:13:08 box c2 proto-box-010 seq=57
+23:13:08 box c2 proto-box-011 typed: Store every lanternquay fixture under the folder named tidepool.
+23:13:11 box c2 proto-box-011 seq=58
+23:13:20 box c2 proto-box-status-plain typed: /eidnara-status
+23:13:26 box shell proto-20-box-doctor typed: cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor --harness pi | grep -E 'Project|WARN|FAIL|Summary|Daemon'; eidnara daemon status | head -2
+23:13:27 host q2 proto-host-011 typed: And what else?
+23:13:30 host q2 proto-host-011 seq=59
+23:15:22 rig: PROTOTYPE, same-path cell (control): host Pi q2 is open at its repo; box Pi opens at /data/tsw/tmp/h215.0wqo8T/w/quay, which both worlds see
+23:15:34 box c3 proto-same-box-001 typed: What do you know about this project?
+23:15:37 box c3 proto-same-box-001 seq=61
+23:16:00 rig: OpenCode, cell a (on the prototype build, which changes nothing where the daemon sees its project): the box with a data root of its own (twoworld -H /data/tsw/tmp/h215.0wqo8T/o -P), OpenCode at /data/tsw/tmp/h215.0wqo8T/i/workspace
+23:16:17 box o5 oc-a-box-001 typed: What do you know about this project?
+23:16:24 box o5 oc-a-box-001 seq=64
+23:16:24 box o5 oc-a-box-002 typed: Close every lanternquay database cursor in a finally block.
+23:16:27 box o5 oc-a-box-002 seq=66
+23:16:34 box shell oc-a-10-box-status typed: eidnara daemon status | head -2; cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor | grep -E 'Project|WARN|FAIL|Summary' | head -6
+23:27:50 box shell p2-00-box-daemon-stop typed: eidnara daemon stop | head -1
+23:27:50 host shell p2-00-host-daemon-stop typed: eidnara daemon stop | head -1
+23:27:52 rig: prototype 1 (the daemon's read of a project root that is not there) is taken out again: 30 and more of the daemon crate's own tests bind made-up roots and failed under it. Prototype 2 (the plugins take a project's enabled that is not true as that project's no to memory) is installed in both homes: the tip's payload (373889bd..., d641e536...) with the plugins and the CLI built from the changed tree
+23:29:05 rig: PROTOTYPE 2, cell b with the project's file enabled false (one file in both trees): host Pi session, then box Pi session
+23:29:18 host r1 p2-host-001 typed: Name every lanternquay migration file with a four-digit prefix.
+23:29:24 host r1 p2-host-001 seq=68
+23:29:36 box d1 p2-box-001 typed: Use the logger named marrow for every lanternquay warning.
+23:29:39 box d1 p2-box-001 seq=69
+23:29:49 box d1 p2-box-status-switch typed: /eidnara-status
+23:29:54 host r1 p2-host-status-switch typed: /eidnara-status
+23:30:27 rig: PROTOTYPE 2, cell b with no project file (control): box Pi session
+23:30:39 box d2 p2-box-010 typed: What do you know about this project?
+23:30:42 box d2 p2-box-010 seq=70
+23:30:42 box shell p2-20-box-doctor typed: cd /data/tsw/tmp/h215.0wqo8T/i/workspace && eidnara doctor --harness pi | grep -E 'Project|WARN|FAIL|Summary|eidnara-host SHA'
+23:37:56 rig: the gateway's tool mode in cell b (prototype 2's plugins are installed; the gateway and the daemon are the tip's): the project's file holds memory.enabled false (one file in both trees); a launch on the host mapped to <host>/repo, then a launch in the box mapped to <scratch>/i/workspace
+23:37:56 host shell gw-01-host typed: (cat /data/tsw/tmp/h215.0wqo8T/mcp-lines.jsonl; sleep 4) | /data/tsw/tmp/h215.0wqo8T/o/home/mara/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-host","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h215.0wqo8T/o/home/mara/repo","existing_project":true}'
+23:38:00 box shell gw-02-box typed: (cat /data/tsw/tmp/h215.0wqo8T/mcp-lines.jsonl; sleep 4) | /data/tsw/tmp/h215.0wqo8T/i/home/dev/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-box","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h215.0wqo8T/i/workspace","existing_project":true}'
+23:40:17 host shell x-00-stop typed: eidnara daemon stop | head -1
+23:40:18 rig: staging race: the launcher's copy under the data root is set aside so that the next start stages it anew; the host's start is held by SIGSTOP at the moment its staging file appears; then the box starts
+23:40:31 box shell x-02-box-start typed: eidnara daemon start; echo "start exit $?"; eidnara daemon status | head -2
+23:40:48 host shell x-03-host-again typed: eidnara daemon start | head -2; echo; eidnara daemon status | head -2
+23:43:39 rig: OpenCode, cells c and d: the daemon 535187 runs in the box (started there in the staging run); the host's OpenCode opens at its repo and types; then the box's daemon is ended by SIGKILL 1 s behind a typed line; then the host types again
+23:43:54 host o6 oc-c-host-001 typed: What do you know about this project?
+23:43:58 host o6 oc-c-host-001 seq=73
+23:44:05 host shell oc-d-01-host-status typed: eidnara daemon status | head -2
+23:44:06 host o6 oc-d-host-002 typed: And what do you know now?
+23:44:09 host o6 oc-d-host-002 seq=77
+23:44:23 host o6 oc-d-host-003 typed: One more line with the daemon up.
+23:44:26 host o6 oc-d-host-003 seq=79
+23:44:26 host o6 oc-d-host-004 typed: And another line with the daemon up.
+23:44:29 host o6 oc-d-host-004 seq=81
+23:45:30 rig: cell d, the session's side: the daemon runs on the host; a Pi session of the box is ended by SIGKILL of its process group 0.9 s behind a typed line
+23:45:42 box e1 d3-box-001 typed: What do you know about this project?
+23:45:45 box e1 d3-box-001 seq=83
+23:46:11 host shell d3-01-host-status typed: eidnara daemon status | grep -E 'Daemon status|Capture queue|Capture outcomes'
+23:46:43 host shell z-00-host-daemon-stop typed: eidnara daemon stop | head -1; eidnara daemon status | head -1
+23:46:47 rig: both worlds, the daemon and the proxy are stopped; the runs are over

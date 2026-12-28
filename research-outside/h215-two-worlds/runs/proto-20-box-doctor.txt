@@ -1,0 +1,6 @@
+●  INFO Project: /data/tsw/tmp/h215.0wqo8T/i/workspace. Memory is kept under this path; another worktree or clone has its own.
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│  Summary: PASS 10 / WARN 0 / FAIL 0
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+exit 0

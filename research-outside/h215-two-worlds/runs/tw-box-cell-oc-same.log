@@ -1,0 +1,3 @@
+1798498528.196 tid=20971 comm=Bun Pool 2 nr=332 /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo -> ENOENT (hidden path)
+1798498657.184 tid=22001 comm=Worker nr=62 pid 21594 signal 0 -> ESRCH (process of another world)
+the world is empty; supervisor ends

@@ -1,0 +1,3 @@
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+(the rig stopped waiting)

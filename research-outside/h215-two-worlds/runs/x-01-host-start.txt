@@ -1,0 +1,4 @@
+Daemon start: wedged (native_payload_invalid)
+Eidnara cannot put its launcher into '/data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/host-bootstrap/0.1.0/d641e536528e80a03ba859538317c67da54145093b85710d227cc6390cbd58c3': ENOENT: no such file or directory. `namei -l '/data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/host-bootstrap/0.1.0/d641e536528e80a03ba859538317c67da54145093b85710d227cc6390cbd58c3'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+Versions: release=0.1.0
+start exit 1

@@ -1,0 +1,4 @@
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 d641e536528e80a03ba859538317c67da54145093b85710d227cc6390cbd58c3)
+●  INFO Project: /data/tsw/tmp/h215.0wqo8T/i/workspace. Memory is kept under this path; another worktree or clone has its own.
+│  Summary: PASS 10 / WARN 0 / FAIL 0
+exit 0

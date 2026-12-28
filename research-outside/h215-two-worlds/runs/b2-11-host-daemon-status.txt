@@ -1,0 +1,8 @@
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+exit 0

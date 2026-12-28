@@ -1,0 +1,34 @@
+OUTSIDE explore: A data root that a second world sees at another path: the publication names the socket by the daemon's own path, the session inside is off with "authentication_failed" and "inspect daemon process", and the status calls the publication healthy
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h215 (explore, system), cell (b) of the bet in its second form: the host's data root is in the second world under another path than on the host, as a volume mounted at the container user's `~/.local/share` is. Build: the default branch's tip `d46840105`, release build, installed by the README's Install steps; Pi 1.10.0; host x86_64; 28 December 2026, 22:44 to 22:46 UTC. One run.
+
+**How it was laid.** The worker allows no mount namespace (see my finding on the project's switch for the refusals). The same state was made for the inside alone: while the host's daemon (pid 19024) ran on `<host home>/.local/share`, that directory was renamed to `<box home>/.local/share`. The daemon keeps its descriptors and its lifetime lock; its publication, `eidnara/run/connection.json`, still names `"setup_socket":"<host home>/.local/share/eidnara/run/setup.sock"`, a path that is not there for the box, as the host's path is not there in a container. The box is a tmux server under my supervisor (`~/research/outside/rig/twoworld.c`, `-H <scratch>/o -P`: the host's home answers ENOENT, a host process ESRCH). Limit: the outside was not served meanwhile; this is the inside's view alone. (A daemon whose root is renamed under it makes a new tree at the old path; I ended it and put the root back. That is the rig's doing and no finding.)
+
+**What the inside says, word for word.**
+
+- A Pi session in the box, at its start: `Warning: Eidnara is off in this process: its daemon did not start (authentication_failed). Suggested fix: inspect daemon process. Run` + "`eidnara doctor`" + ` for details.` Footer behind one typed line: `eidnara: 3K (2%) · off Memory capture: unconfirmed`. The request carries no `<project-memory>` block (request 37 of the proxy's log).
+- `eidnara daemon status` (exit 0): `Daemon status: running (no report)`, `Check lifecycle.fences: pass (healthy)`, `Check lifecycle.publication: pass (healthy)`, `Check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process`.
+- `eidnara doctor --harness pi`: `WARN The daemon runs but gave no report. Daemon check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process`, `Summary: PASS 9 / WARN 1 / FAIL 0`.
+- `eidnara daemon start` (exit 1): `Daemon start: running (authentication_failed)`, `Remediation: inspect_daemon_process`, `Check lifecycle.publication: fail (authentication_failed) remediation=inspect_daemon_process`.
+- `eidnara daemon stop` (exit 1): `Daemon stop: running (authentication_failed)`, the same two lines.
+- The plugin's log: `WARN memory capture of typed input pending: managed daemon demand failed: authentication_failed`, then `daemon connection backoff active for another 15866 ms (EIDNARA_HOST_CONNECTION_BACKOFF)`.
+
+**What happened underneath.** The supervisor's log of the box holds nine `connect` calls, each to `<host home>/.local/share/eidnara/run/setup.sock`, each answered ENOENT (`~/research/outside/runs/tw-box-cell-b2.log`). Nothing was authenticated and nothing refused a key: the path of another world was not there. The socket that the daemon listens on stood all the while in the box's own data root, as `$XDG_DATA_HOME/eidnara/run/setup.sock`, beside the publication that the box had just read; no call went to it.
+
+So in this cell: no second daemon starts (the lifetime lock holds across the two worlds, which is right), the session inside has no memory, `daemon stop` cannot stop, the publication check reads `pass` in `status` and `fail` in `start`, the word is `authentication_failed` where no authentication took place, and the remedy `inspect daemon process` names a process that is not in this world (for the box the daemon's process id answers ESRCH, by the rig, as under another process namespace).
+
+**Where in the code.** `ConnectionInfo.setup_socket` is an absolute path (`crates/host-runtime/src/connection_file.rs`, `validate`: "invalid setup socket path" unless absolute); the daemon writes its own spelling of `<data root>/eidnara/run/setup.sock` (`SETUP_SOCKET_NAME`, `crates/host-runtime/src/instance.rs`); the clients connect to the text as published (`packages/opencode-plugin/src/shared/host-client/client.ts`, `setupSocket: snapshot.setupSocket`); the launcher folds every failed connection under a held lifetime lock into `authentication_failed` (`crates/daemon/src/bin/eidnara-host.rs`, the arms `_ => DaemonResult::new(command, false, "running", "authentication_failed")`).
+
+**What I would change.** Two steps, the first alone already says the truth. (1) A client that finds no socket at the published path, while the publication it read stands in its own data root and the lifetime lock is held, says so in a word of its own, such as `publication_foreign_path`, with the two paths: "the daemon of this data root runs where the root has another path (a container or another mount); its socket is named as `<published>`, and this root is `<own>`". (2) Where the publication was read from `<data root>/eidnara/run/` of the client's own root, the client connects to `setup.sock` beside it: the key in the publication still proves the daemon to the client and the client to the daemon, so the path adds no trust. It must not do so for a file that `host.connection_file` names elsewhere. That would make this cell the same as the cell with one path, with what my other finding shows of it: the daemon then reads project files in its own world.
+
+README's container paragraph says "a second one can join the daemon of the first"; by this run it joins only where both name the data root by one path, and elsewhere it is off with the words above.
+
+Files: `~/research/outside/runs/b2-01-box-daemon-status.txt`, `b2-02-box-doctor.txt`, `tw-box-cell-b2.log`, `~/research/outside/shots/b2-box-001.txt`, `~/research/outside/shots/typed.log`.
+
+A bound for whoever takes it: the word is held on purpose for a setup socket that is gone. `crates/daemon/tests/lifecycle_status_query.rs` has `stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_reason` and `start_and_restart_keep_authentication_failed_for_a_connect_that_fails_for_another_reason` ("a connect that fails for another reason than time keeps `authentication_failed`, at a daemon whose setup socket is gone"), as controls of the timeout rows. A word of its own for "the published path is not there while the socket stands beside the publication" has to leave those rows whole: there the socket is gone in the daemon's own world, here it stands and the path is another world's.

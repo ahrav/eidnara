@@ -1,0 +1,6 @@
+ 953 pass
+ 3 skip
+ 0 fail
+ 5772 expect() calls
+Ran 956 tests across 46 files. [75.11s]
+EXIT 0

@@ -1,0 +1,13 @@
+{
+ "rules": [
+  {"quote": "Write every lanternquay commit message in the imperative mood."},
+  {"quote": "Print every lanternquay timestamp in UTC."},
+  {"quote": "Run the linter named quibble before each lanternquay push."},
+  {"quote": "Keep every public lanternquay function under forty lines."},
+  {"quote": "Name every lanternquay migration file with a four-digit prefix."},
+  {"quote": "Use the logger named marrow for every lanternquay warning."},
+  {"quote": "Store every lanternquay fixture under the folder named tidepool."},
+  {"quote": "Close every lanternquay database cursor in a finally block."}
+ ],
+ "reviews": []
+}

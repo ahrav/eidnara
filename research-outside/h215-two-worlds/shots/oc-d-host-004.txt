@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                           Context
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h215.0wqo8T/i/home/dev/.config/eidnara/    3,010 tokens
+  ┃  eidnara.jsonc and this plugin reads /data/tsw/tmp/h215.0wqo8T/o/home/mara/.config/eidnara/eidnara.       2% used
+  ┃  jsonc; run `eidnara daemon restart`.                                                                     $0.02 spent
+  ┃
+  ┃  Fix: run `eidnara doctor`
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  Keep every public lanternquay function under forty lines.
+  ┃                                                                                                            HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     Understood. (scripted answer 41)                                                                          * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 91ms                                                                   Hygiene excludes reasoning.
+                                                                                                               Hygiene 0.0% · 0 / 29 tok · held
+  ┃                                                                                                                    until baseline refresh
+  ┃  And what do you know now?
+  ┃                                                                                                            HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     Understood. (scripted answer 42)
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 921ms                                                                  Memories                          6
+                                                                                                               Count of  ….0wqo8T/o/home/mara/repo
+  ┃
+  ┃  One more line with the daemon up.                                                                         Stats
+  ┃                                                                                                            Total tokens                     3K
+
+     Understood. (scripted answer 43)
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 90ms                                                                  LSPs are disabled
+
+  ┃
+  ┃  And another line with the daemon up.
+  ┃
+
+     Understood. (scripted answer 44)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 88ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             ~/repo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo                           3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

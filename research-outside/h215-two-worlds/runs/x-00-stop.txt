@@ -1,0 +1,2 @@
+Daemon stop: stopped (stopped)
+exit 0

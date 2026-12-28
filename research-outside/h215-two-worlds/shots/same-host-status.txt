@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Print every lanternquay timestamp in UTC.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 24)                                                                         2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               ⚡ Eidnara Status v0.1.0                                        Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this   █        conversation, not measured apart.
+                                               session for memory.                                    █        Hygiene excludes reasoning.
+                                                                                                      █        Hygiene           0.0% · 0 / 10 tok
+                                               2.0% / 65%                            3K / 150K tokens █
+                                               Context: 3k / 150k usable (2.0%) — window 200k − 50k   █        HistorySummarizer              idle
+                                               output reserve [shared_upfront]                        █        HistorySegments                   0
+                                                                                                      █
+                                               HistorySegments (0)                           9 (0.3%) █        Memory
+                                               Everything else*                            3K (99.7%) █        Memories                          0
+                                               * System prompt, tools, memory and conversation, not   █        Count of  …w/tmp/h215.0wqo8T/w/quay
+                                               measured apart. Hygiene excludes reasoning.            █
+                                               Hygiene                              0.0% · 0 / 10 tok █        Stats
+                                               HistorySummarizer                                 idle █        Total tokens                     3K
+                                                                                                      █
+                                               Tags                         Reductions                █
+                                               Total                   1    Execute threshold     65% ▀       LSP
+                                                                                                              LSPs are disabled
+                                               Pending Queue                Context Details
+                                               Drops                   0    Protected tags         20
+                                                                            Subagent               no
+                                               Cache TTL
+                                               Configured             5m    History Compression
+                                               Last response     82s ago    Boundary           absent
+                                               Remaining            218s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+                                                            ≥65%            History block      ~9 tok
+                                                                            Budget ~15K tok (0% used)
+  ┃                                            Memory
+  ┃                                            Memories                1
+  ┃                                            Count of …w/tmp/h215.
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed           0wqo8T/w/quay                                         /data/tsw/tmp/h215.0wqo8T/w/quay:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h215.0wqo8T/w/quay            ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

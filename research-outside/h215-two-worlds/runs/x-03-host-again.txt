@@ -1,0 +1,6 @@
+Daemon start: running (already_running)
+Check lifecycle.fences: pass (healthy)
+
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+exit 0

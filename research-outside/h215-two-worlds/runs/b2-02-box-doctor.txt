@@ -1,0 +1,32 @@
+◆  PASS Pi settings found at /data/tsw/tmp/h215.0wqo8T/i/home/dev/.pi/agent/settings.json
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h215.0wqo8T/i/home/dev/eidnara-install/node_modules/@eidnara/pi
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h215.0wqo8T/i/home/dev/.config/eidnara/eidnara.jsonc
+●  INFO No project Eidnara config found at /data/tsw/tmp/h215.0wqo8T/i/workspace/.eidnara/eidnara.jsonc
+◆  PASS Pi Eidnara config loads successfully
+●  INFO Project: /data/tsw/tmp/h215.0wqo8T/i/workspace. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+●  INFO No other Pi extensions listed in settings.json
+●  INFO Log file: /data/tsw/tmp/h215.0wqo8T/tmp-box/eidnara-1001/pi/eidnara.log (40 KB)
+●  INFO Last plugin log line: [2026-12-28T22:44:51.428Z] [eidnara][01a2bed3-bb77-76ec-95be-36cdf5d4bc42] fact error {"class":"Error","code":"other"}
+▲  WARN The daemon runs but gave no report. Daemon check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process
+
+│  Summary: PASS 9 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+
+
+Daemon start: running (authentication_failed)
+Remediation: inspect_daemon_process
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: fail (authentication_failed) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+start exit 1
+Daemon stop: running (authentication_failed)
+Remediation: inspect_daemon_process
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: fail (authentication_failed) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+stop exit 1
+Daemon status: running (no report)
+Check lifecycle.fences: pass (healthy)
+exit 0

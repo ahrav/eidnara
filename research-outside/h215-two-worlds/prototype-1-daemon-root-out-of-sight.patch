@@ -1,0 +1,73 @@
+diff --git a/crates/daemon/src/config.rs b/crates/daemon/src/config.rs
+index 0fe3e1fc7..09a418afb 100644
+--- a/crates/daemon/src/config.rs
++++ b/crates/daemon/src/config.rs
+@@ -36,7 +36,8 @@
+ //!
+ //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
+ //! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
+-//! gives no object.
++//! gives no object. A project whose root is not there for this daemon is the same case ([`out_of_sight`]): its file
++//! can stand in a file system that the daemon does not see, as a container's.
+ 
+ use std::fs;
+ use std::io;
+@@ -2129,6 +2130,15 @@ fn read_discovered(
+     read
+ }
+ 
++/// Whether a project's root is not there for this daemon. A session of another mount namespace, as one in a container
++/// that joined this daemon over a shared data root, names its project by a path of its own world. An opt-out can lie in
++/// that project's file, where the daemon cannot look, so the tier does not count as missing. The root of a workspace
++/// that no statement maps ([`portable_gateway::RESERVED_PATH`]) names no directory in any world and holds no file.
++fn out_of_sight(root: &Path) -> bool {
++    !root.starts_with(portable_gateway::RESERVED_PATH)
++        && fs::symlink_metadata(root).is_err_and(|gone| gone.kind() == io::ErrorKind::NotFound)
++}
++
+ /// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`.
+ fn read_source(
+     project_root: Option<&Path>,
+@@ -2140,10 +2150,16 @@ fn read_source(
+     }
+     let mut tier = TierConfig::default();
+     let path = &identity.path;
+-    if project_root.is_some() {
++    if let Some(root) = project_root {
+         let file = path.file_name().unwrap_or_default();
+         let shown = format_args!(".eidnara/{} of the bound project", file.display());
+         read_tier_cached(&mut tier, path, FinalLink::Refused, shown);
++        if tier.is_absent() && out_of_sight(root) {
++            tier.warning = Some(format!(
++                "config file {shown} cannot be looked up: the project's directory is not there for this daemon, as where the session runs in a container or on a disk that the daemon does not see; {REFUSED_FILE}"
++            ));
++            tier.settled = false;
++        }
+     } else {
+         read_tier_cached(&mut tier, path, FinalLink::Followed, path.display());
+     }
+@@ -8405,6 +8421,24 @@ mod memory_switch {
+         }
+     }
+ 
++    /// A project whose root is not there for the daemon, as the root that a session inside a container names to a daemon outside it: an opt-out can stand in the project's file, where the daemon cannot look, so memory is off, as behind a link without a target. The same root with no file, once it is there, leaves memory on, and so does the root of a workspace that no statement maps, which names no directory. A reader that takes every absent tier for refused fails the second and the third row; the reader that took a root that is not there for a root with no file fails the first.
++    #[test]
++    fn a_project_root_that_is_not_there_is_no_missing_file() {
++        let home = tempfile::tempdir().unwrap();
++        let above = tempfile::tempdir().unwrap();
++        let root = above.path().join("workspace");
++        let reader = reader_of(home.path().join("eidnara/eidnara"));
++        let load = |root: &Path| {
++            let cache = Mutex::new(ConfigCache::default());
++            ConfigCache::effective_for_project(&cache, &reader, root)
++        };
++        assert!(!load(&root).memory_enabled, "a root that is not there");
++        std::fs::create_dir(&root).unwrap();
++        assert!(load(&root).memory_enabled, "the same root, there, with no file");
++        let unmapped = portable_gateway::unmapped_root("ws-1");
++        assert!(load(&unmapped).memory_enabled, "the root of an unmapped workspace");
++    }
++
+     fn tier_of(user_tier: bool, base: PathBuf) -> SourceIdentity {
+         if user_tier {
+             discover_user_tier(base)

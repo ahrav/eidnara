@@ -1,0 +1,7 @@
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h215.0wqo8T/o/home/mara/.config/eidnara/eidnara.jsonc
+▲  WARN [project config] Ignoring enabled from project config (security: only user-level config may turn Eidnara on or off; a repository cannot reactivate a plugin the user disabled or switch off the user's context-window management). The daemon turns this project's memory off where the value is not true.
+●  INFO Project: /data/tsw/tmp/h215.0wqo8T/o/home/mara/repo. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│  Summary: PASS 10 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+exit 0

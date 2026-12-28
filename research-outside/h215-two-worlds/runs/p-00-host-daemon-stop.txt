@@ -1,0 +1,3 @@
+Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+exit 0

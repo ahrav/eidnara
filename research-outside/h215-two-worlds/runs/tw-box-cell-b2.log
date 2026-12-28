@@ -1,0 +1,11 @@
+1798497863.953 tid=19227 comm=libuv-worker nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497864.188 tid=19240 comm=libuv-worker nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497877.572 tid=19317 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497879.749 tid=19322 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497891.210 tid=19356 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497910.866 tid=19421 comm=libuv-worker nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497911.640 tid=19454 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497912.012 tid=19468 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798497912.323 tid=19483 comm=libuv-worker nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+1798498095.635 tid=19639 comm=3 nr=42 /data/tsw/tmp/h215.0wqo8T/o/home/mara/.local/share/eidnara/run/setup.sock -> ENOENT (hidden path)
+the world is empty; supervisor ends
