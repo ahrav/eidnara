@@ -43,10 +43,10 @@ use portable_conformance::{
     ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1097,9 +1097,10 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
 }
 
 /// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
-/// the decoder refuses is `malformed_request`, whatever the binding and the handle; a `reach` the binding does not take
-/// is `denied`; any other finds no daemon, and maps nothing, so a second one is answered alike. Each row but the last
-/// breaks one condition of a `reach` alone, so a stand-in that leaves that condition out fails there.
+/// the decoder refuses is `malformed_request`, whatever the binding and the handle, under the id the decoder yields or
+/// none, and so for a Find, a Read and an `end`; a `reach` the binding does not take is `denied`; any other finds no
+/// daemon, and maps nothing, so a second one is answered alike. Each row but the last breaks one condition of a `reach`
+/// alone, so a stand-in that leaves that condition out fails there.
 #[test]
 fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
     let denied = ReachBody::Answered {
@@ -1154,29 +1155,58 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
         }
         let down = provider.set_store(&StoreState::Unavailable);
         down.expect("the store goes down");
-        let find = sent(FindRequest {
-            request_id: "f".to_owned(),
-            handle: "h-1".to_owned(),
-            query: "kilo".to_owned(),
-            sources: vec!["memory".to_owned()],
-            limit: 1,
-            deadline_ms: 1000,
-            candidates: None,
-        });
-        provider.find("g", &find).expect("the gateway answers");
+        let find = |request_id: &str| {
+            sent(FindRequest {
+                request_id: request_id.to_owned(),
+                handle: "h-1".to_owned(),
+                query: "kilo".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 1,
+                deadline_ms: 1000,
+                candidates: None,
+            })
+        };
+        provider.find("g", &find("f")).expect("the gateway answers");
 
         let mut malformed = reach("h-2");
         malformed.extra.insert("end".to_owned(), Value::from(true));
-        for (line, sent, expected) in [
-            ("malformed", malformed, &refused(Refusal::MalformedRequest)),
-            ("another handle", reach("h-2"), &denied),
-            ("well-formed", reach("h-1"), expected),
-            ("a second time", reach("h-1"), expected),
+        let mut nameless = reach("h-1");
+        nameless.request.request_id.clear();
+        let refusal = Refusal::MalformedRequest;
+        for (line, sent, id, expected) in [
+            ("malformed", malformed, Some("m"), &refused(refusal)),
+            ("an empty id", nameless, None, &refused(refusal)),
+            ("another handle", reach("h-2"), Some("m"), &denied),
+            ("well-formed", reach("h-1"), Some("m"), expected),
+            ("a second time", reach("h-1"), Some("m"), expected),
         ] {
             let answer = provider.reach("g", &sent).expect("a `reach`");
-            assert_eq!(answer.request_id.as_deref(), Some("m"), "{row}, {line}");
+            assert_eq!(answer.request_id.as_deref(), id, "{row}, {line}");
             assert_eq!(&answer.body, expected, "{row}, {line}");
         }
+
+        let answer = provider.find("g", &find("")).expect("a Find");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, FindBody::Refused { refusal }, "{row}");
+        let read = sent(ReadRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "a-key".to_owned(),
+            revision: 1,
+            deadline_ms: 1000,
+        });
+        let answer = provider.read("g", &read).expect("a Read");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, ReadBody::Refused { refusal }, "{row}");
+        let end = sent(EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: None,
+        });
+        let answer = provider.end("g", &end).expect("an `end`");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, EndBody::Refused { refusal }, "{row}");
     }
 }
 

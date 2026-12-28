@@ -642,7 +642,10 @@ impl BuildProvider {
         }
         // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
         if let (Ok(None), (id, true)) = (&answer, judged(line)) {
-            let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
+            let mut refused = json!({"refusal": Refusal::MalformedRequest});
+            if let Some(id) = id {
+                refused["request_id"] = id.into();
+            }
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
