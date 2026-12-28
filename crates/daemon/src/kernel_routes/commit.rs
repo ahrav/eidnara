@@ -1155,8 +1155,8 @@ enum PreviewOutcome {
 }
 
 /// Every operation of a preview must be a disposition; the tokens must be
-/// absent because a preview checks none. The identity of a commit whose text
-/// was erased since is refused as a reused one, as the commit refuses it.
+/// absent because a preview checks none. The identity of a commit that wrote
+/// a since-erased decision is refused as a reused one, as the commit refuses it.
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
@@ -1418,7 +1418,7 @@ fn run(
 
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again. For every other plan, the replay of a commit whose text was erased since answers as a reused key.
+/// again. For every other plan, the replay of a commit that wrote a since-erased decision answers as a reused key.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,

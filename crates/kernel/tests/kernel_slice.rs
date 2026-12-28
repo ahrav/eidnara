@@ -271,13 +271,14 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
     };
     let held_the_marker = insert("marker", of_the_marker);
     let folded = insert("folded", decision(5));
+    insert("folded-later", decision(0));
     let survivor = insert("survivor", decision(6));
-    let fold = |key: &str, folded: &str| {
-        let fold = store.commit(intent(key, 'a'), |envelope| {
-            envelope.supersede_decision(folded, decision(6))?;
+    let fold = |key: &str, object_id: &str| {
+        let receipt = store.commit(intent(key, 'a'), |envelope| {
+            envelope.supersede_decision(object_id, decision(6))?;
             Ok(String::new())
         });
-        fold.unwrap()
+        receipt.unwrap()
     };
     let folded_ahead = fold("fold", "decision-object-5");
     let erased = [
@@ -286,7 +287,7 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
         "decision-object-6",
     ];
     let remediation = remediate(&store, "erase", &erased);
-    let folded_behind = fold("fold-behind", "decision-object-2");
+    let folded_behind = fold("fold-behind", "decision-object-0");
     let renamed = store.commit(intent("rename", 'a'), |envelope| {
         let object_id = "domain-object".to_string();
         let target = RemediationTarget::CanonicalDomainName { object_id };
