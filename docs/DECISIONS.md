@@ -1384,7 +1384,8 @@ repository.
   forgets this count when it ends. The daemon takes no count back on `cancelled`, since a claim and a cancel in turn
   would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds. A claim
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
-  so such a statement can come one turn later. OpenCode asks as before.
+  so such a statement can come one turn later. OpenCode asks as a session opens too since ticket #2134, once for each:
+  as it creates the session, as a terminal names one that is opened again, or at the first prompt of `opencode run`.
 - Evidence: the tests `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
   `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
