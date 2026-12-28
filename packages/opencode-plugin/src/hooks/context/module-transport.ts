@@ -82,6 +82,7 @@ import {
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
+import { withTimeout } from "../../shared/with-timeout";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -104,6 +105,11 @@ const ROUTE_OPEN_RETRY_CAP_MS = 2_000;
 const ROUTE_OPENING_BUDGET_MS = 30_000;
 /** How long the next route of a session waits for the close of the one that it replaces, whose requests can take longer. */
 const REPLACED_ROUTE_WAIT_MS = 500;
+
+/** Settles with `closing`, and at the latest {@link REPLACED_ROUTE_WAIT_MS} from now. */
+const closedSoon = (closing: Promise<unknown>): Promise<unknown> =>
+    withTimeout(closing, REPLACED_ROUTE_WAIT_MS, "the route is still open").catch(() => undefined);
+
 /** The client's own timer for a request stands this far behind the call's deadline, so that the deadline decides. */
 const REQUEST_TIMER_MARGIN_MS = 1_000;
 
@@ -952,8 +958,8 @@ interface OpeningRoute {
         closed: boolean;
     };
     promise: Promise<EnsuredRoute>;
-    /** Settles with the close of the route that this one replaces. */
-    replaced?: Promise<void>;
+    /** Settles with the close of the route that this one replaces, or once {@link closedSoon} waits no longer. */
+    replaced?: Promise<unknown>;
 }
 
 /** Whether `method` is a tool facade of the daemon, whose body names it by `name` and has `arguments`. */
@@ -1674,10 +1680,10 @@ export class HostModuleTransport {
         ) {
             return { ...connection, route: existing.route, routeKey, projectRoot };
         }
-        let replaced: Promise<void> | undefined;
+        let replaced: Promise<unknown> | undefined;
         if (existing) {
             this.routes.delete(routeKey);
-            replaced = this.closeBehindRequests(connection, routeKey, existing);
+            replaced = closedSoon(this.closeBehindRequests(connection, routeKey, existing));
         }
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
@@ -1685,8 +1691,9 @@ export class HostModuleTransport {
                 return await this.waitForRoute(opening.promise, deadline, signal);
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
+            // The daemon can have bound that one already, so the next open is written behind its end, too.
             opening.state.closed = true;
-            replaced ??= opening.replaced;
+            replaced = Promise.all([replaced ?? opening.replaced, closedSoon(opening.promise)]);
             this.routeOpenings.delete(routeKey);
         }
         this.detachExpired(deadline, "before its route was opened");
@@ -1717,10 +1724,7 @@ export class HostModuleTransport {
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
             // With both routes bound the daemon would take the other one for another instance's, and no change of who folds.
             if (replaced) {
-                await new Promise<void>((resolve) => {
-                    setTimeout(resolve, REPLACED_ROUTE_WAIT_MS);
-                    void replaced.then(resolve);
-                });
+                await replaced;
                 assertWanted();
             }
             let checked = fence;
@@ -1761,7 +1765,12 @@ export class HostModuleTransport {
                         : await trying;
                     // A credential, or what the harness said of its addresses, can have changed while the route opened.
                     if (claimVersion(process.env, addressesNow()) === bindVersion) break;
-                    void client.closeRoute(route).catch(() => undefined);
+                    // A caller that comes during the close waits for this opening, whose next try claims what holds now.
+                    routeOpening.credentialSourceVersion = claimVersion(
+                        process.env,
+                        addressesNow(),
+                    );
+                    await closedSoon(client.closeRoute(route));
                     assertWanted();
                 } catch (error) {
                     // The try can find the time over by itself, ahead of the timer that ends the wait for it.
@@ -1802,8 +1811,8 @@ export class HostModuleTransport {
             try {
                 assertWanted();
             } catch (error) {
-                // `closeRoute` flushes under the facade's shutdown deadline; the error is returned without waiting on it.
-                void client.closeRoute(route).catch(() => undefined);
+                // The next opening waits for this one's end, and so for the close: until it is written, or half a second.
+                await closedSoon(client.closeRoute(route));
                 throw error;
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
@@ -1910,9 +1919,10 @@ export class HostModuleTransport {
 
     /**
      * Closes a route that another one replaced, once the requests that are under way on it have ended: the lanes of a session
-     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it. Where the
-     * next route opened ahead of that (`REPLACED_ROUTE_WAIT_MS`), the daemon has the session on both, and takes a change of
-     * who folds the session at a later bind alone.
+     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it. It ends
+     * once the close is written; the daemon unbinds the route behind that, and nothing orders this ahead of the next bind. Where
+     * the next route is bound ahead of it, as behind {@link closedSoon}, the daemon has the session on both, and takes a change
+     * of who folds the session at a later bind alone.
      */
     private async closeBehindRequests(
         connection: CertifiedConnection,
@@ -1925,7 +1935,7 @@ export class HostModuleTransport {
         while (requests?.size) await Promise.all(requests);
         if (this.routes.get(key) !== replaced) return;
         this.routes.delete(key);
-        this.closeRouteOf(connection, replaced.route);
+        await this.closeRouteOf(connection, replaced.route);
     }
 
     /**
@@ -1933,11 +1943,14 @@ export class HostModuleTransport {
      * meet a connection that is lost: this transport lets go of it then, so that its generation moves and no token of that
      * daemon goes to the next one.
      */
-    private closeRouteOf(connection: CertifiedConnection, route: RouteHandle): void {
+    private closeRouteOf(
+        connection: CertifiedConnection,
+        route: RouteHandle,
+    ): Promise<void> | void {
         const { closeRoute } = connection.client as Partial<HostClient>;
         if (typeof closeRoute !== "function") return;
         const look = (): void => this.letGoIfLost(connection);
-        void closeRoute.call(connection.client, route).then(look, look);
+        return closeRoute.call(connection.client, route).then(look, look);
     }
 
     /** Lets go of `connection` where it is lost and still this transport's. Another holder can be connecting the client again, so it stays open for the others. */
