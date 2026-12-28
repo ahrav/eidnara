@@ -1,0 +1,8 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":7977,"wait_us":0,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"],"source":"host_records"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":8667,"wait_us":24}
+{"event":"answered","request_id":"call-2","outcome":"content","duration_us":2025,"wait_us":26}
+{"event":"answered","request_id":"call-3","outcome":"complete","duration_us":3065,"wait_us":15}
+{"event":"answered","request_id":"call-4","outcome":"content","duration_us":1795,"wait_us":9}
+{"event":"answered","request_id":"call-5","outcome":"complete","duration_us":3108,"wait_us":15}
+{"event":"answered","request_id":"call-6","outcome":"content","duration_us":1713,"wait_us":9}

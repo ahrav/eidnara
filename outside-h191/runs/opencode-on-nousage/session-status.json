@@ -1,0 +1,351 @@
+{
+  "boundary_present": false,
+  "coverage_ordinal": null,
+  "epochs": {
+    "history_segment_render_epoch": 2,
+    "memory_render_epoch": 2,
+    "profile_epoch": 2,
+    "state_sync_deltas": true,
+    "state_sync_epoch": 1,
+    "tagger_epoch": 3
+  },
+  "fake_compaction": {
+    "compaction_answered": 0,
+    "compaction_seen": 0,
+    "descent_completed": false,
+    "descent_pending": {
+      "build_skew": 0,
+      "no_responses": 0
+    },
+    "dispositions": {
+      "already_bootstrapped": 0,
+      "cycle_detected": 0,
+      "descended": 0,
+      "not_compaction_shape": 0,
+      "observed_flag_missing_shape_present": 0,
+      "unknown_ancestor": 0
+    },
+    "fork_arm": 0,
+    "last_disposition": ""
+  },
+  "history_segment_count": 1,
+  "history_segment_tokens": 9,
+  "history_summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+      "connect_failed": 0,
+      "firings": 1,
+      "invalidated": 0,
+      "published": 1,
+      "superseded_before_activation": 0,
+      "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+      {
+        "clock": "daemon_wall_ms",
+        "eligible_at_ms": 1798459792296,
+        "fired_at_ms": 1798459792296,
+        "firing_seq": 1,
+        "last_no_fire": {
+          "detail": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "reason": "trigger_false"
+        },
+        "outcome": {
+          "kind": "published",
+          "sequence": 1
+        },
+        "output_received_at_ms": 1798459794501,
+        "producer_started_at_ms": 1798459792440,
+        "published_at_ms": 1798459794521,
+        "source": "pressure_path",
+        "trigger_reason": "tail_size",
+        "usage": {
+          "context_limit_tokens": 22500,
+          "execute_threshold_percentage": 25,
+          "input_tokens": 0,
+          "usage_percentage": 0
+        }
+      }
+    ],
+    "run_alive": false
+  },
+  "ok": true,
+  "pass_trace": {
+    "first_divergence": null,
+    "last_completed_at_ms": 1798459792903,
+    "last_divergence": null,
+    "last_received_at_ms": 1798459792876,
+    "last_reject_at_ms": null,
+    "last_reject_error": null,
+    "receive_count": 30,
+    "reject_count": 0,
+    "scheduler_history": [
+      {
+        "action": "HARD",
+        "drain_latch_active": false,
+        "materialize_reason": "first_render",
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459549347,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "HARD",
+        "drain_latch_active": false,
+        "materialize_reason": "epoch_change",
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459549799,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459549881,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459549949,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550305,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550396,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550735,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550824,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550915,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459550988,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459551071,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459551162,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459551267,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459551354,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459551447,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459791647,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459791748,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459791850,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459791924,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792002,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792098,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792187,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792261,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792375,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792466,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792548,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792621,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792705,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792790,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798459792876,
+        "usage_percent": 0,
+        "usage_soft_limit_tokens": 22500
+      }
+    ]
+  },
+  "pending_drop_count": 0,
+  "pending_m1_age_ms": 18963,
+  "pending_m1_delta": true,
+  "row_version": 47,
+  "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my78dlqmsgpq/data/fixture-config/eidnara/eidnara.jsonc; session ses_d43751c6 (last active 20s ago): 1 history_segment, coverage ordinal none, boundary absent, 0 pending drops, 59 tags, pending m1 delta true age_ms=18963, last history_summarizer: published seq 1, publish failures: 0, surface active",
+  "tag_count": 59,
+  "tail_hygiene": {
+    "baseline_generation": 2,
+    "computed_at_ms": 1798459549799,
+    "evaluable": true,
+    "generation_invalidated": false,
+    "severity": 0.01871440195280716,
+    "t": 1229,
+    "u": 23
+  },
+  "tail_identity_re_adopt_count": 0,
+  "usage": {
+    "context_limit_tokens": 22500,
+    "current_total_input_tokens": 0
+  },
+  "wrapup_active": false,
+  "wrapup_rounds": null
+}

@@ -1,0 +1,113 @@
+[
+  {
+    "turn": 5,
+    "find": {
+      "request_id": "call-1",
+      "results": [
+        {
+          "key": "mem_780c2f2adb37f4806dd21f4df6e6ffde",
+          "label": "inferred",
+          "revision": 1,
+          "source": "memory"
+        }
+      ],
+      "sources": [
+        {
+          "freshness": "current",
+          "outcome": "complete",
+          "source": "memory"
+        }
+      ]
+    },
+    "read": {
+      "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "Standing rule 1: Name every temporary file with the prefix zq17. Standing rule 2: Run the linter before every commit. Standing rule 3: Keep every migration reversible."
+      },
+      "outcome": "content",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      },
+      "request_id": "call-2",
+      "revision": 1
+    }
+  },
+  {
+    "turn": 15,
+    "find": {
+      "request_id": "call-3",
+      "results": [
+        {
+          "key": "mem_780c2f2adb37f4806dd21f4df6e6ffde",
+          "label": "inferred",
+          "revision": 1,
+          "source": "memory"
+        }
+      ],
+      "sources": [
+        {
+          "freshness": "current",
+          "outcome": "complete",
+          "source": "memory"
+        }
+      ]
+    },
+    "read": {
+      "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "Standing rule 1: Name every temporary file with the prefix zq17. Standing rule 2: Run the linter before every commit. Standing rule 3: Keep every migration reversible."
+      },
+      "outcome": "content",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      },
+      "request_id": "call-4",
+      "revision": 1
+    }
+  },
+  {
+    "turn": 25,
+    "find": {
+      "request_id": "call-5",
+      "results": [
+        {
+          "key": "mem_780c2f2adb37f4806dd21f4df6e6ffde",
+          "label": "inferred",
+          "revision": 1,
+          "source": "memory"
+        }
+      ],
+      "sources": [
+        {
+          "freshness": "current",
+          "outcome": "complete",
+          "source": "memory"
+        }
+      ]
+    },
+    "read": {
+      "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "Standing rule 1: Name every temporary file with the prefix zq17. Standing rule 2: Run the linter before every commit. Standing rule 3: Keep every migration reversible."
+      },
+      "outcome": "content",
+      "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+      },
+      "request_id": "call-6",
+      "revision": 1
+    }
+  }
+]

@@ -1,0 +1,152 @@
+[
+  {
+    "turn": 1,
+    "ms": 209,
+    "stated": 3000
+  },
+  {
+    "turn": 2,
+    "ms": 47,
+    "stated": 3000
+  },
+  {
+    "turn": 3,
+    "ms": 43,
+    "stated": 3000
+  },
+  {
+    "turn": 4,
+    "ms": 50,
+    "stated": 3000
+  },
+  {
+    "turn": 5,
+    "ms": 39,
+    "stated": 3000
+  },
+  {
+    "turn": 6,
+    "ms": 48,
+    "stated": 3000
+  },
+  {
+    "turn": 7,
+    "ms": 50,
+    "stated": 3000
+  },
+  {
+    "turn": 8,
+    "ms": 56,
+    "stated": 3000
+  },
+  {
+    "turn": 9,
+    "ms": 52,
+    "stated": 3000
+  },
+  {
+    "turn": 10,
+    "ms": 53,
+    "stated": 3000
+  },
+  {
+    "turn": 11,
+    "ms": 54,
+    "stated": 3000
+  },
+  {
+    "turn": 12,
+    "ms": 53,
+    "stated": 3000
+  },
+  {
+    "turn": 13,
+    "ms": 66,
+    "stated": 3000
+  },
+  {
+    "turn": 14,
+    "ms": 65,
+    "stated": 27000
+  },
+  {
+    "turn": 15,
+    "ms": 802,
+    "stated": 500
+  },
+  {
+    "turn": 16,
+    "ms": 47,
+    "stated": 500
+  },
+  {
+    "turn": 17,
+    "ms": 39,
+    "stated": 500
+  },
+  {
+    "turn": 18,
+    "ms": 41,
+    "stated": 500
+  },
+  {
+    "turn": 19,
+    "ms": 41,
+    "stated": 500
+  },
+  {
+    "turn": 20,
+    "ms": 41,
+    "stated": 500
+  },
+  {
+    "turn": 21,
+    "ms": 43,
+    "stated": 500
+  },
+  {
+    "turn": 22,
+    "ms": 43,
+    "stated": 500
+  },
+  {
+    "turn": 23,
+    "ms": 47,
+    "stated": 500
+  },
+  {
+    "turn": 24,
+    "ms": 46,
+    "stated": 500
+  },
+  {
+    "turn": 25,
+    "ms": 42,
+    "stated": 500
+  },
+  {
+    "turn": 26,
+    "ms": 44,
+    "stated": 500
+  },
+  {
+    "turn": 27,
+    "ms": 45,
+    "stated": 500
+  },
+  {
+    "turn": 28,
+    "ms": 44,
+    "stated": 500
+  },
+  {
+    "turn": 29,
+    "ms": 45,
+    "stated": 500
+  },
+  {
+    "turn": 30,
+    "ms": 47,
+    "stated": 500
+  }
+]

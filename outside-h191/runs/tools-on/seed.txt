@@ -1,0 +1,2 @@
+attempt 1 status 1: eidnara-host gateway: seeding outcome unknown (unavailable: store_starting); sending the statement again replays it
+attempt 2 status 0: {"object_id":"mem_780c2f2adb37f4806dd21f4df6e6ffde","revision":1}

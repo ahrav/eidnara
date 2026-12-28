@@ -1,0 +1,35 @@
+[pi-on] 2026-12-28T12:10:16.199Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/h191-d-eoN4EB
+[pi-on] 2026-12-28T12:10:16.961Z session 01a2bc8e-fb4c-77e4-8aef-c91a56a79980 in /data/tsw/tmp/h191.jzgDE8/t/pi-e2e-1798459815249-5m64pf/work
+[pi-on] 2026-12-28T12:10:17.170Z turn 1 209 ms
+[pi-on] 2026-12-28T12:10:17.217Z turn 2 47 ms
+[pi-on] 2026-12-28T12:10:17.260Z turn 3 43 ms
+[pi-on] 2026-12-28T12:10:17.310Z turn 4 50 ms
+[pi-on] 2026-12-28T12:10:17.349Z turn 5 39 ms
+[pi-on] 2026-12-28T12:10:17.397Z turn 6 48 ms
+[pi-on] 2026-12-28T12:10:17.447Z turn 7 50 ms
+[pi-on] 2026-12-28T12:10:17.503Z turn 8 56 ms
+[pi-on] 2026-12-28T12:10:17.556Z turn 9 52 ms
+[pi-on] 2026-12-28T12:10:17.609Z turn 10 53 ms
+[pi-on] 2026-12-28T12:10:17.663Z turn 11 54 ms
+[pi-on] 2026-12-28T12:10:17.716Z turn 12 53 ms
+[pi-on] 2026-12-28T12:10:17.782Z turn 13 66 ms
+[pi-on] 2026-12-28T12:10:17.848Z turn 14 65 ms
+[pi-on] 2026-12-28T12:10:18.650Z turn 15 802 ms
+[pi-on] 2026-12-28T12:10:18.708Z turn 16 47 ms
+[pi-on] 2026-12-28T12:10:18.747Z turn 17 39 ms
+[pi-on] 2026-12-28T12:10:18.789Z turn 18 41 ms
+[pi-on] 2026-12-28T12:10:18.830Z turn 19 41 ms
+[pi-on] 2026-12-28T12:10:18.872Z turn 20 41 ms
+[pi-on] 2026-12-28T12:10:18.915Z turn 21 43 ms
+[pi-on] 2026-12-28T12:10:18.958Z turn 22 43 ms
+[pi-on] 2026-12-28T12:10:19.005Z turn 23 47 ms
+[pi-on] 2026-12-28T12:10:19.051Z turn 24 46 ms
+[pi-on] 2026-12-28T12:10:19.093Z turn 25 42 ms
+[pi-on] 2026-12-28T12:10:19.138Z turn 26 44 ms
+[pi-on] 2026-12-28T12:10:19.183Z turn 27 45 ms
+[pi-on] 2026-12-28T12:10:19.227Z turn 28 44 ms
+[pi-on] 2026-12-28T12:10:19.272Z turn 29 45 ms
+[pi-on] 2026-12-28T12:10:19.319Z turn 30 47 ms
+[pi-on] 2026-12-28T12:14:19.807Z NOT REACHED within 240000 ms: the capture queue drained
+[pi-on] 2026-12-28T12:17:40.058Z done
+exit 0

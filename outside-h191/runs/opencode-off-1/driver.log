@@ -1,0 +1,35 @@
+[opencode-off] 2026-12-28T11:55:10.948Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my78008es3wt/data
+[opencode-off] 2026-12-28T11:55:14.175Z session ses_d437eca87ffesJyf1TxrbNAy8T in /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my78008es3wt/work
+[opencode-off] 2026-12-28T11:55:15.394Z turn 1 1219 ms
+[opencode-off] 2026-12-28T11:55:15.472Z turn 2 78 ms
+[opencode-off] 2026-12-28T11:55:15.528Z turn 3 56 ms
+[opencode-off] 2026-12-28T11:55:15.588Z turn 4 60 ms
+[opencode-off] 2026-12-28T11:55:15.639Z turn 5 51 ms
+[opencode-off] 2026-12-28T11:55:15.701Z turn 6 62 ms
+[opencode-off] 2026-12-28T11:55:15.763Z turn 7 62 ms
+[opencode-off] 2026-12-28T11:55:15.853Z turn 8 90 ms
+[opencode-off] 2026-12-28T11:55:15.935Z turn 9 82 ms
+[opencode-off] 2026-12-28T11:55:16.017Z turn 10 82 ms
+[opencode-off] 2026-12-28T11:55:16.088Z turn 11 71 ms
+[opencode-off] 2026-12-28T11:55:16.158Z turn 12 70 ms
+[opencode-off] 2026-12-28T11:55:16.248Z turn 13 90 ms
+[opencode-off] 2026-12-28T11:55:16.324Z turn 14 75 ms
+[opencode-off] 2026-12-28T11:55:18.714Z turn 15 2390 ms
+[opencode-off] 2026-12-28T11:55:18.788Z turn 16 63 ms
+[opencode-off] 2026-12-28T11:55:18.869Z turn 17 81 ms
+[opencode-off] 2026-12-28T11:55:18.927Z turn 18 58 ms
+[opencode-off] 2026-12-28T11:55:18.986Z turn 19 59 ms
+[opencode-off] 2026-12-28T11:55:19.045Z turn 20 59 ms
+[opencode-off] 2026-12-28T11:55:19.105Z turn 21 59 ms
+[opencode-off] 2026-12-28T11:55:19.165Z turn 22 60 ms
+[opencode-off] 2026-12-28T11:55:19.232Z turn 23 67 ms
+[opencode-off] 2026-12-28T11:55:19.320Z turn 24 88 ms
+[opencode-off] 2026-12-28T11:55:19.397Z turn 25 77 ms
+[opencode-off] 2026-12-28T11:55:19.464Z turn 26 67 ms
+[opencode-off] 2026-12-28T11:55:19.530Z turn 27 66 ms
+[opencode-off] 2026-12-28T11:55:19.595Z turn 28 65 ms
+[opencode-off] 2026-12-28T11:55:19.661Z turn 29 66 ms
+[opencode-off] 2026-12-28T11:55:19.733Z turn 30 72 ms
+[opencode-off] 2026-12-28T11:55:39.764Z second session ses_d437e668dffewrAtdhLUp0Qzpz
+[opencode-off] 2026-12-28T11:55:45.283Z done
+exit 0

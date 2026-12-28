@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":8304,"wait_us":0,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"],"source":"host_records"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":1301,"wait_us":25}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":664,"wait_us":15}
+{"event":"answered","request_id":"call-3","outcome":"complete","duration_us":637,"wait_us":14}

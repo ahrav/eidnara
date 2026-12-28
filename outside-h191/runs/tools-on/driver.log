@@ -1,0 +1,5 @@
+[tools-on] 2026-12-28T12:11:15.229Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/h191-g-AUKGve
+[tools-on] 2026-12-28T12:11:16.338Z seeded: attempt 2 status 0: {"object_id":"mem_780c2f2adb37f4806dd21f4df6e6ffde","revision":1}
+[tools-on] 2026-12-28T12:11:16.355Z tools: memory_find, memory_read
+[tools-on] 2026-12-28T12:11:36.730Z done
+exit 0

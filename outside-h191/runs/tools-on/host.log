@@ -1,0 +1,5 @@
+{"catalog":["context","local_embeddings","model_execution"],"debug_assertions":true,"model_workers":8,"status":"ready"}
+2026-12-28T12:11:15Z daemon: the user's configuration file /data/tsw/tmp/h191.jzgDE8/t/h191-g-AUKGve/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-28T12:11:15Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-28T12:11:15Z daemon: the user's configuration file /data/tsw/tmp/h191.jzgDE8/t/h191-g-AUKGve/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-28T12:11:15Z daemon: memory_reviewer activation gate closed: no activation record

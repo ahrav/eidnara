@@ -1,0 +1,34 @@
+[pi-on] 2026-12-28T12:29:50.604Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/h191-d-vQsRSW
+[pi-on] 2026-12-28T12:29:51.360Z session 01a2bca0-e6cd-72b8-8af7-aabfe62277b8 in /data/tsw/tmp/h191.jzgDE8/t/pi-e2e-1798460989658-se5aus/work
+[pi-on] 2026-12-28T12:29:51.573Z turn 1 212 ms
+[pi-on] 2026-12-28T12:29:52.125Z turn 2 52 ms
+[pi-on] 2026-12-28T12:29:52.676Z turn 3 50 ms
+[pi-on] 2026-12-28T12:29:53.232Z turn 4 56 ms
+[pi-on] 2026-12-28T12:29:53.778Z turn 5 46 ms
+[pi-on] 2026-12-28T12:29:54.334Z turn 6 55 ms
+[pi-on] 2026-12-28T12:29:54.897Z turn 7 62 ms
+[pi-on] 2026-12-28T12:29:55.455Z turn 8 56 ms
+[pi-on] 2026-12-28T12:29:56.017Z turn 9 62 ms
+[pi-on] 2026-12-28T12:29:56.579Z turn 10 61 ms
+[pi-on] 2026-12-28T12:29:57.138Z turn 11 59 ms
+[pi-on] 2026-12-28T12:29:57.698Z turn 12 59 ms
+[pi-on] 2026-12-28T12:29:58.262Z turn 13 63 ms
+[pi-on] 2026-12-28T12:29:58.826Z turn 14 63 ms
+[pi-on] 2026-12-28T12:30:00.128Z turn 15 801 ms
+[pi-on] 2026-12-28T12:30:00.696Z turn 16 54 ms
+[pi-on] 2026-12-28T12:30:01.244Z turn 17 47 ms
+[pi-on] 2026-12-28T12:30:01.793Z turn 18 48 ms
+[pi-on] 2026-12-28T12:30:02.342Z turn 19 48 ms
+[pi-on] 2026-12-28T12:30:02.897Z turn 20 54 ms
+[pi-on] 2026-12-28T12:30:03.448Z turn 21 50 ms
+[pi-on] 2026-12-28T12:30:03.998Z turn 22 50 ms
+[pi-on] 2026-12-28T12:30:04.548Z turn 23 50 ms
+[pi-on] 2026-12-28T12:30:05.098Z turn 24 49 ms
+[pi-on] 2026-12-28T12:30:05.649Z turn 25 50 ms
+[pi-on] 2026-12-28T12:30:06.201Z turn 26 51 ms
+[pi-on] 2026-12-28T12:30:06.752Z turn 27 51 ms
+[pi-on] 2026-12-28T12:30:07.305Z turn 28 52 ms
+[pi-on] 2026-12-28T12:30:07.867Z turn 29 62 ms
+[pi-on] 2026-12-28T12:30:08.420Z turn 30 52 ms
+[pi-on] 2026-12-28T12:30:29.354Z done
+exit 0

@@ -1,0 +1,9 @@
+{
+  "started": 0,
+  "completed": 0,
+  "blocked": 0,
+  "released": 0,
+  "failed": 0,
+  "cancelled": 0,
+  "cassetteRefused": 0
+}

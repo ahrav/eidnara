@@ -1,0 +1,35 @@
+[opencode-off] 2026-12-28T12:37:42.526Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my79ip1squaj/data
+[opencode-off] 2026-12-28T12:37:45.753Z session ses_d4357db6dffetZcNLG5hlbZPPa in /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my79ip1squaj/work
+[opencode-off] 2026-12-28T12:37:47.015Z turn 1 1262 ms
+[opencode-off] 2026-12-28T12:37:49.088Z turn 2 72 ms
+[opencode-off] 2026-12-28T12:37:51.150Z turn 3 61 ms
+[opencode-off] 2026-12-28T12:37:53.213Z turn 4 62 ms
+[opencode-off] 2026-12-28T12:37:55.271Z turn 5 57 ms
+[opencode-off] 2026-12-28T12:37:57.340Z turn 6 67 ms
+[opencode-off] 2026-12-28T12:37:59.413Z turn 7 72 ms
+[opencode-off] 2026-12-28T12:38:01.487Z turn 8 72 ms
+[opencode-off] 2026-12-28T12:38:03.589Z turn 9 101 ms
+[opencode-off] 2026-12-28T12:38:05.665Z turn 10 75 ms
+[opencode-off] 2026-12-28T12:38:07.751Z turn 11 85 ms
+[opencode-off] 2026-12-28T12:38:09.823Z turn 12 72 ms
+[opencode-off] 2026-12-28T12:38:11.916Z turn 13 93 ms
+[opencode-off] 2026-12-28T12:38:13.988Z turn 14 71 ms
+[opencode-off] 2026-12-28T12:38:16.063Z turn 15 74 ms
+[opencode-off] 2026-12-28T12:38:18.142Z turn 16 66 ms
+[opencode-off] 2026-12-28T12:38:20.217Z turn 17 74 ms
+[opencode-off] 2026-12-28T12:38:22.298Z turn 18 80 ms
+[opencode-off] 2026-12-28T12:38:24.365Z turn 19 66 ms
+[opencode-off] 2026-12-28T12:38:26.436Z turn 20 70 ms
+[opencode-off] 2026-12-28T12:38:28.495Z turn 21 58 ms
+[opencode-off] 2026-12-28T12:38:30.559Z turn 22 63 ms
+[opencode-off] 2026-12-28T12:38:32.617Z turn 23 58 ms
+[opencode-off] 2026-12-28T12:38:34.685Z turn 24 68 ms
+[opencode-off] 2026-12-28T12:38:36.758Z turn 25 72 ms
+[opencode-off] 2026-12-28T12:38:38.819Z turn 26 61 ms
+[opencode-off] 2026-12-28T12:38:40.881Z turn 27 62 ms
+[opencode-off] 2026-12-28T12:38:42.943Z turn 28 62 ms
+[opencode-off] 2026-12-28T12:38:45.016Z turn 29 72 ms
+[opencode-off] 2026-12-28T12:38:47.103Z turn 30 86 ms
+[opencode-off] 2026-12-28T12:39:09.134Z second session ses_d435695b3ffeJKivP3iGy9GsHX
+[opencode-off] 2026-12-28T12:39:14.639Z done
+exit 0

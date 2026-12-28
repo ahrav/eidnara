@@ -1,0 +1,7 @@
+| case | the caller | lines at the meter | the meter (outcome, stated tokens) | records of the gateway | the gateway's record | est $ of the report |
+| --- | --- | --- | --- | --- | --- | --- |
+| A whole answer | got 200, 722 bytes | 1 | answered in=3547 out=7 | 1 | status=200 in=3547 out=7 retries=0 | 0.014328 |
+| B answer without usage | got 200, 657 bytes | 1 | answered in=3551 out=7 | 1 | status=200 in=0 out=0 retries=0 | 0.000000 |
+| C caller gone mid-stream | gave up: AbortError: The operation was aborted. | 1 | answered_after_stall in=3552 out=7 | 1 | status=200 in=3552 out=7 retries=0 | 0.014348 |
+| D throttled twice, then answered | got 200, 722 bytes | 3 | scripted_failure in=0 out=0 ; scripted_failure in=0 out=0 ; answered in=3556 out=7 | 1 | status=200 in=3556 out=7 retries=2 | 0.014364 |
+| E plain converse without usage | got 200, 142 bytes | 1 | answered in=3555 out=7 | 1 | status=200 in=0 out=0 retries=0 | 0.000000 |
