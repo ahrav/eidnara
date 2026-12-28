@@ -5314,8 +5314,9 @@ mod tests {
             assert_eq!(given_up(), count, "{code}");
         }
         queue("expiring");
+        // A queue that nobody asked, a moment past its 30 days.
         let expired = store.with_fenced_conn_for_test(|tx| {
-            expire_unprepared_captures(tx, ("/project", "pi"), -1, NOW)
+            expire_unprepared_captures(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
         });
         assert_eq!(expired.unwrap().len(), 1);
         assert_eq!(given_up(), count + 1);

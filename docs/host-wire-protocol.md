@@ -915,7 +915,7 @@ than five minutes. The first five fields name one state each, and their sum is
 the count of pending sources: a source is counted under the first of `leased`,
 `prepared`, `paused`, `retrying` and `waiting` that holds of it. `given_up`
 counts abandoned sources that the store still holds, so it stands across a start
-of the daemon and falls when an enqueue deletes one, more than 30 days after its
+of the daemon and falls when a prune deletes one, more than 30 days after its
 abandonment, or when one is deleted with its session. `stored`, `ended` and
 `refused` start at zero when the daemon opens its store.
 
