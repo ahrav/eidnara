@@ -345,6 +345,10 @@ impl KernelOpenCoordinator {
     /// that is not open inside [`IDENTITY_STORE_WAIT`] leaves the route with the root's own project.
     pub(crate) fn project_binding(&self, root: &Path) -> ProjectBinding {
         let by_path = ProjectBinding::new(root);
+        // A coordinator that was never told to open a store has no table, and nothing to wait for.
+        let Some(kernel_root) = self.root.get() else {
+            return by_path;
+        };
         let waits_until = Instant::now() + IDENTITY_STORE_WAIT;
         let store = loop {
             match self.kernel_store() {
@@ -354,9 +358,6 @@ impl KernelOpenCoordinator {
                 }
                 Err(_) => return by_path,
             }
-        };
-        let Some(kernel_root) = self.root.get() else {
-            return by_path;
         };
         let digest = project_identity::ProjectIdentities::beside(kernel_root).digest_of(
             by_path.root(),
