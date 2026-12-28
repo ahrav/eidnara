@@ -1,4 +1,4 @@
-//! The host's cancelled terminal joins an admitted short unit, but not a session deletion.
+//! The host's cancelled terminal joins an admitted short unit, but neither a capture nor a session deletion.
 
 use super::*;
 use crate::kernel_route_fixtures::{
@@ -179,25 +179,14 @@ fn pending(host: &DaemonHost) -> usize {
         .len()
 }
 
+/// A harness that ends cancels what it has just handed in, by a `Cancel` or with its route. No other
+/// one hands that in, so the message is stored once the wait for the gate or the store is over.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn cancelled_capture_leaves_both_gate_and_connection_waits_without_a_source() {
-    for connection_locked in [false, true] {
+async fn a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait() {
+    for (is_route_closed, connection_locked) in
+        [(false, false), (false, true), (true, false), (true, true)]
+    {
         let mut host = capture_host().await;
-        let body = capture_body(&host);
-        // The holder owns one additional reference. The request must own none at its terminal.
-        let idle = Arc::strong_count(&host.store) + 1;
-        let mut response = None;
-        // The look at the user's file asks the store as well, and no stop ends that. So the
-        // connection is held only behind it, where the message is to be written.
-        let before_enqueue = if connection_locked {
-            let (mut reached, pause) = BlockingGate::new();
-            *host.core.capture_request_before_enqueue.lock().unwrap() = Some(pause);
-            response = Some(send(&host, &body).await);
-            reached.wait_entered().await;
-            Some(reached)
-        } else {
-            None
-        };
         let (mut held, hold) = BlockingGate::new();
         let holder = std::thread::spawn({
             let gate = Arc::clone(&host.core.capture_commit_gate);
@@ -217,35 +206,24 @@ async fn cancelled_capture_leaves_both_gate_and_connection_waits_without_a_sourc
             }
         });
         held.wait_entered().await;
-        let wait_polls = || {
-            if connection_locked {
-                host.store.fenced_write_wait_polls_for_test()
-            } else {
-                host.core
-                    .capture_request_wait_polls
-                    .load(std::sync::atomic::Ordering::SeqCst)
-            }
-        };
-        let attempts = wait_polls();
-        drop(before_enqueue);
-        let response = match response {
-            Some(response) => response,
-            None => send(&host, &body).await,
-        };
-        wait_until(|| wait_polls() > attempts).await;
-        cancel_on_wire(&mut host, response).await;
-        assert_eq!(
-            Arc::strong_count(&host.store),
-            idle,
-            "no capture worker remains"
-        );
+        // The work of the request holds a reference to the gate from ahead of its start to its end.
+        let idle = Arc::strong_count(&host.core.capture_commit_gate);
+        let body = capture_body(&host);
+        let response = send(&host, &body).await;
+        let (cancel, _) = watchdog(&mut host.request_seen).await.unwrap();
+        wait_until(|| Arc::strong_count(&host.core.capture_commit_gate) > idle).await;
+        if is_route_closed {
+            watchdog(host.client.close_route(host.route)).await.unwrap();
+        } else {
+            cancel_on_wire(&mut host, response).await;
+        }
+        watchdog(cancel.cancelled()).await;
+        if !connection_locked {
+            assert_eq!(pending(&host), 0, "the message still waits");
+        }
         drop(held);
         holder.join().unwrap();
-        assert_eq!(pending(&host), 0);
-
-        let accepted = call(&host, &body).await;
-        assert_eq!(accepted["state"], "accepted", "{accepted}");
-        assert_eq!(pending(&host), 1);
+        wait_until(|| pending(&host) == 1).await;
         host.stop().await;
     }
 }
