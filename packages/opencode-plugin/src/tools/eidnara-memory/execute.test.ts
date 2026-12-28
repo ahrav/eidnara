@@ -23,6 +23,7 @@ const ANTI_MEMORY = {
 
 interface Commit {
     intent: { operation_key: string };
+    operations: { spec: object }[];
 }
 
 interface CommitReply {
@@ -110,7 +111,7 @@ describe("the ids of a write", () => {
             const { transport, call } = vectorTool(kernel, root);
             const reply = JSON.parse(await call("create", args)) as CommitReply;
             expect(reply.outcome).toBe("applied");
-            const commit = transport.calls[0]?.body as { operations: { spec: object }[] };
+            const commit = transport.calls[0]?.body as Commit;
             expect(commit.operations[0]?.spec).toMatchObject(ids);
         }
         expect(kernel.liveRows()).toHaveLength(2);
@@ -124,14 +125,13 @@ describe("the ids of a write", () => {
             },
         }) as EidnaraMemoryWriteIdentity;
         const [first] = vector.projects;
-        const { client } = harness(undefined, first?.root, vector.session);
+        const { client, transport } = harness(undefined, first?.root, vector.session);
         const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
-        const text = await executeEidnaraMemory({
-            ...input,
-            action: "create",
-            disputeAdmitted: false,
-        });
-        expect(JSON.parse(text)).toMatchObject({ objectId: first?.object_id });
+        await executeEidnaraMemory({ ...input, action: "create", disputeAdmitted: false });
+        const { root: _, ...ids } = first ?? { root: "" };
+        const sent = transport.calls[0]?.body as Commit;
+        expect(sent.intent.operation_key).toBe(CALL_KEY);
+        expect(sent.operations[0]?.spec).toMatchObject(ids);
         // A path may hold the separator of the digest's fields.
         const { call } = vectorTool(kernel, "/srv/a\u001fb");
         expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
