@@ -335,6 +335,65 @@ mod tests {
         assert_eq!(queue.waiting(), None);
     }
 
+    /// A read that the store refuses is logged in one line, which says which way no sample was left and holds no word of
+    /// the database. The table of the queue is away here, and SQLite names it in the error that the store hands back,
+    /// which is this test's control. A sampler that logged nothing, or the error as the store words it, fails here. The
+    /// daemon's log is the standard error of its process, so the line is read from a child of this test binary.
+    #[tokio::test]
+    async fn a_refused_read_is_logged_in_one_line_without_a_word_of_the_database() {
+        const CHILD: &str = "EIDNARA_TEST_CAPTURE_QUEUE_LOG_CHILD";
+        const END: &str = "the capture queue log test ends";
+        if std::env::var_os(CHILD).is_some() {
+            let queue = Fixture::new();
+            queue.sql("ALTER TABLE memory_capture_jobs RENAME TO away");
+            let refused = queue.store.memory_capture_overview(0, &Default::default());
+            let refusal = refused.unwrap_err().to_string();
+            assert!(refusal.contains("memory_capture_jobs"), "{refusal}");
+            assert!(!queue.sampler().sample(&queue.store).await);
+            // The writer's queue keeps order, so the sampler's line stands ahead of this one. The process stays until the
+            // parent has read it: an exit drops what is still queued.
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name = stringify!(a_refused_read_is_logged_in_one_line_without_a_word_of_the_database);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.ends_with(&format!("{END}\n")) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{logged}"
+        );
+        let of_the_queue: Vec<&str> = logged
+            .lines()
+            .filter(|line| line.contains("capture queue") && !line.ends_with(END))
+            .collect();
+        let line =
+            "daemon: a read of the memory capture queue left no sample: the store refused it";
+        assert!(
+            matches!(of_the_queue[..], [one] if one.ends_with(line)),
+            "{logged}"
+        );
+        assert!(!logged.contains("memory_capture_jobs"), "{logged}");
+    }
+
     /// Each field has a value of its own, so one in the place of another shows, and a clock ahead of 1970 reads 0.
     #[test]
     fn the_block_names_each_count_of_the_overview() {
