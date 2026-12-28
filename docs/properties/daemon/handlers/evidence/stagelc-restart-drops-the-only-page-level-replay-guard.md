@@ -148,10 +148,12 @@ shown inside one process, and no test takes the series across a restart.
    `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
    checks.
    `crates/daemon/src/lib.rs#a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice`
-   checks a retry that crosses the end of the first call: it holds the
-   retry on a hook until that call has ended, and counts the passes by the pass
-   trace. The hook stands ahead of the one guard, so the test does not reject a
-   look-up and a staging that are split again behind it.
+   checks a retry that is held between its look-up and its staging while the
+   first call applies: the retry has the coordinator's mutex there and is refused
+   `in_progress`, a retry behind the first call's end is answered that call's
+   bytes, and the pass trace counts one pass. With the look-up and the staging
+   under two guards and the hook between them or ahead of both, the test fails.
+   It does not reject two guards that keep the hook under either of them.
 5. Wait until the History Summarizer has published a segment, since a second pass
    over an unchanged session commits nothing. Drive `H1.shutdown()`. Build H2 over
    the same store. Re-send the whole series.

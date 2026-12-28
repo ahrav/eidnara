@@ -1538,8 +1538,9 @@ Reachability: default-production - the guard read at `lib.rs:9446-9460` and the
 store at `:9558-9568` are both on the unconditional paged-transform path.
 Status: active
 Exercised: partial - a final page sent again inside one process, while the first
-call applies, across its end and behind it; no test sends a committed series again
-where no response is retained, across a restart or inside one process.
+call applies, also held between its look-up and its staging, and behind its end;
+no test sends a committed series again where no response is retained, across a
+restart or inside one process.
 Guarantee: a final transform page that was applied once produces at most one
 durable cache-state effect, however many times it is redriven, including across
 a restart.
@@ -1586,10 +1587,12 @@ verified that
 `completed` is stored only for `PreparedOutcome::Response` (`:9537-9540`), so an
 errored or streamed final page leaves no guard even without a restart.
 Existing check: `crates/daemon/src/lib.rs#a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice`
-holds a retry until the first call has ended, for a series of one page and of
-two, and asserts one pass and the first call's bytes, and a refusal on another
-route. It does not reject a look-up and a staging that stand under two guards
-again behind its hook. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
+holds a retry between its look-up and its staging while the first call applies,
+for a series of one page and of two, and asserts one pass, `in_progress` for the
+held retry, and behind the first call's end the first call's bytes, and a refusal
+on another route. It rejects a look-up and a staging under two guards where its
+hook stands between them or ahead of both, and does not reject two guards that
+keep the hook under either of them. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
 sends the final page again behind the first call, and
 `crates/daemon/src/transform_unit/tests.rs#aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finishes`
 while it applies. None found for a committed series whose response is not
