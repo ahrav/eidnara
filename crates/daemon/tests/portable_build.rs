@@ -16,6 +16,9 @@
 
 #[path = "support/cargo_build.rs"]
 mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/data_files.rs"]
+mod data_files;
 #[path = "support/data_root.rs"]
 mod data_root;
 #[allow(dead_code)]

@@ -24,6 +24,7 @@ import {
     summarizeCompactionTiming,
 } from "@eidnara/opencode/shared/compaction-timing";
 import type { BindIdentity, HostClient } from "@eidnara/opencode/shared/host-client";
+import { MODEL_EXECUTION_PROVIDERS } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     connectionFilePath,
     managedSubtreePath,
@@ -1183,7 +1184,7 @@ export interface HermeticHostOptions {
     harnessRuntime?: string;
     /** `productionSearchManifest` names a built payload's `payload-manifest.json`, so `eidnara_search` ranks through the production query route over that payload's embedding lane. */
     productionSearchManifest?: string;
-    /** `credentialSource` is the envelope the status client derives its route's credential fingerprints from, as a harness plugin does. */
+    /** `credentialSource` is the envelope the status client derives its route's credential fingerprints from, as a harness plugin does. Its routes state then that no provider is called elsewhere, since the daemon calls a model only for a route that does. */
     credentialSource?: Record<string, string>;
 }
 
@@ -1196,6 +1197,11 @@ export interface LiveSourceDescriptor {
 }
 
 type OptionalHostOptions = "harnessRuntime" | "credentialSource" | "productionSearchManifest";
+
+/** What a route states of a harness that calls each provider at its own address. */
+const NOT_MOVED = Object.fromEntries(
+    MODEL_EXECUTION_PROVIDERS.map((provider) => [provider, "not_moved" as const]),
+);
 
 /** The direct-host fixture starts no provider or module subprocess. */
 export class HermeticHostStack {
@@ -1403,6 +1409,7 @@ export class HermeticHostStack {
             route = await client.routeOpen(
                 { kind: "tool_provider", module_id: "context" },
                 identity,
+                this.credentialSource ? { addresses: NOT_MOVED } : {},
             );
             const response = await client.request(route, body, { timeoutMs });
             return record(response) ?? {};

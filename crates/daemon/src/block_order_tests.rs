@@ -374,6 +374,7 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "{calls:?}"
     );
     assert_eq!(*producer.harnesses.lock().unwrap(), ["pi"]);
+    producer.assert_stated_as("pi");
     assert_eq!(
         *producer.purges.lock().unwrap(),
         [calls[0].session_id.clone()],
@@ -1271,6 +1272,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
     let beyond_the_wait = Duration::from_secs(91);
     for (case, class, sent, is_asked_again) in [
         ("the credential is refused", "model_failed", 1, true),
+        ("the harness cannot run", "model_failed", 1, true),
         ("the route is not open", "timed_out", 0, true),
         (
             "the look at the file outlasts the wait",
@@ -1294,6 +1296,7 @@ async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
             "the credential is refused" => {
                 answers(host_terminal_for_test("credential_unavailable"));
             }
+            "the harness cannot run" => answers(host_terminal_for_test("harness_unavailable")),
             "the route is not open" => producer.block_route.store(true, Ordering::SeqCst),
             "the look at the file outlasts the wait" => {
                 look_ms.store(beyond_the_wait.as_millis() as u64, Ordering::SeqCst);
@@ -2708,6 +2711,16 @@ fn refuse_run(state: &ProducerState) {
     );
 }
 
+/// The same of an OpenCode run that the provider's content filter ended.
+fn filter_run(state: &ProducerState) {
+    let filtered = host_runtime::model_execution::backend::OPENCODE_CONTENT_FILTER_MESSAGE;
+    run_failure(
+        state,
+        &format!("{filtered} before it exited with status 1"),
+        Some((ErrorClass::Permanent, ErrorScope::Model)),
+    );
+}
+
 /// Scripts a model run that started and ended with a failure, under the
 /// host's `detail` and its class and scope when it gave them.
 fn run_failure(state: &ProducerState, detail: &str, class: Option<(ErrorClass, ErrorScope)>) {
@@ -2745,8 +2758,8 @@ async fn a_refused_batch_is_asked_again_in_halves_down_to_the_refused_statement(
     refuse_run(&producer);
     script(&producer, "1 standing\n2 episode\n3 standing\n4 standing\n");
     script(&producer, "1 standing\n2 standing\n");
-    refuse_run(&producer);
-    refuse_run(&producer);
+    filter_run(&producer);
+    filter_run(&producer);
     script(&producer, "1 episode\n");
     drained_next(&handler).await;
     settle(&handler).await;

@@ -7942,6 +7942,10 @@ fn new_terse_text_compression_units(
         } else {
             compressed.as_str()
         };
+        // The store refuses a longer one, and with it the pass.
+        if !crate::m0_compose::has_room_in_the_store(payload) {
+            continue;
+        }
         units.push(terse_text_compression_unit(
             &block_id,
             target_depth,
@@ -8591,7 +8595,8 @@ fn sel_item_from_flat<'a>(
 }
 
 /// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
-/// number, and an edit does not reach them, so a block with another text is counted anew.
+/// number, and an edit does not reach them, so a block with another text is counted anew. So is one whose row has no text,
+/// since the store had no room for it.
 fn tag_tokens_by_block<'a>(
     projection: &FlatProjection,
     tag_rows: &'a [Arc<TagRow>],
@@ -9327,7 +9332,13 @@ fn newest_active_tag_block_ids(
             let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
-            row.kind == kind.as_store_kind() && row.source_bytes == source.as_bytes()
+            // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
+            let is_of_this_text = if row.source_bytes.is_empty() && row.token_count > 0 {
+                crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
+            } else {
+                row.source_bytes == source.as_bytes()
+            };
+            row.kind == kind.as_store_kind() && is_of_this_text
         })
         .collect::<Vec<_>>();
     active.sort_by(|left, right| {
@@ -12349,7 +12360,10 @@ fn new_frozen_strip_units(
                     }
                     let target = format!("{}#{block_index}", message.mid);
                     let unit = strip_unit("system_injected_block", &target, &cleaned);
-                    if !existing_keys.contains(unit.key.as_str()) {
+                    // The store refuses a longer one, and with it the pass, so the block goes out as it was sent.
+                    if !existing_keys.contains(unit.key.as_str())
+                        && crate::m0_compose::has_room_in_the_store(&cleaned)
+                    {
                         units.insert(unit.key.clone(), unit);
                     }
                 }
@@ -28095,6 +28109,117 @@ pub(crate) mod tests {
 
         let replay = run(&s, &request, &spine());
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
+    }
+
+    /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
+    #[test]
+    fn a_text_past_the_bound_of_the_store_refuses_no_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let mut messages = vec![
+            item("m1", 1, &long),
+            assistant_form("m2", 2, &["read"]),
+            item("m3", 3, "go on"),
+        ];
+        let request = |messages: &[IngressMessage]| {
+            active_opencode_req("long-text", "cfg0", messages.to_vec())
+        };
+        let first = run(&s, &request(&messages), &spine());
+        messages.push(assistant_form("m4", 4, &["done"]));
+        messages.push(item("m5", 5, "and now"));
+        let request = request(&messages);
+        let later = run(&s, &request, &spine());
+        assert!(first.committed && later.committed);
+        for response in [&first, &later] {
+            let sent = tail_bytes(response, "m1");
+            assert!(sent == format!("§1§ {long}"), "{:.40}", sent);
+        }
+
+        let rows = s.load_tags_for_session("long-text").unwrap();
+        assert_eq!((rows[0].block_id.as_str(), rows[0].tag_number), ("m1#0", 1));
+        assert!(rows[0].source_bytes.is_empty());
+        let rows = rows.into_iter().map(Arc::new).collect::<Vec<_>>();
+        let loaded = s.load("long-text").unwrap();
+        let projection = project_messages(&request.messages).unwrap();
+        let newest =
+            newest_active_tag_block_ids(&loaded.core, &loaded.meta, &projection, &rows, None, 20);
+        assert!(newest.contains("m1#0"), "{newest:?}");
+    }
+
+    /// The row of a text that the store had no room for says how large that was. A block that was edited since, or one that
+    /// was empty when it got its number, takes no place among the newest by such a row, nor does a block of another kind.
+    #[test]
+    fn a_row_without_its_text_speaks_for_a_block_of_its_size_alone() {
+        let text = "a text of some words";
+        let messages = vec![
+            item("same", 1, text),
+            item("edited", 2, "another text, and a longer one than it was"),
+            item("filled", 3, text),
+            item("other", 4, text),
+        ];
+        let projection = project_messages(&req("rows", "cfg0", messages).messages).unwrap();
+        let size = tokenizer::estimate_tokens(text) as i64;
+        let rows = [
+            ("same#0", "message", size),
+            ("edited#0", "message", size),
+            ("filled#0", "message", 0),
+            ("other#0", "tool_result", size),
+        ]
+        .map(|(block_id, kind, token_count)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: kind.to_string(),
+                token_count,
+                created_at_ms: 0,
+                source_bytes: Vec::new(),
+            })
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let newest = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 20);
+        assert_eq!(newest, HashSet::from(["same#0".to_string()]));
+    }
+
+    /// What a pass makes of a message is stored in the message's place. Where the store has no room for it, as it is or with
+    /// its mask, it is not made: the message goes out as it was sent, and the pass is served.
+    #[test]
+    fn nothing_is_made_of_a_text_that_the_store_has_no_room_for() {
+        let long = "word ".repeat(550 * 1024 / 5);
+        let mut grows = format!("password=hunter-two {long}");
+        grows.truncate(memory_store::MAX_DURABLE_TEXT_BYTES);
+        let short = "word ".repeat(100);
+        for (name, text, has_room) in [
+            ("long", &long, false),
+            ("grows", &grows, false),
+            ("short", &short, true),
+        ] {
+            let text = text.trim_end();
+            let reminder = format!("{text}\n\n<system-reminder>x</system-reminder>");
+            for (kind, sent, is_shortened) in [
+                ("strip:system_injected_block", reminder.as_str(), false),
+                ("cav", text, true),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                store
+                    .replace_history_segments("room", &[comp(1, 1, 1, "anchor", "covered")])
+                    .unwrap();
+                let messages = vec![item("anchor", 1, "covered"), item("m2", 2, sent)];
+                let mut request = req("room", "cfg", messages);
+                request.terse_text_compression_enabled = is_shortened;
+                request.terse_text_compression_min_chars = 100;
+                request.protected_tags = 0;
+                run(&store, &request, &spine());
+                store.arm_soft_refresh("room").unwrap();
+                let bust = run(&store, &request, &spine());
+                let units = store.load("room").unwrap().core.frozen_units;
+                let is_made = units.iter().any(|unit| unit.key == format!("{kind}:m2#0"));
+                assert_eq!(is_made, has_room, "{name}, {kind}");
+                let served = tail_bytes(&bust, "m2");
+                assert!(has_room || served == sent, "{name}, {kind}: {served:.40}");
+            }
+        }
     }
 
     #[test]
