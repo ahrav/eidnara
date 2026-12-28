@@ -2,7 +2,11 @@
 
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's
 daemon keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds
-`reach`, by which a host gives one binding the memory of further workspaces. What this document says with no version,
+`reach`, by which a host gives one binding the memory of further workspaces. Version 2 also says of each memory that a
+Find or a Read answers who can find and read it and, where the store names them, in whose name it was written and the
+one principal it applies to, and keeps a record that is one principal's own from every binding of another principal
+and from every version 1 binding.
+What this document says with no version,
 or of version 1, holds for version 2 too, unless a sentence on version 2 says otherwise. It is normative. A client and
 a provider that keep every rule here work together, and the crate `portable-contract` holds the same messages as Rust
 types.
@@ -183,7 +187,9 @@ host that will send it lists it in Bind's `operations`.
   whatever their workspace ids. A
   binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
   holds no whole version of it, reaches no memory, as this section gives below.
-- `principal` names who the binding acts for; it is returned in the binding's scope.
+- `principal` names who the binding acts for; it is returned in the binding's scope. A host that lists version 2 puts
+  no NUL (U+0000) in it: a build may answer such a Bind `malformed_request`, as the section on what the default
+  branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
@@ -318,8 +324,10 @@ makes two exceptions. No capability lists an alias: the binding serves a mapped 
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach`: a build that binds version 2 serves it to a binding whose `operations` lists it.
 
-The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's provenance,
-under Find and Read, is a word. The two share a name and nothing else.
+The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
+provenance, under Read, is a word. The two share a name and nothing else.
+
+Under version 2 a Find result that carries `provenance` carries that scope word in it too.
 
 A refused answer:
 
@@ -515,6 +523,9 @@ Each result is an object:
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
 | `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
 | `provenance` | object | the members `scope`, `author` and `applies_to` of Read's `provenance`, by the rules given there, and none of its others | under version 2 alone |
+
+A result of `host_records` carries no `provenance`, also under version 2, since the provider keeps nothing of a
+candidate and states nothing of it.
 
 Each source report is an object:
 
@@ -801,7 +812,9 @@ Read gives:
 - **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
   Read of its key answers `missing`, before and after any restart.
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
-  the stored summary and rationale of every revision of the record and retires the record. An erased record takes
+  the stored summary and rationale of every revision of the record and retires the record. It removes the stored
+  `author` and `applies_to` of every revision with them.
+  An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
   serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
@@ -933,7 +946,12 @@ Requests are closed and answers are open.
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
   `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
-  discards it. A refusal word of Bind's other than `malformed_request` on a Find or Read answer is an
+  discards it. Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
+  no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
+  provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
+  record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of the
+  three.
+  A refusal word of Bind's other than `malformed_request` on a Find or Read answer is an
   unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
@@ -1379,6 +1397,15 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
   several of them can count up to the bound in each.
+- A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
+  `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
+  version 1 alone in its `versions` is bound as before.
+- In a store that this build alone wrote, a page of a version 2 Find that searches both a workspace's shared records
+  and records kept for the binding's principal can pass over entries of the whole store, in place of the release 1
+  rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
+  can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
+  roughly how many entries the store holds and that others were written, and neither whose they are nor what they
+  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
@@ -1468,7 +1495,11 @@ says so.
 - On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
-  summary and rationale in every revision and retires the record. `done` means that this call's checkpoint was not
+  summary and rationale in every revision and retires the record. It removes the stored `author` and `applies_to` of
+  every revision with them. `eidnara-host workspace erase-record` does not reach a note that a principal wrote for
+  itself: the command's route names no principal, so it answers that no memory has that key, while the text stands and
+  its principal reads it.
+  `done` means that this call's checkpoint was not
   held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
@@ -1548,10 +1579,15 @@ the line.
   lineage at most 6 × 4,096 = 24,576 each. The field names, the words, the revision of at most 16 digits, the
   punctuation and the newline take under 512. The sum is under 9,487,616 bytes. That is the contract's figure, for a
   record with each field at its bound. A writer of release 1 commits a record in one request of at most 1 MiB, so the
-  largest answer of the build, for a record stored as it was written, is about a ninth of it.
+  largest answer of the build, for a record stored as it was written, is about a ninth of it. Under version 2 the
+  `author` and the `applies_to` take at most 2 × 6 × 256 = 3,072 bytes more, and their member names stay within the
+  512, so the answer is under 9,490,688 bytes.
 - **Find's answer**: each of at most 32 results holds a source name of at most 64 unescaped bytes, a key of at
   most 6 × 512 = 3,072 bytes, a revision and a label, under 3,300 bytes; each of at most 16 source reports takes
   under 200. With the request id the answer stays under 32 × 3,300 + 16 × 200 + 1,024 = 109,824 bytes.
+  Under version 2 the two names in a result's `provenance` take at most 3,072 bytes more, and the rest of that member
+  stays within the 3,300, so a result is under 6,372 bytes and the answer under 32 × 6,372 + 16 × 200 + 1,024 =
+  208,128 bytes.
 - **Bind's answer**: a handle of at most 6 × 128 = 768 bytes, a scope of at most 2 × 6 × 256 = 3,072 bytes,
   the request id and the capabilities of one source stay under 8,192 bytes; with `unsupported_version`, the
   served versions add under 16 × 11 bytes.
