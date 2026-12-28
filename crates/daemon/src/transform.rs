@@ -24679,7 +24679,9 @@ pub(crate) mod tests {
 
     /// A folding subagent's block is of the reader it was composed for as well: a pass for another reader of the session
     /// serves the block of its own read at once, also where that read shows each line of the stored one, and keeps it.
-    /// Where that read is withheld or holds no memory, the pass serves no block.
+    /// Where that read is withheld or holds no memory, the pass serves no block. A read that its caps cut proves no memory
+    /// gone, so there the reader alone takes the block out, and that arm fails with `return false;` as the first statement of
+    /// [`disown_foreign_memory`].
     #[test]
     fn a_folding_subagents_block_is_composed_anew_for_another_reader() {
         let owner = Some("principal:hers");
@@ -24705,7 +24707,10 @@ pub(crate) mod tests {
                 CanonicalMemoryRead::Withheld(crate::kernel_routes::KernelOutcome::unavailable(
                     crate::kernel_routes::UnavailableReason::StoreStarting,
                 ));
-            for (read, reports) in [(Some(withheld), true), (canonical_read(5, &[]), false)] {
+            let cut = crate::canonical_memory::CanonicalMemorySnapshot::new(5, true, vec![]);
+            let cut = Some(CanonicalMemoryRead::Available(cut));
+            let none = canonical_read(5, &[]);
+            for (read, reports) in [(cut, false), (none, false), (Some(withheld), true)] {
                 let dir = tempfile::tempdir().unwrap();
                 let s = store(dir.path());
                 let hers = transform(&s, &request, &read_by(owner)).unwrap();
