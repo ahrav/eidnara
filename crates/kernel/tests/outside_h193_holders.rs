@@ -281,7 +281,7 @@ fn outside_h193_cost() {
     const SAMPLES: usize = 200;
 
     // A digest a row.
-    let store = KernelStore::open(&scratch.path().join("distinct")).unwrap();
+    let store = KernelStore::open(scratch.path().join("distinct")).unwrap();
     seed_domain(&store);
     let mut handles = Vec::new();
     let build = Instant::now();
@@ -337,7 +337,7 @@ fn outside_h193_cost() {
     drop(store);
 
     // One digest under every row.
-    let store = KernelStore::open(&scratch.path().join("shared")).unwrap();
+    let store = KernelStore::open(scratch.path().join("shared")).unwrap();
     seed_domain(&store);
     let bytes = b"h193 made-up bytes that every reference shares\n".to_vec();
     let mut handles = Vec::new();

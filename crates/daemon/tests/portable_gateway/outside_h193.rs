@@ -7,7 +7,7 @@
 //! step into a check that every answer of the shared store equals the control's.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use daemon::kernel_route_fixtures::{
@@ -563,6 +563,3 @@ async fn outside_h193_one_digest_two_holders_table() {
         );
     }
 }
-
-#[allow(dead_code)]
-fn unused(_: &Path) {}
