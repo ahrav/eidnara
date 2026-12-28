@@ -1,7 +1,8 @@
 //! A data root that release 1's pinned build filled, under this build's daemon and then under the pinned one again.
 //!
 //! Each build's gateway is asked the same list at its own build's daemon, since this build's gateway is refused at the
-//! pinned one. This build's first daemon over the root is killed once its store is open.
+//! pinned one. This build's first daemon over the root is killed once its store is open. This build writes no memory, so
+//! the way back shows release 1 its own memories alone.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -9,15 +10,15 @@
 mod support;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{BuildProvider, Provider as _, Statement, Stored};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
-use support::gateway_process::{GatewayProcess, WAIT, bind, find, handle_of, private_dir, read};
+use support::direct_host::workspace_root;
+use support::gateway_process::{GatewayProcess, WAIT, bind, find, handle_of, read};
 use support::held_calls::Scene;
-use support::two_builds::{opened, put, repository};
+use support::two_builds::{build_command, opened, put};
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-release-root";
@@ -25,15 +26,21 @@ const WORKSPACE: &str = "ws-release-root";
 const LIT: &str = "the harbor lantern is lit at dusk";
 const OIL: &str = "the harbor master keeps the lantern oil";
 const AT_NINE: &str = "the ferry leaves at nine";
+const TIDE: &str = "the tide turns at noon";
+const BAKER: &str = "the baker is away at noon";
 
-/// The list's Finds, each with the texts of the memories it matches: two, the corrected one, and none for the words of
-/// the retired one and for a word of no memory.
-const FINDS: [(&str, &[&str]); 4] = [
+/// The list's Finds, each with the texts of the memories it matches: two, the corrected one, two more, and none for
+/// the words of the retired one and for a word of no memory.
+const FINDS: [(&str, &[&str]); 5] = [
     ("harbor lantern", &[LIT, OIL]),
     ("ferry", &[AT_NINE]),
+    ("noon", &[BAKER, TIDE]),
     ("lighthouse", &[]),
     ("windmill", &[]),
 ];
+
+/// What a generation holds for a payload that came with no manifest, as this build's does here.
+const DEV_PAYLOAD: &str = "unqualified-dev-manifest";
 
 fn json(path: &Path) -> Value {
     let bytes = std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -41,7 +48,7 @@ fn json(path: &Path) -> Value {
 }
 
 fn release() -> Value {
-    json(&repository().join("release/contract-release.json"))
+    json(&workspace_root().join("release/contract-release.json"))
 }
 
 /// The path that the release's manifest names as `part` of its build, where a provider over `data` unpacked it.
@@ -54,7 +61,8 @@ fn unpacked(data: &Path, part: &str) -> PathBuf {
 fn pinned(data: &Path) -> [Value; 2] {
     let manifest = unpacked(data, "payload_dir").join("payload-manifest.json");
     let bytes = std::fs::read(manifest).expect("the pinned payload's manifest");
-    let payload = format!("{:x}", Sha256::digest(bytes.trim_ascii_end()));
+    let bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
+    let payload = format!("{:x}", Sha256::digest(bytes));
     [release()["build"]["sha256"].clone(), payload.into()]
 }
 
@@ -77,8 +85,7 @@ fn own_start(scene: &Scene) {
     let started = scene.start();
     let said = (&started["state"], &started["reason"]);
     assert_eq!(said, (&"running".into(), &"started".into()), "{started}");
-    // What a generation holds for a payload that came with no manifest, as this build's does here.
-    assert_eq!(payload_of(scene), "unqualified-dev-manifest");
+    assert_eq!(payload_of(scene), DEV_PAYLOAD);
     let (began, mut status) = (Instant::now(), Value::Null);
     while status["kind"] != "status" {
         assert!(began.elapsed() < WAIT, "the store did not open: {status}");
@@ -89,43 +96,43 @@ fn own_start(scene: &Scene) {
 
 /// The lines that the gateway of the build at `bin` answers to the list, a Bind and each Find with a Read of each of its
 /// results behind it, held to [`FINDS`] so that no equal failure of both builds passes. The Bind's line stands without
-/// its handle and the capability `host_records`, which release 1 does not serve.
+/// its handle and without the capability `host_records`, which release 1 does not serve.
 fn answers(scene: &Scene, bin: &Path) -> Vec<String> {
-    let mut command = Command::new(bin);
-    command.arg("gateway").env_clear();
-    command.env("XDG_DATA_HOME", scene.data_root());
-    let mut gateway = GatewayProcess::spawn(command);
     let began = Instant::now();
-    let mut bound = gateway.exchange(&bind("b-1", WORKSPACE));
-    // The daemon may still hold the connections of the clients that ended a moment ago.
-    while bound["refusal"] == "daemon_busy" && began.elapsed() < WAIT {
+    // The daemon may still hold the connections of the clients that ended a moment ago. No request id is used twice at
+    // one gateway, so a Bind is sent again at a new one.
+    let (mut gateway, bound) = loop {
+        let command = build_command(bin, &scene.data_root(), &["gateway"]);
+        let mut gateway = GatewayProcess::spawn(command);
+        gateway.send(bind("b-1", WORKSPACE).to_string().as_bytes());
+        let bound = gateway.answer_line();
+        if !bound.contains(r#""refusal":"daemon_busy""#) || began.elapsed() > WAIT {
+            break (gateway, bound);
+        }
         std::thread::sleep(Duration::from_millis(100));
-        bound = gateway.exchange(&bind("b-1", WORKSPACE));
-    }
-    let handle = handle_of(&bound, "b-1");
-    bound.as_object_mut().expect("an object").remove("handle");
-    (bound["capabilities"].as_array_mut().expect("capabilities"))
-        .retain(|capability| capability["source"] != "host_records");
-    let mut lines = vec![bound.to_string()];
+    };
+    let handle = handle_of(&serde_json::from_str(&bound).expect("JSON"), "b-1");
+    let host_records = r#",{"source":"host_records","operations":["find"],"candidates":true}"#;
+    let mut lines = vec![bound.replacen(&handle, "", 1).replacen(host_records, "", 1)];
     let mut ask = |request: &Value| {
         gateway.send(request.to_string().as_bytes());
         let line = gateway.answer_line();
         lines.push(line.clone());
         serde_json::from_str::<Value>(&line).expect("an answer line is JSON")
     };
-    for (query, texts) in FINDS {
-        let found = ask(&find(query, &handle, query));
+    for (at, (query, texts)) in FINDS.iter().enumerate() {
+        let found = ask(&find(&format!("f-{at}"), &handle, query));
         assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
         let mut told = Vec::new();
-        for result in found["results"].as_array().expect("results") {
+        for (nth, result) in (found["results"].as_array().expect("results").iter()).enumerate() {
             let key = result["key"].as_str().expect("a key");
             let revision = result["revision"].as_u64().expect("a revision");
-            let content = ask(&read(key, &handle, key, revision));
+            let content = ask(&read(&format!("r-{at}-{nth}"), &handle, key, revision));
             let text = content["content"]["summary"].as_str().expect("content");
             told.push(text.to_owned());
         }
         told.sort_unstable();
-        assert_eq!(told, texts, "{query}");
+        assert_eq!(told, *texts, "{query}");
     }
     let (code, left, log) = gateway.finish();
     assert_eq!((code, left), (0, vec![]), "{log}");
@@ -136,11 +143,11 @@ fn answers(scene: &Scene, bin: &Path) -> Vec<String> {
 fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one() {
     let scene = Scene::new();
     let mut provider = opened(None, &scene, WORKSPACE);
-    for summary in [LIT, OIL, "the tide turns at noon", "the baker is away"] {
+    for summary in [LIT, OIL, TIDE, BAKER] {
         put(&mut provider, WORKSPACE, summary);
     }
     let Stored { key, revision } = put(&mut provider, WORKSPACE, "the ferry leaves at seven");
-    let (summary, rationale) = (AT_NINE.to_owned(), String::new());
+    let (summary, rationale) = (AT_NINE.to_owned(), "the winter timetable".to_owned());
     let correct = Statement::Correct {
         key,
         revision,
@@ -153,13 +160,16 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
     provider.seed(&retire).expect("the retirement is stored");
     let launcher = unpacked(&scene.data_root(), "launcher");
     let first = answers(&scene, &launcher);
+    let is_told = |line: &String| line.contains("the winter timetable");
+    assert!(first.iter().any(is_told), "{first:?}");
+    assert!(scene.daemon().is_some(), "the pinned daemon still runs");
     provider.stop().expect("the pinned daemon stops");
     let pinned = pinned(&scene.data_root());
     assert_eq!(filled_by(&provider, &scene), pinned);
 
     own_start(&scene);
     let daemon = scene.daemon().expect("this build's daemon runs");
-    daemon.kill();
+    daemon.kill().expect("the kill reaches the daemon");
     assert!(daemon.ends_within(WAIT), "the daemon outlived its kill");
 
     own_start(&scene);
@@ -174,13 +184,11 @@ fn a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pi
 
 #[test]
 fn a_root_that_this_build_filled_fails_the_first_assertions() {
-    let data = private_dir();
-    let release = BuildProvider::from_release(&repository(), data.path());
-    let _release = release.expect("the pinned build is unpacked");
     let scene = Scene::new();
     let mut provider = opened(Some(Path::new(OWN)), &scene, WORKSPACE);
     put(&mut provider, WORKSPACE, LIT);
-    let ([build, payload], pinned) = (filled_by(&provider, &scene), pinned(data.path()));
-    assert_ne!(build, pinned[0]);
-    assert_ne!(payload, pinned[1]);
+    let [build, payload] = filled_by(&provider, &scene);
+    assert_ne!(build, release()["build"]["sha256"]);
+    // No payload's digest reads so, the pinned one's among them.
+    assert_eq!(payload, DEV_PAYLOAD);
 }

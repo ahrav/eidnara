@@ -83,9 +83,10 @@ impl Scene {
 impl Drop for Scene {
     fn drop(&mut self) {
         let daemon = self.daemon();
-        let _ = self.lifecycle(&["stop"]);
+        // A stop that does not even start withholds no kill.
+        let _ = self.command(&["stop"]).stdin(Stdio::null()).output();
         if let Some(daemon) = daemon {
-            daemon.kill();
+            let _ = daemon.kill();
         }
     }
 }
@@ -106,8 +107,8 @@ impl Daemon {
         !self.ends_within(Duration::ZERO)
     }
 
-    pub fn kill(&self) {
-        let _ = pidfd_send_signal(&self.process, Signal::KILL);
+    pub fn kill(&self) -> rustix::io::Result<()> {
+        pidfd_send_signal(&self.process, Signal::KILL)
     }
 }
 

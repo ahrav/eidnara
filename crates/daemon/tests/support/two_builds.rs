@@ -1,25 +1,31 @@
 //! The daemon of this build, of the release's pinned one or of another, and the memories put there: this build's through
 //! the test seeder, any other's through its own seeding mode.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::process::Command;
 
 use portable_conformance::{BuildProvider, Launch, Memory, Provider as _, Statement, Stored};
 use portable_contract::MemoryContent;
 
+use super::direct_host::workspace_root;
 use super::gateway_process::seeding_launcher;
 use super::held_calls::Scene;
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
-pub fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The build at `bin` with `args` under `data_root`, in an environment that holds nothing else.
+pub fn build_command(bin: &Path, data_root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(bin);
+    command.args(args).env_clear();
+    command.env("XDG_DATA_HOME", data_root);
+    command
 }
 
 /// Starts the daemon of the launcher `daemon`, or of the pinned build, under the scene's data root, and states
 /// `workspace`.
 pub fn opened(daemon: Option<&Path>, scene: &Scene, workspace: &str) -> BuildProvider {
     let provider = match daemon {
-        None => BuildProvider::from_release(&repository(), &scene.data_root()),
+        None => BuildProvider::from_release(&workspace_root(), &scene.data_root()),
         Some(launcher) => {
             let is_own = launcher == Path::new(OWN);
             assert!(

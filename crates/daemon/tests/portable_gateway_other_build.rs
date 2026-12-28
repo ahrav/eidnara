@@ -29,7 +29,7 @@ use support::gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, bind, find, private_dir, read, test_seeder,
 };
 use support::held_calls::Scene;
-use support::two_builds::{opened, put};
+use support::two_builds::{build_command, opened, put};
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-other-build";
@@ -63,10 +63,7 @@ impl Host {
     }
 
     fn command(&self, bin: &Path, args: &[&str]) -> Command {
-        let mut command = Command::new(bin);
-        command.args(args).env_clear();
-        command.env("XDG_DATA_HOME", &self.data);
-        command
+        build_command(bin, &self.data, args)
     }
 
     /// What a lifecycle command of this build answers under the data root.
