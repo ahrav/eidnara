@@ -4,6 +4,7 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { compactionOffText } from "../config/fold-authority";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
+    readGitEntry,
     resolveProjectIdentity,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
@@ -69,7 +70,8 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { memoryRoots, shownRootEnd } from "../shared/memory-project";
+import { blockMemoryCount } from "../shared/memory-list";
+import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -759,6 +761,14 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
+    // The notice points at the list, which goes by the session's directory. With two roots the rows read are of the other one,
+    // and where OpenCode has not named the directory the root of the list is not known.
+    const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
+    const blockMemories = blockMemoryCount(memory?.rows ?? []);
+    if (oneRoot !== undefined && blockMemories > 0) {
+        const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
+        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), blockMemories);
+    }
 
     try {
         if (activeModel && liveSessionState) {

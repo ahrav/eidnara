@@ -351,7 +351,7 @@ impl BuildProvider {
 
     /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
     /// provider off it, so that a failed start stops no daemon of another's.
-    fn leased(data_root: &Path) -> Result<(PathBuf, std::fs::File), ProviderError> {
+    fn leased(data_root: &Path) -> Result<(PathBuf, Lease), ProviderError> {
         let data_root = usable_root(data_root, running_ids()?, "the data root")?;
         if data_root.to_str().is_none() {
             let root = data_root.display();
@@ -368,6 +368,7 @@ impl BuildProvider {
                 return Err(failed("the data root cannot be locked", cause));
             }
         }
+        let lease = Lease(lease);
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -1283,11 +1284,21 @@ pub(crate) fn usable_root(
     Ok(resolved)
 }
 
+/// The open data root with the lock taken on it. The lock ends with this value, also where a child that another thread
+/// forked still holds a copy of the open file.
+struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// The provider's own directory, made in its data root behind the lock; the running user must then own it.
 struct Scratch {
     path: PathBuf,
     /// The lock on the data root, which goes behind the directory. While it stands, the root's inode is no other's.
-    lease: std::fs::File,
+    lease: Lease,
 }
 
 impl Scratch {
@@ -1310,7 +1321,7 @@ impl Scratch {
     /// and made it anew: what stands there then, and the daemon that runs there, are the next run's.
     fn root_stands(&self) -> bool {
         let named = |meta: std::fs::Metadata| (meta.dev(), meta.ino());
-        let locked = self.lease.metadata().map(named).ok();
+        let locked = self.lease.0.metadata().map(named).ok();
         let root = self.path.parent().map(std::fs::metadata);
         locked.is_some() && root.and_then(Result::ok).map(named) == locked
     }
@@ -1321,5 +1332,38 @@ impl Drop for Scratch {
         if self.root_stands() {
             let _ = std::fs::remove_dir_all(&self.path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
+    /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.
+    #[test]
+    fn a_dropped_provider_frees_its_data_root_while_a_copy_of_its_lease_stands() {
+        let data = std::env::temp_dir().join(format!("lease-copy-{}", std::process::id()));
+        std::fs::create_dir(&data).expect("the data root");
+        let provider = || {
+            let launcher = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").into();
+            let launch = Launch {
+                launcher,
+                ..Launch::default()
+            };
+            BuildProvider::new(launch, &data)
+        };
+        let first = provider().expect("the first provider");
+        let copy = first
+            .scratch
+            .lease
+            .0
+            .try_clone()
+            .expect("a copy of the lease");
+        drop(first);
+        let next = provider().err();
+        drop(copy);
+        std::fs::remove_dir_all(&data).expect("the data root goes");
+        assert!(next.is_none(), "{next:?}");
     }
 }

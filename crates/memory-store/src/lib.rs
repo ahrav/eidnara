@@ -6481,7 +6481,7 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row returned by `mirror.pull`. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,

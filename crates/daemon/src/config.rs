@@ -5106,6 +5106,47 @@ mod tests {
         }
     }
 
+    /// The nesting that the plugins' loaders are held to (`checkNesting` in their `fold-authority.ts`). Rejects a daemon whose JSON reader comes to take the 128th open container, or to refuse the 127th.
+    #[test]
+    fn a_tier_of_127_open_containers_is_read_and_one_of_128_is_refused() {
+        let table: Value = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/tier-nesting.json"
+        ))
+        .unwrap();
+        let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let of_user = home.path().join("eidnara");
+        let of_project = project.path().join(".eidnara");
+        let read = memory_switch::reader_of(of_user.join("eidnara"));
+        for row in table["rows"].as_array().unwrap() {
+            let part = |of: &Value, key: &str| of[key].as_str().unwrap().to_owned();
+            let inner = usize::try_from(row["levels"].as_u64().unwrap()).unwrap() - 1;
+            let text = [
+                part(&table, "head"),
+                part(row, "open").repeat(inner),
+                "1".to_owned(),
+                part(row, "close").repeat(inner),
+                part(&table, "tail"),
+            ]
+            .concat();
+            for (dir, other) in [(&of_user, &of_project), (&of_project, &of_user)] {
+                let _ = std::fs::remove_dir_all(other);
+                std::fs::create_dir_all(dir).unwrap();
+                std::fs::write(dir.join("eidnara.jsonc"), &text).unwrap();
+                let cache = Mutex::default();
+                let config = ConfigCache::effective_for_project(&cache, &read, project.path());
+                assert_eq!(
+                    (
+                        !config.temporal_awareness,
+                        config.admission == ConfigAdmission::Admitted
+                    ),
+                    (row["read"] == true, row["read"] == true),
+                    "{} in {dir:?}",
+                    row["name"]
+                );
+            }
+        }
+    }
+
     /// The project tier is read from `.eidnara/eidnara.jsonc` under the project root;
     /// a value only that file sets must reach the effective config.
     #[test]

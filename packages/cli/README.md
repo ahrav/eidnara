@@ -34,9 +34,13 @@ writes:
   URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
   loads the server and TUI plugins from that directory; a bare package name
   would send OpenCode to the npm registry, where the package is not published,
-  so setup replaces one it finds. When Eidnara compaction is on (the default),
-  setup also turns
-  off OpenCode's native `compaction.auto` and `compaction.prune`. When
+  so setup replaces one it finds. With `OPENCODE_CONFIG_DIR` set, setup writes
+  these entries to the directory it names; take a bare package name out of a
+  file in your own configuration directory by hand. A conflict fix that you
+  accept here, with `doctor --force` or in OpenCode's dialog can edit a file
+  in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  When Eidnara compaction is on (the default), setup also turns off OpenCode's
+  native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
@@ -136,15 +140,16 @@ the directory itself. No project is named where a session has none.
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
-  run `setup` to write them. A reported OpenCode version other than the
-  release the harness closure pins
+  run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
+  for a file in your own configuration directory). A reported OpenCode version
+  other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
   OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, an off-pin release without that copy, and a missing local server
-  plugin entry each
-  make `--force` withhold the repairs that turn off native compaction, remove
-  DCP, or disable OMO hooks; turning `compaction.auto` back on under native
+  minimum, an off-pin release without that copy, a missing local server plugin
+  entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
+  be parsed each make `--force` withhold the repairs that turn off native
+  compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no

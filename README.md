@@ -94,9 +94,10 @@ sessions, and a long session keeps working inside its context window.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
   (`git worktree add`), a submodule. No command copies the statements of another one. A new
-  project at the path of an earlier one is given the earlier one's statements. A session that began in another folder
-  can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the session (Pi)
-  or start a new one (OpenCode) to save memory in this folder.
+  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing
+  it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that
+  began in another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so.
+  Fork the session (Pi) or start a new one (OpenCode) to save memory in this folder.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
@@ -431,8 +432,10 @@ one, so an upgrade of OpenCode does not stop the folding by itself. Without a co
 no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
 the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
 opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
-the configuration, and asks for the summarizer model, of which Enter alone names none. Setup keeps an existing local
-entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
+the configuration, and asks for the summarizer model, of which Enter alone names none. With `OPENCODE_CONFIG_DIR` set,
+Eidnara reads OpenCode's configuration from your own configuration directory and from the directory the variable names,
+as OpenCode does; `eidnara setup` writes its own entries to the directory the variable names. Setup keeps an existing
+local entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
 from every OpenCode config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the
 `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described
 above, rerun setup after the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes
