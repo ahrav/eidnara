@@ -7440,7 +7440,7 @@ describe("eidnara hook", () => {
         const begins =
             "Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was.";
         expect([refusedNotice(half, "opencode"), refusedNotice(half, "pi")]).toEqual([
-            `${begins} When a few more turns stand behind that message, /compact can take it out. Where it does not, a new session has both again.`,
+            `${begins} When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.`,
             `${begins} While that message is near, /tree goes back to before it. Otherwise a new session has both again.`,
         ]);
     });

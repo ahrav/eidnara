@@ -1094,7 +1094,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
  */
 const HALF_REMEDIES = {
     opencode:
-        "When a few more turns stand behind that message, /compact can take it out. Where it does not, a new session has both again.",
+        "When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.",
     pi: "While that message is near, /tree goes back to before it. Otherwise a new session has both again.",
 } as const;
 
