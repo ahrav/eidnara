@@ -25,8 +25,8 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-    resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
+    sessionHasProject,
 } from "@eidnara/opencode/features/context/project-identity";
 import {
     configureManagedDemandStart,
@@ -72,8 +72,9 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                     (projectRoot) => loadPiConfig({ cwd: projectRoot }).config,
                 ),
                 rustToolBackends: {},
+                // Of the tools that ask, the child has `eidnara_search` alone, which asks only whether the directory has a project.
                 resolveProjectIdentity: (ctx) =>
-                    resolveProjectIdentityForSession(ctx.cwd, cfg.allow_home_project),
+                    sessionHasProject(ctx.cwd, cfg.allow_home_project) ? ctx.cwd : undefined,
                 memoryToolEnabled: false,
                 // Hidden child sessions have no parent note ID.
                 sessionScopedToolsDisabled: true,

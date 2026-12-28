@@ -3,6 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraSubagentExtension from "./subagent-entry";
 
@@ -30,6 +34,52 @@ it("a child in a subdirectory goes by the project's file at the checkout's root,
         expect(tools).toContain("eidnara_search");
         expect(tools).not.toContain("todowrite");
     } finally {
+        process.chdir(previousCwd);
+        for (const [key, value] of Object.entries(previousEnv)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        rmSync(checkout, { recursive: true, force: true });
+    }
+});
+
+// Naming a project asks Git for the root commit, which walks the repository's whole history; the child's search only needs to know that there is a project.
+it("a child's search starts no Git process", async () => {
+    const checkout = mkdtempSync(join(tmpdir(), "eidnara-pi-subagent-"));
+    const previousCwd = process.cwd();
+    const previousEnv = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+    process.env.HOME = join(checkout, "home");
+    process.env.XDG_CONFIG_HOME = join(checkout, "home", ".config");
+    let gitStarts = 0;
+    __setProjectIdentityTestHooks({
+        execFileSync: (() => {
+            gitStarts += 1;
+            return "abc1234\n";
+        }) as never,
+    });
+    try {
+        mkdirSync(join(checkout, ".git"));
+        process.chdir(checkout);
+        type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
+        const tools = new Map<string, Tool>();
+        const { pi, allHandlers } = createCountingPi();
+        eidnaraSubagentExtension({
+            ...pi,
+            registerTool: (tool: Tool) => tools.set(tool.name, tool),
+        } as never);
+        for (const handler of allHandlers.get("session_start") ?? []) await handler();
+
+        const ctx = { cwd: checkout, sessionManager: { getSessionId: () => "ses-child" } };
+        // The child serves no summaries, so a search of the session's own asks no daemon.
+        const args = { query: "gate", sources: ["session"] };
+        const answer = JSON.stringify(
+            await tools.get("eidnara_search")?.execute("call", args, undefined, undefined, ctx),
+        );
+
+        expect(answer).toContain("No results found");
+        expect(gitStarts).toBe(0);
+    } finally {
+        __resetProjectIdentityForTests();
         process.chdir(previousCwd);
         for (const [key, value] of Object.entries(previousEnv)) {
             if (value === undefined) delete process.env[key];
