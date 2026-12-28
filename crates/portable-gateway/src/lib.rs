@@ -768,6 +768,8 @@ impl<D: Daemon> Gateway<D> {
         });
         let outcome = match (binding, &request.source) {
             (None, _) => EndOutcome::Denied,
+            // No route is of a name that the binding does not list, those of a dropped `reach` among them.
+            (Some(binding), Some(source)) if !binding.sources.contains(source) => EndOutcome::Ended,
             (Some(binding), Some(source)) => {
                 binding.sources.retain(|listed| listed != source);
                 // A dropped `reach` may have opened the alias's route, and no later one that names it would close it.
