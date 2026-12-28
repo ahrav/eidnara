@@ -5639,6 +5639,91 @@ async fn a_disposition_preview_judges_later_operations_after_earlier_ones() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// Behind a rejection the way back is `mark_stale`, which rests on the approval
+/// that the decision's own admission names. A client previews the two in one
+/// request to learn whether that way stands: with a valid approval the second
+/// is not denied, and the store is as it was.
+#[tokio::test]
+async fn a_disposition_preview_grants_the_way_back_from_a_rejection_under_a_valid_approval() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    assert_state(
+        &daemon
+            .commit("create", vec![insert_decision(1)], vec![])
+            .await,
+        "available",
+        None,
+    );
+    let scope_id = daemon.project_scope_id().await;
+    seed_approval(&daemon, "approval-1", Some(&scope_id));
+    daemon
+        .store()
+        .commit(intent("verify"), |envelope| {
+            let mut verified = admission(
+                "decision-object-1",
+                EventKind::Verify,
+                None,
+                (SourceClass::ModelInference, TaintClass::AssistantInference),
+            );
+            verified.event.approval_object_id = Some("approval-1".to_string());
+            envelope.record_admission(verified)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let counted = || {
+        (
+            commit_log_count(&daemon),
+            admission_row_count(&daemon),
+            receipt_count(&daemon),
+        )
+    };
+    let before = counted();
+
+    let operations = ["explicit_reject", "mark_stale"]
+        .map(|event| disposition("decision-object-1", event))
+        .to_vec();
+    let previewed = daemon.commit_by_user("way-back", operations, true).await;
+    assert_state(&previewed, "available", None);
+    let judged: Vec<_> = previewed["previews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|preview| {
+            [
+                "object_id",
+                "event",
+                "previous_disposition",
+                "disposition",
+                "denied",
+            ]
+            .map(|member| preview[member].clone())
+        })
+        .collect();
+    assert_eq!(
+        json!(judged),
+        json!([
+            [
+                "decision-object-1",
+                "explicit_reject",
+                "active",
+                "rejected",
+                false
+            ],
+            [
+                "decision-object-1",
+                "mark_stale",
+                "rejected",
+                "stale",
+                false
+            ],
+        ]),
+        "{previewed}"
+    );
+    assert_eq!(counted(), before);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A preview of a relaxation without a valid approval reports the denial the
 /// commit would record, with the disposition and every surface unchanged; a
 /// preview whose approval is out of scope, or whose target is not a live

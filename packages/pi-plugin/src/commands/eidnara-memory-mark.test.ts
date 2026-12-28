@@ -282,6 +282,9 @@ describe("Pi /eidnara-memory-mark", () => {
             "The memory, as the list shows it:\n- mem_verified\n  block: The words of the rule.\n\nquarantine on mem_verified changes what is served",
         );
         expect(h.confirmations[0]?.message).toContain("auto_inject: visible -> hidden");
+        const final =
+            "This cannot be taken back: the memory has no valid approval, so no mark brings it back.";
+        expect(h.confirmations[0]?.message).toEndWith(`\n\n${final}`);
         // The dialog alone shows the memory: an entry goes into the session's exports and shares.
         expect(h.entries).toHaveLength(1);
         expect(JSON.stringify(h.entries)).not.toContain("The words of the rule.");
@@ -292,8 +295,21 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true);
         const applied = await h.run("quarantine mem_verified");
         expect(applied.level).toBe("success");
-        expect(applied.text).toContain("Receipt #");
+        expect(applied.text).toContain(`\n${final}\nReceipt #`);
+        expect(applied.text).not.toContain("mark_stale");
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
+
+        // With a valid approval the dialog asks as before, and the answer names the way back.
+        h.kernel.seedApproval("approval-1");
+        h.kernel.seedDecision({
+            object_id: "mem_approved",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use spaces.",
+            labeled: false,
+        }).approval_object_id = "approval-1";
+        const back = await h.run("quarantine mem_approved");
+        expect(h.confirmations[2]?.message).toEndWith("explicit_search: visible -> hidden");
+        expect(back.text).toContain("\n/eidnara-memory-mark mark_stale mem_approved\n");
 
         // A memory whose id no word can hold is read by the id that is stored, and shown in the form the mark takes.
         h.kernel.seedDecision({
@@ -303,7 +319,7 @@ describe("Pi /eidnara-memory-mark", () => {
             labeled: false,
         });
         await h.run("mark_stale --id=note%20one");
-        expect(h.confirmations[2]?.message).toStartWith(
+        expect(h.confirmations[3]?.message).toStartWith(
             "The memory, as the list shows it:\n- --id=note%20one\n  block: Use tabs.\n\nmark_stale on --id=note%20one changes what is served",
         );
     });
@@ -771,7 +787,7 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true, h.releaseRoutes);
         await h.run("quarantine mem_verified");
         expect(h.confirmations).toHaveLength(1);
-        expect(h.transport.methods()).toEqual(["kernel.commit", "kernel.read"]);
+        expect(h.transport.methods()).toEqual(["kernel.commit", "kernel.commit", "kernel.read"]);
         expect(h.entries).toEqual([]);
         // The switch can be called off, and the session's next command is not held back.
         h.setAnswer(true);

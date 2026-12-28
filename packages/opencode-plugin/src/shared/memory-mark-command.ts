@@ -48,6 +48,9 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
+/** The events that hide a memory from every read. */
+const REJECTING_EVENTS: readonly DispositionEvent[] = ["explicit_reject", "quarantine"];
+
 /** What each mark says of a memory and does to it. */
 const MARK_MEANINGS: Record<DispositionEvent, string> = {
     mark_stale:
@@ -238,7 +241,10 @@ function commandLine(args: MemoryMarkArgs): string {
     return `/${MEMORY_MARK_COMMAND} ${words.join(" ")}`;
 }
 
-export type MemoryMarkOutcome =
+/** `isFinal` says of a rejection or a quarantine that the daemon would deny the way back, `mark_stale`, behind it. */
+export type MemoryMarkOutcome = MarkOutcome & { isFinal?: true };
+
+type MarkOutcome =
     /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
     | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
@@ -285,11 +291,11 @@ export interface MemoryMarkInput {
     actor: string;
     args: MemoryMarkArgs;
     /**
-     * Asked exactly once, when the preview reports a visibility change and
-     * `args.confirmed` is false. A surface without a dialog leaves it out, and
+     * Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when the
+     * preview reports a visibility change and `args.confirmed` is false. A surface without a dialog leaves it out, and
      * the decision falls to the user's next invocation (`needs_confirmation`).
      */
-    confirm?: (preview: DispositionPreview, listed?: string) => Promise<boolean>;
+    confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
@@ -385,6 +391,31 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
     return isDone || !isOpen ? outcome : { open: "sent", ...outcome };
 }
 
+type MarkIntent = Omit<MarkCommit, "operations"> & { sourceKind: "user" | "assistant" };
+
+/**
+ * Asks the daemon for its verdict on `mark_stale` behind `mark`, in one preview under a key that nothing commits. Without
+ * a verdict on both the way back counts as open: the replies then name its command and say that it can be refused.
+ */
+async function judgeWayBack(
+    { client, operationId, isCancelled }: MemoryMarkInput,
+    intent: MarkIntent,
+    mark: DispositionOperation,
+): Promise<{ isFinal?: true }> {
+    // The request would open the route of a session that is gone again.
+    if (!REJECTING_EVENTS.includes(mark.event) || isCancelled?.()) return {};
+    const back = { ...mark, event: "mark_stale" } as const;
+    const operations = [mark, back];
+    const judged = await client.previewDispositions({
+        ...intent,
+        operationId: [operationId, "way-back"].join(OPERATION_KEY_SEPARATOR),
+        requestDigest: deriveRequestDigest({ operations, sourceKind: intent.sourceKind }),
+        operations,
+    });
+    if (!isAvailable(judged) || !verdictFor(judged.previews.slice(0, 1), mark)) return {};
+    return verdictFor(judged.previews.slice(1), back)?.denied ? { isFinal: true } : {};
+}
+
 async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
@@ -427,6 +458,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const earlier = unsettled === undefined ? undefined : ("sent" as const);
     const open = earlier === undefined ? {} : { open: earlier };
     if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
+    const wayBack = await judgeWayBack(input, intent, operation);
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
     let visibilityChanged: boolean | undefined;
     if (previewed.receipt === undefined) {
@@ -435,7 +467,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         if (repeated && preview.disposition === preview.previous_disposition) {
-            return { kind: "unchanged", result: preview };
+            return { kind: "unchanged", result: preview, ...wayBack };
         }
         if (sourceKind === "assistant" && relaxes(preview)) {
             return {
@@ -454,19 +486,22 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         if (preview.visibility_changes && !args.confirmed) {
             const listed = await input.readListed?.().catch(() => undefined);
             if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
-            if (!input.confirm) return { kind: "needs_confirmation", preview, listed, ...open };
-            if (!(await input.confirm(preview, listed)))
+            if (!input.confirm)
+                return { kind: "needs_confirmation", preview, listed, ...wayBack, ...open };
+            const question = formatMemoryMarkConfirmation(preview, listed, wayBack.isFinal);
+            if (!(await input.confirm(preview, question)))
                 return { kind: "declined", preview, ...open };
         }
     }
     const recorded = earlier !== undefined && previewed.receipt !== undefined;
-    return commitMark(
+    const outcome = await commitMark(
         input,
         // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
         { ...intent, operations, cacheTokens: sourceKind !== "user" },
         recorded ? "recorded" : earlier,
         visibilityChanged,
     );
+    return outcome.kind === "applied" ? { ...outcome, ...wayBack } : outcome;
 }
 
 type MarkCommit = Parameters<KernelClient["commit"]>[0] & { operations: [DispositionOperation] };
@@ -530,12 +565,20 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
         .join("\n");
 }
 
+const NO_WAY_BACK =
+    "This cannot be taken back: the memory has no valid approval, so no mark brings it back.";
+
 /** `listed` is the named memory as the list shows it, where a read serves it. */
-export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed?: string): string {
+export function formatMemoryMarkConfirmation(
+    preview: DispositionPreview,
+    listed?: string,
+    isFinal?: true,
+): string {
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
+        ...(isFinal ? ["", NO_WAY_BACK] : []),
     ].join("\n");
 }
 
@@ -544,10 +587,12 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed
  * quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in a reply
  * has a line to itself, since a comma copied with an id would be read as part of it.
  */
-function takeBack(disposition: string, objectId: string): string[] {
+function takeBack(disposition: string, objectId: string, isFinal?: true): string[] {
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
+    const kept = "The memory's text stays in the store and is hidden from every read";
+    if (isFinal) return [`${kept}.`, NO_WAY_BACK];
     return [
-        `The memory's text stays in the store and is hidden from every read while the memory is ${disposition}.`,
+        `${kept} while the memory is ${disposition}.`,
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         "Once that is applied, state the rule again. A rule stored again has a new id.",
@@ -583,7 +628,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${earlier ?? "Nothing was written."} To apply it, run:`,
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview, outcome.listed),
+                formatMemoryMarkConfirmation(outcome.preview, outcome.listed, outcome.isFinal),
             ].join("\n");
         case "declined":
             return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
@@ -593,7 +638,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${title}: Unchanged`,
                 "",
                 `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
-                ...takeBack(disposition, args.objectId),
+                ...takeBack(disposition, args.objectId, outcome.isFinal),
             ].join("\n");
         }
         case "denied":
@@ -613,7 +658,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
-                ...takeBack(disposition, args.objectId),
+                ...takeBack(disposition, args.objectId, outcome.isFinal),
                 `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");
         }

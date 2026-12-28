@@ -149,11 +149,11 @@ Exercised: partial - route tests land all five events under
 `source_kind: "assistant"` on a route-written (`ModelInference`,
 `AssistantInference`) subject and, under `source_kind: "user"`,
 quarantine an `ExplicitUser` approval
-(`kernel_routes.rs:4421`, `:5543`). PR A adds two route tests that read
+(`crates/daemon/tests/kernel_routes.rs#disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`, `crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes`). PR A adds two route tests that read
 the written row's `(source_class, taint_class)` after a dispute whose
 reporter classes differ from the subject's and assert them equal to the
-prior row's: `kernel_routes.rs:5782` (route-written subjects disputed
-under `source_kind: "user"` and `"assistant"`) and `:6259` (an
+prior row's: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (route-written subjects disputed
+under `source_kind: "user"` and `"assistant"`) and `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (an
 `ExplicitUser`/`UserExplicit` approval disputed under `user`, behind the
 refusal of the same dispute under `assistant`). In both, the event filed
 with differing classes is `mark_disputed`; no test reads the row's classes
@@ -181,9 +181,9 @@ Confidence: high - [evidence](evidence/disposition-admission-copies-the-subjects
 Read `disposition_request` (`commit.rs:861-908`), the class-equality
 refusal (`admission.rs:376-381`), and `write_admission` column binding
 (`admission.rs:1931-1932`).
-Existing check: `crates/daemon/tests/kernel_routes.rs:4421`
+Existing check: `crates/daemon/tests/kernel_routes.rs#disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`
 (`disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`)
-asserts disposition and outcome only; `kernel_routes.rs:5782` and `:6259`
+asserts disposition and outcome only; `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` and `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
 assert the row's classes for disputes; `admission.rs:6400`
 (`restrictive_disposition_and_origin_classification_are_sticky`) asserts
 the class-mismatch refusal at the evaluator. Status unaudited.
@@ -210,8 +210,8 @@ Exercised: partial - evaluator unit tests cover the withdrawal
 (`admission.rs:7220`, `:6801`); kernel integration tests cover
 `MarkStale` on a `CodeObserved` subject (`kernel_admission.rs:2735`).
 PR A route tests read `maturity` and `effective_maturity` after a dispute:
-`kernel_routes.rs:5782` (historical kept, effective `candidate`) and
-`:6259` (an approval above Candidate keeps its historical maturity and
+`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (historical kept, effective `candidate`) and
+`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (an approval above Candidate keeps its historical maturity and
 falls to effective `candidate`); the evaluator grid
 `admission.rs:5996` covers both dispute events over every maturity pair.
 No route test reads the maturity columns after `mark_stale`,
@@ -256,11 +256,11 @@ Reachability: default-production - `lib.rs:15416`; `approval_object_id` is
 an optional request field (`commit.rs:156-160`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
-(`kernel_routes.rs:4421`), Quarantined to Stale denied and then permitted
-with a scoped approval (`:4481`), Stale to Stale admitted (`:4575-4588`);
+(`crates/daemon/tests/kernel_routes.rs#disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`), Quarantined to Stale denied and then permitted
+with a scoped approval (`crates/daemon/tests/kernel_routes.rs#a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`), Stale to Stale admitted (`crates/daemon/tests/kernel_routes.rs:4818-4829`);
 evaluator tests cover Rejected/Contradicted/Quarantined to Stale/Disputed
 (`admission.rs:6696`, `:6895`). PR A drives Stale to Disputed through the
-route (`kernel_routes.rs:6205`) and Rejected, Contradicted, and
+route (`crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`) and Rejected, Contradicted, and
 Quarantined to Disputed denied without approval (same test). Disputed to
 Stale and Disputed to Contradicted are not driven by any test.
 Guarantee: A disposition transition lands without approval exactly when
@@ -278,14 +278,14 @@ requested(event)`. Table at `admission.rs:5632-5639`, rule at `:428-437`,
 `denied` derivation at `commit.rs:931-950`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
-(`kernel_routes.rs:5543`); lateral moves at equal rank.
+(`crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes`); lateral moves at equal rank.
 Required faults and enabling state: subjects in each of the six non-Active
 dispositions; an approval object both valid and invalid (revoked,
 out-of-scope, non-`adr_accepted`); every ordered pair of events.
 Confidence: high - [evidence](evidence/disposition-approval-requirement-follows-the-restrictiveness-order.md).
 Read the restrictiveness table, `relaxes_disposition`, and both route and
 evaluator tests.
-Existing check: `kernel_routes.rs:4481`
+Existing check: `crates/daemon/tests/kernel_routes.rs#a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`
 (`a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`),
 `admission.rs:6696` (`leaving_a_restricted_disposition_requires_authority`),
 `admission.rs:6895` (`relaxing_a_restrictive_disposition_requires_approval`).
@@ -391,7 +391,7 @@ subject's facts were loaded, inside one transaction.
 Required faults and enabling state: a retired `evidence_meta` row; a never-
 existing id; a Kernel API writer that passes `Some(evidence_id)`. The
 route refuses both rows before the write (`not_found`,
-`crates/daemon/tests/kernel_routes.rs:5860`), so a route test cannot
+`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`), so a route test cannot
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
@@ -514,8 +514,8 @@ runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
 (`admission_policy`), missing (`not_found`), foreign-project approval
-chains of three shapes (`kernel_routes.rs:4932`, `:5032`, `:4591`,
-`:4658`); no test targets a live, admitted object of kind `observation`
+chains of three shapes (`crates/daemon/tests/kernel_routes.rs#a_disposition_needs_a_live_admitted_decision`, `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules`, `crates/daemon/tests/kernel_routes.rs#disposition_approval_chains_of_every_kind_are_project_scoped`,
+`crates/daemon/tests/kernel_routes.rs#assert_disposition_approval_scope`); no test targets a live, admitted object of kind `observation`
 in scope, nor a subject whose stored approval (none cited) is out of
 scope.
 Guarantee: A disposition is judged only against an object that is live,
@@ -539,9 +539,9 @@ in-scope live observation object; a stored approval retired or moved out
 of scope after the subject's last admission.
 Confidence: high - [evidence](evidence/disposition-subject-is-a-live-admitted-decision-in-the-bound-project.md).
 Read `disposition_request` and `scoped_object_state`.
-Existing check: `kernel_routes.rs:4932`
-(`a_disposition_needs_a_live_admitted_decision`), `:5032` (missing id),
-`:4590`/`:4657` (`disposition_approval_chains_of_every_kind_are_project_
+Existing check: `crates/daemon/tests/kernel_routes.rs#a_disposition_needs_a_live_admitted_decision`
+(`a_disposition_needs_a_live_admitted_decision`), `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules` (missing id),
+`crates/daemon/tests/kernel_routes.rs#disposition_approval_chains_of_every_kind_are_project_scoped`/`crates/daemon/tests/kernel_routes.rs#assert_disposition_approval_scope` (`disposition_approval_chains_of_every_kind_are_project_
 scoped`). Status unaudited.
 Impact: a disposition landing on a foreign project's decision, or on an
 observation, would be a cross-project write or an undefined admission
@@ -556,11 +556,11 @@ Open questions:
 Type: safety
 Reachability: default-production - `preview: true` is a request field
 (`commit.rs:127`); the TypeScript command always previews first
-(`memory-mark-command.ts:413`).
+(`memory-mark-command.ts:444`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
-authority refusal (`kernel_routes.rs:5170`, `:5327`, `:5405`, `:5543`);
+authority refusal (`crates/daemon/tests/kernel_routes.rs#a_disposition_preview_reports_visibility_per_surface_and_writes_nothing`, `crates/daemon/tests/kernel_routes.rs#a_disposition_preview_judges_later_operations_after_earlier_ones`, `crates/daemon/tests/kernel_routes.rs#a_disposition_preview_reports_denials_and_refusals_like_the_commit`, `crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes`);
 no test runs preview and commit from the same store snapshot across all
 five events and all seven prior dispositions and diffs the verdicts.
 Guarantee: A preview leaves `commit_log`, `admission_decisions`, and
@@ -592,22 +592,22 @@ Type: safety
 Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
-(`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), and both
-command callers pass it in (in the current tree `command-handler.ts:527`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:195`). A user's command given again
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
+command callers pass it in (in the current tree `command-handler.ts:549`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:194`). A user's command given again
 under a recorded identity is judged anew under a fresh one
-(`memory-mark-command.ts:414-425`), so replay serves the client's reissue, the
+(`memory-mark-command.ts:445-456`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
-Exercised: partial - `kernel_routes.rs:5032` covers replay, reused key,
+Exercised: partial - `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules` covers replay, reused key,
 and token abort; TypeScript tests cover replay through the runner without
-`repeats`, as the model's tool runs it (`memory-mark-command.test.ts:918`, `:929`).
-A user's repeat is `memory-mark-command.test.ts:952` and `:1009`, and a line whose
-outcome was unknown `:1062`. PR A adds a route test of
+`repeats`, as the model's tool runs it (`memory-mark-command.test.ts:935`, `:946`).
+A user's repeat is `memory-mark-command.test.ts:969` and `:1027`, and a line whose
+outcome was unknown `:1080`. PR A adds a route test of
 two dispute identities, replay, and reuse
 (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
-`kernel_routes.rs:6139`) and a command test of two evidence keys in one
-session (`memory-mark-command.test.ts:340`). No test replays after the
+`crates/daemon/tests/kernel_routes.rs#dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`) and a command test of two evidence keys in one
+session (`memory-mark-command.test.ts:356`). No test replays after the
 subject moved and asserts the replayed `dispositions` still equal the
 original while the stored disposition differs.
 Guarantee: For one `(producer, operation_key)`, at a request that
@@ -635,10 +635,10 @@ Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
 response.
 Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-without-a-second-write.md).
-Existing check: `kernel_routes.rs:5032`
+Existing check: `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
-`kernel_routes.rs:939`, `:6139`, `memory-mark-command.test.ts:918`,
-`:929`, `:340`. Status unaudited.
+`crates/daemon/tests/kernel_routes.rs#replayed_intents_return_one_receipt_and_projects_never_collide`, `crates/daemon/tests/kernel_routes.rs#dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`, `memory-mark-command.test.ts:935`,
+`:946`, `:356`. Status unaudited.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
@@ -646,7 +646,7 @@ Open questions:
 - Answered for the user's command, which is judged anew. The runner without
   `repeats` still reports `applied` after the object moved, with the
   original verdict while the stored disposition differs
-  (`memory-mark-command.test.ts:929`; `commit.rs:1419-1435`). Safe for the
+  (`memory-mark-command.test.ts:946`; `commit.rs:1419-1435`). Safe for the
   store; is the replayed verdict the right thing to show the user? (needs
   human input; portfolio refinement R5)
 
@@ -657,35 +657,39 @@ Reachability: default-production - command registered in both plugins
 (`packages/pi-plugin/src/index.ts:1066`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:471-1334` covers
+Exercised: partial - `memory-mark-command.test.ts:487-1502` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
-`memory-mark-command.test.ts:313` asserts that both calls (preview and
+`memory-mark-command.test.ts:329` asserts that both calls (preview and
 commit) carry the same disposition operation with its evidence fields,
 `source_kind: "user"`, and the same `cause`; it matches each body against
 one expected object rather than comparing the two bodies, and it does not
 assert the whole intent equal.
-Guarantee: The command sends exactly one disposition operation, identical
-in preview and commit, under the caller's `sourceKind` (`"user"` from
+Guarantee: The command commits exactly one disposition operation, identical
+to the one in the preview under the commit's operation key,
+under the caller's `sourceKind` (`"user"` from
 both command callers, `"assistant"` from `executeDispute`) and the same
 intent;
 asks confirmation at most once and only when `visibility_changes &&
 !confirmed`; commits nothing after a denied preview, a decline, or
 cancellation; and reports `outcome_unknown` when the commit's verdict list
-does not answer the sent operation.
-Check: `always` - for one invocation: `previewBody.operations ==
+does not answer the sent operation. For `explicit_reject` and `quarantine`
+it also previews that operation with `mark_stale` behind it, under a key that
+no commit uses; without a verdict on both the mark goes on as if it had none.
+Check: `always` - for one invocation, with `previewBody` the preview that
+carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:390-398`),
+evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:421-429`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`
 is true; `verdictFor` returns null whenever `results.length != 1 ||
 object_id != operation.object_id || event != operation.event`
-(`memory-mark-command.ts:315-323`), and a null verdict maps to
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
-(`:433-435`) and to `refused(commit, unavailable("outcome_unknown"))` on
-the commit branch (`:500-508`) (portfolio refinement R6). Every
+(`memory-mark-command.ts:465-467`) and to `refused(commit, unavailable("outcome_unknown"))` on
+the commit branch (`memory-mark-command.ts:535-543`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
 only when `visibility_changes` is true, so the at-most-once clause is
@@ -697,9 +701,9 @@ Required faults and enabling state: a `FakeKernel` or stub returning
 mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
-Existing check: `memory-mark-command.test.ts:472`, `:495`, `:517`, `:885`,
-`:918`, `:929`, `:1183`, `:1201`, `:1232`, `:1248`, `:1262`, and PR A's `:313`,
-`:340`, `:453`. Status unaudited.
+Existing check: `memory-mark-command.test.ts:488`, `:511`, `:533`, `:902`,
+`:935`, `:946`, `:1351`, `:1369`, `:1400`, `:1416`, `:1430`, and PR A's `:329`,
+`:356`, `:469`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation
 dialog never described.
@@ -710,7 +714,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - for a reporter whose resolved taint is
 `user_inferred`, the route accepts a live `adr_accepted` approval in scope as
-a subject (`kernel_routes.rs:5543` quarantines `approval-1` through the
+a subject (`crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes` quarantines `approval-1` through the
 route). A reporter of any other taint is refused with `admission_policy` on a
 decision admitted as explicit user text or on an approval, for each event, in
 the preview and in the commit, unless the receipt of an earlier commit answers
@@ -718,7 +722,7 @@ the request ([#1500](https://github.com/ahrav/eidnara/issues/1500)).
 Status: active
 Exercised: partial - `kernel_admission.rs:1503` covers `Quarantine` on an
 approval through the store API and asserts dependents demote;
-`kernel_routes.rs:5543` quarantines an approval through the route and
+`crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes` quarantines an approval through the route and
 observes a later relaxation denied. PR A's
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
 (`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`) files `mark_disputed` with evidence on an
@@ -762,7 +766,7 @@ source kind `user`.
 Confidence: high - [evidence](evidence/disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit.md).
 Existing check: `kernel_admission.rs:1503`
 (`quarantining_an_approval_demotes_its_dependents_and_ends_its_authority`),
-`kernel_routes.rs:5543`, `:6259`; for the refusal,
+`crates/daemon/tests/kernel_routes.rs#a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_one_changes`, `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`; for the refusal,
 `a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it`
 in `crates/daemon/src/memory_auto_delivery_tests.rs`. Status unaudited.
 Impact: the user's own `mark_disputed` on an approval object withdraws
@@ -783,7 +787,7 @@ Open questions:
   `commit_seq`, so a user confirming a dispute on an approval is not shown
   the cascade. Resolved per OQ4-10 by documenting the limit: the route
   header (`commit.rs:60-63`) and the command usage
-  (`memory-mark-command.ts:72`, asserted by `memory-mark-command.test.ts:295`)
+  (`memory-mark-command.ts:75`, asserted by `memory-mark-command.test.ts:311`)
   state that the preview reports the named memory's visibility only. The
   preview still does not report the cascade.
 - How does a deferred dependent (past `MAX_AUTHORITY_DEMOTIONS`) get its
@@ -797,7 +801,7 @@ Type: safety
 Reachability: default-production - every non-replayed `kernel.commit`
 inserts one `commit_log` row (`envelope.rs:1618-1633`).
 Status: active
-Exercised: partial - PR A's `kernel_routes.rs:5782` reads the `commit_log`
+Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` reads the `commit_log`
 row of two dispute commits and asserts `actor` and `cause` equal the
 request's (`user:opencode` with a command-shaped cause, `agent:opencode`
 with a tool-shaped cause). No test asserts the column set or a redacted
@@ -819,11 +823,11 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `memory-mark-command.ts:236-239`, `:403`); a `cause` carrying
+present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:434`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.
-Existing check: `kernel_routes.rs:5782` for `actor` and `cause`. Status
+Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause`. Status
 unaudited.
 Impact: P4 R3 states the event row joins to a commit-log entry carrying
 `session_id` and `source_kind`; at the PR A tip it carries neither, so the
@@ -899,11 +903,11 @@ intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
 and a `source_kind` (`CommitRequest`, `commit.rs:109-128`); `lib.rs:15416`
 dispatches the route. Portfolio gap G1.
 Status: active
-Exercised: partial - PR A's `kernel_routes.rs:5782` sends `actor`
+Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` sends `actor`
 `user:opencode` and `agent:opencode` with free-text causes, and
 `source_kind` `user` and `assistant`, on a route bound under harness
 `test` (`route_identity(&project, "test", "session-a")`,
-`kernel_routes.rs:70`), and asserts the `commit_log` row holds the sent
+`crates/daemon/tests/kernel_routes.rs:87`), and asserts the `commit_log` row holds the sent
 `actor` and `cause` and the reason holds the taint derived from the sent
 `source_kind`. Not constructed: a `producer` that names another plugin,
 and a redacted `actor` or `cause`.
@@ -932,7 +936,7 @@ Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#i
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
 scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1347`, `:1366-1370`, `:1373`).
-Existing check: `kernel_routes.rs:5782` for `actor` and `cause` stored as
+Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:
 "user:opencode"` and `source_kind: "user"`; the stored record names a
@@ -1008,18 +1012,18 @@ Suspected dominance (not proven):
 
 | Slug | Handoff | Why |
 |---|---|---|
-| `disposition-admission-copies-the-subjects-prior-classes` | `/testing:test-strategy` (route integration test reading the row for `contradict` and the three non-dispute events, with classes that differ) | `mark_disputed` covered by `kernel_routes.rs:5782`, `:6259` |
+| `disposition-admission-copies-the-subjects-prior-classes` | `/testing:test-strategy` (route integration test reading the row for `contradict` and the three non-dispute events, with classes that differ) | `mark_disputed` covered by `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`, `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` |
 | `disposition-never-raises-maturity-and-withdraws-effective-support` | `/testing:test-strategy` (evaluator property test over all events and priors) | pure function; `proptest` over `EvaluationInputs` fits |
-| `disposition-approval-requirement-follows-the-restrictiveness-order` | `/testing:test-strategy` (evaluator property test plus route cases for lateral moves) | pure table; route coverage for Disputed to Stale and Disputed to Contradicted missing (Stale to Disputed covered by `kernel_routes.rs:6205`) |
+| `disposition-approval-requirement-follows-the-restrictiveness-order` | `/testing:test-strategy` (evaluator property test plus route cases for lateral moves) | pure table; route coverage for Disputed to Stale and Disputed to Contradicted missing (Stale to Disputed covered by `crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`) |
 | `disposition-operation-carries-no-evidence-and-refuses-unknown-fields` | none (invalidated by PR A) | replaced by dispute-evidence records |
 | `admission-evidence-citation-is-existence-checked-only` | `/testing:test-strategy` (kernel integration test) then `/low-level-systems:defensive-assertions-and-invariant-guards` | decides where the liveness guard belongs |
 | `slice-write-refuses-non-live-evidence-citations` | `/testing:test-strategy` (route test with a retired evidence row) | primitive P4 reuses |
 | `evidence-objects-carry-no-scope-and-fail-scoped-lookup` | `/testing:test-strategy` (route test naming an evidence object id) and human decision on R2 | structural gap |
-| `disposition-subject-is-a-live-admitted-decision-in-the-bound-project` | `/testing:invariant-test-review` for `:4931`, `:4657`; `/testing:test-strategy` for the observation-subject case | mostly covered |
+| `disposition-subject-is-a-live-admitted-decision-in-the-bound-project` | `/testing:invariant-test-review` for `crates/daemon/tests/kernel_routes.rs#a_disposition_needs_a_live_admitted_decision`, `crates/daemon/tests/kernel_routes.rs#assert_disposition_approval_scope`; `/testing:test-strategy` for the observation-subject case | mostly covered |
 | `disposition-preview-writes-nothing-and-reports-the-commit-verdict` | `/testing:test-strategy` (route-level grid test over subject states, preview then commit; portfolio refinement R10) | differential oracle across states, no simulator needed |
-| `disposition-envelope-identity-replays-without-a-second-write` | `/testing:invariant-test-review` for `:5031`; `/testing:stateful-workload-design` for replay-after-move | per-identity accounting |
+| `disposition-envelope-identity-replays-without-a-second-write` | `/testing:invariant-test-review` for `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules`; `/testing:stateful-workload-design` for replay-after-move | per-identity accounting |
 | `memory-mark-command-commits-only-the-previewed-operation` | `/testing:invariant-test-review` for the TS suite; `/testing:test-strategy` for body-equality assertion | FakeKernel exists |
-| `disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit` | `/testing:test-strategy` (route test reading the dependent's `effective_maturity` and `kernel.read` behind the user's dispute) | intended-behavior question resolved by [#1500](https://github.com/ahrav/eidnara/issues/1500): the dispute is the user's to file and a model's is refused, shown by `kernel_routes.rs:6259` |
+| `disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit` | `/testing:test-strategy` (route test reading the dependent's `effective_maturity` and `kernel.read` behind the user's dispute) | intended-behavior question resolved by [#1500](https://github.com/ahrav/eidnara/issues/1500): the dispute is the user's to file and a model's is refused, shown by `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` |
 | `disposition-commit-log-row-carries-actor-and-cause-only` | `/testing:test-strategy` (column-set and redacted-cause assertions) | pin until PR B |
 | `commit-actor-cause-and-source-kind-are-caller-asserted` | human decision on binding `actor` and `source_kind`, then `/testing:test-strategy` | trust-boundary question (G1) |
 | `admission-reason-is-redacted-bounded-and-non-blank` | `/testing:test-strategy` (kernel unit tests at the bound and with a detection) | low priority until OQ4-1 lands |

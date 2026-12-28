@@ -17,38 +17,43 @@ today.
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:390-397`); both calls send `operations:
-  [operation]` with the same `intent` object (`:398-407`, `:413`, `:492`).
+  memory-mark-command.ts:421-428`); both calls send `operations:
+  [operation]` with the same `intent` object (`:429-438`, `:444`, `:527`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:527`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:195`); `cause =
+  moved the derivation to the callers, in the current tree `command-handler.ts:549`,
+  `pi-plugin/src/commands/eidnara-memory-mark.ts:194`); `cause =
   commandLine(args)`, which appends the evidence flags
-  (`memory-mark-command.ts:236-239`);
-  `sourceKind` defaults to `"user"` (`:399` and `:404`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:430` and `:435`).
+- Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
+  sends one more preview, `[operation, mark_stale]`, under a key that nothing
+  commits. Its second verdict decides the reply's text alone, and without a
+  verdict on both operations the mark goes on
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeWayBack`).
 - `verdictFor` returns null unless `results.length == 1` and the single
-  verdict's `object_id` and `event` equal the operation's (`:315-323`).
-- Preview branch: `refused/preview` on a non-available state (`:429`);
+  verdict's `object_id` and `event` equal the operation's (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
+- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:460`);
   when `receipt` is present (replay) the preview judges nothing and
-  confirmation is skipped (`:432`); a null verdict is `refused/preview`
-  with `invalid("internal")` (`:433-435`); `denied` returns before any
-  commit (`:436`); confirmation only when `visibility_changes &&
-  !args.confirmed`, asked once (`:454-460`).
-- `isCancelled` is checked before the commit (`:489`).
-- Commit branch: non-available is `refused/commit` (`:495-499`); a null
+  confirmation is skipped (`:464`); a null verdict is `refused/preview`
+  with `invalid("internal")` (`:465-467`); `denied` returns before any
+  commit (`:468`); confirmation only when `visibility_changes &&
+  !args.confirmed`, asked once (`:486-494`).
+- `isCancelled` is checked before the commit (`:524`).
+- Commit branch: non-available is `refused/commit` (`:530-534`); a null
   verdict is `unavailable("outcome_unknown")` because a receipt exists
-  (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
-  otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
-- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:474`),
-  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`).
+  (`:535-543`); `denied` from the commit is reported as `denied` (`:546`);
+  otherwise `applied` with `commitSeq` and `replayed` (`:547-553`).
+- Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
+  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:745-752`), so a disposition commit
+  `retire_decision` only (`client.ts:751-758`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:697-742`, `:879`, `:895`).
-- Tests: `memory-mark-command.test.ts:471-1334`, including the mismatched-
-  verdict matrix at `:1262`; PR A adds `:313` (both bodies carry the same
-  operation with its evidence and `source_kind: "user"`), `:340`, and
-  `:453`.
+  which adds `preview: true` (`:703-748`, `:886`, `:916`).
+- Tests: `memory-mark-command.test.ts:487-1502`, including the mismatched-
+  verdict matrix at `:1430`; PR A adds `:329` (both bodies carry the same
+  operation with its evidence and `source_kind: "user"`), `:356`, and
+  `:469`.
 
 ## Failure scenario
 

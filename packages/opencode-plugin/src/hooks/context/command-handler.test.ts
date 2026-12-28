@@ -1360,16 +1360,16 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on `,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
                 ),
             );
-            const back = expect.stringContaining(
-                `\nTo take it back, run:\n/eidnara-memory-mark mark_stale ${RULE}\nOnce that is applied, `,
+            const final = expect.stringContaining(
+                "hidden from every read.\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back.\n",
             );
             for (const [args, title, message] of [
                 ["list", "Eidnara Memory", page],
                 [`explicit_reject ${RULE}`, "Eidnara Memory: Confirmation Needed", asked],
-                [`explicit_reject ${RULE} --yes`, "Eidnara Memory: Applied", back],
+                [`explicit_reject ${RULE} --yes`, "Eidnara Memory: Applied", final],
             ] as const) {
                 const text = await answer(args);
                 expect(text).toStartWith(`${title}\n\n`);
@@ -1492,13 +1492,15 @@ describe("createEidnaraCommandHandler", () => {
 
             // The way back from a rejection has no `--yes`, and an id that no word can hold has a flag's form.
             const { answer, kernel } = marked();
-            kernel.seedDecision({
+            kernel.seedApproval("approval-1", "/repo/project");
+            const note = kernel.seedDecision({
                 object_id: "note one",
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
                 source_id: "memory_capture",
             });
+            note.approval_object_id = "approval-1";
             const back = "mark_stale --id=note%20one";
             expect(await answer("explicit_reject --id=note%20one --yes")).toContain(
                 `\nTo take it back, run:\n/${COMMAND} ${back}\nOr, from a shell in this project's directory:\nopencode run --command ${COMMAND} -- ${back}\n`,
