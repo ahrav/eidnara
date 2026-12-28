@@ -458,7 +458,7 @@ export interface KernelMemorySearchArgs {
     ids?: readonly string[] | null;
     /** Objects already rendered in the injected baseline; a hit on one spends budget on visible text. */
     excludeObjectIds?: ReadonlySet<string> | null;
-    /** The rows that a person marked stale. A row says that it is labeled and not why, so the caller asks the daemon. */
+    /** The rows marked stale, which a text query puts last and labels `stale`. A row says that it is labeled and not why, so the caller asks the daemon. */
     stale?: ReadonlySet<string>;
     /** Expiry filtering compares timestamps against `nowMs`; defaults to the wall clock. */
     nowMs?: number;
@@ -491,9 +491,11 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
-    const scored = rankLexicalRows(candidates, words.terms, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, "lexical"),
-    );
+    const scored = rankLexicalRows(candidates, words.terms, args.limit, args.stale).map((entry) => {
+        const result = memoryResultFromRow(entry.row, entry.score, "lexical");
+        if (args.stale?.has(result.objectId)) result.policyLabel = "stale";
+        return result;
+    });
     return scored.length > 0 ? scored : null;
 }
 

@@ -181,6 +181,9 @@ describe("eidnara_search through the fused route", () => {
             const found = await run({ query: "cut releases" });
             if (found.status !== "complete") throw new Error(found.text);
             expect(found.prePack.map(({ objectId }) => objectId)).toEqual([id(1), id(2)]);
+            expect(found.text.split("\n").find((line) => line.includes(`id=${id(1)} `))).toEndWith(
+                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+            );
             expect(found.text).toContain(
                 "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
             );
@@ -236,8 +239,9 @@ describe("eidnara_search through the fused route", () => {
         const long = await run({ query: "retention ".repeat(17).trim() });
         if (long.status !== "complete") throw new Error(long.text);
         const staleLine = long.text.split("\n").find((line) => line.includes(`id=${id(2)}`));
-        expect(staleLine).toContain("trust=[labeled]");
-        expect(staleLine).toContain("match=lexical");
+        expect(staleLine).toEndWith(
+            " match=lexical trust=[stale] (marked stale: it no longer holds)",
+        );
         expect(long.text).not.toContain("legacy snapshot");
         expect(long.text).not.toContain("ask again with fewer words");
         expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read", "kernel.chain"]);

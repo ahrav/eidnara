@@ -1544,10 +1544,40 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const lineOf = (letter: string) =>
             all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
         for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
-        for (const labeled of ["c", "d", "e", "f"])
+        for (const labeled of ["c", "d"])
             expect(lineOf(labeled)).toEndWith(
                 " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             );
+        for (const stale of ["e", "f"])
+            expect(lineOf(stale)).toEndWith(" trust=[stale] (marked stale: it no longer holds)");
+    });
+
+    test("returns both of two labeled memories of equal text, the one marked stale last and it alone tagged so", async () => {
+        const kernel = new FakeKernel();
+        // The stale one is the newer, so it would stand first without its mark.
+        for (const [object_id, disposition] of [
+            [OBJECT_A, "active"],
+            [OBJECT_B, "stale"],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "The backup runs at night.",
+                disposition,
+            });
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "backup" },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.text.split("\n").filter((line) => line.startsWith("["))).toEqual([
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)`,
+        ]);
     });
 
     test("asks about the best 64 labeled memories at once, also where the answer holds fewer", async () => {
@@ -1645,6 +1675,32 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             );
             expect(endOf(OBJECT_B)).toBe(" status=active");
         }
+    });
+
+    test("says of a rejected approach marked stale that it is, in the warning's own tag", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: ANTI_MEMORY_CATEGORY,
+            summary: renderAntiMemoryContent({
+                trigger: "session caching",
+                rejectedStrategy: "Redis",
+                rejectionReason: "it creates split ownership",
+            }),
+            disposition: "stale",
+        });
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "session caching" },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.text).toContain(
+            ` id=${OBJECT_A} match=lexical status=stale (marked stale: it no longer holds)\n`,
+        );
     });
 
     test("an expired anti-memory that ranks first takes no slot from an eligible memory", async () => {

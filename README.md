@@ -106,8 +106,10 @@ sessions, and a long session keeps working inside its context window.
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
   model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
-  the summaries alone. A rule marked stale leaves the block and the tool's ranked results; for a question of more than
-  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. A
+  the summaries alone. A rule marked stale leaves the block. On a standard installation, where no search is ranked, the
+  tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says
+  that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
+  can still return it. A
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
