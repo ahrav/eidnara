@@ -567,20 +567,22 @@ What a fresh install does:
   lies unread in your own store for up to that long, and longer where no turn follows;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
   `principal` that you have set, or under none where you have set none. When you come
-  back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
-  again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop
-  what waits in your other projects while you are away. It says so in its output or in the log of the plugin, and a
-  terminal that you open later says it too, unless the daemon was started anew before that one asked.
+  back to a project and a model is set, what still waits there is read as a session opens or behind your next message:
+  the seven days hold again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a
+  turn too. It can drop what waits in your other projects while you are away. It says so in its output or in the log
+  of the plugin, and a terminal that you open later says it too, unless the daemon was started anew before that one
+  asked.
   The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
-  is too slow, or where the provider refuses that turn and names no reason. When a call for memory fails, OpenCode and
-  Pi with a UI say so once per process, with the kind of cause. Pi's footer reads `Memory capture: unconfirmed` where
-  the daemon did not take the session's last messages, or a call for memory failed and named no cause, until the
-  daemon has taken them and a later call ends; while the daemon is still starting it says so instead. While other text
-  still waits to be read, it can read `Memory capture: pending` in its place. In both cases OpenCode and Pi with a UI
+  is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI
   say it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for
   that reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
-  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
+  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. When a call for
+  memory fails, Pi with a UI says so at the first one and OpenCode at a project's third, each once per process, with
+  the kind of cause. Pi's footer reads `Memory capture: unconfirmed` where the daemon did not take the session's last
+  messages, or a call for memory failed and named no cause, until the daemon has taken them and a later call ends;
+  while the daemon is still starting it says so instead. While other text still waits to be read, it can read
+  `Memory capture: pending` in its place.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.
@@ -1557,7 +1559,7 @@ notice at the refusal says which of the two helps.
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
+| Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode or one that you open again in its terminal opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |

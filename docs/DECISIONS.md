@@ -1386,13 +1386,17 @@ repository.
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
   so such a statement can come one turn later. OpenCode asks as a session opens too since ticket #2134, once for each:
   as it creates the session, as a terminal names one that is opened again, or at the first prompt of `opencode run`.
+  OpenCode asks once, so a batch that the last session handed back a second or two ahead of the opening waits for the
+  end of a turn.
 - Evidence: the tests `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
   `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
   `a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored` and
   `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind
   a session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
-  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`.
+  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`,
+  and those under `an_opening_schedules_a_drain_that_no_request_awaits` in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
 
 ### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
@@ -2410,7 +2414,8 @@ exception and no precedent.
   message of a project that the user left for a week was lost by their work in another one, though a model was there and
   had never been asked. A timer that runs `pi -p` each hour did the same while nobody was at the machine.
 - The hour: a harness hands in the user's message first and asks for work behind it. Without the hour the first message
-  in a project that the user comes back to drops what the same turn would have read.
+  in a project that the user comes back to drops what the same turn would have read. Since D70 and ticket #2134 the
+  opening of a session asks first, so the hour can begin ahead of that message.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
 - Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
