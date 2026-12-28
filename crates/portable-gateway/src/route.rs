@@ -1,5 +1,5 @@
-//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, a further route's open and
-//! close on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
+//! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
+//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
 //! through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
@@ -322,10 +322,10 @@ pub trait Daemon: Sync {
 
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
-    /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default panics as that
-    /// of `open_beside` does.
+    /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
+    /// implementation whose callers send no `reach` and no `end`, panics.
     fn close_beside(&self, _route: &Self::Route) -> impl Future<Output = bool> + Send {
-        async { panic!("{} closes no further route", std::any::type_name::<Self>()) }
+        async { panic!("{} closes no route", std::any::type_name::<Self>()) }
     }
 
     /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated

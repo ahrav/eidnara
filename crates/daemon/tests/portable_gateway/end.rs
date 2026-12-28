@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::process::started;
 use super::reach::{
-    AtClose, AtOpen, Bound, HOST, Workspaces, bind_of, complete, find_over, found, reach_of,
+    AtClose, AtOpen, Bound, HOST, Workspaces, bind_of, complete, find_over, found, lines, reach_of,
     without_id, word,
 };
 use super::scripted::{json_lines, read_request};
@@ -31,19 +31,20 @@ fn bind_with_end(aliases: &[&str]) -> BindRequest {
 /// A gateway on `double` whose Bind lists `end`, behind a `reach` that maps each alias to the workspace beside it.
 async fn reached(double: &Workspaces, entries: &[(&str, &str)]) -> Bound {
     let aliases: Vec<&str> = entries.iter().map(|(alias, _)| *alias).collect();
-    let mut bound = Bound::new(double, &bind_with_end(&aliases)).await;
-    assert_eq!(bound.reach(entries).await, json!({"outcome": "reached"}));
-    double.store().calls.clear();
-    bound
+    Bound::reached_by(double, &bind_with_end(&aliases), entries).await
 }
 
 /// An `end` of the source, or of the binding where there is none.
-fn end(handle: &str, source: Option<&str>) -> Request {
-    Request::End(EndRequest {
+fn end_request(handle: &str, source: Option<&str>) -> EndRequest {
+    EndRequest {
         request_id: "e-1".to_owned(),
         handle: handle.to_owned(),
         source: source.map(str::to_owned),
-    })
+    }
+}
+
+fn end(handle: &str, source: Option<&str>) -> Request {
+    Request::End(end_request(handle, source))
 }
 
 fn find(handle: &str, sources: &[&str]) -> Request {
@@ -71,8 +72,8 @@ fn roots(workspaces: &[&str]) -> Vec<std::path::PathBuf> {
 }
 
 /// EN1, SC1: of a Find, an `end` and the same Find in one buffer, the first returns the records of the alias, which are
-/// its whole result, and the last is answered as on a gateway that never reached it, with no call on the alias's
-/// route: its records take no place at the limit. A Read of a written and of an unwritten key is `denied` with no
+/// its whole result, and the last is answered as on a gateway that never reached it, by the same calls: the alias's
+/// records take no place at the limit. A Read of a written and of an unwritten key is `denied` with no
 /// call. The `end` closes that one route; one sent again, and one of a name nobody holds, are `ended` and close
 /// none. The log holds the outcome and no alias.
 #[tokio::test]
@@ -115,9 +116,9 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     assert_eq!(answers[3..5], [denied.clone(), denied]);
     assert_eq!(answers[5..], [answered("ended"), answered("ended")]);
     let calls = double.store().calls.clone();
-    let of_a = |(root, _): &&(std::path::PathBuf, &str)| *root == unmapped_root("w-a");
-    // The page, the chain and the heads of the first Find.
-    assert_eq!(calls.iter().filter(of_a).count(), 3, "{calls:?}");
+    let expected = other.store().calls.clone();
+    // The first Find reads a page of each source, and the chain and the heads of its two results.
+    assert_eq!(calls[5..], expected, "{calls:?}");
     assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
     assert_eq!(log[1]["outcome"], "ended");
     assert!(!json!(log).to_string().contains("alias"), "{log:?}");
@@ -152,11 +153,7 @@ async fn the_answer_to_an_end_stands_ahead_of_the_close() {
         let mut bound = reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
         double.store().at_close = Some(AtClose::Pend);
         let handle = bound.handle.clone();
-        let lines = [end(&handle, source), read(&handle, "memory", "own")];
-        let input: String = lines
-            .iter()
-            .map(|line| json!(line).to_string() + "\n")
-            .collect();
+        let input = lines(&[end(&handle, source), read(&handle, "memory", "own")]);
         let mut witness = Witness {
             double: double.clone(),
             output: Vec::new(),
@@ -178,14 +175,21 @@ async fn the_answer_to_an_end_stands_ahead_of_the_close() {
 }
 
 /// EN2, AU1: an alias that an `end` named ahead of the `reach` is never mapped. A `reach` that names it is `denied` ahead of
-/// its first open, and one that leaves it out maps the others.
+/// its first open, and one that leaves it out maps the others. The `end` also closes what a dropped `reach` had opened,
+/// the alias's route among it.
 #[tokio::test]
 async fn a_reach_that_names_an_ended_alias_maps_nothing_and_opens_no_route() {
     let double = Workspaces::default();
     double.write("w-b", 1, "in-b", "alpha");
     let mut bound = Bound::new(&double, &bind_with_end(&["a", "b"])).await;
+    double.store().at_open = Some((1, AtOpen::Pend));
+    let entries = [("a", "w-a"), ("b", "w-b")];
+    let dropped = tokio::time::timeout(Duration::ZERO, bound.reach(&entries));
+    assert!(dropped.await.is_err());
+    assert_eq!(open(&double), roots(&["ws-own", "w-a"]));
     let ending = [end(&bound.handle, Some("a"))];
     assert_eq!(bound.serve(&ending).await.1, [answered("ended")]);
+    assert_eq!(open(&double), roots(&["ws-own"]));
     // An open would take this failure.
     double.store().at_open = Some((0, AtOpen::Fail(Cause::RouteNotOpened)));
     let both = [("b", "w-b"), ("a", "w-a")];
@@ -237,11 +241,7 @@ async fn behind_an_end_of_the_binding_its_handle_names_none_and_no_other_is_take
         // The control: a gateway that no Bind bound.
         let config = GatewayConfig::new("/no-connection-file").with_home(None);
         let mut unbound = Gateway::with_daemon(config, double.clone());
-        let input = behind("no-gateway-issued-this");
-        let input: String = input
-            .iter()
-            .map(|line| json!(line).to_string() + "\n")
-            .collect();
+        let input = lines(&behind("no-gateway-issued-this"));
         let mut control = Vec::new();
         let ran = serve(&mut unbound, input.as_bytes(), &mut control, io::sink()).await;
         assert_eq!(ran.unwrap(), Served::Ended);
@@ -256,7 +256,7 @@ async fn behind_an_end_of_the_binding_its_handle_names_none_and_no_other_is_take
 }
 
 /// SC4 and the gate: an `end` on a binding of version 1, on one whose Bind did not list it and under another handle is
-/// `denied` and ends nothing, and one of `memory` or of `host_records` is malformed, bound or not.
+/// `denied` and ends nothing, and one of `memory` or of `host_records` is malformed, bound or not, and both serve on.
 #[tokio::test]
 async fn an_end_that_the_binding_does_not_allow_ends_nothing() {
     let double = Workspaces::default();
@@ -287,14 +287,15 @@ async fn an_end_that_the_binding_does_not_allow_ends_nothing() {
     let config = GatewayConfig::new("/no-connection-file").with_home(None);
     let mut unbound = Gateway::with_daemon(config, double.clone());
     for source in ["memory", HOST] {
-        let Request::End(request) = end(&handle, Some(source)) else {
-            unreachable!()
-        };
+        let request = end_request(&handle, Some(source));
         let refused = json!({"request_id": "e-1", "refusal": "malformed_request"});
         for gateway in [&mut bound.gateway, &mut unbound] {
             assert_eq!(json!(gateway.end(&request)), refused, "{source}");
         }
     }
+    let own = ["memory", HOST];
+    let answer = bound.find(&own, "alpha", 4).await;
+    assert_eq!(answer, found(&[], own.map(complete).to_vec()));
     let other = [end("another-handle", None), read(&handle, "a", "k")];
     let (_, answers, _) = bound.serve(&other).await;
     assert_eq!(answers[0], answered("denied"));
@@ -314,8 +315,8 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
         let double = Workspaces::default();
         let mut bound = reached(&double, &[("a", "w-a")]).await;
         double.store().at_close = Some(AtClose::EndConnection);
-        let lines = [end(&bound.handle, source), find(&bound.handle, &["memory"])];
-        lost(bound.serve(&lines).await);
+        let requests = [end(&bound.handle, source), find(&bound.handle, &["memory"])];
+        lost(bound.serve(&requests).await);
         assert_eq!(double.store().calls, []);
 
         let host = ScriptedHost::start();
@@ -324,11 +325,7 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
         let reach = gateway.reach(&reach_of(&handle, &[("a", "ws-beta")])).await;
         assert_eq!(json!(reach)["outcome"], "reached");
         drop(host);
-        let lines = [end(&handle, source), find(&handle, &["memory"])];
-        let input: String = lines
-            .iter()
-            .map(|line| json!(line).to_string() + "\n")
-            .collect();
+        let input = lines(&[end(&handle, source), find(&handle, &["memory"])]);
         let (mut output, mut log) = (Vec::new(), Vec::new());
         let served = serve(&mut gateway, input.as_bytes(), &mut output, &mut log).await;
         lost((served.unwrap(), json_lines(output), json_lines(log)));
@@ -337,8 +334,8 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
     let mut bound = reached(&double, &[("a", "w-a")]).await;
     let failed = Some(CallFailed::Unanswered);
     double.store().failing = vec![(unmapped_root("ws-own"), "page", failed)];
-    let lines = [find(&bound.handle, &["memory"]), end(&bound.handle, None)];
-    let (served, answers, _) = bound.serve(&lines).await;
+    let requests = [find(&bound.handle, &["memory"]), end(&bound.handle, None)];
+    let (served, answers, _) = bound.serve(&requests).await;
     assert_eq!((served, answers.len()), (Served::Lost, 1));
     let unavailable = found(&[], vec![word("memory", "unavailable")]);
     assert_eq!(without_id(answers[0].clone(), "f-1"), unavailable);
@@ -386,7 +383,7 @@ async fn an_end_ends_its_routes_on_the_host_and_no_other() {
         .into_iter()
         .enumerate()
     {
-        let line = json!(end(&handle, source)).to_string() + "\n";
+        let line = lines(&[end(&handle, source)]);
         let mut output = Vec::new();
         let served = serve(&mut gateway, line.as_bytes(), &mut output, io::sink()).await;
         assert_eq!(served.unwrap(), Served::Ended);
@@ -408,10 +405,8 @@ async fn an_end_of_the_binding_gives_its_connection_back() {
     let reach = gateway.reach(&reach_of(&handle, &[("a", "ws-a")])).await;
     assert_eq!(json!(reach)["outcome"], "reached");
     let mut ending = async |source| {
-        let Request::End(request) = end(&handle, source) else {
-            unreachable!()
-        };
-        assert_eq!(json!(gateway.end(&request)), answered("ended"));
+        let answer = gateway.end(&end_request(&handle, source));
+        assert_eq!(json!(answer), answered("ended"));
         gateway.close_ended().await;
         let request = FindRequest {
             deadline_ms: 5000,
@@ -442,8 +437,11 @@ async fn the_process_exits_0_behind_an_end_and_1_where_its_daemon_is_lost() {
         if source.is_some() {
             daemon.fixture.kill();
         }
-        let lines = [end(&handle, source), find(&handle, &["memory"])].map(|line| json!(line));
-        process.send(format!("{}\n{}", lines[0], lines[1]).as_bytes());
+        process.send(
+            lines(&[end(&handle, source), find(&handle, &["memory"])])
+                .trim_end()
+                .as_bytes(),
+        );
         assert_eq!(process.answer(), answered("ended"));
         if source.is_some() {
             process.wait_for_exit("the process waited for input behind the loss");

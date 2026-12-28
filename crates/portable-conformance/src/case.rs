@@ -282,8 +282,8 @@ pub enum BindExpect {
     /// A handle for one of the request's versions, with the scope the request named. Once an expected
     /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
     /// that list and the request's versions. A Bind that offers version 2 beside another, and lists another source than
-    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach` that expects another word than
-    /// `malformed_request`, leaves one of those offered or shows the highest of them served.
+    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach` or an `end` that expects
+    /// another word than `malformed_request`, leaves one of those offered or shows the highest of them served.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
@@ -1569,17 +1569,22 @@ impl Grant {
         (self.aliases.as_ref()).is_some_and(|aliases| aliases.contains_key(source))
     }
 
-    /// Whether a binding of version 2 with this grant allows a `reach` of these entries.
+    /// Whether the binding is of version 2 and allows a `reach` of these entries.
     pub(crate) fn takes(&self, entries: &[ReachEntry]) -> bool {
-        self.operations.iter().any(|word| word == REACH_WORD)
+        self.takes_word(REACH_WORD)
             && self.aliases.is_none()
             && (entries.iter()).all(|entry| self.sources.contains(&entry.source))
     }
 
     /// Whether the binding allows an `end`.
     pub(crate) fn takes_end(&self) -> bool {
+        self.takes_word(END_WORD)
+    }
+
+    /// Whether the binding is of version 2 and its Bind's `operations` list the word.
+    fn takes_word(&self, word: &str) -> bool {
         self.version == Some(CONTRACT_VERSION_2)
-            && self.operations.iter().any(|word| word == END_WORD)
+            && self.operations.iter().any(|listed| listed == word)
     }
 
     /// Behind an `end` of the source it is as one that Bind did not list, and behind one of the binding nothing is allowed.
@@ -2256,8 +2261,7 @@ impl ReachCall {
             };
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        let granted = grant.filter(|grant| grant.takes(&self.sources));
-        let own = granted.filter(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let own = grant.filter(|grant| grant.takes(&self.sources));
         let own = own.map(|grant| &declared.workspaces[&grant.workspace]);
         let allowed = own.is_some();
         // Bind's word for a workspace whose directory does not resolve stands ahead of its words on the daemon.

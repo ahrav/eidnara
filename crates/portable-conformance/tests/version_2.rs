@@ -292,6 +292,20 @@ fn a_wrong_answer_to_an_end_fails_its_case_at_that_step() {
             "{words}: {result:?}"
         );
     }
+    // The refusal ahead of it lists version 1 alone, so no build answers the `end` behind it `denied`.
+    let mut provider = Faulty::new(Some(Fault::ServesVersion1Alone));
+    provider.planted_end = Some((true, said(EndOutcome::Denied)));
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9],
+            "sources": ["memory"], "operations": ["end"], "expect": {"refused": "unsupported_version"}}},
+        {"end": {"gateway": "g", "expect": "denied"}}]);
+    let case = serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+    let words = "version 2 both served and not served";
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+        "{result:?}"
+    );
 }
 
 fn text_of(file: &str) -> Value {

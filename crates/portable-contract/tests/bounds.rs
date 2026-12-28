@@ -2,6 +2,10 @@
 //! the document holds the sentences that state version 2's properties, and the crate depends on `serde` and
 //! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
+use portable_contract::{Answer, decode_answer};
+use serde::Serialize;
+use serde_json::json;
+
 #[test]
 fn each_bound_holds_the_documents_value() {
     use portable_contract as c;
@@ -343,9 +347,7 @@ fn the_document_holds_the_sentences_that_state_version_2s_properties() {
 /// that name `reach` or `end` are written out from the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
-    use portable_contract::{
-        EndAnswer, ReachAnswer, ReachBody, ReachOutcome, Refusal, decode_answer,
-    };
+    use portable_contract::{EndAnswer, ReachAnswer, Refusal};
     let document = include_str!("../../../docs/portable-contract.md");
     let words = [
         "`malformed_request`",
@@ -371,28 +373,13 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         .map(|row| row[0])
         .collect();
     assert_eq!(marked, ["`daemon_unreachable`", "`daemon_busy`"]);
-    let names_reach = |row: &[&str]| row[1].split(", ").any(|place| place == "`reach`");
-    let answered = |member: &str, word: &str| {
-        let line = format!(r#"{{"request_id":"h-1","{member}":{word}}}"#);
-        let answer: ReachAnswer = decode_answer(line.as_bytes()).unwrap();
-        answer.body
-    };
     for word in words {
         let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
         assert_ne!(refusal, Refusal::Unrecognized, "{word}");
-        let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
-        assert_eq!(rows.len(), 1, "the callers' table's rows for {word}");
+        let rows = actions.iter().filter(|row| row[0] == word).count();
+        assert_eq!(rows, 1, "the callers' table's rows for {word}");
         assert_eq!(refusal.retryable(), marked.contains(&word), "{word}");
-        assert_eq!(
-            names_reach(rows[0]),
-            answered("refusal", &word.replace('`', "\"")) == ReachBody::Refused { refusal },
-            "{word} on the answer to a `reach`"
-        );
     }
-    // The rows that name `reach`, in the table's order: one that loses or gains it fails here.
-    let reaching: Vec<&str> = (actions.iter().filter(|row| names_reach(row)))
-        .map(|row| row[0])
-        .collect();
     let with_reach = [
         "`reached`",
         "`denied`",
@@ -404,23 +391,8 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "`daemon_busy`",
         "an unknown refusal",
     ];
+    let reaching = rows_naming::<ReachAnswer>("`reach`", &actions, &words);
     assert_eq!(reaching, with_reach);
-    // Every other word of the table is an outcome of a `reach` exactly where its row names one.
-    let unknown = ReachBody::Answered {
-        outcome: ReachOutcome::Unrecognized,
-    };
-    for row in &actions {
-        let word = row[0];
-        if word.starts_with('`') && !words.contains(&word) {
-            let known = answered("outcome", &word.replace('`', "\"")) != unknown;
-            assert_eq!(names_reach(row), known, "{word} on the answer to a `reach`");
-        }
-    }
-    // The rows that name `end`, by the same two rules: `malformed_request` is the one refusal of it.
-    let ending = |row: &[&str]| row[1].split(", ").any(|place| place == "`end`");
-    let named: Vec<&str> = (actions.iter().filter(|row| ending(row)))
-        .map(|row| row[0])
-        .collect();
     let with_end = [
         "`ended`",
         "`denied`",
@@ -428,20 +400,28 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "`malformed_request`",
         "an unknown refusal",
     ];
-    assert_eq!(named, with_end);
+    let ending = rows_naming::<EndAnswer>("`end`", &actions, &words);
+    assert_eq!(ending, with_end);
+}
+
+/// The rows of the callers' table that name `operation`, in its order. A row names it exactly where the crate keeps the
+/// row's word on the answer `A` to one: a word that it never answers reads as unknown there, which does not encode.
+fn rows_naming<'a, A: Answer + Serialize>(
+    operation: &str,
+    actions: &[Vec<&'a str>],
+    refusals: &[&str],
+) -> Vec<&'a str> {
+    let names = |row: &&Vec<&str>| row[1].split(", ").any(|place| place == operation);
     for row in actions.iter().filter(|row| row[0].starts_with('`')) {
-        let member = if words.contains(&row[0]) {
-            "refusal"
-        } else {
-            "outcome"
-        };
-        let word = row[0].replace('`', "\"");
-        let line = format!(r#"{{"request_id":"h-2","{member}":{word}}}"#);
-        let answer: EndAnswer = decode_answer(line.as_bytes()).unwrap();
-        // A word that an `end` never answers reads as unknown, and an unknown word does not encode.
-        let known = serde_json::to_string(&answer).is_ok();
-        assert_eq!(ending(row), known, "{word} on the answer to an `end`");
+        let word = row[0].trim_matches('`');
+        let is_refusal = refusals.contains(&row[0]);
+        let member = if is_refusal { "refusal" } else { "outcome" };
+        let line = json!({"request_id": "h-1", member: word});
+        let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
+        let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);
+        assert_eq!(names(&row), keeps, "{word} on the answer to {operation}");
     }
+    actions.iter().filter(names).map(|row| row[0]).collect()
 }
 
 #[test]

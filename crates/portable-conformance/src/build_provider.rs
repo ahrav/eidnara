@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    MAX_LINE_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
+    MAX_LINE_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -843,14 +843,16 @@ impl Provider for BuildProvider {
             let outcome = ReachOutcome::Reached;
             if echoed && answer.body == (ReachBody::Answered { outcome }) {
                 let aliases = request.request.sources.iter().map(|entry| &entry.source);
-                answering.reached = Some(aliases.cloned().collect());
+                answering.reached = aliases.cloned().collect();
             }
             return Ok(answer);
         }
         // The gateway ended with its daemon: a binding that a `reach` has mapped, or that an `end` has ended, takes no
-        // other, and any other finds no daemon.
-        let spent = answering.reached.is_some() || answering.over;
-        let outcome = spent.then_some(ReachOutcome::Denied);
+        // other, one that an `end` took an alias from takes none that names it, and any other finds no daemon.
+        let is_ended = |entry: &ReachSource| answering.ended.contains(&entry.source);
+        let spent = !answering.reached.is_empty() || answering.over;
+        let denied = spent || request.request.sources.iter().any(is_ended);
+        let outcome = denied.then_some(ReachOutcome::Denied);
         let denied = outcome.map(|outcome| ReachBody::Answered { outcome });
         let body = denied.unwrap_or(unreachable);
         Ok(ReachAnswer { request_id, body })
@@ -872,13 +874,8 @@ impl Provider for BuildProvider {
         {
             // Behind the answer the gateway closes a route, which can find the daemon lost.
             answering.may_end = !self.ready;
-            match &request.source {
-                Some(source) => {
-                    let reached = answering.reached.iter_mut();
-                    reached.for_each(|aliases| aliases.retain(|alias| alias != source));
-                }
-                None => answering.over = true,
-            }
+            answering.ended.extend(request.source.clone());
+            answering.over |= request.source.is_none();
         }
         Ok(answer)
     }
@@ -976,18 +973,19 @@ struct Gateway {
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost. `bound` that its Bind was accepted. `reached` the aliases its `reach` mapped,
-    /// less each that an `end` named, and `over` that an `end` ended its binding.
+    /// `ended` each source that an `end` named, and `over` that one ended its binding.
     may_end: bool,
     bound: bool,
-    reached: Option<Vec<String>>,
+    reached: Vec<String>,
+    ended: Vec<String>,
     over: bool,
 }
 
 impl Gateway {
     /// Whether the binding reaches `source`, where its Bind listed it.
     fn reaches(&self, source: &str) -> bool {
-        let mut aliases = self.reached.iter().flatten();
-        !self.over && (of_contract(source) || aliases.any(|alias| alias == source))
+        let named = |names: &[String]| names.iter().any(|name| name == source);
+        !self.over && !named(&self.ended) && (of_contract(source) || named(&self.reached))
     }
 
     fn start(command: &mut Command) -> Result<Self, ProviderError> {
@@ -1010,7 +1008,8 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             bound: false,
-            reached: None,
+            reached: Vec::new(),
+            ended: Vec::new(),
             over: false,
         };
         spawn(move || {

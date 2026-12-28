@@ -548,8 +548,26 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
     assert!(passes(ScriptedProvider::new(), case(steps)));
 }
 
+/// The answer to a well-formed `end` that no binding allows shows whether the build serves version 2, and `ended` shows
+/// that it does, as the answers to a `reach` do.
+#[test]
+fn an_end_shows_which_versions_the_build_serves() {
+    let unserved = bind("h", &[2], "find", json!({"refused": "unsupported_version"}));
+    let open = bind("g", &[1, 2], "find read end", json!({"bound": {}}));
+    for steps in [
+        vec![unserved, end("north", "denied")],
+        [vec![end("north", "malformed_request")], ahead("ends")].concat(),
+    ] {
+        let refused = case(steps).check().expect_err("no one build meets it");
+        assert!(refused.contains("one set of versions"), "{refused}");
+    }
+    let shown = case(vec![open, end("north", "ended")]);
+    assert_eq!(shown.check(), Ok(()));
+    assert!(passes(ScriptedProvider::both_versions(), shown));
+}
+
 /// Behind an `end` the loader holds each call to what is left of the binding: an ended alias is mapped by no `reach`, a
-/// binding whose every alias was ended takes no second one, and an ended binding allows nothing and gives no place to
+/// binding that a `reach` has mapped takes no second one, and an ended binding allows nothing and gives no place to
 /// another Bind.
 #[test]
 fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {

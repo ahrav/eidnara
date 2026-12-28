@@ -41,7 +41,7 @@ type Stored = (i64, String, String);
 type Behind = (usize, &'static str, Box<dyn FnOnce(&mut Store) + Send>);
 
 /// How a call fails; `None` is an answer that refuses the route's root.
-pub(super) type Fails = Option<CallFailed>;
+type Fails = Option<CallFailed>;
 
 /// What a further route's open meets: it fails with the cause, it never ends, or it succeeds while something appears at
 /// the path, which refuses an unmapped workspace.
@@ -376,7 +376,16 @@ impl Bound {
     /// [`Bound::new`] behind a `reach` that maps each alias to the workspace beside it.
     async fn reached(double: &Workspaces, entries: &[(&str, &str)]) -> Self {
         let aliases: Vec<&str> = entries.iter().map(|(alias, _)| *alias).collect();
-        let mut bound = Self::new(double, &bind_of("ws-own", &aliases)).await;
+        Self::reached_by(double, &bind_of("ws-own", &aliases), entries).await
+    }
+
+    /// [`Bound::reached`] with the Bind `bind`.
+    pub(super) async fn reached_by(
+        double: &Workspaces,
+        bind: &BindRequest,
+        entries: &[(&str, &str)],
+    ) -> Self {
+        let mut bound = Self::new(double, bind).await;
         assert_eq!(bound.reach(entries).await, json!({"outcome": "reached"}));
         bound.double.store().calls.clear();
         bound
@@ -400,7 +409,7 @@ impl Bound {
         without_id(serde_json::to_value(answer).unwrap(), "f-1")
     }
 
-    pub(super) async fn read(&self, source: &str, key: &str) -> Value {
+    async fn read(&self, source: &str, key: &str) -> Value {
         let mut request = read_request(&self.handle, key, 1, 1000);
         request.source = source.to_owned();
         let received = self.began + self.double.store().elapsed;
@@ -410,14 +419,17 @@ impl Bound {
 
     /// Serves `requests` as lines, and answers how the serving ended, the answers and the log.
     pub(super) async fn serve(&mut self, requests: &[Request]) -> (Served, Vec<Value>, Vec<Value>) {
-        let lines = requests
-            .iter()
-            .map(|request| json!(request).to_string() + "\n");
-        let input: String = lines.collect();
+        let input = lines(requests);
         let (mut output, mut log) = (Vec::new(), Vec::new());
         let served = serve(&mut self.gateway, input.as_bytes(), &mut output, &mut log);
         (served.await.unwrap(), json_lines(output), json_lines(log))
     }
+}
+
+/// The requests as a host writes them, a line for each.
+pub(super) fn lines(requests: &[Request]) -> String {
+    let lines = requests.iter().map(|request| json!(request).to_string());
+    lines.map(|line| line + "\n").collect()
 }
 
 pub(super) fn without_id(mut answer: Value, id: &str) -> Value {
@@ -1485,6 +1497,8 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
     assert!(wire.close_beside(&closed).await, "the connection stands");
     let alone = wire.chain(&closed, &["key"], limit).await;
     assert_eq!(alone, Err(CallFailed::RouteEnded));
+    let again = wire.close_beside(&closed).await;
+    assert!(again, "a route that is gone is no lost connection");
     drop(host);
     for call in ["the first", "the second"] {
         let ended = wire.chain(&alias, &["key"], limit).await;

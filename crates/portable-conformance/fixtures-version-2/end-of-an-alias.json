@@ -30,6 +30,8 @@
     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "denied"}},
     {"find": {"gateway": "k", "query": "delta echo", "sources": ["memory", "north"], "limit": 2, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["first", "second"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}]}}},
     {"store": "unavailable"},
-    {"end": {"gateway": "k", "source": "north", "expect": "ended"}}
+    {"end": {"gateway": "k", "source": "north", "expect": "ended"}},
+    {"find": {"gateway": "k", "query": "delta echo", "sources": ["memory", "north"], "limit": 2, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}, {"source": "north", "outcome": "denied"}]}}},
+    {"read": {"gateway": "k", "source": "north", "key": {"latest": "first"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
   ]
 }

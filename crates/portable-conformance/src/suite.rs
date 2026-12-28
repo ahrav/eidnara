@@ -740,9 +740,7 @@ impl Run<'_> {
             ));
         }
         let own = (reach.handle_of.as_ref()).is_none_or(|other| *other == reach.gateway);
-        let allows = |grant: &Grant| {
-            own && grant.version == Some(CONTRACT_VERSION_2) && grant.takes(&reach.sources)
-        };
+        let allows = |grant: &Grant| own && grant.takes(&reach.sources);
         if !malformed && !state.grants.get(&reach.gateway).is_some_and(allows) {
             // A build of version 1 alone gives `malformed_request` and no other answer.
             let refusal = Refusal::MalformedRequest;

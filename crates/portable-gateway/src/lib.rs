@@ -115,8 +115,8 @@
 //! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
 //! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
 //! releases the connection. A `reach` that is dropped before it returns maps nothing, and the routes it had opened, at
-//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open, the binding is
-//! ended, or that connection ends. The daemon
+//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open, an `end`
+//! answers `ended`, or that connection ends. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
@@ -676,7 +676,8 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// It is checked in the contract's order, with no call to the daemon: `malformed_request` for a request the
     /// contract's decoder would refuse; `denied` for an unknown handle, a `reach` before Bind, and where the binding is
-    /// of version 1, its Bind listed no `reach` or not each alias, or a `reach` has mapped it; then each entry's
+    /// of version 1, its Bind listed no `reach` or not each alias, an `end` has ended one of them, or a `reach` has mapped
+    /// it; then each entry's
     /// workspace under Bind's rules, with Bind's refusal for the first one that fails, or `malformed_request` for one
     /// that resolves to the root of an entry ahead of it or of Bind's own workspace. A route then opens for each entry on
     /// the binding's connection. Where one does not open, or its root moved behind the open, each route this call opened
@@ -769,6 +770,8 @@ impl<D: Daemon> Gateway<D> {
             (None, _) => EndOutcome::Denied,
             (Some(binding), Some(source)) => {
                 binding.sources.retain(|listed| listed != source);
+                // A dropped `reach` may have opened the alias's route, and no later one that names it would close it.
+                self.ended.append(&mut binding.opening);
                 if let Some(reached) = &mut binding.reached {
                     let ended = reached.extract_if(.., |(alias, _)| alias == source);
                     self.ended.extend(ended.map(|(_, route)| route));
