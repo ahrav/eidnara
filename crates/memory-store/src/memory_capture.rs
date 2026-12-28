@@ -5472,6 +5472,68 @@ mod tests {
         }
     }
 
+    /// The first prune behind a start is a sweep and expires nothing. The next one, a sweep or an enqueue of another
+    /// project, expires what waited for 31 days. Its harness asked for it up to a minute ahead of the start. The sweep counts
+    /// it as elsewhere since those asks are forgotten, and an enqueue of another project does so in any case.
+    #[test]
+    fn the_second_prune_behind_a_start_expires_what_nobody_asked_for_since() {
+        for by_an_enqueue in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let waiting = source("An unread project fact.");
+            let waiting = accepted(store.enqueue_memory_capture(waiting, 1).unwrap());
+            let waiting = store.capture_row_for_test("/project", &waiting);
+            let start = 1 + 31 * DAY_MS;
+            asks(&store, "/project", start - 2 * HOUR_MS);
+            asks(&store, "/project", start - 60_000);
+            drop(store);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            assert_eq!(store.sweep_memory_captures(start).unwrap(), 0);
+            assert!(store.memory_capture_awaits_extraction(waiting).unwrap());
+            if by_an_enqueue {
+                let elsewhere = CaptureSource {
+                    project: "/other",
+                    session_id: "other",
+                    ..source("A fact of another project.")
+                };
+                accepted(
+                    store
+                        .enqueue_memory_capture(elsewhere, start + HOUR_MS)
+                        .unwrap(),
+                );
+            } else {
+                assert_eq!(store.sweep_memory_captures(start + HOUR_MS).unwrap(), 1);
+            }
+            assert!(!store.memory_capture_awaits_extraction(waiting).unwrap());
+            let told = store
+                .take_given_up_captures(start + HOUR_MS, false)
+                .unwrap();
+            assert_eq!((told.sources, told.elsewhere), (1, 1), "{by_an_enqueue}");
+        }
+    }
+
+    /// A queue was asked for two hours. Its seven days hold until its last ask lies 24 hours back, and no longer.
+    #[test]
+    fn a_sweep_forgets_a_queue_whose_last_ask_lies_a_day_back() {
+        for (behind_the_last_ask, expired) in [(DAY_MS - 1, 1), (DAY_MS, 0)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let last_ask = 40 * DAY_MS;
+            let now_ms = last_ask + behind_the_last_ask;
+            let waiting = source("An unread project fact.");
+            accepted(
+                store
+                    .enqueue_memory_capture(waiting, now_ms - 8 * DAY_MS)
+                    .unwrap(),
+            );
+            asks(&store, "/project", last_ask - 2 * HOUR_MS);
+            asks(&store, "/project", last_ask);
+            assert_eq!(store.sweep_memory_captures(now_ms - HOUR_MS).unwrap(), 0);
+            let swept = store.sweep_memory_captures(now_ms).unwrap();
+            assert_eq!(swept, expired, "{behind_the_last_ask} ms");
+        }
+    }
+
     /// The count stands across a start of the daemon and falls with no enqueue, at the first sweep whose reading before it
     /// lies more than 30 days behind the abandonment.
     #[test]

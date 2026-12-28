@@ -27931,7 +27931,7 @@ mod tests {
     }
 
     /// Under a chain a source can wait for its next try, which is no reason to tell of its age. One in another project
-    /// is older, and is kept for longer than the notice says.
+    /// is older.
     #[tokio::test]
     async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
         let state = Arc::new(ProducerState::default());

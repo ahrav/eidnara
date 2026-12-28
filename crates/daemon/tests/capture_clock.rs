@@ -1,4 +1,4 @@
-//! The capture queue of a daemon whose wall clock is set back while it runs.
+//! The capture queue of a daemon whose wall clock steps while it runs.
 //!
 //! The clock steps through `kernel::test_clock`, which every clock reading of the capture queue adds, while
 //! monotonic time keeps its pace. The step is process-wide, and the summarizer's model is a setting of the user
@@ -10,6 +10,7 @@ mod support;
 
 use std::time::Duration;
 
+use daemon::memory_reviewer::lifecycle::sweep_and_sample;
 use serde_json::json;
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use tokio::time::Instant;
@@ -179,5 +180,89 @@ async fn an_answer_ends_a_rest_whose_end_a_claim_has_set() {
         "model": work["model"], "output": output.to_string()});
     assert_eq!(daemon.call(answered).await["state"], "processed");
     assert_eq!(asked(&next().await)["text"], RESTS);
+    daemon.shutdown().await;
+}
+
+/// The user turns capture off in an open session while one message has waited 31 days and one eight. The pass ends the
+/// first. A harness asks for work each half hour for two hours and is turned away by the file, and such calls hold nothing to
+/// the seven days. The one call behind a yes does so an hour later.
+#[tokio::test]
+async fn while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_NO_CHILD";
+    const YES: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    const NO: &str =
+        r#"{"history_summarizer": {"model": "test/model"}, "memory": {"auto_capture": false}}"#;
+    const DAY_MS: i64 = 24 * HOUR_MS;
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days),
+            CHILD,
+            YES,
+        );
+        return;
+    }
+    let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    let user_file = config_home.join("eidnara/eidnara.jsonc");
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let store = daemon.memory_store().unwrap();
+    let capture = async |id: &str| {
+        let messages =
+            json!([{"id": id, "role": "user", "text": format!("Run the linter before {id}.")}]);
+        daemon
+            .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+            .await
+    };
+    let next = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+        daemon.call(next).await
+    };
+    let pass = || {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let now_ms = i64::try_from(wall.as_millis()).unwrap() + kernel::wall_clock_step_ms();
+        sweep_and_sample(&store, None, now_ms, None, &|| false).unwrap();
+    };
+    // The id of each message, the error it ended with, and whether its text still stands.
+    let rows = || -> Vec<(String, Option<String>, bool)> {
+        store
+            .with_conn_for_test(|conn| {
+                conn.prepare(
+                    "SELECT message_id,last_error,text<>'' FROM memory_capture_jobs ORDER BY rowid",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect()
+            })
+            .unwrap()
+    };
+    let expired = |id: &str| (id.to_owned(), Some("source_expired".to_owned()), false);
+
+    assert_eq!(capture("the 31 days").await["state"], "accepted");
+    kernel::test_clock::step(23 * DAY_MS);
+    assert_eq!(capture("the 8 days").await["state"], "accepted");
+    kernel::test_clock::step(8 * DAY_MS);
+
+    std::fs::write(&user_file, NO).unwrap();
+    assert_eq!(capture("the no").await["state"], "disabled");
+    for half_hours in 0..=4 {
+        if half_hours > 0 {
+            kernel::test_clock::step(HOUR_MS / 2);
+        }
+        assert_eq!(next().await["state"], "disabled");
+        pass();
+    }
+    let waits = ("the 8 days".to_owned(), None, true);
+    assert_eq!(rows(), [expired("the 31 days"), waits]);
+
+    std::fs::write(&user_file, YES).unwrap();
+    assert_eq!(next().await["state"], "work");
+    kernel::test_clock::step(HOUR_MS);
+    pass();
+    assert_eq!(rows(), ["the 31 days", "the 8 days"].map(expired));
     daemon.shutdown().await;
 }

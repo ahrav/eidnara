@@ -1393,6 +1393,46 @@ mod tests {
         assert_eq!(pass(now_ms + 2 * HOUR_MS), (true, true, 0));
     }
 
+    /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.
+    #[tokio::test(start_paused = true)]
+    async fn the_loop_waits_longer_behind_a_pass_that_did_no_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(open_store(dir.path()));
+        let queue = ("/project", "pi");
+        let now_ms = crate::now_ms();
+        queue_message(&store, queue, "waits", now_ms - 31 * DAY_MS);
+        // The reading of this enqueue lies an hour back, so the first pass prunes, and those behind it do not.
+        queue_message(&store, queue, "young", now_ms - HOUR_MS);
+        let started = tokio::time::Instant::now();
+        let (seen, mut passes) = tokio::sync::mpsc::unbounded_channel();
+        let step = CandidateStep {
+            counts: Arc::default(),
+            // Each pass reads this flag once, and the paused clock stands still while a pass is at work.
+            enabled: Arc::new(move || {
+                seen.send(started.elapsed().as_secs()).unwrap();
+                false
+            }),
+            sweep: Default::default(),
+        };
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run(
+            Arc::default(),
+            Arc::clone(&store),
+            Arc::new(KernelOpenCoordinator::new()),
+            Arc::default(),
+            step,
+            cancel.clone(),
+        ));
+        let mut begun = Vec::new();
+        while begun.len() < 4 {
+            begun.push(passes.recv().await.unwrap());
+        }
+        assert_eq!(begun, [0, 5, 35, 65]);
+        assert_eq!(captured_messages(&store, true), ["waits"]);
+        cancel.cancel();
+        task.await.unwrap();
+    }
+
     /// Commits one domain, and with `consumer` registers it in the same commit. Returns the commit's number.
     fn commit_domain(
         kernel_store: &kernel::KernelStore,
