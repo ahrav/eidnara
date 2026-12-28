@@ -30,7 +30,7 @@ mod reference {
     //!   with different bytes.
     //! - **arc-safe emission**: a tool reduction emits decisions for its ToolCall and
     //!   paired ToolResult together. Reasoning is never rewritten, and a reasoning-bearing
-    //!   assistant with no other durable sibling makes the whole tool arc ineligible.
+    //!   assistant with no other durable sibling keeps its calls and loses their results.
     //! - **deterministic merge**: exactly one decision per target; `drop` beats
     //!   `edit_marker`; stable output order.
 
@@ -125,6 +125,7 @@ mod reference {
         },
         Reasoning,
         Text,
+        BlankText,
         RedactedReasoning,
         Media,
         Opaque,
@@ -248,13 +249,8 @@ mod reference {
         reclaim_tokens: Option<usize>,
         /// True once ANY block of the arc is already frozen/reduced (arc is inactive).
         reduced: bool,
-    }
-
-    impl ToolArc {
-        /// Bytes a full arc drop actually removes from the wire. Signed reasoning stays verbatim.
-        fn reclaim_bytes(&self) -> usize {
-            self.call_bytes + self.result_bytes
-        }
+        /// Bytes a drop of the arc removes from the wire, `None` where nothing goes.
+        goes: Option<usize>,
     }
 
     /// Group the flat blocks into tool arcs (by `arc_id`), collecting the call/result
@@ -280,6 +276,7 @@ mod reference {
                 result_bytes: 0,
                 reclaim_tokens: None,
                 reduced: false,
+                goes: None,
             });
             entry.ordinal = entry.ordinal.min(item.ordinal);
             if let Some(token_count) = item.token_count {
@@ -452,7 +449,7 @@ mod reference {
                 SelKind::ToolCall { .. } | SelKind::ToolResult { .. } => {
                     message.has_durable_non_tool_sibling = true;
                 }
-                SelKind::Opaque => {}
+                SelKind::Opaque | SelKind::BlankText => {}
                 _ => message.has_durable_non_tool_sibling = true,
             }
         }
@@ -464,24 +461,41 @@ mod reference {
             .collect()
     }
 
+    /// Whether a decision would take a call out of a message that is reasoning and calls alone.
+    fn strands_reasoning(items: &[SelItem], ineligible: &HashSet<String>, target: &str) -> bool {
+        items.iter().any(|item| {
+            item.id == target
+                && matches!(item.kind, SelKind::ToolCall { .. })
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_some_and(|arc_id| ineligible.contains(arc_id))
+        })
+    }
+
     pub(crate) fn filter_reasoning_ineligible_decisions(
         items: &[SelItem],
         decisions: Vec<ReductionDecision>,
     ) -> Vec<ReductionDecision> {
         let ineligible_arcs = reasoning_ineligible_arc_ids(items);
-        if ineligible_arcs.is_empty() {
-            return decisions;
-        }
-        let arc_by_block_id: HashMap<&str, &str> = items
-            .iter()
-            .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
-            .collect();
+        let is_released = |target: &str| {
+            items.iter().any(|item| {
+                item.id == target
+                    && matches!(item.kind, SelKind::ToolResult { .. })
+                    && item
+                        .arc_id
+                        .as_ref()
+                        .is_some_and(|arc_id| ineligible_arcs.contains(arc_id))
+            })
+        };
         decisions
             .into_iter()
-            .filter(|decision| {
-                arc_by_block_id
-                    .get(decision.target_id.as_str())
-                    .is_none_or(|arc_id| !ineligible_arcs.contains(*arc_id))
+            .filter(|decision| !strands_reasoning(items, &ineligible_arcs, &decision.target_id))
+            .map(|mut decision| {
+                if is_released(&decision.target_id) {
+                    decision.kind = "release".to_string();
+                }
+                decision
             })
             .collect()
     }
@@ -773,6 +787,7 @@ mod reference {
             })
             .filter(|arc| Some(arc.arc_id.as_str()) != newest_todowrite)
             .filter(|arc| !protected_eidnara_reduce_arcs.contains(&arc.arc_id))
+            .filter(|arc| arc.goes.is_some())
             .map(|arc| arc.arc_id.clone())
             .collect()
     }
@@ -929,7 +944,7 @@ mod reference {
             if arc.ordinal > ctx.protected_cutoff_ordinal && ctx.protected_cutoff_ordinal > 0 {
                 continue; // global protected tail
             }
-            if protected_eidnara_reduce_arcs.contains(&arc.arc_id) {
+            if protected_eidnara_reduce_arcs.contains(&arc.arc_id) || arc.goes.is_none() {
                 continue;
             }
             let tier = resolve_tool_tier(&arc.name);
@@ -951,7 +966,7 @@ mod reference {
                 });
                 for arc in group.iter() {
                     selected.insert(arc.arc_id.clone());
-                    reclaimed += bytes_to_tokens(arc.reclaim_bytes());
+                    reclaimed += bytes_to_tokens(arc.goes.unwrap_or(0));
                     if reclaimed >= reclaim_tokens {
                         break 'outer;
                     }
@@ -1020,18 +1035,75 @@ mod reference {
             })
             .map(|item| item.id.as_str())
             .collect();
-        let arcs = group_arcs(items, frozen_keys);
         let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
+        let is_kept_call = |id: &str| strands_reasoning(items, &reasoning_ineligible_arcs, id);
+        let mut arcs = group_arcs(items, frozen_keys);
         let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
+        let keeps_call = |arc: &ToolArc| arc.call_inputs.iter().any(|(id, _)| is_kept_call(id));
+        // The newest calls that can be cut. One that stays whole takes no place among them.
+        let mut newest_arcs: Vec<(u64, String)> = arcs
+            .iter()
+            .filter(|arc| !arc.reduced && !arc.provider_executed && !keeps_call(arc))
+            .map(|arc| (arc.ordinal, arc.arc_id.clone()))
+            .collect();
+        newest_arcs.sort();
+        let skeleton_window: HashSet<String> = newest_arcs
+            .into_iter()
+            .rev()
+            .take(RECENT_TOOL_SKELETON_WINDOW)
+            .map(|(_, arc_id)| arc_id)
+            .collect();
+        // A pair goes whole where its call goes. Where the call stays, whole or as a skeleton, each block is counted
+        // for itself, and one that is protected or a call that stays whole frees nothing.
+        let active: Vec<&ToolArc> = arcs
+            .iter()
+            .filter(|arc| !arc.reduced && !arc.provider_executed)
+            .collect();
+        let mut withheld: HashSet<String> = HashSet::new();
+        if cfg.smart_drops {
+            withheld.extend(select_supersession(&active).into_keys());
+        }
+        // Supersession leaves an arc with a protected half whole, so nothing of it goes.
+        withheld.retain(|arc_id| {
+            items.iter().any(|item| {
+                item.arc_id.as_ref() == Some(arc_id)
+                    && matches!(
+                        item.kind,
+                        SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+                    )
+                    && ctx.block_is_protected(&item.id)
+            })
+        });
+        for arc in &mut arcs {
+            let loose: Vec<usize> = items
+                .iter()
+                .filter(|item| item.arc_id.as_ref() == Some(&arc.arc_id))
+                .filter(|item| {
+                    matches!(
+                        item.kind,
+                        SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+                    )
+                })
+                .filter(|item| !is_kept_call(&item.id) && !ctx.block_is_protected(&item.id))
+                .map(|item| item.byte_size)
+                .collect();
+            let is_whole = !keeps_call(arc)
+                && !skeleton_window.contains(&arc.arc_id)
+                && !reasoning_adjacency_collapse_arcs.contains(&arc.arc_id);
+            arc.goes = match loose.len() {
+                0 => None,
+                _ if withheld.contains(&arc.arc_id) => None,
+                _ if is_whole => Some(arc.call_bytes + arc.result_bytes),
+                _ => Some(loose.iter().sum()),
+            };
+        }
         // The COMPOSED candidate pool: active (non-reduced), client-executed arcs only.
         // frozen_keys is applied per-block at emit time (expand_arc skips frozen ids); an
         // arc is "reduced/inactive" once ANY of its blocks is frozen — excluded here so it
         // never re-enters candidate/reserve/reclaim accounting.
         let active_arcs: Vec<&ToolArc> = arcs
             .iter()
-            .filter(|a| {
-                !a.reduced && !a.provider_executed && !reasoning_ineligible_arcs.contains(&a.arc_id)
-            })
+            .filter(|a| !a.reduced && !a.provider_executed)
             .collect();
         let arc_by_id: HashMap<&str, &ToolArc> = active_arcs
             .iter()
@@ -1155,18 +1227,6 @@ mod reference {
         // requires a result shell. Decided ONCE here (freeze-time): frozen_keys excludes replayed
         // arcs, so neither an aging window nor a newly detected adjacency can change frozen bytes.
         // EditMarker is window-independent.
-        let mut newest_arcs: Vec<&&ToolArc> = active_arcs.iter().collect();
-        newest_arcs.sort_by(|a, b| {
-            b.ordinal
-                .cmp(&a.ordinal)
-                .then_with(|| b.arc_id.cmp(&a.arc_id))
-        });
-        let skeleton_window: HashSet<String> = newest_arcs
-            .iter()
-            .take(RECENT_TOOL_SKELETON_WINDOW)
-            .map(|a| a.arc_id.clone())
-            .collect();
-
         let mut out: Vec<ReductionDecision> = Vec::new();
         for (arc_id, shape) in &arc_shapes {
             let Some(arc) = arc_by_id.get(arc_id.as_str()) else {
@@ -1199,25 +1259,18 @@ mod reference {
         // from live_ids so Media and Opaque can never become reduction targets.
         select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
 
-        // Agent-directed ids can name either half of a tool arc, so apply the same whole-message
-        // guard after their block-granular decisions have been added.
         let arc_by_block_id: HashMap<&str, &str> = items
             .iter()
             .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
             .collect();
-        out.retain(|decision| {
-            arc_by_block_id
-                .get(decision.target_id.as_str())
-                .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(*arc_id))
-        });
-
         // Protection is block-specific, not an ordinal cutoff: remove protected targets from
         // both automatic arc decisions and agent-directed decisions before the stable merge.
         out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
 
         // Deterministic merge: exactly one decision per target (drop > edit_marker >
         // skeleton), stable output order (by target_id).
-        let decisions = dedupe_and_sort(out);
+        // Agent-directed ids can name either half of a tool arc, so the whole-message guard comes last.
+        let decisions = filter_reasoning_ineligible_decisions(items, dedupe_and_sort(out));
         let applied_supersession_arcs = eligible_supersession_arc_ids.as_ref().map(|eligible| {
             decisions
                 .iter()
@@ -1307,6 +1360,7 @@ const KIND_REDACTED_REASONING: u8 = 3;
 const KIND_MEDIA: u8 = 4;
 const KIND_OPAQUE: u8 = 5;
 const KIND_TEXT: u8 = 6;
+const KIND_BLANK_TEXT: u8 = 7;
 
 const ROLE_ASSISTANT: u8 = 0;
 const ROLE_SYSTEM: u8 = 1;
@@ -1326,6 +1380,7 @@ fn kind_index(kind: &SelKind) -> u8 {
         SelKind::Media => KIND_MEDIA,
         SelKind::Opaque => KIND_OPAQUE,
         SelKind::Text => KIND_TEXT,
+        SelKind::BlankText => KIND_BLANK_TEXT,
     }
 }
 
@@ -1349,7 +1404,7 @@ fn pass_class_index(pass_class: &PassClass) -> u8 {
 
 fn item_spec() -> impl Strategy<Value = ItemSpec> {
     (
-        (0u8..12, 0u8..32, 0u8..3, 0u8..7),
+        (0u8..12, 0u8..32, 0u8..3, 0u8..8),
         (
             0u8..TOOL_COUNT,
             0u8..INPUT_VARIANTS,
@@ -1537,6 +1592,7 @@ macro_rules! build_inputs {
                     KIND_MEDIA => K::Media,
                     KIND_OPAQUE => K::Opaque,
                     KIND_TEXT => K::Text,
+                    KIND_BLANK_TEXT => K::BlankText,
                     other => unreachable!("unmapped kind index {other}"),
                 };
                 let role = match s.role {
@@ -2319,7 +2375,7 @@ fn reasoning_guard_matches_frozen_reference_on_unfiltered_decisions() {
         tag_protected: false,
         exempt_protected: false,
     };
-    // The arc remains ineligible with opaque items before and after it.
+    // Opaque items before and after it are no text beside the reasoning.
     let shapes = [
         vec![
             spec(KIND_REASONING, None),
@@ -2377,7 +2433,14 @@ fn reasoning_guard_matches_frozen_reference_on_unfiltered_decisions() {
             &ref_items, candidates,
         ));
         assert_eq!(optimized, expected, "diverged on {specs:?}");
-        assert!(optimized.is_empty(), "{specs:?}");
+        let [result] = &optimized[..] else {
+            panic!("the call stays and its result alone goes: {specs:?}: {optimized:?}");
+        };
+        assert_eq!(result.1, "release", "{specs:?}");
+        let of_result = items
+            .iter()
+            .find(|item| matches!(item.kind, SelKind::ToolResult { .. }));
+        assert_eq!(result.0, of_result.unwrap().id, "{specs:?}");
     }
 }
 
@@ -2404,6 +2467,7 @@ fn generators_reach_every_decision_class() {
     let mut drops = 0usize;
     let mut skeletons = 0usize;
     let mut edit_markers = 0usize;
+    let mut releases = 0usize;
     let mut supersession_runs = 0usize;
     let mut withheld = 0usize;
 
@@ -2437,6 +2501,7 @@ fn generators_reach_every_decision_class() {
                     "drop" => drops += 1,
                     "skeleton" => skeletons += 1,
                     "edit_marker" => edit_markers += 1,
+                    "release" => releases += 1,
                     other => panic!("unexpected decision kind {other}"),
                 }
             }
@@ -2458,6 +2523,7 @@ fn generators_reach_every_decision_class() {
     assert!(drops > 0, "no drop decisions were generated");
     assert!(skeletons > 0, "no skeleton decisions were generated");
     assert!(edit_markers > 0, "no edit_marker decisions were generated");
+    assert!(releases > 0, "no release decisions were generated");
     assert!(supersession_runs > 0, "the supersession selector never ran");
     assert!(withheld > 0, "no supersession arc was ever withheld");
 }
@@ -2490,6 +2556,7 @@ fn every_production_variant_is_generated() {
         SelKind::Media,
         SelKind::Opaque,
         SelKind::Text,
+        SelKind::BlankText,
     ] {
         let index = kind_index(&kind);
         assert!(

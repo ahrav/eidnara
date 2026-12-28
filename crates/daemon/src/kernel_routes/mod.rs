@@ -681,13 +681,14 @@ pub async fn store_jobs_ended() {
 }
 
 /// Runs kernel work off the async workers; a panic inside the store closure is
-/// reported as an unavailable store rather than taking the handler down.
+/// reported as an unavailable store rather than taking the handler down. Its message can quote what
+/// the closure works on, a user's text among it, so the log says no more than that there was one.
 /// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
     let token = STORE_JOBS.token();
-    tokio::task::spawn_blocking(move || (work(), token))
+    tokio::task::spawn_blocking(move || (host_runtime::redact_panics(work), token))
         .await
         .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))

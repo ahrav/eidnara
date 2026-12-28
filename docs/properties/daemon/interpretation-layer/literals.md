@@ -34,12 +34,14 @@ strings, and moved its rendered pieces two lines down; those rows and the
 counts were updated. When the digest of a result gained the command of a shell
 call, `tool_vocabulary.rs` took over the one other key of a command line,
 `cmd`; it was added to the rows and the counts. The same was
-done with `url`, the key of a fetched page's address.
+done with `url`, the key of a fetched page's address. When an output whose call
+stays got a reduction kind of its own, `release`, at one occurrence in
+`selection.rs`, it was added to the rows and the counts.
 
-The extraction finds 261 distinct string literals at 907 occurrences.
-158 of them name a field, a tool, an argument key, or a discriminator
-value; they fill the 177 rows below (42 vocabulary, 35 Eidnara-owned,
-100 contract) and cover 761 occurrences. The other 103 are listed under
+The extraction finds 262 distinct string literals at 908 occurrences.
+159 of them name a field, a tool, an argument key, or a discriminator
+value; they fill the 178 rows below (42 vocabulary, 36 Eidnara-owned,
+100 contract) and cover 762 occurrences. The other 103 are listed under
 [Excluded literals](#excluded-literals) with the reason each is outside the rule.
 
 ## Classes
@@ -187,6 +189,7 @@ not defined once:
 | `rawResultPart` | Eidnara-owned | extras key holding the native result part | - | `codec/pi.rs:942, 1725, 1785` |
 | `read` | Eidnara-owned | `eidnara_note` action whose call carries no value once read | - | `tool_vocabulary.rs:37` |
 | `reduced` | Eidnara-owned | key of the reduced call input | - | `wire.rs:485` |
+| `release` | Eidnara-owned | reduction kind of an output whose call stays | - | `crates/daemon/src/selection.rs:71` |
 | `skeleton` | Eidnara-owned | reduction kind | - | `selection.rs:66, 1127` |
 | `summary` | Eidnara-owned | key of the reduced call input | - | `wire.rs:486` |
 | `synthetic_todo_` | Eidnara-owned | reserved prefix of a synthetic to-do call id | - | `injection.rs:20`; `codec/opencode.rs:1074` |

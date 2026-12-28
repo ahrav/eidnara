@@ -30,7 +30,7 @@ use crate::injection::{
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
-    m1_revision_signal_timed, note_block,
+    m1_revision_signal_timed, mark_undone_notes, note_block,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -74,7 +74,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -207,19 +206,6 @@ const SUBAGENT_CACHE_TTL: &str = "5m";
 const M1_PENDING_LOG_THRESHOLDS_MS: [i64; 3] =
     [5 * 60 * 1_000, 30 * 60 * 1_000, 2 * 60 * 60 * 1_000];
 static M1_PENDING_LOG_BUCKETS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
-static EMERGENCY_REASONING_EXCLUSIONS: AtomicU64 = AtomicU64::new(0);
-
-/// The metric counts emergency passes at >=95% pressure when reclaim excludes a tool arc because removing it would leave a signed, reasoning-only assistant message.
-/// The metric counts an excluded tool arc only when removing it would leave a signed, reasoning-only assistant message.
-/// The metric distinguishes low reclaim caused by preserving signed, reasoning-only assistant messages from selector regressions.
-pub fn emergency_reasoning_exclusion_count() -> u64 {
-    EMERGENCY_REASONING_EXCLUSIONS.load(Ordering::Relaxed)
-}
-
-#[cfg(test)]
-fn reset_emergency_reasoning_exclusion_count() {
-    EMERGENCY_REASONING_EXCLUSIONS.store(0, Ordering::Relaxed);
-}
 
 pub(crate) const SERIALIZED_OUTPUT_CACHE_BUDGET_BYTES: usize = 256 * 1024 * 1024;
 /// The tag-mint frontier cache retains data per process, not per handler; the host
@@ -1422,8 +1408,6 @@ pub struct TransformTimings {
     #[serde(default)]
     pub transition_detection: f64,
     #[serde(default)]
-    pub emergency_reasoning_exclusions: usize,
-    #[serde(default)]
     pub todo: f64,
     #[serde(default)]
     pub blocks_by_mid: f64,
@@ -1613,7 +1597,7 @@ pub fn format_pass_timing_line(
          tail_hygiene={:.1} tokenize_calls={} tokenize_cache_hits={} tokenize_cache_misses={} tokenize_cache_bypassed={} tokenize_bytes={} \
          tag_mint_candidates={} tag_mint_new={} tag_mint_tokenized_bytes={} \
          decide={:.1} seed_or_sync={:.1} compose_m0m1={:.1} selection={:.1} \
-         transition_detection={:.3} emergency_reasoning_exclusions={} todo={:.1} \
+         transition_detection={:.3} todo={:.1} \
          blocks_by_mid={:.1} build_frozen_unit_index={:.1} full_drop_tool_ids={:.1} \
          build_output={:.1} build_tail_loop={:.1} \
            divergence={:.1} store_commit={:.1} trigger_ms={:.1} trigger_boundary_build={:.1} trigger_eval={:.1} \
@@ -1674,7 +1658,6 @@ pub fn format_pass_timing_line(
         timings.compose_m0m1,
         timings.selection,
         timings.transition_detection,
-        timings.emergency_reasoning_exclusions,
         timings.todo,
         timings.blocks_by_mid,
         timings.build_frozen_unit_index,
@@ -1928,6 +1911,9 @@ pub struct TransformWithProjection {
     pub reasoning_watermark: u64,
     pub mutation_exempt_mid: Option<String>,
     pub lineage_anchor_mid: Option<String>,
+    /// The blocks of the window that the agent's request could drop as this pass began; `None` where the pass asked for
+    /// no selection.
+    pub(crate) droppable_block_ids: Option<HashSet<String>>,
     /// The window the pass served when a retry re-resolved it to another cut or a descent pass
     /// rebased it to the durable ordinal base; `None` when it served the request it was given.
     pub served_request: Option<Box<TransformRequest>>,
@@ -3524,6 +3510,7 @@ fn lineage_protocol_passthrough(
         reasoning_watermark: 0,
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -4161,6 +4148,7 @@ fn apply_additive_only(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -5043,6 +5031,14 @@ fn apply_once(
         meta
     });
     let todo_meta = without_undone.as_ref().unwrap_or(&loaded.meta);
+    // Ahead of the render, which can hand such a note out. It costs no pass: the note stays without the word then.
+    if may_remove_folds
+        && !req.suffix_follows
+        && array.ends_in_a_new_prompt()
+        && let Err(error) = mark_undone_notes(store, ctx.note_project_path, &req.session_id, array)
+    {
+        reportln!("daemon: a note of a turn that was taken back does not say so: {error}");
+    }
     let todo_injection_pending = todo_active
         && !req.is_subagent
         && injection_pending_after_capture(
@@ -5084,18 +5080,12 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let frozen = frozen_red_targets(&loaded.core);
+    let droppable_block_ids =
+        crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
     let ceiling_tokens =
         context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
-    if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
-        let excluded_arcs =
-            crate::selection::reasoning_ineligible_arc_ids(&tail_for_selection).len();
-        if excluded_arcs > 0 {
-            EMERGENCY_REASONING_EXCLUSIONS.fetch_add(1, Ordering::Relaxed);
-            timings.emergency_reasoning_exclusions = excluded_arcs;
-        }
-    }
     let selection_outcome = if producer_gate {
-        let frozen = frozen_red_targets(&loaded.core);
         let agent_drop_ids = pending_agent_drops
             .iter()
             .map(|drop| drop.target_id.clone())
@@ -6712,6 +6702,7 @@ fn apply_once(
             channel2_directive: channel2_output.channel2_directive,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
         },
+        droppable_block_ids: Some(droppable_block_ids),
         served_request: rebased_req.map(Box::new),
         fold_authority: AppliedFoldAuthority::default(),
         derived: Some(derived),
@@ -8187,8 +8178,17 @@ fn consumed_pending_drop_ids(
     projection: &FlatProjection,
     final_coverage: Option<u64>,
 ) -> Vec<i64> {
-    let frozen_before = frozen_red_targets(loaded_core);
-    let frozen_after = frozen_red_targets(final_core);
+    // What an older build left in a step that is served whole takes no request along: the output is still in the request.
+    let kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
+    let served = |core: &CoreState| {
+        let mut targets = frozen_red_targets(core);
+        let units = FrozenUnitLookup::Indexed(FrozenUnitIndex::new(&core.frozen_units));
+        for (block_id, _) in leftovers(projection, &kept_arcs, &units) {
+            targets.remove(block_id);
+        }
+        targets
+    };
+    let (frozen_before, frozen_after) = (served(loaded_core), served(final_core));
     let covered = projection
         .blocks
         .iter()
@@ -8452,6 +8452,9 @@ fn sel_item_from_flat<'a>(
             outcome: None,
         },
         wire::BlockKind::Reasoning { .. } => SelKind::Reasoning,
+        wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {
+            SelKind::BlankText
+        }
         wire::BlockKind::Text { .. } => SelKind::Text,
         wire::BlockKind::RedactedReasoning { .. } => SelKind::RedactedReasoning,
         wire::BlockKind::Media(_) => SelKind::Media,
@@ -8709,6 +8712,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         reasoning_watermark,
         mutation_exempt_mid,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived,
@@ -12464,6 +12468,7 @@ struct ReasoningMessageArcShape<'a> {
     tool_arc_ids: HashSet<&'a str>,
 }
 
+/// [`crate::selection::reasoning_ineligible_arc_ids`] over the blocks of a projection.
 fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashSet<&str> {
     let mut messages: HashMap<&str, ReasoningMessageArcShape<'_>> = HashMap::new();
     for block in projection
@@ -12491,6 +12496,8 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
             // Opaque blocks carry harness metadata, so the provider sees the reasoning alone
             // once the arc is gone.
             wire::BlockKind::Opaque(_) => {}
+            // `SelKind::BlankText`.
+            wire::BlockKind::Text { .. } if is_sentinel_invisible_text_block(&block.wire) => {}
             _ => message.has_durable_non_tool_sibling = true,
         }
     }
@@ -12498,6 +12505,27 @@ fn projection_reasoning_ineligible_arc_ids(projection: &FlatProjection) -> HashS
         .into_values()
         .filter(|message| message.has_reasoning && !message.has_durable_non_tool_sibling)
         .flat_map(|message| message.tool_arc_ids)
+        .collect()
+}
+
+/// The blocks of `kept_arcs` that hold a reduction which is no release, each with its arc. This build makes no other one in
+/// such an arc, so a build ahead of D113 did, and one behind it healed the step or this one has to.
+fn leftovers<'a>(
+    projection: &'a FlatProjection,
+    kept_arcs: &HashSet<&str>,
+    frozen_units: &FrozenUnitLookup<'_>,
+) -> Vec<(&'a str, &'a str)> {
+    let release = crate::selection::RedKind::Release.as_str();
+    projection
+        .blocks
+        .iter()
+        .filter_map(|block| Some((block.id(), block.arc_id.as_deref()?)))
+        .filter(|(block_id, arc_id)| {
+            kept_arcs.contains(arc_id)
+                && frozen_units
+                    .red_by_block_id(block_id)
+                    .is_some_and(|unit| unit.kind != release)
+        })
         .collect()
 }
 
@@ -12686,13 +12714,10 @@ fn renderer_transition_shapes(
     }
 
     let reasoning_ineligible_arcs = projection_reasoning_ineligible_arc_ids(projection);
-    let poisoned_reasoning_arc_ids = projection
-        .blocks
-        .iter()
-        .filter(|block| frozen_targets.contains(block.id.as_str()))
-        .filter_map(|block| block.arc_id.as_deref())
-        .filter(|arc_id| reasoning_ineligible_arcs.contains(arc_id))
-        .map(str::to_string)
+    let units = FrozenUnitLookup::Indexed(FrozenUnitIndex::new(frozen_units));
+    let poisoned_reasoning_arc_ids = leftovers(projection, &reasoning_ineligible_arcs, &units)
+        .into_iter()
+        .map(|(_, arc_id)| arc_id.to_string())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -12803,7 +12828,7 @@ fn preserve_transition_consumed_marker(
 fn full_drop_tool_ids(
     frozen_units: &FrozenUnitLookup<'_>,
     projection: &FlatProjection,
-    reasoning_ineligible_arcs: &HashSet<&str>,
+    kept_arcs: &HashSet<&str>,
 ) -> HashSet<String> {
     let frozen_kind = |block_id: &str| {
         frozen_units
@@ -12830,7 +12855,7 @@ fn full_drop_tool_ids(
         if block
             .arc_id
             .as_deref()
-            .is_some_and(|arc_id| reasoning_ineligible_arcs.contains(arc_id))
+            .is_some_and(|arc_id| kept_arcs.contains(arc_id))
         {
             continue;
         }
@@ -13487,11 +13512,25 @@ fn build_output_with_tags(
     }
 
     let blocks_by_mid_started_at = Instant::now();
-    let reasoning_ineligible_arcs = if renderer_transition_active {
-        projection_reasoning_ineligible_arc_ids(projection)
-    } else {
-        HashSet::new()
-    };
+    // No call of these arcs is taken out, or its reasoning would stand by itself.
+    let mut kept_arcs = HashSet::new();
+    if core
+        .frozen_units
+        .iter()
+        .any(|unit| unit.key.starts_with(RED_KEY_PREFIX))
+    {
+        kept_arcs = projection_reasoning_ineligible_arc_ids(projection);
+    }
+    // What a build ahead of D113 froze in such an arc is served as it was until the transition, and as if it had never been
+    // frozen behind it. A release in the same arc holds.
+    let mut healed_blocks = HashSet::new();
+    for (block_id, arc_id) in leftovers(projection, &kept_arcs, &frozen_units) {
+        if renderer_transition_active {
+            healed_blocks.insert(block_id);
+        } else {
+            kept_arcs.remove(arc_id);
+        }
+    }
     let output_coverage = if req.is_subagent {
         None
     } else {
@@ -13526,7 +13565,7 @@ fn build_output_with_tags(
     let blocks_by_mid = projection_blocks_by_mid_for_output(projection, &output_mids);
     build_timings.blocks_by_mid = elapsed_ms(blocks_by_mid_started_at);
     let full_drop_tool_ids_started_at = Instant::now();
-    let full_drop_ids = full_drop_tool_ids(&frozen_units, projection, &reasoning_ineligible_arcs);
+    let full_drop_ids = full_drop_tool_ids(&frozen_units, projection, &kept_arcs);
     build_timings.full_drop_tool_ids = elapsed_ms(full_drop_tool_ids_started_at);
     let reasoning_mutation_exempt_mid =
         latest_assistant_reasoning_mutation_exempt_mid(&req.projection);
@@ -13600,12 +13639,7 @@ fn build_output_with_tags(
                     blocks
                         .iter()
                         .filter(|block| !is_reasoning_block(&block.wire))
-                        .filter(|block| {
-                            block
-                                .arc_id
-                                .as_deref()
-                                .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(arc_id))
-                        })
+                        .filter(|block| !healed_blocks.contains(block.id()))
                         .filter_map(|block| {
                             frozen_units
                                 .by_key(&format!("{RED_KEY_PREFIX}{}", block.id()))
@@ -22698,7 +22732,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn completed_reasoning_first_refuses_orphaning_tool_reduction_natively() {
+    fn a_step_of_reasoning_and_a_call_keeps_both_and_loses_its_output_natively() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let raw = vec![
@@ -22764,9 +22798,10 @@ pub(crate) mod tests {
         assert_eq!(execute.scheduler_pass, scheduler::PassDecision::Execute);
         assert_eq!(execute.response.action, "HARD");
         let frozen = frozen_red_targets(&store.load("reasoning-reduction").unwrap().core);
-        assert!(
-            !frozen.contains("assistant-tool#1") && !frozen.contains("assistant-tool#2"),
-            "the whole tool arc is ineligible when removing it would strand signed reasoning"
+        assert_eq!(
+            frozen,
+            HashSet::from(["assistant-tool#2".to_string()]),
+            "without its call the signed reasoning would stand by itself"
         );
 
         request = with_usage(request, 20, 100);
@@ -22813,10 +22848,16 @@ pub(crate) mod tests {
         assert_eq!(native_assistant["parts"][0], raw[0]["parts"][0]);
         assert_eq!(native_assistant["parts"][1]["type"], "tool");
         assert_eq!(native_assistant["parts"][1]["callID"], "call-tool");
+        let state = &native_assistant["parts"][1]["state"];
+        assert_eq!(state["input"], raw[0]["parts"][1]["state"]["input"]);
+        assert!(
+            state["output"].as_str().unwrap().starts_with("[dropped"),
+            "{state}"
+        );
     }
 
     #[test]
-    fn step_markers_do_not_make_an_orphaning_tool_reduction_eligible() {
+    fn step_markers_are_no_text_beside_reasoning_natively() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let raw = vec![
@@ -22884,9 +22925,10 @@ pub(crate) mod tests {
         assert_eq!(execute.scheduler_pass, scheduler::PassDecision::Execute);
         assert_eq!(execute.response.action, "HARD");
         let frozen = frozen_red_targets(&store.load("reasoning-step-markers").unwrap().core);
-        assert!(
-            !frozen.contains("assistant-tool#2") && !frozen.contains("assistant-tool#3"),
-            "the whole tool arc is ineligible when removing it would strand signed reasoning"
+        assert_eq!(
+            frozen,
+            HashSet::from(["assistant-tool#3".to_string()]),
+            "without its call the signed reasoning would stand by itself"
         );
 
         request = with_usage(request, 20, 100);
@@ -22939,6 +22981,12 @@ pub(crate) mod tests {
         assert_eq!(types, ["reasoning", "tool", "text", "text"]);
         assert_eq!(native_assistant["parts"][0], raw[0]["parts"][1]);
         assert_eq!(native_assistant["parts"][1]["callID"], "call-tool");
+        let state = &native_assistant["parts"][1]["state"];
+        assert_eq!(state["input"], raw[0]["parts"][2]["state"]["input"]);
+        assert!(
+            state["output"].as_str().unwrap().starts_with("[dropped"),
+            "{state}"
+        );
     }
 
     #[test]
@@ -23020,10 +23068,8 @@ pub(crate) mod tests {
                 reduce("target-result#0", "drop", "[dropped]"),
             ],
         );
-        assert!(
-            guarded.is_empty(),
-            "the target arc must be whole-message ineligible"
-        );
+        let targets: Vec<_> = guarded.iter().map(|guarded| &*guarded.target_id).collect();
+        assert_eq!(targets, ["target-result#0"], "the call stays");
 
         // Arm A fully removes the message, leaving a reasoning-only assistant before the next reasoning-bearing assistant.
         let mut lone_reasoning = source[0].ck.clone();
@@ -23090,6 +23136,12 @@ pub(crate) mod tests {
                 .all(|message| reasoning_count(message) <= 1),
             "guarded encoding must not create two thinking blocks in one merged assistant turn"
         );
+        assert_eq!(encoded[0], source[0].ck, "the step is served as it was");
+        assert!(matches!(
+            encoded[1].content()[0].kind(),
+            wire::BlockKind::ToolResult { output, .. }
+                if output.kind == wire::OutputKind::Text { text: "[dropped]".to_string() }
+        ));
     }
 
     #[test]
@@ -26702,6 +26754,149 @@ pub(crate) mod tests {
         }
     }
 
+    /// The agent writes a note, and the message behind which it did so is gone or stands at the last pass. The note
+    /// says that its turn was taken back where an undo took that message, to whichever session it comes. An edit that
+    /// hides the message says nothing of an undo, also where the user undoes a later turn in the same moment. A note
+    /// that the agent has rewritten since is of the turn in which it did.
+    #[test]
+    fn a_note_says_that_the_user_took_its_turn_back() {
+        const WORD: &str = "The user has taken back the turn in which this note was written";
+        let array = |names: &str| -> Vec<IngressMessage> {
+            let message = |(ordinal, name): (u64, &str)| {
+                if name.starts_with('a') {
+                    assistant_form(name, ordinal, &[name])
+                } else {
+                    item(name, ordinal, name)
+                }
+            };
+            (1..).zip(names.split(' ')).map(message).collect()
+        };
+        for (case, at, since, view, says_it) in [
+            ("its turn", "p0 a0 p1", "p0 a0 p1 a1", "p0 a0 n", true),
+            ("no pass since", "p0 a0 p1", "p0 a0 p1", "p0 a0 n", true),
+            (
+                "one ahead of it too",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 n",
+                true,
+            ),
+            ("every turn", "p0", "p0 a0 p1", "n", true),
+            (
+                "a later turn",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "a later turn, and written behind an answer",
+                "p0 a0 p1 a1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "no undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit of the newest",
+                "p0 a0 p1",
+                "p0 a0 p1",
+                "p0 a0 a1 p2",
+                false,
+            ),
+            (
+                "an edit",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit, and an undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2 a2 p3",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "a compaction",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "c a1 p2 a2 n",
+                false,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |names: &str| {
+                let request = with_usage(req("writes", "cfg0", array(names)), 10, 100);
+                run(&s, &request, &spine());
+            };
+            ask(at);
+            let newest = s.load("writes").unwrap().meta.newest_live_block_id;
+            let note = s
+                .insert_project_note(memory_store::NoteWriteInput {
+                    project_path: "git:proj",
+                    route_project_root: None,
+                    session_id: Some("writes"),
+                    content: "Go on with the parser.",
+                    surface_condition: Some("when the build is green"),
+                    anchor_block_id: newest.as_deref(),
+                    anchor_ordinal: None,
+                    compiled_provider: None,
+                    compiled_config: None,
+                    compiled_at: None,
+                    compile_status: None,
+                    now_ms: 1,
+                })
+                .unwrap();
+            ask(since);
+            ask(view);
+            let stored = || {
+                s.get_note_by_id("git:proj", "writes", note.id)
+                    .unwrap()
+                    .unwrap()
+            };
+            let read = crate::render_notes(Vec::new(), vec![stored()], 0, 1, 0, true);
+            assert_eq!(read.contains(WORD), says_it, "{case}: {read}");
+            assert_eq!(stored().status_version, note.status_version, "{case}");
+
+            s.with_fenced_conn_for_test(|conn| {
+                conn.execute("UPDATE notes SET status = 'ready' WHERE id = ?1", [note.id])
+            })
+            .unwrap();
+            let (shown, _) =
+                claim_and_render_notes(&s, "git:proj", "another", "f", "p", 2).unwrap();
+            assert!(shown.contains("Go on with the parser."), "{case}: {shown}");
+            assert_eq!(shown.contains(WORD), says_it, "{case}: {shown}");
+
+            let now = stored();
+            let content = Some("Go on with the lexer.");
+            s.update_note_cas(
+                "git:proj",
+                now.id,
+                &now.status,
+                now.status_version,
+                content,
+                None,
+                None,
+                3,
+            )
+            .unwrap();
+            let rewritten = stored();
+            assert_eq!(rewritten.content, "Go on with the lexer.", "{case}");
+            assert!(!rewritten.is_undone(), "{case}");
+            let kept = (!says_it).then_some(newest).flatten();
+            assert_eq!(rewritten.anchor_block_id, kept, "{case}");
+        }
+    }
+
     /// The message that wrote the list is gone in each of these. The list goes where the user has taken its turn back, with
     /// all that stood behind it, and in no other case. A context edit can hide what it wants, and the user can undo a later
     /// turn before the next pass: the newest message is gone then as well. A list that stays forgets its message, and no
@@ -29147,6 +29342,79 @@ pub(crate) mod tests {
         });
     }
 
+    /// A release ahead of the refusal of such drops could freeze the drop of a user's text, and it stands until a fold.
+    /// The turn stays where it is, with a placeholder for the text, so that no two messages of the assistant meet. The
+    /// picture beside the text and the signed thinking of the latest answer stay as they were.
+    #[test]
+    fn a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text() {
+        let answer = |mid: &str, ordinal: u64| {
+            let mut message = assistant_form(mid, ordinal, &["an answer"]);
+            message.ck.content_mut().insert(
+                0,
+                WireBlock::bare(wire::BlockKind::Reasoning {
+                    text: format!("thinking of {mid}"),
+                    signature: Some(format!("sig-{mid}")),
+                }),
+            );
+            message
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+        }));
+        let mut pasted = item("pasted", 4, "Here is a log of the failing session.");
+        pasted.ck.content_mut().push(picture.clone());
+        let messages = vec![
+            item("covered", 1, "covered"),
+            item("asked", 2, "how does the drop work?"),
+            answer("a1", 3),
+            pasted,
+            answer("a2", 5),
+            item("last", 6, "go on"),
+        ];
+        for provider in [None, Some("anthropic")] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("old-drop", &[comp(1, 1, 1, "covered", "SUMMARY")])
+                .unwrap();
+            let mut request = active_cc_req("old-drop", "cfg0", messages.clone());
+            request.provider_id = provider.map(str::to_string);
+            run(&s, &request, &spine());
+            let before = run(&s, &request, &spine());
+            let drops = with_reductions(vec![reduce("pasted#0", "drop", "[dropped]")]);
+            let dropped = run(&s, &request, &drops);
+            assert!(frozen_red_targets(&s.load("old-drop").unwrap().core).contains("pasted#0"));
+            request.render_config = "cfg1".to_string();
+            let anew = run(&s, &request, &spine());
+            assert_eq!(anew.action, "HARD", "{provider:?}");
+
+            let live = |served: &TransformResponse| -> Vec<Value> {
+                let messages = served.messages().iter();
+                messages
+                    .filter(|message| !message.meta.synthetic)
+                    .map(|message| serde_json::to_value(message).unwrap())
+                    .collect()
+            };
+            let latest_answer = live(&before)[3].clone();
+            for served in [&dropped, &anew] {
+                let text = tail_bytes(served, "pasted");
+                assert!(text.starts_with("[dropped"), "{provider:?}: {text}");
+                let messages = live(served);
+                let roles: Vec<_> = messages.iter().map(|message| &message["role"]).collect();
+                assert_eq!(
+                    roles,
+                    ["user", "assistant", "user", "assistant", "user"],
+                    "{provider:?}"
+                );
+                let beside = &messages[2]["content"][1];
+                assert_eq!(*beside, json!(picture), "{provider:?}");
+                assert_eq!(messages[3], latest_answer, "{provider:?}");
+            }
+        }
+    }
+
     #[test]
     fn channel1_hygiene_ratio_nudge_replays_and_suppresses_refire() {
         run_active_surface_test(|| {
@@ -29645,6 +29913,47 @@ pub(crate) mod tests {
             reduction_count,
             "the frozen batch must replay without minting another reclaim change"
         );
+    }
+
+    /// A provider refuses reasoning that stands by itself, so the call stays beside it and its output alone goes.
+    #[test]
+    fn an_agents_drop_beside_reasoning_alone_takes_the_output_and_no_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(dir.path());
+        let mut messages = vec![
+            reasoning_tool_shell_message("thought-call", 1, "thought-id", false),
+            tool_result("thought-result", 2, "thought-id", "spent output"),
+        ];
+        // The newest 20 tags are protected.
+        messages.extend((3..=25).map(|n| item(&format!("u{n}"), n, "later words")));
+        let active = |cfg: &str| active_cc_req("thought-drop", cfg, messages.clone());
+        run(&first, &active("cfg0"), &spine());
+        run(&first, &active("cfg0"), &spine());
+        first
+            .append_pending_agent_drops("thought-drop", &["thought-result#0".to_string()], 1)
+            .unwrap();
+
+        // Drops drain only on bust-gated passes; a config change forces the HARD pass that consumes them.
+        let busted = run(&first, &active("cfg1"), &spine());
+
+        assert_eq!(busted.action, "HARD");
+        let queued = first.load_pending_agent_drops("thought-drop").unwrap();
+        assert!(queued.is_empty(), "{queued:?}");
+        let bytes = serde_json::to_vec(busted.messages()).unwrap();
+        let served = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!served.contains("spent output"), "{served}");
+        assert!(served.contains("[dropped \u{a7}"), "{served}");
+        for kept in [
+            "signed transition reasoning",
+            "transition-signature",
+            "transition.txt",
+        ] {
+            assert!(served.contains(kept), "{kept}: {served}");
+        }
+        drop(first);
+        let replay = run(&store(dir.path()), &active("cfg1"), &spine());
+        assert_ne!(replay.action, "HARD");
+        assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), bytes);
     }
 
     #[test]
@@ -33686,22 +33995,169 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn reasoning_only_tool_arc_remains_unreduced_and_separated() {
-        let request = cc_req(
-            "reasoning-adjacency-reasoning-only",
-            "cfg0",
-            reasoning_adjacency_fixture(true, false, true),
-        );
-        let (decisions, served) = fresh_age_reduction_and_render(&request);
+    fn a_step_of_reasoning_and_a_call_loses_its_result_and_stays_separated() {
+        for blank in [None, Some(""), Some(" \n")] {
+            let mut messages = reasoning_adjacency_fixture(true, false, true);
+            if let Some(text) = blank {
+                let text = text.to_string();
+                let block = WireBlock::bare(wire::BlockKind::Text { text });
+                messages[0].ck.content_mut().insert(1, block);
+            }
+            let request = cc_req("reasoning-adjacency-reasoning-only", "cfg0", messages);
+            let (decisions, served) = fresh_age_reduction_and_render(&request);
+            assert!(
+                decisions
+                    .iter()
+                    .all(|decision| !decision.target_id.starts_with("reasoning-adjacency-left#")),
+                "the call stays, or its reasoning would stand by itself: {decisions:?}"
+            );
+            let serialized = serde_json::to_string(&served).unwrap();
+            assert!(!serialized.contains("reasoning-adjacency-bulk-output"));
+            assert_eq!(served[0], request.messages[0].ck, "{serialized}");
+            assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
+        }
+    }
+
+    /// A blank text is no text beside reasoning, and yet an agent's request to drop it is taken and does not wait.
+    #[test]
+    fn an_agents_drop_of_a_blank_text_beside_reasoning_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut call = reasoning_tool_shell_message("thought", 1, "thought-id", false);
+        let text = " ".to_string();
+        let blank = WireBlock::bare(wire::BlockKind::Text { text });
+        call.ck.content_mut().insert(1, blank);
+        // The latest answer is exempt, and the newest 20 tags are protected.
+        let mut messages = vec![
+            call,
+            tool_result("said", 2, "thought-id", "spent output"),
+            assistant_form("answer", 3, &["an answer"]),
+        ];
+        messages.extend((4..=26).map(|n| item(&format!("u{n}"), n, "later words")));
+        let active = |cfg: &str| active_cc_req("blank-drop", cfg, messages.clone());
+        run(&store, &active("cfg0"), &spine());
+        run(&store, &active("cfg0"), &spine());
+        store
+            .append_pending_agent_drops("blank-drop", &["thought#1".to_string()], 1)
+            .unwrap();
+
+        let busted = run(&store, &active("cfg1"), &spine());
+
+        assert_eq!(busted.action, "HARD");
+        let queued = store.load_pending_agent_drops("blank-drop").unwrap();
+        assert!(queued.is_empty(), "{queued:?}");
+        let served = serde_json::to_string(busted.messages()).unwrap();
         assert!(
-            decisions
-                .iter()
-                .all(|decision| !decision.target_id.starts_with("reasoning-adjacency-left#")),
-            "the existing reasoning-only guard must keep the whole arc: {decisions:?}"
+            served.contains("transition.txt"),
+            "the call stays: {served}"
         );
-        let serialized = serde_json::to_string(&served).unwrap();
-        assert!(serialized.contains("reasoning-adjacency-bulk-output"));
-        assert!(!has_reasoning_assistant_adjacency(&served), "{serialized}");
+    }
+
+    /// An older build that healed a step left its reduction in the store. The kind tells it from a release.
+    #[test]
+    fn a_healed_step_keeps_its_output_and_a_released_one_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        for (kind, is_shown) in [("drop", true), ("release", false)] {
+            let mut messages = vec![
+                reasoning_tool_shell_message("asked", 1, "asked-id", false),
+                tool_result("said", 2, "asked-id", "healed output"),
+                item("tail", 3, "stable tail"),
+            ];
+            let text = " ".to_string();
+            let blank = WireBlock::bare(wire::BlockKind::Text { text });
+            messages[0].ck.content_mut().insert(1, blank);
+            let request = opencode_req(kind, "cfg0", messages);
+            assert_eq!(run(&store, &request, &spine()).action, "HARD");
+            append_historical_frozen_reductions(
+                &store,
+                kind,
+                &[
+                    red_unit("said#0", kind, "[dropped]"),
+                    boolean_v1_transition_consumed_unit(),
+                ],
+            );
+            for _ in 0..2 {
+                let pass = run(&store, &request, &spine());
+                assert_ne!(pass.action, "HARD", "{kind}");
+                let served = serde_json::to_string(pass.messages()).unwrap();
+                assert_eq!(
+                    served.contains("healed output"),
+                    is_shown,
+                    "{kind}: {served}"
+                );
+            }
+        }
+    }
+
+    /// The state that eidnara-2026.12.27.2 leaves. It took a blank text for one, so it cut the call to its shape, and the
+    /// output stayed where it was protected in that pass, or went as well. With a marker of an earlier transition the step is
+    /// healed on any pass, without one on the HARD pass of its own.
+    #[test]
+    fn an_agents_drop_beside_what_an_older_build_left_goes_or_waits() {
+        for (is_marked, is_output_left) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let case = format!("marked {is_marked}, output left {is_output_left}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut call = reasoning_tool_shell_message("asked", 1, "asked-id", false);
+            let text = "\n".to_string();
+            let blank = WireBlock::bare(wire::BlockKind::Text { text });
+            call.ck.content_mut().insert(1, blank);
+            // The latest answer is exempt, and the newest 20 tags are protected.
+            let mut messages = vec![
+                call,
+                tool_result("said", 2, "asked-id", "spent output"),
+                assistant_form("answer", 3, &["an answer"]),
+            ];
+            messages.extend((4..=26).map(|n| item(&format!("u{n}"), n, "later words")));
+            let active = |cfg: &str| active_cc_req("left", cfg, messages.clone());
+            run(&store, &active("cfg0"), &spine());
+            run(&store, &active("cfg0"), &spine());
+            let mut left = vec![red_unit(
+                "asked#2",
+                "skeleton",
+                r#"{"path":"transition.txt"}"#,
+            )];
+            if is_output_left {
+                left.push(red_unit("said#0", "drop", "[dropped]"));
+            }
+            if is_marked {
+                left.push(boolean_v1_transition_consumed_unit());
+            }
+            append_historical_frozen_reductions(&store, "left", &left);
+            store
+                .append_pending_agent_drops("left", &["said#0".to_string()], 1)
+                .unwrap();
+
+            let busted = run(&store, &active("cfg1"), &spine());
+
+            assert_eq!(busted.action, "HARD", "{case}");
+            let bytes = serde_json::to_vec(busted.messages()).unwrap();
+            let served = String::from_utf8(bytes.clone()).unwrap();
+            assert!(
+                !served.contains("\"reduced\""),
+                "the call is whole, {case}: {served}"
+            );
+            assert_eq!(
+                served.contains("spent output"),
+                is_output_left,
+                "{case}: {served}"
+            );
+            // A request leaves the queue only where the output left the request.
+            let queued = store.load_pending_agent_drops("left").unwrap();
+            assert_eq!(queued.len(), usize::from(is_output_left), "{case}");
+            let replay = run(&store, &active("cfg1"), &spine());
+            assert_ne!(replay.action, "HARD", "{case}");
+            assert_eq!(
+                serde_json::to_vec(replay.messages()).unwrap(),
+                bytes,
+                "{case}"
+            );
+            let queued = store.load_pending_agent_drops("left").unwrap();
+            assert_eq!(queued.len(), usize::from(is_output_left), "{case}");
+        }
     }
 
     #[test]
@@ -34600,39 +35056,6 @@ pub(crate) mod tests {
             serde_json::to_vec(replay.response.messages()).unwrap(),
             serde_json::to_vec(folded.response.messages()).unwrap()
         );
-    }
-
-    #[test]
-    fn emergency_reasoning_exclusion_counter_marks_reasoning_dense_95_percent_passes() {
-        reset_emergency_reasoning_exclusion_count();
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        let mut request = active_opencode_req(
-            "emergency-reasoning-counter",
-            "cfg0",
-            vec![
-                reasoning_tool_shell_message("emergency-call", 1, "emergency-id", false),
-                tool_result("emergency-result", 2, "emergency-id", "large output"),
-            ],
-        );
-        request.usage = Some(ModuleUsage {
-            current_total_input_tokens: 96_000,
-            context_limit_tokens: 100_000,
-            ..ModuleUsage::default()
-        });
-        let pass =
-            transform_with_projection(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0))
-                .unwrap();
-        assert_eq!(pass.scheduler_pass, scheduler::PassDecision::Emergency95);
-        assert_eq!(
-            pass.response
-                .timings
-                .as_ref()
-                .unwrap()
-                .emergency_reasoning_exclusions,
-            1
-        );
-        assert_eq!(emergency_reasoning_exclusion_count(), 1);
     }
 
     #[test]

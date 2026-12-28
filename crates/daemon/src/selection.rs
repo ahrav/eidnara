@@ -17,7 +17,7 @@
 //! Selectors never re-emit frozen targets with different bytes.
 //! A tool reduction emits decisions for its `ToolCall` and durable assistant sibling.
 //! Selectors never rewrite reasoning.
-//! A tool arc without another durable assistant sibling is ineligible for reduction.
+//! A tool arc without another durable assistant sibling keeps its call and loses its results alone.
 //! Each target receives exactly one decision; `drop` overrides `edit_marker`.
 //! Selectors emit decisions in stable order.
 
@@ -51,20 +51,24 @@ pub(crate) const RECENT_TOOL_SKELETON_WINDOW: usize = 20;
 
 /// The reduction kind emitted per block. `drop` = `[dropped]` placeholder;
 /// `skeleton` = a name-preserving ToolCall shell (newest window, pairing context);
-/// `edit_marker` = filePath verbatim + region-hinted diff for a superseded edit.
+/// `edit_marker` = filePath verbatim + region-hinted diff for a superseded edit;
+/// `release` = the `[dropped]` of an output whose call stays. The store keeps the kind, which tells it from an output
+/// that a build ahead of D113 dropped in such a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RedKind {
+pub(crate) enum RedKind {
     Drop,
     Skeleton,
     EditMarker,
+    Release,
 }
 
 impl RedKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             RedKind::Drop => "drop",
             RedKind::Skeleton => "skeleton",
             RedKind::EditMarker => "edit_marker",
+            RedKind::Release => "release",
         }
     }
 }
@@ -91,6 +95,8 @@ pub enum SelKind<'a> {
     },
     Reasoning,
     Text,
+    /// A text of white space alone. A request carries none to a provider, so it is no text beside reasoning.
+    BlankText,
     RedactedReasoning,
     Media,
     Opaque,
@@ -198,10 +204,13 @@ struct ToolArc<'a> {
     /// Malformed providers can repeat a call id inside one assistant message; TS treats
     /// those blocks as one drop target, so Rust keeps one composite arc with many blocks.
     call_inputs: Vec<(&'a str, &'a serde_json::Value)>,
-    call_bytes: usize,
     /// FlatBlock ids of paired ToolResult blocks (absent when a result has not arrived).
     result_ids: Vec<&'a str>,
-    result_bytes: usize,
+    /// Bytes of its calls and results.
+    bytes: usize,
+    /// Of these the bytes that a decision can reach: of no call that stays and of no protected block. `None` where it
+    /// can reach nothing.
+    loose_bytes: Option<usize>,
     /// Persisted tag-token total; legacy arcs with no estimate remain reclaimable.
     reclaim_tokens: Option<usize>,
     /// True once ANY block of the arc is already frozen/reduced (arc is inactive).
@@ -209,21 +218,27 @@ struct ToolArc<'a> {
 }
 
 impl<'a> ToolArc<'a> {
-    /// Bytes a full arc drop actually removes from the wire. Signed reasoning stays verbatim.
-    fn reclaim_bytes(&self) -> usize {
-        self.call_bytes + self.result_bytes
-    }
-
     /// The first ToolCall block's input (`None` for result-only arcs).
     fn input(&self) -> Option<&'a serde_json::Value> {
         self.call_inputs.first().map(|&(_, input)| input)
+    }
+
+    /// Bytes that a drop of the arc takes from the wire, `None` where nothing goes. A dropped call takes its result
+    /// along, also a protected one. Where the call stays, whole or cut short (`is_apart`), each half counts for itself.
+    fn reclaim_bytes(&self, is_apart: bool) -> Option<usize> {
+        let loose = self.loose_bytes?;
+        Some(if is_apart { loose } else { self.bytes })
     }
 }
 
 /// Group the flat blocks into tool arcs (by `arc_id`), collecting the call/result
 /// bytes and adjacent reasoning. Non-tool, non-arc blocks are ignored here (they
 /// are not reduction targets for the tool selectors; eidnara_reduce targets ids directly).
-fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc<'a>> {
+fn group_arcs<'a>(
+    items: &'a [SelItem],
+    frozen: &HashSet<String>,
+    stays: impl Fn(&str) -> bool,
+) -> Vec<ToolArc<'a>> {
     let mut arcs: HashMap<&'a str, ToolArc<'a>> = HashMap::new();
     // Deterministic arc order = first-appearance order (by min ordinal), applied at
     // the end via a sort. Build the map first.
@@ -237,9 +252,9 @@ fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc
             ordinal: u64::MAX,
             provider_executed: false,
             call_inputs: Vec::new(),
-            call_bytes: 0,
             result_ids: Vec::new(),
-            result_bytes: 0,
+            bytes: 0,
+            loose_bytes: None,
             reclaim_tokens: None,
             reduced: false,
         });
@@ -255,11 +270,19 @@ fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc
         if frozen.contains(&item.id) {
             entry.reduced = true;
         }
+        if matches!(
+            item.kind,
+            SelKind::ToolCall { .. } | SelKind::ToolResult { .. }
+        ) {
+            entry.bytes += item.byte_size;
+            if !stays(&item.id) {
+                *entry.loose_bytes.get_or_insert(0) += item.byte_size;
+            }
+        }
         match &item.kind {
             SelKind::ToolCall { name, input } => {
                 entry.name = name.as_str();
                 entry.call_inputs.push((item.id.as_str(), input.as_ref()));
-                entry.call_bytes += item.byte_size;
                 entry.provider_executed = item.provider_executed;
             }
             SelKind::ToolResult { tool_name, .. } => {
@@ -267,7 +290,6 @@ fn group_arcs<'a>(items: &'a [SelItem], frozen: &HashSet<String>) -> Vec<ToolArc
                     entry.name = tool_name.as_str();
                 }
                 entry.result_ids.push(item.id.as_str());
-                entry.result_bytes += item.byte_size;
                 if item.provider_executed {
                     entry.provider_executed = true;
                 }
@@ -388,6 +410,8 @@ fn reasoning_adjacency_collapse_arc_ids(items: &[SelItem]) -> HashSet<String> {
         .collect()
 }
 
+/// The tool arcs of each message that holds reasoning and tool calls alone. A provider refuses reasoning that stands by
+/// itself, so the calls of these arcs stay as they are ([`kept_call_ids`]), and their results alone can go.
 pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String> {
     let mut messages: HashMap<&str, ReasoningMessageShape> = HashMap::new();
     for item in items {
@@ -409,7 +433,7 @@ pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String>
             }
             // Opaque blocks carry harness metadata, so the provider sees the reasoning alone
             // once the arc is gone.
-            SelKind::Opaque => {}
+            SelKind::Opaque | SelKind::BlankText => {}
             _ => message.has_durable_non_tool_sibling = true,
         }
     }
@@ -421,28 +445,72 @@ pub(crate) fn reasoning_ineligible_arc_ids(items: &[SelItem]) -> HashSet<String>
         .collect()
 }
 
+/// The calls of [`reasoning_ineligible_arc_ids`]. No decision touches one: a call that is cut short made a model doubt what
+/// it had asked for (D113).
+fn kept_call_ids<'a>(items: &'a [SelItem]) -> HashSet<&'a str> {
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    items
+        .iter()
+        .filter(|item| {
+            matches!(item.kind, SelKind::ToolCall { .. })
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_some_and(|arc_id| kept_arcs.contains(arc_id))
+        })
+        .map(|item| item.id.as_str())
+        .collect()
+}
+
 #[doc(hidden)]
-/// Decision order is preserved while tool arcs that would retain only reasoning are removed.
-/// Blocks without an arc remain unchanged.
+/// Decision order is preserved while the decisions on calls that would leave reasoning by itself are removed. Those on
+/// the results of these calls become releases.
 pub fn filter_reasoning_ineligible_decisions(
     items: &[SelItem],
-    decisions: Vec<ReductionDecision>,
+    mut decisions: Vec<ReductionDecision>,
 ) -> Vec<ReductionDecision> {
-    let ineligible_arcs = reasoning_ineligible_arc_ids(items);
-    if ineligible_arcs.is_empty() {
-        return decisions;
-    }
-    let arc_by_block_id: HashMap<&str, &str> = items
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    let kinds: HashMap<&str, &SelKind> = items
         .iter()
-        .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
+        .filter(|item| (item.arc_id.as_ref()).is_some_and(|arc_id| kept_arcs.contains(arc_id)))
+        .map(|item| (item.id.as_str(), &item.kind))
         .collect();
+    decisions.retain_mut(|decision| {
+        let kind = kinds.get(decision.target_id.as_str());
+        if matches!(kind, Some(SelKind::ToolResult { .. })) {
+            decision.kind = RedKind::Release.as_str().to_string();
+        }
+        !matches!(kind, Some(SelKind::ToolCall { .. }))
+    });
     decisions
-        .into_iter()
-        .filter(|decision| {
-            arc_by_block_id
-                .get(decision.target_id.as_str())
-                .is_none_or(|arc_id| !ineligible_arcs.contains(*arc_id))
+}
+
+/// Whether the agent's request can drop a block of this kind.
+fn takes_agent_drop(kind: &SelKind) -> bool {
+    !matches!(
+        kind,
+        SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
+    )
+}
+
+/// The blocks that the agent's request can drop, by the rules of [`select_reductions_with_outcome`]. A request for
+/// another one waits: for a protected block until newer tags take its place, and until a fold covers it for a call in a step
+/// of reasoning and tool calls alone, and for an output there that an older build reduced and that is shown again.
+pub(crate) fn droppable_block_ids(
+    items: &[SelItem],
+    frozen: &HashSet<String>,
+    protected: &HashSet<String>,
+) -> HashSet<String> {
+    let kept_calls = kept_call_ids(items);
+    items
+        .iter()
+        .filter(|item| {
+            takes_agent_drop(&item.kind)
+                && !frozen.contains(&item.id)
+                && !protected.contains(&item.id)
+                && !kept_calls.contains(item.id.as_str())
         })
+        .map(|item| item.id.clone())
         .collect()
 }
 
@@ -684,8 +752,13 @@ fn two_pass_batch_can_apply(ctx: &SelectionContext) -> bool {
 }
 
 /// 1.4 Age-based two-pass: tool arcs whose age (ToolCall ordinal) is at/under the
-/// last-execute watermark. Add-only (the watermark advances forward). Returns arc ids.
-fn select_two_pass<'a>(arcs: &[&ToolArc<'a>], ctx: &SelectionContext) -> HashSet<&'a str> {
+/// last-execute watermark. Add-only (the watermark advances forward). Returns the ids of those in `reclaimable`: an arc
+/// of which nothing goes would pass for a batch, and supersession would ride on it.
+fn select_two_pass<'a>(
+    arcs: &[&ToolArc<'a>],
+    reclaimable: &HashMap<&str, usize>,
+    ctx: &SelectionContext,
+) -> HashSet<&'a str> {
     if !two_pass_batch_can_apply(ctx) || ctx.last_execute_ordinal == 0 {
         return HashSet::new();
     }
@@ -707,6 +780,7 @@ fn select_two_pass<'a>(arcs: &[&ToolArc<'a>], ctx: &SelectionContext) -> HashSet
         })
         .filter(|arc| Some(arc.arc_id) != newest_todowrite)
         .filter(|arc| !protected_eidnara_reduce_arcs.contains(arc.arc_id))
+        .filter(|arc| reclaimable.contains_key(arc.arc_id))
         .map(|arc| arc.arc_id)
         .collect()
 }
@@ -790,6 +864,7 @@ fn active_floor_tokens(items: &[SelItem], frozen_keys: &HashSet<String>) -> f64 
 /// live tag class, while candidates remain active tool arcs. Returns the arc ids to full-drop.
 fn select_emergency<'a>(
     arcs: &[&ToolArc<'a>],
+    reclaimable: &HashMap<&str, usize>,
     ctx: &SelectionContext,
     all_active_floor_tokens: f64,
 ) -> HashSet<&'a str> {
@@ -850,7 +925,9 @@ fn select_emergency<'a>(
         if arc.ordinal > ctx.protected_cutoff_ordinal && ctx.protected_cutoff_ordinal > 0 {
             continue; // global protected tail
         }
-        if protected_eidnara_reduce_arcs.contains(arc.arc_id) {
+        if protected_eidnara_reduce_arcs.contains(arc.arc_id)
+            || !reclaimable.contains_key(arc.arc_id)
+        {
             continue;
         }
         let tier = resolve_tool_tier(arc.name);
@@ -872,7 +949,7 @@ fn select_emergency<'a>(
             });
             for arc in group.iter() {
                 selected.insert(arc.arc_id);
-                reclaimed += bytes_to_tokens(arc.reclaim_bytes());
+                reclaimed += bytes_to_tokens(reclaimable[arc.arc_id]);
                 if reclaimed >= reclaim_tokens {
                     break 'outer;
                 }
@@ -924,36 +1001,69 @@ pub fn select_reductions_with_outcome(
     let two_pass_batch_can_apply = two_pass_batch_can_apply(ctx);
     let live_ids: HashSet<&str> = items
         .iter()
-        .filter(|item| {
-            !matches!(
-                item.kind,
-                SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
-            )
-        })
+        .filter(|item| takes_agent_drop(&item.kind))
         .map(|item| item.id.as_str())
         .collect();
-    let arcs = group_arcs(items, frozen_keys);
-    let reasoning_ineligible_arcs = reasoning_ineligible_arc_ids(items);
+    let kept_calls = kept_call_ids(items);
+    let arcs = group_arcs(items, frozen_keys, |id| {
+        kept_calls.contains(id) || ctx.block_is_protected(id)
+    });
     let reasoning_adjacency_collapse_arcs = reasoning_adjacency_collapse_arc_ids(items);
     let active_arcs: Vec<&ToolArc> = arcs
         .iter()
-        .filter(|a| {
-            !a.reduced && !a.provider_executed && !reasoning_ineligible_arcs.contains(a.arc_id)
-        })
+        .filter(|a| !a.reduced && !a.provider_executed)
         .collect();
     let arc_by_id: HashMap<&str, &ToolArc> =
         active_arcs.iter().map(|arc| (arc.arc_id, *arc)).collect();
+    let keeps_call =
+        |arc: &ToolArc| (arc.call_inputs.iter()).any(|&(call_id, _)| kept_calls.contains(call_id));
+    // A call that stays whole is cut in no window, so it takes no place in this one.
+    let mut newest_arcs: Vec<&ToolArc> = active_arcs.to_vec();
+    newest_arcs.retain(|arc| !keeps_call(arc));
+    newest_arcs.sort_by(|a, b| {
+        b.ordinal
+            .cmp(&a.ordinal)
+            .then_with(|| b.arc_id.cmp(a.arc_id))
+    });
+    let skeleton_window: HashSet<&str> = newest_arcs
+        .iter()
+        .take(RECENT_TOOL_SKELETON_WINDOW)
+        .map(|a| a.arc_id)
+        .collect();
+    let is_cut_short = |arc_id: &str| {
+        reasoning_adjacency_collapse_arcs.contains(arc_id) || skeleton_window.contains(arc_id)
+    };
+    let superseded = if cfg.smart_drops {
+        select_supersession(&active_arcs)
+    } else {
+        HashMap::new()
+    };
+    // Supersession leaves such an arc whole where one half of it is protected, whatever else names it.
+    let is_withheld = |arc: &ToolArc| {
+        let calls = arc.call_inputs.iter().map(|&(call_id, _)| call_id);
+        superseded.contains_key(arc.arc_id)
+            && (calls.chain(arc.result_ids.iter().copied())).any(|id| ctx.block_is_protected(id))
+    };
+    let reclaimable: HashMap<&str, usize> = active_arcs
+        .iter()
+        .filter(|arc| !is_withheld(arc))
+        .filter_map(|arc| {
+            let is_apart = keeps_call(arc) || is_cut_short(arc.arc_id);
+            Some((arc.arc_id, arc.reclaim_bytes(is_apart)?))
+        })
+        .collect();
 
     // Per-arc reduction intents (arc_id → shape), assembled in TS precedence order.
     let mut arc_shapes: HashMap<&str, ArcShape> = HashMap::new();
-    let two_pass_arc_ids = select_two_pass(&active_arcs, ctx);
+    let two_pass_arc_ids = select_two_pass(&active_arcs, &reclaimable, ctx);
     let mut eligible_supersession_arc_ids = None;
 
     match ctx.pass_class {
         PassClass::EmergencyForce => {
             // System-prefix and opaque metadata do not contribute to the fixed floor.
             let all_active_floor_tokens = active_floor_tokens(items, frozen_keys);
-            let emergency_arc_ids = select_emergency(&active_arcs, ctx, all_active_floor_tokens);
+            let emergency_arc_ids =
+                select_emergency(&active_arcs, &reclaimable, ctx, all_active_floor_tokens);
             // The force-band edge admits a waiting age batch without changing emergency's
             // own candidate accounting or tiered selection.
             for &arc_id in &two_pass_arc_ids {
@@ -965,10 +1075,9 @@ pub fn select_reductions_with_outcome(
             // Supersession applies only after an emergency eviction or a two-pass reclaim batch.
             // If emergency mode meets its headroom target without selecting anything, defer supersession so it cannot create a cache bust by itself.
             if cfg.smart_drops && (!emergency_arc_ids.is_empty() || !two_pass_arc_ids.is_empty()) {
-                let intents = select_supersession(&active_arcs);
                 eligible_supersession_arc_ids =
-                    Some(intents.keys().copied().collect::<HashSet<_>>());
-                for (arc_id, intent) in intents {
+                    Some(superseded.keys().copied().collect::<HashSet<_>>());
+                for (&arc_id, intent) in &superseded {
                     arc_shapes.entry(arc_id).or_insert(if intent.edit_marker {
                         ArcShape::EditMarker
                     } else {
@@ -989,10 +1098,9 @@ pub fn select_reductions_with_outcome(
             if cfg.smart_drops && (ctx.supersession_ride_available || !two_pass_arc_ids.is_empty())
             {
                 // The selector counts the exact output before overlap precedence removes members.
-                let intents = select_supersession(&active_arcs);
                 eligible_supersession_arc_ids =
-                    Some(intents.keys().copied().collect::<HashSet<_>>());
-                for (arc_id, intent) in intents {
+                    Some(superseded.keys().copied().collect::<HashSet<_>>());
+                for (&arc_id, intent) in &superseded {
                     if arc_shapes.contains_key(arc_id) {
                         continue; // already a drop (two-pass) → drop wins
                     }
@@ -1041,18 +1149,6 @@ pub fn select_reductions_with_outcome(
     // The resolver decides before expand_arc; frozen_keys excludes replayed arcs.
     // Frozen arcs cannot change when an aging window advances or a new adjacency is detected.
     // EditMarker is window-independent.
-    let mut newest_arcs: Vec<&ToolArc> = active_arcs.to_vec();
-    newest_arcs.sort_by(|a, b| {
-        b.ordinal
-            .cmp(&a.ordinal)
-            .then_with(|| b.arc_id.cmp(a.arc_id))
-    });
-    let skeleton_window: HashSet<&str> = newest_arcs
-        .iter()
-        .take(RECENT_TOOL_SKELETON_WINDOW)
-        .map(|a| a.arc_id)
-        .collect();
-
     let mut out: Vec<ReductionDecision> = Vec::new();
     for (&arc_id, shape) in &arc_shapes {
         let Some(arc) = arc_by_id.get(arc_id) else {
@@ -1070,12 +1166,7 @@ pub fn select_reductions_with_outcome(
         let resolved = match shape {
             ArcShape::EditMarker => ArcShape::EditMarker,
             ArcShape::Skeleton => ArcShape::Skeleton,
-            ArcShape::FullDrop
-                if reasoning_adjacency_collapse_arcs.contains(arc_id)
-                    || skeleton_window.contains(arc_id) =>
-            {
-                ArcShape::Skeleton
-            }
+            ArcShape::FullDrop if is_cut_short(arc_id) => ArcShape::Skeleton,
             ArcShape::FullDrop => ArcShape::FullDrop,
         };
         expand_arc(arc, resolved, frozen_keys, &mut out);
@@ -1084,23 +1175,17 @@ pub fn select_reductions_with_outcome(
     // eidnara_reduce agent drops stay block-granular, and Media and Opaque cannot become reduction targets because pass-through carriers are absent from live_ids.
     select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
 
-    // Agent-directed ids can name either half of a tool arc, so the whole-message guard runs after block-granular decisions.
+    // Protection removes protected targets from automatic and agent-directed decisions before the stable merge.
+    out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
     let arc_by_block_id: HashMap<&str, &str> = items
         .iter()
         .filter_map(|item| Some((item.id.as_str(), item.arc_id.as_deref()?)))
         .collect();
-    out.retain(|decision| {
-        arc_by_block_id
-            .get(decision.target_id.as_str())
-            .is_none_or(|arc_id| !reasoning_ineligible_arcs.contains(*arc_id))
-    });
-
-    // Protection removes protected targets from automatic and agent-directed decisions before the stable merge.
-    out.retain(|decision| !ctx.block_is_protected(&decision.target_id));
 
     // The merge emits one decision per target, prioritizing drop over edit_marker over skeleton.
     // The merge orders output by target_id.
-    let decisions = dedupe_and_sort(out);
+    // Agent-directed ids can name either half of a tool arc, so the guard of the kept calls runs on what is left.
+    let decisions = filter_reasoning_ineligible_decisions(items, dedupe_and_sort(out));
     let applied_supersession_arcs = eligible_supersession_arc_ids.as_ref().map(|eligible| {
         decisions
             .iter()
@@ -1879,6 +1964,187 @@ mod tests {
         );
     }
 
+    fn four_steps_of_reasoning_and_a_call(
+        call_bytes: usize,
+        result_bytes: usize,
+    ) -> (Vec<SelItem<'static>>, SelectionContext) {
+        let mut items = Vec::new();
+        for step in 0..4 {
+            let (call, ordinal) = (format!("asked-{step}#1"), 2 * step + 1);
+            items.push(reasoning_with_id(
+                &format!("asked-{step}#0"),
+                &call,
+                ordinal,
+                400,
+            ));
+            let input = serde_json::json!({ "command": format!("make part-{step}") });
+            items.push(tool_call_with_ids(
+                &call, &call, ordinal, "bash", input, call_bytes,
+            ));
+            items.push(tool_result_with_ids(
+                &format!("said-{step}#0"),
+                &call,
+                ordinal + 1,
+                "bash",
+                result_bytes,
+            ));
+        }
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+        (items, ctx)
+    }
+
+    /// A call that stays beside its reasoning frees no room, however large it is.
+    #[test]
+    fn emergency_reclaim_does_not_count_a_call_that_stays() {
+        let (items, ctx) = four_steps_of_reasoning_and_a_call(40_000, 4_000);
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        // With its call each step would free 11,000 tokens, and three of them would be enough.
+        let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
+        assert_eq!(targets, ["said-0#0", "said-1#0", "said-2#0", "said-3#0"]);
+    }
+
+    /// Three outputs of 10,000 tokens are enough here, so the protected one must not count as one of them.
+    #[test]
+    fn emergency_reclaim_does_not_count_a_protected_output() {
+        let (items, mut ctx) = four_steps_of_reasoning_and_a_call(4_000, 40_000);
+        ctx.tag_window_protected_block_ids
+            .insert("said-0#0".to_string());
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        let targets: Vec<_> = out.iter().map(|decision| &*decision.target_id).collect();
+        assert_eq!(targets, ["said-1#0", "said-2#0", "said-3#0"]);
+    }
+
+    /// Behind the newest calls the pair goes whole, so a protected output counts with its call.
+    #[test]
+    fn emergency_reclaim_counts_a_protected_output_that_goes_with_its_call() {
+        let mut items = Vec::new();
+        for n in 0..4 {
+            let (mid, input) = (format!("old-{n}"), serde_json::json!({}));
+            items.push(tool_call(&mid, n + 1, "bash", input, 4_000));
+            items.push(tool_result(&mid, n + 1, "bash", 40_000));
+        }
+        for n in 0..RECENT_TOOL_SKELETON_WINDOW as u64 {
+            let (mid, input) = (format!("new-{n}"), serde_json::json!({}));
+            items.push(tool_call(&mid, n + 5, "bash", input, 4));
+            items.push(tool_result(&mid, n + 5, "bash", 4));
+        }
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+        ctx.tag_window_protected_block_ids
+            .insert(result_block_id("old-0"));
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        // Each pair frees 11,000 tokens, and three of them are enough.
+        let arcs = arc_decisions(&items, &out);
+        let mut dropped: Vec<_> = arcs.keys().cloned().collect();
+        dropped.sort();
+        assert_eq!(dropped, ["old-0", "old-1", "old-2"].map(call_block_id));
+    }
+
+    /// The older edit is superseded and stays whole for its protected output, so its large call frees nothing.
+    #[test]
+    fn emergency_reclaim_does_not_count_an_edit_that_supersession_leaves_whole() {
+        let edit = |file: &str| serde_json::json!({ "filePath": file, "oldString": "one" });
+        let items = vec![
+            tool_call("c1", 1, "edit", edit("a.ts"), 120_000),
+            tool_result("c1", 1, "edit", 400),
+            tool_call("c2", 2, "edit", edit("b.ts"), 40_000),
+            tool_result("c2", 2, "edit", 4_000),
+            tool_call("c3", 3, "edit", edit("a.ts"), 40),
+            tool_result("c3", 3, "edit", 40),
+        ];
+        let mut ctx = base_ctx(PassClass::EmergencyForce);
+        ctx.current_total_input_tokens = 90_000.0;
+        ctx.ceiling_tokens = 100_000.0;
+        ctx.tag_window_protected_block_ids
+            .insert(result_block_id("c1"));
+        let config = SelectionConfig { smart_drops: true };
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &config);
+
+        let goes = |mid: &str| {
+            let ids = [call_block_id(mid), result_block_id(mid)];
+            ids.map(|id| out.iter().any(|decision| decision.target_id == id))
+        };
+        assert_eq!(goes("c1"), [false, false], "{out:?}");
+        assert_eq!(goes("c2"), [true, true], "{out:?}");
+    }
+
+    /// Supersession waits for a pass that writes the request anew in any case.
+    #[test]
+    fn a_step_of_which_nothing_goes_lets_no_supersession_ride() {
+        let edit = |text: &str| serde_json::json!({ "filePath": "a.ts", "oldString": text });
+        let items = vec![
+            reasoning_with_id("asked#0", "asked#1", 1, 400),
+            tool_call_with_ids("asked#1", "asked#1", 1, "bash", serde_json::json!({}), 50),
+            tool_result_with_ids("said#0", "asked#1", 2, "bash", 4_000),
+            tool_call("c1", 3, "edit", edit("one"), 500),
+            tool_result("c1", 3, "edit", 100),
+            tool_call("c2", 4, "edit", edit("two"), 500),
+            tool_result("c2", 4, "edit", 100),
+        ];
+        for pass in [PassClass::Execute, PassClass::EmergencyForce] {
+            for is_protected in [true, false] {
+                let mut ctx = base_ctx(pass);
+                ctx.last_execute_ordinal = 2;
+                ctx.scheduler_pressure_execute = true;
+                ctx.pass_already_busting = true;
+                if is_protected {
+                    ctx.tag_window_protected_block_ids
+                        .insert("said#0".to_string());
+                }
+                let config = SelectionConfig { smart_drops: true };
+
+                let out = select_reductions_with_outcome(&items, &HashSet::new(), &ctx, &config);
+
+                let rides = out.eligible_supersession_count.is_some();
+                assert_eq!(rides, !is_protected, "{pass:?}: {out:?}");
+                assert_eq!(out.decisions.is_empty(), is_protected, "{pass:?}: {out:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_call_that_stays_takes_no_place_in_the_skeleton_window() {
+        let mut items = Vec::new();
+        let last = RECENT_TOOL_SKELETON_WINDOW as u64;
+        for n in 1..=last {
+            let mid = format!("cut-{n}");
+            items.push(tool_call(&mid, n, "bash", serde_json::json!({}), 50));
+            items.push(tool_result(&mid, n, "bash", 300));
+        }
+        items.push(text_with_id("asked#0", last + 1, 20));
+        let (call, ordinal) = ("whole#1", last + 2);
+        items.push(reasoning_with_id("whole#0", call, ordinal, 400));
+        let input = serde_json::json!({});
+        items.push(tool_call_with_ids(call, call, ordinal, "bash", input, 50));
+        items.push(tool_result_with_ids(
+            "said#0",
+            call,
+            ordinal + 1,
+            "bash",
+            300,
+        ));
+        let mut ctx = base_ctx(PassClass::Execute);
+        ctx.last_execute_ordinal = ordinal + 1;
+        ctx.pass_already_busting = true;
+
+        let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+
+        let oldest = out.iter().find(|it| it.target_id == call_block_id("cut-1"));
+        assert_eq!(oldest.unwrap().kind, "skeleton", "{out:?}");
+        assert!(out.iter().any(|it| it.target_id == "said#0"), "{out:?}");
+        assert!(out.iter().all(|it| it.target_id != call), "{out:?}");
+    }
+
     #[test]
     fn emergency_eviction_carries_pending_supersession() {
         let mut items = vec![
@@ -2346,7 +2612,7 @@ mod tests {
     }
 
     #[test]
-    fn reasoning_only_assistant_makes_the_whole_tool_arc_ineligible() {
+    fn a_call_beside_reasoning_alone_stays_and_its_result_goes() {
         let target_arc = "assistant#1";
         let mut items = vec![
             reasoning_with_id("assistant#0", target_arc, 1, 100),
@@ -2360,7 +2626,7 @@ mod tests {
             ),
             tool_result_with_ids("tool-result#0", target_arc, 2, "aft_outline", 300),
         ];
-        // The target arc lies outside the newest-20 skeleton window; the whole-message guard retains both tool carriers.
+        // The target arc lies outside the newest-20 skeleton window, so nothing but the guard keeps its call.
         for ordinal in 3..=22 {
             let arc = format!("new-{ordinal}#0");
             items.push(tool_call_with_ids(
@@ -2384,25 +2650,19 @@ mod tests {
         ctx.pass_already_busting = true;
 
         let out = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
-        assert!(
-            out.iter().all(|decision| {
-                decision.target_id != target_arc && decision.target_id != "tool-result#0"
-            }),
-            "reasoning-bearing arc must remain byte-complete: {out:?}"
-        );
-        assert!(
-            out.iter()
-                .all(|decision| decision.target_id != "assistant#0"),
-            "reasoning itself must never become a reduction target: {out:?}"
-        );
-        assert!(
-            !out.is_empty(),
-            "unrelated age-reclaim candidates must still reduce"
-        );
+        let of_the_step: Vec<_> = out
+            .iter()
+            .filter(|decision| {
+                decision.target_id.starts_with("assistant#")
+                    || decision.target_id == "tool-result#0"
+            })
+            .map(|decision| (&*decision.target_id, &*decision.kind, &*decision.payload))
+            .collect();
+        assert_eq!(of_the_step, [("tool-result#0", "release", "[dropped]")]);
     }
 
     #[test]
-    fn opaque_step_markers_leave_a_reasoning_tool_arc_ineligible() {
+    fn opaque_step_markers_are_no_text_beside_reasoning() {
         let target_arc = "assistant#2";
         let opaque = |id: &str| SelItem {
             id: id.to_string(),
@@ -2431,6 +2691,43 @@ mod tests {
         assert_eq!(
             reasoning_ineligible_arc_ids(&items),
             HashSet::from([target_arc.to_string()])
+        );
+    }
+
+    #[test]
+    fn what_an_agent_can_drop_leaves_out_each_block_whose_request_waits() {
+        let text = |id: &str| text_with_id(id, 1, 20);
+        let step = |mid: &str| {
+            let arc = format!("{mid}#1");
+            let input = serde_json::json!({ "query": "shards" });
+            vec![
+                reasoning_with_id(&format!("{mid}#0"), &arc, 1, 100),
+                tool_call_with_ids(&arc, &arc, 1, "eidnara_search", input, 50),
+                tool_result_with_ids(&format!("{mid}-result#0"), &arc, 1, "eidnara_search", 300),
+            ]
+        };
+        // The step of `said` keeps a text beside its reasoning, and that of `thought` nothing.
+        let items: Vec<SelItem> = [step("thought"), step("said")]
+            .into_iter()
+            .flatten()
+            .chain([
+                text("said#2"),
+                text("old#0"),
+                text("frozen#0"),
+                text("new#0"),
+            ])
+            .collect();
+        let ids =
+            |ids: &[&str]| -> HashSet<String> { ids.iter().map(|id| id.to_string()).collect() };
+        assert_eq!(
+            droppable_block_ids(&items, &ids(&["frozen#0"]), &ids(&["new#0"])),
+            ids(&[
+                "thought-result#0",
+                "said#1",
+                "said-result#0",
+                "said#2",
+                "old#0"
+            ])
         );
     }
 

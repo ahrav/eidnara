@@ -12,11 +12,13 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
+use crate::injection::ArrayView;
 use crate::m0_compose::trim_user_profile_to_budget;
 use crate::memory_render::{
     M1_PLACEHOLDER, assemble_m1, render_new_history_segments, render_user_profile_block,
 };
 use crate::served_text::served;
+use crate::wire::split_block_id;
 
 /// The m1 row cap when the request carries no plausible hard geometry, as the specification
 /// sets for the default geometry.
@@ -163,6 +165,24 @@ pub fn claim_and_render_notes(
     ))
 }
 
+/// Marks the notes of a session whose turn the user took back, where `array` shows the pass behind the undo. A note
+/// names the newest block of the pass ahead of it, which goes with its turn.
+pub(crate) fn mark_undone_notes(
+    store: &MemoryStore,
+    project_path: &str,
+    session_id: &str,
+    array: ArrayView<'_, '_>,
+) -> Result<(), MemoryStoreError> {
+    for (note, block) in store.anchored_notes(project_path, session_id)? {
+        if let Some((mid, _)) = split_block_id(&block)
+            && !array.has(mid)
+        {
+            store.mark_undone_note(project_path, session_id, note, mid, array.last_known)?;
+        }
+    }
+    Ok(())
+}
+
 fn render_note_delta(notes: &[StoredNote]) -> String {
     if notes.is_empty() {
         return String::new();
@@ -170,6 +190,7 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
         let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        crate::append_undone_line(&mut line, note);
         crate::append_note_condition_lines(&mut line, note, true);
         lines.push(line);
     }

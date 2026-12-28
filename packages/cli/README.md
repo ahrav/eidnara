@@ -20,10 +20,13 @@ eidnara --version
 eidnara --help
 ```
 
-`doctor` targets every installed harness by default. `setup` configures one
-harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself.
+`doctor` checks the only installed harness, or asks which ones when several are
+installed. Where it has to ask and has no terminal, it checks nothing and fails.
+`doctor --issue` asks for the title of its report, so without a terminal it
+writes none and fails, also with `--harness`.
+`setup` configures one harness per run: it uses the only installed harness, or
+asks which one when several are installed. Add `--harness opencode` or
+`--harness pi` to either command to name the harness yourself.
 
 ## Setup
 
@@ -46,7 +49,9 @@ writes:
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
   existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
-  are. With `enabled: false`, setup leaves both fields as they are;
+  are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
+  Enter means no, and Eidnara stays off in OpenCode until that conflict is
+  gone. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`

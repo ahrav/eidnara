@@ -4,6 +4,7 @@ import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } fro
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ConfigAdmission } from "../config/fold-authority";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -19,9 +20,14 @@ import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon"
 import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
+import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
-import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
+import {
+    formatMemoryCount,
+    formatMemoryStatus,
+    type SidebarSnapshot,
+    type StatusDetail,
+} from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
@@ -63,6 +69,8 @@ const DAEMON_STATUS: RustSessionStatus = {
     },
 };
 
+const ADMITTED = { status: "admitted" } as const;
+
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
     configOverrides: Record<string, unknown> = {},
@@ -73,6 +81,7 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
+    admission: ConfigAdmission = ADMITTED,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -98,6 +107,7 @@ function register(
             host: { connection_file: MISSING_CONNECTION_FILE },
             ...configOverrides,
         }),
+        admission,
         client: naming(named),
         liveSessionState,
         rustModeModuleClient,
@@ -252,11 +262,14 @@ describe("registerRpcHandlers", () => {
     });
 
     test("status-detail carries the memory notice with no summarizer chain, and none under a chain", async () => {
-        for (const [chain, notice] of [
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const [chain, notice, admission] of [
             [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            [{}, SETTINGS_REFUSED_NOTICE, refused],
             [{ history_summarizer: { model: "provider/summarizer" } }, undefined],
         ] as const) {
-            const { handlers } = register(chain, DAEMON_STATUS);
+            const none = [undefined, undefined, undefined, undefined, undefined] as const;
+            const { handlers } = register(chain, DAEMON_STATUS, ...none, admission);
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-memory-notice",
             })) as unknown as StatusDetail;
@@ -639,6 +652,7 @@ describe("registerRpcHandlers", () => {
         const roots: string[] = [];
         registerRpcHandlers(server, {
             directory: rootA,
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -707,6 +721,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -760,6 +775,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -791,6 +807,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -875,6 +892,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -981,6 +999,7 @@ describe("registerRpcHandlers", () => {
             } as unknown as EidnaraRpcServer;
             registerRpcHandlers(server, {
                 directory: process.cwd(),
+                admission: ADMITTED,
                 config: EidnaraConfigSchema.parse({
                     host: { connection_file: MISSING_CONNECTION_FILE },
                     ...configOverrides,
@@ -1376,6 +1395,31 @@ describe("buildSidebarSnapshot — daemon status", () => {
 });
 
 describe("buildSidebarSnapshot — kernel memory", () => {
+    test("counts a memory for the search alone where the user's file begins no session with any", () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: `mem_${"d".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One memory.",
+            labeled: false,
+        });
+        const read = kernel.snapshot("explicit_search");
+        for (const [enabled, shown] of [
+            [true, "1"],
+            [false, "1 by search alone"],
+        ] as const) {
+            const config = { memory: { auto_inject: { enabled } } };
+            const shownOf = buildSidebarSnapshot(
+                "ses-begins",
+                process.cwd(),
+                undefined,
+                read,
+                config,
+            );
+            expect(formatMemoryStatus(shownOf)).toBe(shown);
+        }
+    });
+
     test("reports the kernel's row count, state, and truncation", () => {
         const kernel = new FakeKernel();
         seedMemories(kernel);
@@ -1397,7 +1441,6 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         expect(snapshot.memoryState).toBe("available");
         expect(snapshot.memoryTruncated).toBeUndefined();
         expect(formatMemoryCount(snapshot)).toBe("2");
-
         kernel.readTruncated = true;
         const truncated = buildSidebarSnapshot(
             "ses-truncated",
