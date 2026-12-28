@@ -518,8 +518,10 @@ mod tests {
         }
     }
 
+    /// The guidance files' half: the plugins register the description, and the test of this name in
+    /// `tool-registry.test.ts` holds it. `eidnara_memory_description` says nothing of it.
     #[test]
-    fn every_guidance_file_says_what_a_tool_write_is_served_for() {
+    fn the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for() {
         for guidance in BUILT_IN_GUIDANCE {
             assert!(
                 guidance.lines().any(|line| line

@@ -48,7 +48,7 @@ import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-
+/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
 export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
