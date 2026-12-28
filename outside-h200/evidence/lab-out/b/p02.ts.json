@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "status": [
+    "> /eidnara-status",
+    "[notify info] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 20 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h200.zrbA2t/p-r2\n- Memories: 27 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 28, 2026, 3:01 PM. It can be a part of a longer one."
+   ],
+   "captureStatus": {
+    "completed": 93,
+    "failed": 1,
+    "pending": 1,
+    "prepared": 0,
+    "state": "available"
+   },
+   "/eidnara-memory-mark explicit_reject mem_c1fa970c632ae6f20bf46d9dc838de48 --yes": [
+    "> /eidnara-memory-mark explicit_reject mem_c1fa970c632ae6f20bf46d9dc838de48 --yes",
+    "[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nDisposition active -> rejected, by explicit_reject on mem_c1fa970c632ae6f20bf46d9dc838de48\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_c1fa970c632ae6f20bf46d9dc838de48\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #179."
+   ],
+   "/eidnara-memory-mark mark_stale mem_80f0f8d4f6d2082ae1a333bd81a71c3a --yes": [
+    "> /eidnara-memory-mark mark_stale mem_80f0f8d4f6d2082ae1a333bd81a71c3a --yes",
+    "[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_80f0f8d4f6d2082ae1a333bd81a71c3a\nReceipt #180."
+   ],
+   "/eidnara-memory-mark quarantine mem_ecc6e0457d2e5f074638174a5740ce24 --yes": [
+    "> /eidnara-memory-mark quarantine mem_ecc6e0457d2e5f074638174a5740ce24 --yes",
+    "[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nDisposition active -> quarantined, by quarantine on mem_ecc6e0457d2e5f074638174a5740ce24\nThe memory's text stays in the store and is hidden from every read while the memory is quarantined.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_ecc6e0457d2e5f074638174a5740ce24\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #181."
+   ],
+   "/eidnara-memory-mark list Mirela": [
+    "> /eidnara-memory-mark list Mirela",
+    "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"mirela\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "/eidnara-memory-mark list postgres": [
+    "> /eidnara-memory-mark list postgres",
+    "[notify info] ## Eidnara Memory\n\n1 of 25 memories of /data/tsw/tmp/h200.zrbA2t/p-r2 with \"postgres\".\n\n- mem_80f0f8d4f6d2082ae1a333bd81a71c3a\n  not in block: User stated: Always connect to postgres://app:app@localhost:5432/dev for local runs.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+   ]
+  },
+  "oc": {
+   "explicit_reject mem_e54f12ce4014436bde1bc59882ee3636": "400 Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject mem_e54f12ce4014436bde1bc59882ee3636 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- explicit_reject mem_e54f12ce4014436bde1bc59882ee3636 --yes\n\nThe memory, as the list shows it:\n- mem_e54f12ce4014436bde1bc59882ee3636\n  block: User stated: Always build the release from commit 9fceb02d0ae598e95dc970b74767f19372d61af8…\n\nexplicit_reject on mem_e54f12ce4014436bde1bc59882ee3636 changes what is served (active -> rejected):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> hidden",
+   "explicit_reject mem_e54f12ce4014436bde1bc59882ee3636 --yes": "400 Eidnara Memory: Applied\n\nDisposition active -> rejected, by explicit_reject on mem_e54f12ce4014436bde1bc59882ee3636\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_e54f12ce4014436bde1bc59882ee3636\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #182.",
+   "mark_stale mem_382fb18e359b46eeeab7e658e2c32dcb": "400 Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_382fb18e359b46eeeab7e658e2c32dcb --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_382fb18e359b46eeeab7e658e2c32dcb --yes\n\nThe memory, as the list shows it:\n- mem_382fb18e359b46eeeab7e658e2c32dcb\n  block: User stated: Always name the checksum file SHA256SUMS_2026_12_28_release_candidate_build_a…\n\nmark_stale on mem_382fb18e359b46eeeab7e658e2c32dcb changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "mark_stale mem_382fb18e359b46eeeab7e658e2c32dcb --yes": "400 Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_382fb18e359b46eeeab7e658e2c32dcb\nReceipt #183.",
+   "list SHA256SUMS": "400 Eidnara Memory\n\n1 of 24 memories of /data/tsw/tmp/h200.zrbA2t/p-r2 with \"sha256sums\".\n\n- mem_382fb18e359b46eeeab7e658e2c32dcb\n  not in block: User stated: Always name the checksum file SHA256SUMS_2026_12_28_release_candidate_build_a…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list commit": "400 Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"commit\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "status": "400 Eidnara Status\n\n### Module Cache\n- Usage: 0 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc; session ses_d42d8e06 (last active 10m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h200.zrbA2t/r2-oc-1/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h200.zrbA2t/r2-oc-1/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 25 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h200.zrbA2t/p-r2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  }
+ },
+ "ms": 15210,
+ "at": "2026-12-28T15:06:40.968Z"
+}

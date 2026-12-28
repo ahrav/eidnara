@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "result": {
+  "ocListed": [
+   "ses_d42b76b4dffeM45hyMYhIHfAiR bedrock peer answer",
+   "ses_d42b8305dffeGcPpfTjTAy0OvH bedrock peer answer"
+  ],
+  "ocDelete": "ses_d42b8305dffeGcPpfTjTAy0OvH: true",
+  "piSessionFiles": [
+   "/data/tsw/tmp/h200.zrbA2t/r5-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl"
+  ],
+  "at": "2026-12-28T15:33:05.893Z"
+ },
+ "ms": 5032,
+ "at": "2026-12-28T15:33:05.893Z"
+}

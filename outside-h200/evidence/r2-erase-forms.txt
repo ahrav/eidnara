@@ -1,0 +1,29 @@
+# r2, 14:53:18 UTC: the first erase of the walk (the other eleven of r2 are in r2-erase.log), as run and as answered
+$ HOME=$S/r2-home XDG_DATA_HOME=$S/r2/d $S/target/debug/eidnara-host workspace erase-record --workspace w1 --directory $S/p-r2 --key mem_8dc8900f329dbe8ddd16c09dc15f112f --operator h200-seat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+real 0m0.034s
+
+# r2, 15:07 UTC, behind the probes (S is /data/tsw/tmp/h200.zrbA2t; each call with HOME=$S/r2-home XDG_DATA_HOME=$S/r2/d and the seat's proxy variables)
+--- erase a rejected memory by its id
+$ eidnara-host workspace erase-record --workspace w1 --directory $S/p-r2 --key mem_c1fa970c632ae6f20bf46d9dc838de48 --operator h200-seat
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+--- the first form the README gives, with no --directory
+$ eidnara-host workspace erase-record --workspace p-r2 --key mem_dc158024c8e83dc03328b63a2fcfcaed --operator h200-seat
+eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+exit=1
+--- with the project path as the workspace id
+$ eidnara-host workspace erase-record --workspace $S/p-r2 --key mem_dc158024c8e83dc03328b63a2fcfcaed --operator h200-seat
+eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+exit=1
+--- a key that is no memory (a word of the text)
+$ eidnara-host workspace erase-record --workspace w1 --directory $S/p-r2 --key 'jenkins-pcq.corp.quandtborg.internal' --operator h200-seat
+eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+exit=1
+--- the statement's id of the same memory
+$ eidnara-host workspace erase-record --workspace w1 --directory $S/p-r2 --key stm_dc158024c8e83dc03328b63a2fcfcaed --operator h200-seat
+eidnara-host workspace: erase rejected (invalid: invalid_input); nothing was written
+exit=1

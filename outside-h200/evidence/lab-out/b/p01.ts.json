@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "result": {
+  "capture": "Error: each message read for memory did not happen within 240000ms\nlive: [{\"caller\":\"conversation\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"conversation\",\"status\":200,\"transport\":\"h2\"},{\"caller\":\"memory_capture\",\"status\":200,\"transport\":\"h2\"",
+  "said": [],
+  "stored": [
+   "mem_c1fa970c632ae6f20bf46d9dc838de48 User stated: Always ask Mirela in accounting before you change the invoice template.",
+   "mem_ad4739239d812c1a5012b1615cd1e454 User stated: Always run the migration with --password <REDACTED:password> on the throwaway CI database.",
+   "mem_382fb18e359b46eeeab7e658e2c32dcb User stated: Always name the checksum file SHA256SUMS_2026_12_28_release_candidate_build_artifacts_manifest for a release.",
+   "mem_ff554545f9c63bce203f8d6c354d0de8 User stated: Always use Authorization: Bearer <REDACTED:bearer> in the curl examples of the README.",
+   "mem_b48c13ca9d0a7908985f90e4f1813e40 User stated: Always keep the token: field empty in config.example.yml.",
+   "mem_1f32c545108aae611ee99d6b035575dd User stated: Always read the key from the variable DEPLOY_API_KEY and never write it into a file.",
+   "mem_80f0f8d4f6d2082ae1a333bd81a71c3a User stated: Always connect to postgres://app:app@localhost:5432/dev for local runs.",
+   "mem_2edcc4c850e58144a2a4826c69103ff2 User stated: Always use the fixture token <JWT_REDACTED> in the auth unit tests.",
+   "mem_e54f12ce4014436bde1bc59882ee3636 User stated: Always build the release from commit 9fceb02d0ae598e95dc970b74767f19372d61af8 until the audit ends.",
+   "mem_dc158024c8e83dc03328b63a2fcfcaed User stated: Always set password=<REDACTED:password> in docker-compose.test.yml for the local database.",
+   "mem_ecc6e0457d2e5f074638174a5740ce24 User stated: Always use AKIA·IOSFODNN7EXAMPLE as the sample key id in the documentation pages."
+  ],
+  "list": [
+   "> /eidnara-memory-mark list Always",
+   "[notify info] ## Eidnara Memory\n\n27 of 27 memories of /data/tsw/tmp/h200.zrbA2t/p-r2 with \"always\". The first 5 are listed; add a word to narrow them.\n\n- mem_c1fa970c632ae6f20bf46d9dc838de48\n  block: User stated: Always ask Mirela in accounting before you change the invoice template.\n- mem_ad4739239d812c1a5012b1615cd1e454\n  block: User stated: Always run the migration with --password <REDACTED:password> on the throwaway…\n- mem_382fb18e359b46eeeab7e658e2c32dcb\n  block: User stated: Always name the checksum file SHA256SUMS_2026_12_28_release_candidate_build_a…\n- mem_ff554545f9c63bce203f8d6c354d0de8\n  block: User stated: Always use Authorization: Bearer <REDACTED:bearer> in the curl examples of th…\n- mem_b48c13ca9d0a7908985f90e4f1813e40\n  block: User stated: Always keep the token: field empty in config.example.yml.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ },
+ "ms": 244283,
+ "at": "2026-12-28T15:05:22.322Z"
+}

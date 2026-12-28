@@ -1,0 +1,28 @@
+# leaf certificate request of seat h200's local refuser
+[req]
+distinguished_name = dn
+prompt = no
+req_extensions = v3
+[dn]
+CN = h200-local-refuser
+[v3]
+subjectAltName = @alt
+[alt]
+DNS.1 = *.anthropic.com
+DNS.2 = *.openai.com
+DNS.3 = *.googleapis.com
+DNS.4 = *.amazonaws.com
+DNS.5 = *.us-east-1.amazonaws.com
+DNS.6 = *.us-west-2.amazonaws.com
+DNS.7 = *.npmjs.org
+DNS.8 = models.dev
+DNS.9 = *.models.dev
+DNS.10 = opencode.ai
+DNS.11 = *.opencode.ai
+DNS.12 = github.com
+DNS.13 = *.github.com
+DNS.14 = *.githubusercontent.com
+DNS.15 = *.sentry.io
+DNS.16 = *.chatgpt.com
+DNS.17 = *.pi.dev
+DNS.18 = pi.dev

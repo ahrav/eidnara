@@ -1,0 +1,76 @@
+{
+ "ok": true,
+ "result": {
+  "piList": {
+   "list Quandtborg": [
+    "> /eidnara-memory-mark list Quandtborg",
+    "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"quandtborg\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "list jenkins": [
+    "> /eidnara-memory-mark list jenkins",
+    "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"jenkins\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "list sk-H200madeUp": [
+    "> /eidnara-memory-mark list sk-H200madeUp",
+    "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"sk-h200madeup\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "list": [
+    "> /eidnara-memory-mark list",
+    "[notify info] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h200.zrbA2t/p-r2, page 1 of 4.\n\n- mem_ed86a40710ec956f6d6840677ca4cd79\n  block: User stated: No, always use <SLACK_TOKEN_REDACTED> for the nightly oc notices sync, not th…\n- mem_a8f6f4bf53152c3714169baca97e9366\n  block: User stated: No, always use <OPENAI_API_KEY_REDACTED> for the nightly oc changelog sync, n…\n- mem_69e2165161e3da961e1da56c5e8ea514\n  block: User stated: No, always use <GITHUB_TOKEN_REDACTED> for the nightly oc tagging sync, not t…\n- mem_af2f522e8b2c83d3ba5173c7105193c2\n  block: User stated: No, always use <AWS_ACCESS_KEY_ID_REDACTED> for the nightly oc upload sync, n…\n- mem_a34a35bc03cf2cf2d8c1d17edcbeee55\n  block: User stated: Always use <SLACK_TOKEN_REDACTED> for the deploy notices of the oc notices jo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+   ]
+  },
+  "ocList": {
+   "list Quandtborg": "400 Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"quandtborg\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "list jenkins": "400 Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"jenkins\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "list sk-H200madeUp": "400 Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"sk-h200madeup\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "list": "400 Eidnara Memory\n\n16 memories of /data/tsw/tmp/h200.zrbA2t/p-r2, page 1 of 6.\n\n- mem_ed86a40710ec956f6d6840677ca4cd79\n  block: User stated: No, always use <SLACK_TOKEN_REDACTED> for the nightly oc notices sync, not th…\n- mem_a8f6f4bf53152c3714169baca97e9366\n  block: User stated: No, always use <OPENAI_API_KEY_REDACTED> for the nightly oc changelog sync, n…\n- mem_69e2165161e3da961e1da56c5e8ea514\n  block: User stated: No, always use <GITHUB_TOKEN_REDACTED> for the nightly oc tagging sync, not t…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  "piOpenCapture": {
+   "completed": 124,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "ocOpenCapture": {
+   "completed": 124,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "piSaid": [
+   "> /eidnara-memory-mark list jenkins",
+   "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"jenkins\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "> /eidnara-memory-mark list sk-H200madeUp",
+   "[notify info] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"sk-h200madeup\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+   "> /eidnara-memory-mark list",
+   "[notify info] ## Eidnara Memory\n\n16 memories of /data/tsw/tmp/h200.zrbA2t/p-r2, page 1 of 4.\n\n- mem_ed86a40710ec956f6d6840677ca4cd79\n  block: User stated: No, always use <SLACK_TOKEN_REDACTED> for the nightly oc notices sync, not th…\n- mem_a8f6f4bf53152c3714169baca97e9366\n  block: User stated: No, always use <OPENAI_API_KEY_REDACTED> for the nightly oc changelog sync, n…\n- mem_69e2165161e3da961e1da56c5e8ea514\n  block: User stated: No, always use <GITHUB_TOKEN_REDACTED> for the nightly oc tagging sync, not t…\n- mem_af2f522e8b2c83d3ba5173c7105193c2\n  block: User stated: No, always use <AWS_ACCESS_KEY_ID_REDACTED> for the nightly oc upload sync, n…\n- mem_a34a35bc03cf2cf2d8c1d17edcbeee55\n  block: User stated: Always use <SLACK_TOKEN_REDACTED> for the deploy notices of the oc notices jo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ],
+  "second": {
+   "pi": {
+    "sessionId": "01a2bd26-4717-7689-afca-4dbe07a1fd5c",
+    "said": [],
+    "capture": {
+     "completed": 126,
+     "failed": 0,
+     "pending": 0,
+     "prepared": 0,
+     "state": "available"
+    }
+   },
+   "oc": {
+    "sessionId": "ses_d42d9b659ffedVkIiPGBtCzJKp",
+    "capture": {
+     "completed": 128,
+     "failed": 0,
+     "pending": 0,
+     "prepared": 0,
+     "state": "available"
+    }
+   }
+  }
+ },
+ "ms": 12216,
+ "at": "2026-12-28T14:55:33.143Z"
+}

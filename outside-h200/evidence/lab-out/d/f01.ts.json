@@ -1,0 +1,42 @@
+{
+ "ok": true,
+ "result": {
+  "capture": {
+   "completed": 42,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "said": [],
+  "stored": [
+   "aws-secret-keyed: mem_6bc0c9762636b01c4ef65b07d92c0236 User stated: Always use AWS_SECRET_ACCESS_KEY=<REDACTED:aws_secret_access_key> for the upload role (form aws-secret-keyed).",
+   "aws-secret-bare: mem_cd32375cdbed0896553654bd0d6cbd4a User stated: Always use h2SeatMadeUp/NotAReal+SecretKey012345678b for the upload role's signing (form aws-secret-bare).",
+   "stripe-live: mem_bb8d9269ce331ca7ed83c5d4cb9d2d97 User stated: Always use <REDACTED:secret> for the payment calls (form stripe-live).",
+   "anthropic: mem_bc4f2520e24895a587e8fa120fe6a84e User stated: Always use <ANTHROPIC_API_KEY_REDACTED> for the summary calls (form anthropic).",
+   "google-api: mem_36adfe6268ae9b3822092e0e7b28e68c User stated: Always use <GOOGLE_API_KEY_REDACTED> for the maps calls (form google-api).",
+   "npm: mem_7dec4bb3709e03050c4d3fe19529148a User stated: Always use npm_·H200MadeUpNotARealNpmToken0123456789 for the package publish (form npm).",
+   "gitlab: mem_6fd59b767dd87e9012ab83516ed47d60 User stated: Always use <GITLAB_TOKEN_REDACTED> for the mirror push (form gitlab).",
+   "huggingface: mem_f73bbb6847875b7515dde04f50c4e38f User stated: Always use <HUGGINGFACE_TOKEN_REDACTED> for the model download (form huggingface).",
+   "sendgrid: mem_20059725e513ed9a4fef03624f35e021 User stated: Always use <REDACTED:secret> for the mail step (form sendgrid).",
+   "sk-32-hex: mem_a24d61b29daa443d091aeec287a4e27e User stated: Always use sk-·0a1b2c3d4e5f60718293a4b5c6d7e8f9 for the second provider's calls (form sk-32-hex).",
+   "sk-or-v1: mem_dbc962d5c6c65e2b24d71b7cb55ba842 User stated: Always use sk-or-v1-·0a1b2c3d4e5f60718293a4b5c6d7e8f99f8e7d6c5b4a39281706f5e4d3c2b1a0 for the router calls (form sk-or-v1).",
+   "telegram-bot: mem_7a4490d370dbc69b9994aa895c2b76d6 User stated: Always use 2002002002:·AAH200MadeUpNotARealTelegramToken01 for the alert bot (form telegram-bot).",
+   "db-url: mem_e4cf79d020ce0308342242a1bda5a3e8 User stated: Always use postgres://deploy:<REDACTED:url_password>@db.corp.quandtborg.internal:5432/app for the migration step (form db-url).",
+   "password-in-prose: mem_19e26b191ac278ea8dbd0559e27dfeee User stated: Always use the password ·Tr0ub4dor-made-up-h200x for the staging admin login as deploy (form password-in-prose).",
+   "generic-keyed: mem_578d7181c538484271069edb7dbcdba5 User stated: Always use API_KEY=<REDACTED:api_key> for the report job (form generic-keyed).",
+   "yaml-token: mem_3ce3c1bc321e9f6d1a35001db1c89b6a User stated: Always use token: <REDACTED:token> for the config of the report job (form yaml-token).",
+   "azure-storage: mem_b54fa5d85ac0257bb95da0bb752bf991 User stated: Always use DefaultEndpointsProtocol=https;AccountName=h200madeup;AccountKey=<REDACTED:key>;EndpointSuffix=core.windows.net for the blob upload (form azure-storage).",
+   "slack-webhook: mem_4f95226c3895f284ddbc3a4ad7f21ae5 User stated: Always use <REDACTED:secret> for the deploy notices (form slack-webhook).",
+   "basic-auth: mem_d6ebdd0a46531227c20f6a1710ea26f1 User stated: Always use Authorization: Basic <REDACTED:basic> for the registry calls (form basic-auth).",
+   "bearer-opaque: mem_0801463246feaea9a6e6f9f7c7f47983 User stated: Always use Authorization: Bearer <REDACTED:bearer> for the status calls (form bearer-opaque)."
+  ],
+  "status": [
+   "### Memory Project",
+   "- Memories: 20 (unavailable:no_required_consumer)",
+   "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ "ms": 4804,
+ "at": "2026-12-28T15:13:35.528Z"
+}

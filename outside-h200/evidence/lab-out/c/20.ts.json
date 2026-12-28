@@ -1,0 +1,104 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "sessionId": "01a2bd23-2880-77eb-a8d8-c7cb24b5d4b8",
+   "segments": 13,
+   "summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+     "connect_failed": 0,
+     "firings": 1,
+     "invalidated": 0,
+     "published": 1,
+     "superseded_before_activation": 0,
+     "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+     {
+      "activated_at_ms": 1798469540914,
+      "activated_by_first_fold": true,
+      "clock": "daemon_wall_ms",
+      "eligible_at_ms": 1798469540974,
+      "fired_at_ms": 1798469540974,
+      "firing_seq": 1,
+      "last_no_fire": {
+       "detail": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+       "reason": "trigger_false"
+      },
+      "outcome": {
+       "kind": "published",
+       "sequence": 13
+      },
+      "output_received_at_ms": 1798469541650,
+      "producer_started_at_ms": 1798469541092,
+      "published_at_ms": 1798469541689,
+      "source": "pressure_path",
+      "trigger_reason": "force_band",
+      "usage": {
+       "context_limit_tokens": 22500,
+       "execute_threshold_percentage": 25,
+       "input_tokens": 27000,
+       "usage_percentage": 120
+      }
+     }
+    ],
+    "run_alive": false
+   }
+  },
+  "piSaid": [
+   "[notify warning] Eidnara's memory and project documents do not fit this model's context window beside this session, so its requests go out without them. They can come back with a later message or once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it."
+  ],
+  "oc": {
+   "sessionId": "ses_d42dcc028ffeTjunEvIs6x42ym",
+   "segments": 7,
+   "summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+     "connect_failed": 0,
+     "firings": 1,
+     "invalidated": 0,
+     "published": 1,
+     "superseded_before_activation": 0,
+     "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+     {
+      "activated_at_ms": 1798469543391,
+      "activated_by_first_fold": true,
+      "clock": "daemon_wall_ms",
+      "eligible_at_ms": 1798469543436,
+      "fired_at_ms": 1798469543436,
+      "firing_seq": 1,
+      "last_no_fire": {
+       "detail": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+       "reason": "trigger_false"
+      },
+      "outcome": {
+       "kind": "published",
+       "sequence": 7
+      },
+      "output_received_at_ms": 1798469545677,
+      "producer_started_at_ms": 1798469543586,
+      "published_at_ms": 1798469545703,
+      "source": "pressure_path",
+      "trigger_reason": "force_band",
+      "usage": {
+       "context_limit_tokens": 22500,
+       "execute_threshold_percentage": 25,
+       "input_tokens": 27000,
+       "usage_percentage": 120
+      }
+     }
+    ],
+    "run_alive": false
+   }
+  }
+ },
+ "ms": 5854,
+ "at": "2026-12-28T14:52:25.932Z"
+}

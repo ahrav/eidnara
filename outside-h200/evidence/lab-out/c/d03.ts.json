@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "result": {
+  "ocListed": [
+   "ses_d42dcc028ffeTjunEvIs6x42ym bedrock peer answer",
+   "ses_d42d87025ffe2dGZy1WAre4qBk bedrock peer answer"
+  ],
+  "ocDelete ses_d42dcc028ffeTjunEvIs6x42ym": "true",
+  "ocDelete ses_d42d87025ffe2dGZy1WAre4qBk": "true",
+  "piSessionFiles": [
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-52-07-681Z_01a2bd23-2880-77eb-a8d8-c7cb24b5d4b8.jsonl",
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-56-55-553Z_01a2bd27-8d01-71b9-b2ba-04d48d705f38.jsonl",
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-59-09-830Z_01a2bd29-9985-73e4-8946-045435b10640.jsonl",
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-59-10-822Z_01a2bd29-9d66-75a9-927d-1553035cce84.jsonl"
+  ],
+  "at": "2026-12-28T14:59:46.040Z"
+ },
+ "ms": 5041,
+ "at": "2026-12-28T14:59:46.040Z"
+}

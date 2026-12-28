@@ -1,0 +1,41 @@
+{
+ "ok": true,
+ "result": {
+  "before": {
+   "completed": 93,
+   "failed": 1,
+   "pending": 1,
+   "prepared": 0,
+   "state": "available"
+  },
+  "after turn 1": {
+   "completed": 95,
+   "failed": 1,
+   "pending": 1,
+   "prepared": 0,
+   "state": "available"
+  },
+  "after turn 2": {
+   "completed": 97,
+   "failed": 1,
+   "pending": 1,
+   "prepared": 0,
+   "state": "available"
+  },
+  "after turn 3": {
+   "completed": 99,
+   "failed": 1,
+   "pending": 1,
+   "prepared": 0,
+   "state": "available"
+  },
+  "status": [
+   "### Memory Project",
+   "- Memories: 24, 2 by search alone (unavailable:no_required_consumer)",
+   "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 28, 2026, 3:01 PM. It can be a part of a longer one."
+  ],
+  "said": []
+ },
+ "ms": 14726,
+ "at": "2026-12-28T15:08:01.216Z"
+}

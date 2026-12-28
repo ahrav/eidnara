@@ -1,0 +1,247 @@
+{
+ "label": "n3-removed",
+ "at": "2026-12-28T15:35:15.113Z",
+ "snapshot": "/data/tsw/tmp/h200.zrbA2t/snap/n3-removed",
+ "files": 62,
+ "tables": {
+  "data/opencode/opencode.db:account": 0,
+  "data/opencode/opencode.db:account_state": 0,
+  "data/opencode/opencode.db:control_account": 0,
+  "data/opencode/opencode.db:credential": 0,
+  "data/opencode/opencode.db:data_migration": 0,
+  "data/opencode/opencode.db:event": 17,
+  "data/opencode/opencode.db:event_sequence": 1,
+  "data/opencode/opencode.db:message": 2,
+  "data/opencode/opencode.db:migration": 38,
+  "data/opencode/opencode.db:part": 4,
+  "data/opencode/opencode.db:permission": 0,
+  "data/opencode/opencode.db:project": 1,
+  "data/opencode/opencode.db:project_directory": 0,
+  "data/opencode/opencode.db:session": 1,
+  "data/opencode/opencode.db:session_context_epoch": 0,
+  "data/opencode/opencode.db:session_input": 0,
+  "data/opencode/opencode.db:session_message": 0,
+  "data/opencode/opencode.db:session_share": 0,
+  "data/opencode/opencode.db:todo": 0,
+  "data/opencode/opencode.db:workspace": 0
+ },
+ "raw": {
+  "K1.O6": {
+   "data/opencode/opencode.db": 7,
+   "data/opencode/opencode.db-wal": 27
+  },
+  "K2.O6": {
+   "data/opencode/opencode.db": 7,
+   "data/opencode/opencode.db-wal": 14
+  },
+  "K3.O6": {
+   "data/opencode/opencode.db": 5,
+   "data/opencode/opencode.db-wal": 1
+  },
+  "K4.O6": {
+   "data/opencode/opencode.db": 5,
+   "data/opencode/opencode.db-wal": 2
+  },
+  "K5.O6": {
+   "data/opencode/opencode.db": 5,
+   "data/opencode/opencode.db-wal": 4
+  },
+  "N.O6": {
+   "data/opencode/opencode.db": 5,
+   "data/opencode/opencode.db-wal": 3
+  },
+  "H.O6": {
+   "data/opencode/opencode.db": 5,
+   "data/opencode/opencode.db-wal": 1
+  },
+  "K1.O7": {
+   "data/opencode/opencode.db": 68,
+   "data/opencode/opencode.db-wal": 80
+  },
+  "K2.O7": {
+   "data/opencode/opencode.db": 59,
+   "data/opencode/opencode.db-wal": 78
+  },
+  "K3.O7": {
+   "data/opencode/opencode.db": 50,
+   "data/opencode/opencode.db-wal": 72
+  },
+  "K4.O7": {
+   "data/opencode/opencode.db": 42,
+   "data/opencode/opencode.db-wal": 72
+  },
+  "K5.O7": {
+   "data/opencode/opencode.db": 34,
+   "data/opencode/opencode.db-wal": 80
+  },
+  "N.O7": {
+   "data/opencode/opencode.db": 25,
+   "data/opencode/opencode.db-wal": 79
+  },
+  "H.O7": {
+   "data/opencode/opencode.db": 15,
+   "data/opencode/opencode.db-wal": 81
+  },
+  "stem.K1": {
+   "data/opencode/opencode.db": 75,
+   "data/opencode/opencode.db-wal": 107
+  },
+  "stem.K1-tail": {
+   "data/opencode/opencode.db": 75,
+   "data/opencode/opencode.db-wal": 107
+  },
+  "stem.K2": {
+   "data/opencode/opencode.db": 66,
+   "data/opencode/opencode.db-wal": 92
+  },
+  "stem.K3": {
+   "data/opencode/opencode.db": 55,
+   "data/opencode/opencode.db-wal": 73
+  },
+  "stem.K3-tail": {
+   "data/opencode/opencode.db": 55,
+   "data/opencode/opencode.db-wal": 73
+  },
+  "stem.K5": {
+   "data/opencode/opencode.db": 39,
+   "data/opencode/opencode.db-wal": 84
+  },
+  "stem.K4": {
+   "data/opencode/opencode.db": 47,
+   "data/opencode/opencode.db-wal": 74
+  },
+  "stem.N-name": {
+   "data/opencode/opencode.db": 30,
+   "data/opencode/opencode.db-wal": 83
+  },
+  "stem.N-street": {
+   "data/opencode/opencode.db": 30,
+   "data/opencode/opencode.db-wal": 83
+  },
+  "stem.H": {
+   "data/opencode/opencode.db": 20,
+   "data/opencode/opencode.db-wal": 82
+  },
+  "mark.REDACTED": {
+   "data/opencode/opencode.db": 16,
+   "data/opencode/opencode.db-wal": 89
+  }
+ },
+ "live": {},
+ "git": {
+  "K1.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "stem.K1": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K1-tail": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K2": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K3-tail": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K5": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.N-name": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.N-street": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.H": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  }
+ }
+}

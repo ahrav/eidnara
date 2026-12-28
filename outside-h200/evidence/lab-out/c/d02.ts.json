@@ -1,0 +1,14 @@
+{
+ "ok": true,
+ "result": {
+  "piFiles": [
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-52-07-681Z_01a2bd23-2880-77eb-a8d8-c7cb24b5d4b8.jsonl",
+   "/data/tsw/tmp/h200.zrbA2t/r3-pi-a/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r3--/2026-12-28T14-56-55-553Z_01a2bd27-8d01-71b9-b2ba-04d48d705f38.jsonl"
+  ],
+  "piSecondSession": "01a2bd29-9985-73e4-8946-045435b10640",
+  "piFirstSession": "01a2bd29-9d66-75a9-927d-1553035cce84",
+  "piSaid": []
+ },
+ "ms": 2295,
+ "at": "2026-12-28T14:59:11.233Z"
+}

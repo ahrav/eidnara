@@ -1,0 +1,34 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "sessionId": "01a2bd27-1cff-753b-8b16-2db69e47b5a8",
+   "said": [],
+   "capture": {
+    "completed": 68,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "oc": {
+   "sessionId": "ses_d42d8e06effek7vYT2I1Rb7pui",
+   "capture": {
+    "completed": 70,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "ocList": [
+   "ses_d42d8e06effek7vYT2I1Rb7pui bedrock peer answer",
+   "ses_d42d9b659ffedVkIiPGBtCzJKp bedrock peer answer"
+  ],
+  "ocListWords": "400 Eidnara Memory\n\nNo memory of /data/tsw/tmp/h200.zrbA2t/p-r2 has \"quandtborg\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+  "ocStatus": "400 Eidnara Status\n\n### Module Cache\n- Usage: 0 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc; session ses_d42d8e06 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h200.zrbA2t/r2-oc-1/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h200.zrbA2t/r2/d/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h200.zrbA2t/r2-oc-1/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 25 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h200.zrbA2t/p-r2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+ },
+ "ms": 1662,
+ "at": "2026-12-28T14:56:27.955Z"
+}

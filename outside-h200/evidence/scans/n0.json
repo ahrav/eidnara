@@ -1,0 +1,593 @@
+{
+ "label": "n0",
+ "at": "2026-12-28T15:32:24.848Z",
+ "snapshot": "/data/tsw/tmp/h200.zrbA2t/snap/n0",
+ "files": 80,
+ "tables": {
+  "data/eidnara/context/kernel/kernel.sqlite:admission_decisions": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:alignment_projection": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:alignment_projection_state": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:anchors": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:artifact_ingestion_reservations": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:artifact_pending_unlinks": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:artifact_purge_tombstones": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:asserted_edges": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:candidate_scores": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:candidates": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:capture_pin_refs": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:capture_pins": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:change_event": 3,
+  "data/eidnara/context/kernel/kernel.sqlite:commit_log": 57,
+  "data/eidnara/context/kernel/kernel.sqlite:consumer_abandonments": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:decision_events": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:decisions": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:deletion_backfill_barrier_consumers": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:deletion_backfill_barriers": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:domains": 2,
+  "data/eidnara/context/kernel/kernel.sqlite:durable_text_redactions": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:entities": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:entity_aliases": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:evidence_meta": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:extraction_runs": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:kernel_format_marker": 1,
+  "data/eidnara/context/kernel/kernel.sqlite:object_registry": 3,
+  "data/eidnara/context/kernel/kernel.sqlite:observation_dependencies": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:observations": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:operation_receipts": 57,
+  "data/eidnara/context/kernel/kernel.sqlite:outbox": 3,
+  "data/eidnara/context/kernel/kernel.sqlite:outbox_consumers": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:outbox_publication": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:predicate_schemas": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:propositions": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:relation_registry": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:scope_term": 1,
+  "data/eidnara/context/kernel/kernel.sqlite:scopes": 1,
+  "data/eidnara/context/kernel/kernel.sqlite:sqlite_sequence": 2,
+  "data/eidnara/context/kernel/kernel.sqlite:use_outcome_decisions": 0,
+  "data/eidnara/context/kernel/kernel.sqlite:use_outcome_sessions": 1,
+  "data/eidnara/context/kernel/kernel.sqlite:use_outcomes": 1,
+  "data/eidnara/context/kernel/kernel.sqlite:writer_fence": 1,
+  "data/eidnara/context/store.db:authority": 0,
+  "data/eidnara/context/store.db:authority_route_bindings": 0,
+  "data/eidnara/context/store.db:authority_seed_rows": 0,
+  "data/eidnara/context/store.db:block_identities": 94,
+  "data/eidnara/context/store.db:cache_state": 2,
+  "data/eidnara/context/store.db:changefeed": 14,
+  "data/eidnara/context/store.db:channel1_appends": 0,
+  "data/eidnara/context/store.db:chunk_transcript_totals": 0,
+  "data/eidnara/context/store.db:chunk_transcripts": 0,
+  "data/eidnara/context/store.db:contradiction_candidate_totals": 0,
+  "data/eidnara/context/store.db:contradiction_candidates": 0,
+  "data/eidnara/context/store.db:covered_system_messages": 0,
+  "data/eidnara/context/store.db:facade_mutation_ledger": 14,
+  "data/eidnara/context/store.db:fence": 1,
+  "data/eidnara/context/store.db:field_scans": 606,
+  "data/eidnara/context/store.db:format_marker": 1,
+  "data/eidnara/context/store.db:history_segment_events": 0,
+  "data/eidnara/context/store.db:history_segments": 0,
+  "data/eidnara/context/store.db:history_summarizer_pending_publications": 0,
+  "data/eidnara/context/store.db:history_summarizer_side_channel_outbox": 0,
+  "data/eidnara/context/store.db:memory_capture_jobs": 56,
+  "data/eidnara/context/store.db:memory_classifier_attempts": 0,
+  "data/eidnara/context/store.db:memory_classifier_receipts": 0,
+  "data/eidnara/context/store.db:memory_reviewer_attempts": 0,
+  "data/eidnara/context/store.db:memory_reviewer_frozen_selections": 0,
+  "data/eidnara/context/store.db:memory_reviewer_jobs": 0,
+  "data/eidnara/context/store.db:memory_reviewer_metadata_totals": 0,
+  "data/eidnara/context/store.db:memory_reviewer_receipts": 0,
+  "data/eidnara/context/store.db:memory_reviewer_retired_generation": 0,
+  "data/eidnara/context/store.db:memory_reviewer_selection_cursors": 0,
+  "data/eidnara/context/store.db:memory_reviewer_store_identity": 1,
+  "data/eidnara/context/store.db:note_deliveries": 0,
+  "data/eidnara/context/store.db:note_eval_acquisitions": 0,
+  "data/eidnara/context/store.db:note_eval_claims": 0,
+  "data/eidnara/context/store.db:notes": 14,
+  "data/eidnara/context/store.db:overlay_frontiers": 2,
+  "data/eidnara/context/store.db:pass_trace": 2,
+  "data/eidnara/context/store.db:pending_agent_drops": 0,
+  "data/eidnara/context/store.db:primer_candidates": 0,
+  "data/eidnara/context/store.db:recomp_commands": 0,
+  "data/eidnara/context/store.db:reduce_command_ledger": 0,
+  "data/eidnara/context/store.db:scan_batches": 127,
+  "data/eidnara/context/store.db:scan_detections": 104,
+  "data/eidnara/context/store.db:scan_domain_owners": 91,
+  "data/eidnara/context/store.db:scan_owner_copies": 648,
+  "data/eidnara/context/store.db:scan_owner_scopes": 5,
+  "data/eidnara/context/store.db:sqlite_sequence": 2,
+  "data/eidnara/context/store.db:tags": 82,
+  "data/eidnara/context/store.db:temporal_marks": 28,
+  "data/eidnara/context/store.db:transform_session_roots": 2,
+  "data/eidnara/context/store.db:user_hints": 0,
+  "data/eidnara/context/store.db:user_memories": 0,
+  "data/eidnara/context/store.db:user_memory_candidates": 0,
+  "data/eidnara/context/store.db:workspace_members": 0,
+  "data/eidnara/context/store.db:workspaces": 0,
+  "data/eidnara/context/store.db:wrapup_commands": 0,
+  "data/opencode/opencode.db:account": 0,
+  "data/opencode/opencode.db:account_state": 0,
+  "data/opencode/opencode.db:control_account": 0,
+  "data/opencode/opencode.db:credential": 0,
+  "data/opencode/opencode.db:data_migration": 0,
+  "data/opencode/opencode.db:event": 339,
+  "data/opencode/opencode.db:event_sequence": 1,
+  "data/opencode/opencode.db:message": 42,
+  "data/opencode/opencode.db:migration": 38,
+  "data/opencode/opencode.db:part": 98,
+  "data/opencode/opencode.db:permission": 0,
+  "data/opencode/opencode.db:project": 1,
+  "data/opencode/opencode.db:project_directory": 0,
+  "data/opencode/opencode.db:session": 1,
+  "data/opencode/opencode.db:session_context_epoch": 0,
+  "data/opencode/opencode.db:session_input": 0,
+  "data/opencode/opencode.db:session_message": 0,
+  "data/opencode/opencode.db:session_share": 0,
+  "data/opencode/opencode.db:todo": 7,
+  "data/opencode/opencode.db:workspace": 0
+ },
+ "raw": {
+  "K5.P6": {
+   "data/eidnara/context/store.db": 3,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "N.P6": {
+   "data/eidnara/context/store.db": 3,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "H.P6": {
+   "data/eidnara/context/store.db": 3,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "K5.P7": {
+   "data/eidnara/context/store.db": 6,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 13
+  },
+  "N.P7": {
+   "data/eidnara/context/store.db": 4,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 9
+  },
+  "H.P7": {
+   "data/eidnara/context/store.db": 2,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 5
+  },
+  "K5.O6": {
+   "data/eidnara/context/store.db": 3,
+   "data/opencode/opencode.db": 5
+  },
+  "N.O6": {
+   "data/eidnara/context/store.db": 3,
+   "data/opencode/opencode.db": 5
+  },
+  "H.O6": {
+   "data/eidnara/context/store.db": 3,
+   "data/opencode/opencode.db": 5
+  },
+  "K5.O7": {
+   "data/eidnara/context/store.db": 5,
+   "data/eidnara/context/store.db-wal": 39,
+   "data/opencode/opencode.db": 34,
+   "data/opencode/opencode.db-wal": 122
+  },
+  "N.O7": {
+   "data/eidnara/context/store.db": 3,
+   "data/eidnara/context/store.db-wal": 24,
+   "data/opencode/opencode.db": 25,
+   "data/opencode/opencode.db-wal": 120
+  },
+  "H.O7": {
+   "data/eidnara/context/store.db": 1,
+   "data/eidnara/context/store.db-wal": 13,
+   "data/opencode/opencode.db": 15,
+   "data/opencode/opencode.db-wal": 63
+  },
+  "stem.K5": {
+   "data/eidnara/context/store.db": 17,
+   "data/eidnara/context/store.db-wal": 39,
+   "data/opencode/opencode.db": 39,
+   "data/opencode/opencode.db-wal": 122,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 15
+  },
+  "stem.N-name": {
+   "data/eidnara/context/store.db": 13,
+   "data/eidnara/context/store.db-wal": 24,
+   "data/opencode/opencode.db": 30,
+   "data/opencode/opencode.db-wal": 121,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 11
+  },
+  "stem.N-street": {
+   "data/eidnara/context/store.db": 13,
+   "data/eidnara/context/store.db-wal": 24,
+   "data/opencode/opencode.db": 30,
+   "data/opencode/opencode.db-wal": 121,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 11
+  },
+  "stem.H": {
+   "data/eidnara/context/store.db": 9,
+   "data/eidnara/context/store.db-wal": 13,
+   "data/opencode/opencode.db": 20,
+   "data/opencode/opencode.db-wal": 63,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 7
+  },
+  "mark.REDACTED": {
+   "data/eidnara/context/store.db": 108,
+   "data/eidnara/context/store.db-wal": 190,
+   "data/opencode/opencode.db": 16,
+   "data/opencode/opencode.db-wal": 112
+  },
+  "K1.O6": {
+   "data/opencode/opencode.db": 7,
+   "data/opencode/opencode.db-wal": 30
+  },
+  "K2.O6": {
+   "data/opencode/opencode.db": 7,
+   "data/opencode/opencode.db-wal": 12
+  },
+  "K3.O6": {
+   "data/opencode/opencode.db": 5
+  },
+  "K4.O6": {
+   "data/opencode/opencode.db": 5
+  },
+  "K1.O7": {
+   "data/opencode/opencode.db": 68,
+   "data/opencode/opencode.db-wal": 103
+  },
+  "K2.O7": {
+   "data/opencode/opencode.db": 59,
+   "data/opencode/opencode.db-wal": 102
+  },
+  "K3.O7": {
+   "data/opencode/opencode.db": 50,
+   "data/opencode/opencode.db-wal": 98
+  },
+  "K4.O7": {
+   "data/opencode/opencode.db": 42,
+   "data/opencode/opencode.db-wal": 97
+  },
+  "stem.K1": {
+   "data/opencode/opencode.db": 75,
+   "data/opencode/opencode.db-wal": 133,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 31
+  },
+  "stem.K1-tail": {
+   "data/opencode/opencode.db": 75,
+   "data/opencode/opencode.db-wal": 133,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 31
+  },
+  "stem.K2": {
+   "data/opencode/opencode.db": 66,
+   "data/opencode/opencode.db-wal": 114,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 27
+  },
+  "stem.K3": {
+   "data/opencode/opencode.db": 55,
+   "data/opencode/opencode.db-wal": 98,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 23
+  },
+  "stem.K3-tail": {
+   "data/opencode/opencode.db": 55,
+   "data/opencode/opencode.db-wal": 98,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 23
+  },
+  "stem.K4": {
+   "data/opencode/opencode.db": 47,
+   "data/opencode/opencode.db-wal": 97,
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 19
+  },
+  "K1.P6": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "K2.P6": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "K3.P6": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "K4.P6": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 2
+  },
+  "K1.P7": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 29
+  },
+  "K2.P7": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 25
+  },
+  "K3.P7": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 21
+  },
+  "K4.P7": {
+   "pi/.pi/agent/sessions/--data-tsw-tmp-h200.zrbA2t-p-r5--/2026-12-28T15-32-04-654Z_01a2bd47-bbae-7752-a317-39444f28da79.jsonl": 17
+  }
+ },
+ "live": {
+  "K5.O7": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 6,
+   "data/opencode/opencode.db:event.data": 16,
+   "data/opencode/opencode.db:part.data": 13,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "N.O7": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 4,
+   "data/opencode/opencode.db:event.data": 11,
+   "data/opencode/opencode.db:part.data": 9,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "H.O7": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 2,
+   "data/opencode/opencode.db:event.data": 6,
+   "data/opencode/opencode.db:part.data": 5,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.K5": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 2,
+   "data/eidnara/context/store.db:notes.content": 2,
+   "data/eidnara/context/store.db:tags.source_bytes": 14,
+   "data/opencode/opencode.db:event.data": 19,
+   "data/opencode/opencode.db:part.data": 15,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.N-name": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 2,
+   "data/eidnara/context/store.db:notes.content": 2,
+   "data/eidnara/context/store.db:tags.source_bytes": 10,
+   "data/opencode/opencode.db:event.data": 14,
+   "data/opencode/opencode.db:part.data": 11,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.N-street": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 2,
+   "data/eidnara/context/store.db:notes.content": 2,
+   "data/eidnara/context/store.db:tags.source_bytes": 10,
+   "data/opencode/opencode.db:event.data": 14,
+   "data/opencode/opencode.db:part.data": 11,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.H": {
+   "data/eidnara/context/store.db:cache_state.meta": 1,
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 2,
+   "data/eidnara/context/store.db:notes.content": 2,
+   "data/eidnara/context/store.db:tags.source_bytes": 6,
+   "data/opencode/opencode.db:event.data": 9,
+   "data/opencode/opencode.db:part.data": 7,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "mark.REDACTED": {
+   "data/eidnara/context/store.db:cache_state.meta": 4,
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 8,
+   "data/eidnara/context/store.db:notes.content": 8,
+   "data/eidnara/context/store.db:tags.source_bytes": 96
+  },
+  "K5.P6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1
+  },
+  "N.P6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1
+  },
+  "H.P6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1
+  },
+  "K5.O6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1,
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "N.O6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1,
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "H.O6": {
+   "data/eidnara/context/store.db:changefeed.full_row_snapshot": 1,
+   "data/eidnara/context/store.db:notes.content": 1,
+   "data/eidnara/context/store.db:tags.source_bytes": 1,
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "K5.P7": {
+   "data/eidnara/context/store.db:tags.source_bytes": 6
+  },
+  "N.P7": {
+   "data/eidnara/context/store.db:tags.source_bytes": 4
+  },
+  "H.P7": {
+   "data/eidnara/context/store.db:tags.source_bytes": 2
+  },
+  "K1.O6": {
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "stem.K1": {
+   "data/opencode/opencode.db:event.data": 39,
+   "data/opencode/opencode.db:part.data": 31,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.K1-tail": {
+   "data/opencode/opencode.db:event.data": 39,
+   "data/opencode/opencode.db:part.data": 31,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K2.O6": {
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "stem.K2": {
+   "data/opencode/opencode.db:event.data": 34,
+   "data/opencode/opencode.db:part.data": 27,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K3.O6": {
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "stem.K3": {
+   "data/opencode/opencode.db:event.data": 29,
+   "data/opencode/opencode.db:part.data": 23,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "stem.K3-tail": {
+   "data/opencode/opencode.db:event.data": 29,
+   "data/opencode/opencode.db:part.data": 23,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K4.O6": {
+   "data/opencode/opencode.db:event.data": 3,
+   "data/opencode/opencode.db:part.data": 2
+  },
+  "stem.K4": {
+   "data/opencode/opencode.db:event.data": 24,
+   "data/opencode/opencode.db:part.data": 19,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K1.O7": {
+   "data/opencode/opencode.db:event.data": 36,
+   "data/opencode/opencode.db:part.data": 29,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K2.O7": {
+   "data/opencode/opencode.db:event.data": 31,
+   "data/opencode/opencode.db:part.data": 25,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K3.O7": {
+   "data/opencode/opencode.db:event.data": 26,
+   "data/opencode/opencode.db:part.data": 21,
+   "data/opencode/opencode.db:todo.content": 1
+  },
+  "K4.O7": {
+   "data/opencode/opencode.db:event.data": 21,
+   "data/opencode/opencode.db:part.data": 17,
+   "data/opencode/opencode.db:todo.content": 1
+  }
+ },
+ "git": {
+  "K1.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.P3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.P4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.O3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K1.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K2.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K3.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K4.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "K5.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "N.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "H.O4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 1
+  },
+  "stem.K1": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K1-tail": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K2": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K3": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K3-tail": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K5": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.K4": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.N-name": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.N-street": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  },
+  "stem.H": {
+   "data/opencode/snapshot/global/1772955b7a639a3fafbe8a452134f2d553917d39": 4
+  }
+ }
+}
