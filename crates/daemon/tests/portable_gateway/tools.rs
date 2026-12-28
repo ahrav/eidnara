@@ -1230,8 +1230,8 @@ async fn the_readmes_mapped_launch_reads_the_projects_memory() {
         .filter(|bind| bind["existing_project"] == true);
     let mut bind = launches.next().expect("the README's mapped launch");
     assert_eq!(launches.next(), None, "one launch to follow");
-    assert_eq!(bind["directory"], "<the project's root>");
-    let added = r#"add `"directory":"<the project's root>","existing_project":true` to `<bind>`"#;
+    assert_eq!(bind["directory"], "<project root>");
+    let added = r#"add `"directory":"<project root>","existing_project":true` to `<bind>`"#;
     assert!(tool_mode_section().contains(added));
 
     let daemon = Daemon::start().await;
