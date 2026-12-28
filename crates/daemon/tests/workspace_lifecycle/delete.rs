@@ -1165,7 +1165,8 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 
 /// Each kind of end without a line on standard output has its one line on standard error and the status 1, and no
 /// stream holds a value of the arguments. The run sends one request, the one that the ticket states but for its
-/// `deadline_ms`, which the ruling on it set to 25,000 so that the answer comes within the client's 30 seconds.
+/// `deadline_ms`, which the ruling on it set to 25,000 so that the answer comes within the client's 30 seconds. Its
+/// digest is worked by `sha256sum` over the JSON text of the operator, the operation and the source kind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1277,11 +1278,6 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
     assert_eq!(bound.remove("project_root"), Some(json!(project)));
-    let digest = bound["intent"]
-        .as_object_mut()
-        .unwrap()
-        .remove("request_digest");
-    assert!(digest.is_some_and(|digest| digest.as_str().is_some_and(|digest| digest.len() == 64)));
     assert_eq!(
         request,
         json!({
@@ -1289,6 +1285,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             "intent": {
                 "producer": "eidnara-host",
                 "operation_key": "delete-4fe54e9878025b0c173022c6588a4f6b48aaa55b388fd2aa3fc5b8ad118e3746",
+                "request_digest": "4409f7004a48375419cb9590fe4b4d7d772f97d7dc6fa6453b7a020023201a05",
                 "actor": "operator",
                 "cause": "workspace_delete_memory",
             },
