@@ -233,6 +233,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!(bytes, 3, "a Read refusal keeps no versions");
             let (reach, bytes) = asked(|| decode_answer::<ReachAnswer>(line.as_bytes()).is_some());
             assert_eq!((reach, bytes), (true, 3), "nor does a `reach`'s");
+            let (end, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()).is_some());
+            assert_eq!((end, bytes), (true, 3), "nor does an `end`'s");
             let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
             let refused = BindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -241,6 +243,24 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!(bind.map(|bind| bind.body), Some(refused));
             assert_eq!(bytes, 3 + grown(vec![1u32; 16]), "{count} versions");
         }
+    }
+}
+
+#[test]
+fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
+    // Beside a member that neither defines, and one of a Read's.
+    let line = |outcome: &str| {
+        format!(r#"{{"request_id":"r-1","outcome":"{outcome}","later":[1],"key":"a key"}}"#)
+    };
+    for outcome in ["reached", "denied"] {
+        let line = line(outcome);
+        let (answer, bytes) = asked(|| decode_answer::<ReachAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+    for outcome in ["ended", "denied"] {
+        let line = line(outcome);
+        let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
     }
 }
 
