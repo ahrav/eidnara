@@ -11228,6 +11228,7 @@ impl HandlerCore {
             memory_project: binding.kernel_project.digest(),
             memory_reader: binding.reader().principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
             cache_ttl_provenance: resolved_cache_ttl.provenance,
@@ -53634,6 +53635,7 @@ mod tests {
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
+                folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
                 model_key: None,

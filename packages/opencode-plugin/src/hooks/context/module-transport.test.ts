@@ -3039,6 +3039,49 @@ describe("a local close wins over recovery", () => {
         expect(instance.hasSessionRoute("other")).toBe(false);
     });
 
+    test("asks for no start any more behind a connection that is lost, once its instance closes", async () => {
+        for (const isClosing of [false, true]) {
+            let asked = 0;
+            const instance = new HostModuleTransport({
+                demandStart: async () => {
+                    asked += 1;
+                    return { ok: false, reason: "lifecycle_busy" } as never;
+                },
+            });
+            // The connection stands as the call begins and is lost as it is sent, which the call tries once more.
+            const client = {
+                isClosed: false,
+                close: async () => {},
+                closeRoute: async () => {},
+                request: async () => {
+                    client.isClosed = true;
+                    throw new HostCallError(
+                        "not_sent",
+                        "the connection closed",
+                        "connection_dropped",
+                    );
+                },
+            };
+            const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+            const transport = internals(instance);
+            Object.assign(transport, { client });
+            const { ensureRoute } = transport;
+            let isFirst = true;
+            transport.ensureRoute = async function (this: unknown, ...args: never[]) {
+                if (!isFirst)
+                    return await (ensureRoute as (...all: never[]) => never).apply(this, args);
+                isFirst = false;
+                const routeKey = "s\0/tmp";
+                return { client, route, routeKey, projectRoot: "/tmp", generation: 0 } as never;
+            } as never;
+            if (isClosing) instance.endStarts();
+            const method = "memory.capture";
+            const call = { sessionId: "s", projectRoot: "/tmp", method, body: { method } } as const;
+            await expect(instance.call(call)).rejects.toThrow();
+            expect([isClosing, asked]).toEqual([isClosing, isClosing ? 0 : 1]);
+        }
+    });
+
     test("a call queued behind the lane when the session closes does not send", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;
