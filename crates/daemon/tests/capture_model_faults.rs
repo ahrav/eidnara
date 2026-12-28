@@ -100,7 +100,7 @@ fn end_the_log() {
 fn abandonments(log: &str) -> Vec<&str> {
     log.lines()
         .map(|line| support::log_time::text_of(line).unwrap_or(line))
-        .filter(|text| text.contains("abandoned") || [BEFORE_THE_NINTH, END].contains(text))
+        .filter(|text| text.contains("source abandoned") || [BEFORE_THE_NINTH, END].contains(text))
         .collect()
 }
 
