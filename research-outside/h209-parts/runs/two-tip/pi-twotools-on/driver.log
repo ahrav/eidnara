@@ -1,0 +1,49 @@
+[pi-twotools-on] 2026-12-28T20:39:37.515Z meter up on 24710
+[pi-twotools-on] 2026-12-28T20:39:38.631Z daemon up, data root /data/tsw/tmp/h209.Ny0bfa/c/171/d-sfZySq (40 bytes)
+[pi-twotools-on] 2026-12-28T20:39:39.588Z session 01a2be61-53c6-7773-84f0-33acbd381d78 in /data/tsw/tmp/h209.Ny0bfa/c/171/pi-e2e-1798490377515-kyy0gv/work
+[pi-twotools-on] 2026-12-28T20:39:39.769Z turn 1 180 ms
+[pi-twotools-on] 2026-12-28T20:39:39.822Z turn 2 53 ms
+[pi-twotools-on] 2026-12-28T20:39:39.871Z turn 3 49 ms
+[pi-twotools-on] 2026-12-28T20:39:40.113Z turn 4 218 ms
+[pi-twotools-on] 2026-12-28T20:39:40.177Z turn 5 54 ms
+[pi-twotools-on] 2026-12-28T20:39:40.219Z turn 6 42 ms
+[pi-twotools-on] 2026-12-28T20:39:40.282Z turn 7 63 ms
+[pi-twotools-on] 2026-12-28T20:39:40.345Z turn 8 62 ms
+[pi-twotools-on] 2026-12-28T20:39:40.396Z turn 9 51 ms
+[pi-twotools-on] 2026-12-28T20:39:40.454Z turn 10 58 ms
+[pi-twotools-on] 2026-12-28T20:39:40.516Z turn 11 62 ms
+[pi-twotools-on] 2026-12-28T20:39:40.570Z turn 12 54 ms
+[pi-twotools-on] 2026-12-28T20:39:40.630Z turn 13 60 ms
+[pi-twotools-on] 2026-12-28T20:39:42.345Z turn 14 1715 ms
+[pi-twotools-on] 2026-12-28T20:39:42.412Z turn 15 67 ms
+[pi-twotools-on] 2026-12-28T20:39:42.472Z turn 16 59 ms
+[pi-twotools-on] 2026-12-28T20:39:42.532Z turn 17 60 ms
+[pi-twotools-on] 2026-12-28T20:39:42.588Z turn 18 55 ms
+[pi-twotools-on] 2026-12-28T20:39:42.649Z turn 19 61 ms
+[pi-twotools-on] 2026-12-28T20:39:42.707Z turn 20 57 ms
+[pi-twotools-on] 2026-12-28T20:39:42.764Z turn 21 57 ms
+[pi-twotools-on] 2026-12-28T20:39:42.825Z turn 22 61 ms
+[pi-twotools-on] 2026-12-28T20:39:42.896Z turn 23 71 ms
+[pi-twotools-on] 2026-12-28T20:39:42.985Z turn 24 89 ms
+[pi-twotools-on] 2026-12-28T20:39:43.047Z turn 25 62 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.116Z turn 26 69 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.184Z turn 27 67 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.254Z turn 28 70 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.329Z turn 29 74 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.439Z turn 30 109 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.549Z turn 31 110 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.660Z turn 32 111 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.785Z turn 33 125 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:43.901Z turn 34 116 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.042Z turn 35 141 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.200Z turn 36 158 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.358Z turn 37 158 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.503Z turn 38 145 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.632Z turn 39 129 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.761Z turn 40 129 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:44.882Z turn 41 121 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:45.005Z turn 42 123 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:45.137Z turn 43 132 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:45.266Z turn 44 129 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:45.404Z turn 45 137 ms ERROR Validation error: Input is too long for requested model.
+[pi-twotools-on] 2026-12-28T20:39:54.052Z done

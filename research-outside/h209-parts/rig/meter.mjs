@@ -277,10 +277,14 @@ function handle(door, method, path, headers, body, sink) {
         record.dumped = true;
     }
     let toolUse;
+    // A second call of the same answer, where the driver names one: two calls at once, as a model makes them.
+    let toolUse2;
     if (purpose === "harness_turn" && ctl.toolCall && !issued.has(ctl.turn)) {
         if (toolNames.includes(ctl.toolCall.name)) {
             issued.add(ctl.turn);
             toolUse = { toolUseId: `tooluse_h209_t${ctl.turn}_${id}`, name: ctl.toolCall.name, input: ctl.toolCall.input ?? {} };
+            if (ctl.toolCall2 && toolNames.includes(ctl.toolCall2.name))
+                toolUse2 = { toolUseId: `tooluse_h209_t${ctl.turn}_${id}_b`, name: ctl.toolCall2.name, input: ctl.toolCall2.input ?? {} };
         } else record.toolMissing = ctl.toolCall.name;
     }
     const text = toolUse ? "" : scriptedAnswer(purpose, parsed);
@@ -316,6 +320,13 @@ function handle(door, method, path, headers, body, sink) {
                           encodeEvent("contentBlockStart", { contentBlockIndex: 0, start: { toolUse: { toolUseId: toolUse.toolUseId, name: toolUse.name } } }),
                           encodeEvent("contentBlockDelta", { contentBlockIndex: 0, delta: { toolUse: { input: JSON.stringify(toolUse.input) } } }),
                           encodeEvent("contentBlockStop", { contentBlockIndex: 0 }),
+                          ...(toolUse2
+                              ? [
+                                    encodeEvent("contentBlockStart", { contentBlockIndex: 1, start: { toolUse: { toolUseId: toolUse2.toolUseId, name: toolUse2.name } } }),
+                                    encodeEvent("contentBlockDelta", { contentBlockIndex: 1, delta: { toolUse: { input: JSON.stringify(toolUse2.input) } } }),
+                                    encodeEvent("contentBlockStop", { contentBlockIndex: 1 }),
+                                ]
+                              : []),
                           encodeEvent("messageStop", { stopReason: "tool_use" }),
                           encodeEvent("metadata", { usage, metrics: { latencyMs: 1 } }),
                       ]
@@ -333,7 +344,7 @@ function handle(door, method, path, headers, body, sink) {
         sink.end(
             Buffer.from(
                 JSON.stringify({
-                    output: { message: { role: "assistant", content: toolUse ? [{ toolUse }] : [{ text }] } },
+                    output: { message: { role: "assistant", content: toolUse ? [{ toolUse }, ...(toolUse2 ? [{ toolUse: toolUse2 }] : [])] : [{ text }] } },
                     stopReason: toolUse ? "tool_use" : "end_turn",
                     usage,
                     metrics: { latencyMs: 1 },
@@ -341,7 +352,7 @@ function handle(door, method, path, headers, body, sink) {
             ),
         );
     }
-    log({ ...record, status: 200, statedInput: usage.inputTokens, toolUse: toolUse?.name, answerBytes: bytes(text), outcome: closedEarly ? "caller_gone" : "answered", ms: Date.now() - started });
+    log({ ...record, status: 200, statedInput: usage.inputTokens, toolUse: toolUse?.name, toolUse2: toolUse2?.name, answerBytes: bytes(text), outcome: closedEarly ? "caller_gone" : "answered", ms: Date.now() - started });
 }
 
 const onHttp1 = (door) => (req, res) => {

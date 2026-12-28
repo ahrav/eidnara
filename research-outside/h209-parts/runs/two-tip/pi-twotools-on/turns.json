@@ -1,0 +1,250 @@
+[
+  {
+    "turn": 1,
+    "ms": 180,
+    "stated": 3000
+  },
+  {
+    "turn": 2,
+    "ms": 53,
+    "stated": 3000
+  },
+  {
+    "turn": 3,
+    "ms": 49,
+    "stated": 3000
+  },
+  {
+    "turn": 4,
+    "ms": 218,
+    "stated": 3000,
+    "dataRootBytesBefore": 4550035,
+    "dataRootBytesAfter": 6826467
+  },
+  {
+    "turn": 5,
+    "ms": 54,
+    "stated": 3000
+  },
+  {
+    "turn": 6,
+    "ms": 42,
+    "stated": 3000
+  },
+  {
+    "turn": 7,
+    "ms": 63,
+    "stated": 3000
+  },
+  {
+    "turn": 8,
+    "ms": 62,
+    "stated": 3000
+  },
+  {
+    "turn": 9,
+    "ms": 51,
+    "stated": 3000
+  },
+  {
+    "turn": 10,
+    "ms": 58,
+    "stated": 3000
+  },
+  {
+    "turn": 11,
+    "ms": 62,
+    "stated": 3000
+  },
+  {
+    "turn": 12,
+    "ms": 54,
+    "stated": 3000
+  },
+  {
+    "turn": 13,
+    "ms": 60,
+    "stated": 3000
+  },
+  {
+    "turn": 14,
+    "ms": 1715,
+    "stated": 27000
+  },
+  {
+    "turn": 15,
+    "ms": 67,
+    "stated": 500
+  },
+  {
+    "turn": 16,
+    "ms": 59,
+    "stated": 500
+  },
+  {
+    "turn": 17,
+    "ms": 60,
+    "stated": 500
+  },
+  {
+    "turn": 18,
+    "ms": 55,
+    "stated": 500
+  },
+  {
+    "turn": 19,
+    "ms": 61,
+    "stated": 500
+  },
+  {
+    "turn": 20,
+    "ms": 57,
+    "stated": 500
+  },
+  {
+    "turn": 21,
+    "ms": 57,
+    "stated": 500
+  },
+  {
+    "turn": 22,
+    "ms": 61,
+    "stated": 500
+  },
+  {
+    "turn": 23,
+    "ms": 71,
+    "stated": 500
+  },
+  {
+    "turn": 24,
+    "ms": 89,
+    "stated": 500
+  },
+  {
+    "turn": 25,
+    "ms": 62,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 26,
+    "ms": 69,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 27,
+    "ms": 67,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 28,
+    "ms": 70,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 29,
+    "ms": 74,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 30,
+    "ms": 109,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 31,
+    "ms": 110,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 32,
+    "ms": 111,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 33,
+    "ms": 125,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 34,
+    "ms": 116,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 35,
+    "ms": 141,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 36,
+    "ms": 158,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 37,
+    "ms": 158,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 38,
+    "ms": 145,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 39,
+    "ms": 129,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 40,
+    "ms": 129,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 41,
+    "ms": 121,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 42,
+    "ms": 123,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 43,
+    "ms": 132,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 44,
+    "ms": 129,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  },
+  {
+    "turn": 45,
+    "ms": 137,
+    "stated": 500,
+    "error": "Validation error: Input is too long for requested model."
+  }
+]

@@ -28,7 +28,7 @@ and the branch opens no pull request.
 - `pi-ext/index.ts`, `oc-tool/h209.ts`: tools that hand a made-up file back whole, as a server's tool does, and (Pi)
   one custom message.
 - `run-cell.sh`, `run-long.sh`: one cell under `env -i` with a temporary directory of its own; `cells.txt`,
-  `long-cells.txt`, `kb-cells.txt`, `png-cells.txt`, `proto-cells.txt`, `nul-cells.txt`, `shot3-cells.txt`, `enforce-cells.txt`: the lists
+  `long-cells.txt`, `kb-cells.txt`, `png-cells.txt`, `proto-cells.txt`, `nul-cells.txt`, `shot3-cells.txt`, `enforce-cells.txt`, `two-cells.txt`: the lists
   the batches ran (`xargs -P 12 -L 1`).
 - `collect.ts`, `table.ts`: one record a cell (`cells.json`) and the three tables of the result.
 - `tokcount/`: the product's own `tokenizer::estimate_tokens` over a file's bytes and over its base64.
@@ -48,6 +48,8 @@ One directory a batch, one a cell (`<harness>-<kind>-<arm>`): `meter.jsonl.gz` (
   UTF-8 and empty at the large window.
 - `enforce-tip`, `enforce-proto`: the long cells with the scripted model refusing a request over 200,000 stated
   tokens (`--enforce 200000`), at the tip (with the harness alone beside) and on the prototype's build.
+- `two-tip`, `two-proto`: two tool calls in one answer of the model (a picture of 52 KB from `read` and a tool's
+  text of 300 KB in Pi), with the refusing model, at the tip and on the prototype's build.
 - `tests/`: the prototype's test at the tip's rule (fails) and on the branch, the daemon's `cargo nextest run
   --profile ci -p daemon --locked` (7,028 passed), `cargo test -p daemon --lib` under 96 threads (12 timing failures,
   each passing alone), clippy and formatting.

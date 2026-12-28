@@ -1,0 +1,4 @@
+171 pi twotools on two-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --text-kb 300 --fixture $H209_SCRATCH/fixture-tip
+172 opencode twotools on two-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-tip
+173 pi twotools on two-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --text-kb 300 --fixture $H209_SCRATCH/fixture-proto2
+174 opencode twotools on two-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --fixture $H209_SCRATCH/fixture-proto2

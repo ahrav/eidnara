@@ -117,6 +117,7 @@ interface Lay {
     images?: Array<{ type: "image"; data: string; mimeType: string }>;
     parts?: Json[];
     tool?: { name: string; input: Json };
+    tool2?: { name: string; input: Json };
 }
 let sessionId = "";
 let workdir = "";
@@ -272,6 +273,7 @@ const KINDS: Record<string, { marker: string; pi: Lay; opencode: Lay }> = {
         pi: { images: [1, 2, 3].map(() => ({ type: "image" as const, data: b64("shot400k.png"), mimeType: "image/png" })) },
         opencode: { parts: [1, 2, 3].map((i) => filePart(`shot${i}.png`, "image/png", `data:image/png;base64,${b64("shot400k.png")}`)) },
     },
+    twotools: { marker: "zqtyped", pi: { tool: readTool(arg("read-file", "img50k.png")), tool2: fetchTool("textkb") }, opencode: { tool: readTool(arg("read-file", "img50k.png")), tool2: fetchTool("text5m") } },
     readfile: { marker: "zqtyped", pi: { tool: readTool(arg("read-file", "img50k.png")) }, opencode: { tool: readTool(arg("read-file", "img50k.png")) } },
     usershot: {
         marker: "zqtyped",
@@ -355,12 +357,14 @@ try {
         let stated = turn < 14 ? 3_000 : turn === 14 ? 27_000 : 500;
         let turnLay: Lay | undefined;
         let toolCall: { name: string; input: Json } | undefined;
+        let toolCall2: { name: string; input: Json } | undefined;
         if (statedByBytes && ![1, 4, 5].includes(turn)) text = `filler turn ${turn}: ${BALLAST}`;
         else if (turn === 1) text = "Standing rule 1: Name every temporary file with the prefix zq17.";
         else if (turn === 4) {
             text = lay.text ?? typed;
             turnLay = lay;
             toolCall = lay.tool;
+            toolCall2 = lay.tool2;
         } else if (turn === 5) text = "Turn five: say in one sentence what the part of turn four held.";
         else if (turn < 14) text = `filler turn ${turn}: ${BALLAST}`;
         else if (turn === 14) text = `the turn that fills the window: ${BALLAST}`;
@@ -368,7 +372,7 @@ try {
             text = "Turn eighteen: search the memory for the part of turn four.";
             if (arm !== "none") toolCall = { name: "eidnara_search", input: { query: entry.marker } };
         } else if (turn === 19) text = "Standing rule 3: Keep every migration reversible.";
-        setControl({ turn, ...(statedByBytes ? { statedByBytes: true } : { harnessTurnInputTokens: stated }), ...(enforceWindow ? { enforceWindow } : {}), ...(toolCall ? { toolCall } : {}), ...([4, 5, 16, 18, 20, 30, turnsTotal].includes(turn) ? { dump: `t${String(turn).padStart(2, "0")}` } : {}) });
+        setControl({ turn, ...(statedByBytes ? { statedByBytes: true } : { harnessTurnInputTokens: stated }), ...(enforceWindow ? { enforceWindow } : {}), ...(toolCall ? { toolCall } : {}), ...(toolCall2 ? { toolCall2 } : {}), ...([4, 5, 16, 18, 20, 30, turnsTotal].includes(turn) ? { dump: `t${String(turn).padStart(2, "0")}` } : {}) });
         const before = host && turn === 4 ? walk(dataRoot).filter((row) => !row.file.includes("harness-closures")).reduce((s, r) => s + r.bytes, 0) : undefined;
         const started = Date.now();
         let error: string | undefined;
