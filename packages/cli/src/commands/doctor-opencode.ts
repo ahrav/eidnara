@@ -59,7 +59,7 @@ import {
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
 import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
-import { getEidnaraLogPath, userConfigPaths } from "../lib/paths";
+import { getEidnaraLogPath, userConfigFiles, userConfigPaths } from "../lib/paths";
 import {
     confirm,
     intro,
@@ -408,6 +408,10 @@ export async function runDoctor(
             fail(
                 `Could not parse ${configName} to verify the ${what} entry: ${error instanceof Error ? error.message : String(error)}`,
             );
+            // The file can hold the value that counts, so `--force` edits none on the word of the others. The sidebar's
+            // files are looked into behind the repair.
+            openCodeSupported = false;
+            unsupportedReason = `${configName} could not be parsed`;
             return false;
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
@@ -427,10 +431,10 @@ export async function runDoctor(
                     ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
-            // Setup writes to one directory alone, so it is no remedy for the other where the plugin loads already.
-            // The sidebar's call knows of no other layer, so its advice always stands.
-            if (!registeredInAnotherLayer || configPath === paths.opencodeConfig)
-                log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            // Setup replaces the entry in the files that it writes, and in no other.
+            if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
+                log.info(`  Take the package name out of ${configName} by hand`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
@@ -524,13 +528,9 @@ export async function runDoctor(
     const userLevel = resolveUserLevelPaths();
     const paths = userLevel.configPaths;
     const userPathsAvailable = userLevel.error === undefined;
-    const userFiles = (name: "opencode" | "tui") =>
-        userConfigPaths(paths).map((user) => ({
-            path: user[`${name}Config`],
-            present: user[`${name}ConfigFormat`] !== "none",
-        }));
-    const opencodeFiles = userFiles("opencode");
-    const tuiFiles = userFiles("tui");
+    const users = userConfigPaths(paths);
+    const opencodeFiles = userConfigFiles("opencode", users);
+    const tuiFiles = userConfigFiles("tui", users);
     const pathsOf = (files: typeof tuiFiles) => files.map((file) => file.path).join(" or ");
 
     if (!userPathsAvailable) {
@@ -564,7 +564,9 @@ export async function runDoctor(
             : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
-    if (eidnaraConfigTiers.length === 0) {
+    // The daemon still goes by a session's own file below the root, as the loader's warning says.
+    const ownFile = sessionOwnFile(cwd, root);
+    if (eidnaraConfigTiers.length === 0 && ownFile === undefined) {
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
     }
@@ -591,11 +593,9 @@ export async function runDoctor(
         const off = describeSwitchesOff(tier.path, tier.label);
         if (off !== undefined) log.info(off);
     }
-    // The daemon still goes by a session's own file below the root, as the loader's warning says.
-    const ownFile = sessionOwnFile(cwd, root);
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
-    if (eidnaraConfigTiers.length > 0) {
+    if (eidnaraConfigTiers.length > 0 || ownFile !== undefined) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];

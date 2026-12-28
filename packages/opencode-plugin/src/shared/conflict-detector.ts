@@ -295,7 +295,7 @@ function hostFlagEnabled(
 
 /**
  * OpenCode config files in host merge order, lowest precedence first: `opencode.json` and `opencode.jsonc` of the person's own directory, the `OPENCODE_CONFIG` file, project root, `.opencode/`, then the two files of the directory that `OPENCODE_CONFIG_DIR` names. `openCodeConfigDirs` says where the person's own directory stands when the variable names it.
- * Later entries override earlier ones key by key. The list contains candidate paths; callers decide whether a missing file matters.
+ * Later entries override earlier ones key by key, but the `plugin` lists of all layers are united. Of OpenCode's layers it omits `~/.opencode/`, the project files and `.opencode/` of the directories above `directory`, and `config.json` of the person's own directory, and it holds no `OPENCODE_CONFIG_CONTENT`, which is no file. The list contains candidate paths; callers decide whether a missing file matters.
  * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project-root and `.opencode/` layers.
  */
 export function openCodeConfigLayerPaths(directory: string): string[] {

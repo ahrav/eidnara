@@ -874,7 +874,7 @@ export async function runSetup(
                         pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
                     ),
                 );
-                log.success(`OpenCode config written to ${paths.opencodeConfig}`);
+                log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
                 log.info(describeCompactionWrite(hostCompaction));
 

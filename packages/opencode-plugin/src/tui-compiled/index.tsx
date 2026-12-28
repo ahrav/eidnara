@@ -102,22 +102,23 @@ function conflictMode(loaded) {
     authorityUnknown: loaded?.admission.status !== "admitted"
   };
 }
-function showConflictDialog(api, directory, result) {
+
+/** `files` is OpenCode's compaction by its files at the start, and `host` what the running OpenCode said then. */
+function showConflictDialog(api, directory, result, files, host) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
   const stillWord = disabled ? "Disabled" : "Warning";
   api.ui.dialog.replace(() => _$createComponent(api.ui.DialogConfirm, {
     title: disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
-    message: `${findings}\n\nFix these conflicts automatically?`,
+    message: `${findings}\n\nFix these, and any other conflict found when you confirm, automatically?`,
     onConfirm: () => {
       // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
       // an empty action list and a thrown error mean the conflict stands.
       let actions = [];
       let failure = null;
       let current = [findings];
-      let remainingFindings = [];
       // The files can have changed since the dialog opened, so the one write and the dialog behind it go
-      // by a look of their own. The running host keeps its boot configuration and is not asked again.
+      // by a look of their own.
       let loaded;
       try {
         loaded = loadSessionConfigDetailed(directory);
@@ -125,23 +126,47 @@ function showConflictDialog(api, directory, result) {
         // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
       }
       const mode = conflictMode(loaded);
-      // An unresolved source outlives any file edit, including one only the host observed, but is no
-      // conflict any more where the other side folds by now.
-      const folded = !result.conflicts.noFoldAuthority;
-      const outside = mode.compactionEnabled === folded ? [...result.unresolved] : [];
-      if (mode.authorityUnknown) outside.push(REFUSED);
-      const standing = found => [...found.reasons, ...new Set([...outside, ...found.unresolved])];
+      // The running host keeps its boot configuration and is not asked again: its word stands for a key
+      // whose value in the files is the one of the start, since a source outside them can hold it.
+      const look = () => {
+        const {
+          nativeCompaction: now
+        } = detectConflicts(directory, mode);
+        const auto = host && now.auto === files.auto ? host.auto : now.auto;
+        const prune = host && now.prune === files.prune ? host.prune : now.prune;
+        const held = auto !== now.auto || prune !== now.prune;
+        const {
+          reasons,
+          unresolved,
+          ...found
+        } = detectConflicts(directory, {
+          ...mode,
+          resolvedCompaction: held ? {
+            auto,
+            prune
+          } : undefined
+        });
+        const refused = mode.authorityUnknown ? [REFUSED] : [];
+        return {
+          found,
+          standing: [...reasons, ...unresolved, ...refused]
+        };
+      };
       try {
-        const found = detectConflicts(directory, mode);
-        current = loaded?.config.enabled === false ? [] : standing(found);
+        const {
+          found,
+          standing
+        } = look();
+        current = loaded?.config.enabled === false ? [] : standing;
         if (current.length > 0) actions = fixConflicts(directory, found);
-        remainingFindings = standing(detectConflicts(directory, mode));
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       }
+      const written = actions.length > 0 || failure !== null;
+      if (written) current = look().standing;
       // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
       setTimeout(() => {
-        if (current.length === 0) {
+        if (!written && current.length === 0) {
           showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
           return;
         }
@@ -164,10 +189,10 @@ function showConflictDialog(api, directory, result) {
         const actionSummary = actions.map(a => `• ${a}`).join("\n");
         api.ui.dialog.replace(() => _$createComponent(api.ui.DialogAlert, {
           get title() {
-            return remainingFindings.length === 0 ? "✅ Configuration Fixed" : "⚠️ Configuration Partly Fixed";
+            return current.length === 0 ? "✅ Configuration Fixed" : "⚠️ Configuration Partly Fixed";
           },
           get message() {
-            return `${actionSummary}${remainingFindings.length > 0 ? `\n\nStill unresolved:\n${remainingFindings.map(f => `• ${f}`).join("\n")}` : ""}\n\nPlease restart OpenCode for changes to take effect.`;
+            return `${actionSummary}${current.length > 0 ? `\n\nStill unresolved:\n${current.map(f => `• ${f}`).join("\n")}` : ""}\n\nPlease restart OpenCode for changes to take effect.`;
           },
           onConfirm: () => {
             showToast(api, {
@@ -1283,7 +1308,10 @@ const tui = async (api, _options, _meta) => {
     resolvedCompaction: resolvedCompaction ?? undefined
   });
   if (conflictResult.disposition !== "none") {
-    showConflictDialog(api, directory, conflictResult);
+    const {
+      nativeCompaction
+    } = detectConflicts(directory, conflictMode(loaded));
+    showConflictDialog(api, directory, conflictResult, nativeCompaction, resolvedCompaction);
   }
   if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);

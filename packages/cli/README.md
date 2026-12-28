@@ -36,10 +36,11 @@ writes:
   would send OpenCode to the npm registry, where the package is not published,
   so setup replaces one it finds. With `OPENCODE_CONFIG_DIR` set, setup writes
   these entries to the directory it names; take a bare package name out of a
-  file in your own configuration directory by hand. When Eidnara compaction is
-  on (the default),
-  setup also turns
-  off OpenCode's native `compaction.auto` and `compaction.prune`. When
+  file in your own configuration directory by hand. A conflict fix that you
+  accept here, with `doctor --force` or in OpenCode's dialog can edit a file
+  in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  When Eidnara compaction is on (the default), setup also turns off OpenCode's
+  native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an

@@ -65,6 +65,8 @@ describe("detectConflicts", () => {
         delete process.env.OPENCODE_CONFIG_DIR;
         process.env.HOME = homeDir;
         process.env.XDG_CONFIG_HOME = join(root, "user-config");
+        // On Windows the variable does not lead to it, and no test may read or write the developer's own files.
+        expect(getOpenCodeConfigPaths({ binary: "opencode" }).configDir).toBe(userConfigDir);
         // Setting `OPENCODE_DISABLE_AUTOCOMPACT=1` isolates plugin detection from compaction detection.
         process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
         // An inherited `OPENCODE_DISABLE_PRUNE` would hide every prune conflict under test.
@@ -1278,6 +1280,7 @@ describe("pluginEntriesOutside", () => {
             delete process.env.OPENCODE_CONFIG_DIR;
             process.env.XDG_CONFIG_HOME = join(root, "xdg");
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
+            expect(user.configDir).toBe(join(root, "xdg", "opencode"));
             mkdirSync(user.configDir, { recursive: true });
             writeFileSync(user.configJson, `{ "plugin": ["from-sibling"] }`);
             writeFileSync(user.configJsonc, `{ "plugin": ["from-target"] }`);
@@ -1305,7 +1308,8 @@ describe("pluginEntriesOutside", () => {
             else process.env.OPENCODE_CONFIG_CONTENT = savedContent;
             if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = savedXdg;
-            process.env.OPENCODE_CONFIG_DIR = savedNamed;
+            if (savedNamed === undefined) delete process.env.OPENCODE_CONFIG_DIR;
+            else process.env.OPENCODE_CONFIG_DIR = savedNamed;
             rmSync(root, { recursive: true, force: true });
         }
     });

@@ -34,11 +34,12 @@ function getOwnConfigDir(): string {
  * Without a home there is no `own`, which throws only where the variable names nothing either.
  */
 export function openCodeConfigDirs(): { own?: string; again?: string; named?: string } {
+    const variable = process.env.OPENCODE_CONFIG_DIR;
+    if (!variable?.trim()) return { own: getOwnConfigDir() };
     const named = getCliConfigDir();
-    if (!process.env.OPENCODE_CONFIG_DIR?.trim()) return { own: named };
     try {
         const own = getOwnConfigDir();
-        if (process.env.OPENCODE_CONFIG_DIR === own) return { again: own };
+        if (variable === own) return { again: own };
         const [here, there] = [own, named].map((dir) => physicalIdentityPath(dir) ?? resolve(dir));
         return here === there ? { named } : { own, named };
     } catch {

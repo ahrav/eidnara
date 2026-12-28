@@ -48,6 +48,7 @@ import {
     detectConfigPaths,
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
+    userConfigFiles,
     userConfigPaths,
 } from "./paths";
 
@@ -99,7 +100,7 @@ export interface DiagnosticReport {
     projectDirectory: string;
     /** Registration in a user-level `opencode.json(c)`: the person's own, or that of the directory `OPENCODE_CONFIG_DIR` names. */
     opencodeConfigHasPlugin: boolean;
-    /** A malformed or unreadable `opencode.json(c)` reports `false` for `opencodeConfigHasPlugin`; the error explains why. */
+    /** Why some of these files could not be read. Another of them can hold the registration all the same. */
     opencodeConfigParseError?: string;
     /**
      * Whether any layer the host loads registers the plugin: user siblings, `OPENCODE_CONFIG`,
@@ -530,7 +531,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
         ),
     );
-    const tuiConfig = readConfigs(userPaths.map((paths) => paths.tuiConfig));
+    const tuiConfig = readConfigs(userConfigFiles("tui", userPaths).map((file) => file.path));
     const eidnaraConfig = readUserEidnaraConfigTier();
     const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");

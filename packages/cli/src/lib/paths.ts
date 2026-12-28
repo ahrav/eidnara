@@ -121,6 +121,20 @@ export function userConfigPaths(paths: ConfigPaths): ConfigPaths[] {
     return own && named ? [detectConfigPaths(own), paths] : [paths];
 }
 
+/**
+ * The files called `name` that doctor looks into. Of two directories it looks into both siblings of each, as OpenCode
+ * does, and of one into the one that counts for setup.
+ */
+export function userConfigFiles(name: "opencode" | "tui", users: ConfigPaths[]) {
+    return users.flatMap((user) => {
+        const path = user[`${name}Config`];
+        const json = join(user.configDir, `${name}.json`);
+        const both = users.length > 1 && json !== path && configEntryPresent(json);
+        const file = { path, present: user[`${name}ConfigFormat`] !== "none" };
+        return both ? [{ path: json, present: true }, file] : [file];
+    });
+}
+
 // ============================================================================
 // Pi paths
 // ============================================================================

@@ -20,7 +20,7 @@ import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { parse as parseJsonc } from "comment-json";
-import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
+import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
@@ -196,7 +196,23 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             writeFileSync(opencodeConfig, own);
             rmSync(named, { recursive: true, force: true });
             const prompts = new EnterPrompts();
-            expect(await runSetup(false, { io: prompts })).toBe(0);
+            const elsewhere: string[] = [];
+            const info = spyOn(log, "info").mockImplementation((message: string) => {
+                elsewhere.push(message);
+            });
+            try {
+                expect(await runSetup(false, { io: prompts })).toBe(0);
+            } finally {
+                info.mockRestore();
+            }
+            expect(prompts.messages).toContain(`success:OpenCode config is in place: ${variables}`);
+            expect(elsewhere).toEqual(
+                plugin === undefined
+                    ? [
+                          `Eidnara is already registered in another OpenCode config file; not adding it to ${variables}.`,
+                      ]
+                    : [],
+            );
 
             expect(readFileSync(opencodeConfig, "utf-8")).toBe(own);
             expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);

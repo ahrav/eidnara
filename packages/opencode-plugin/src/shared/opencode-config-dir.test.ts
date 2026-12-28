@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     detectConflicts,
     omoConfigCandidatePaths,
@@ -17,7 +18,7 @@ import {
     pluginEntriesOutside,
 } from "./conflict-detector";
 import { fixConflicts } from "./conflict-fixer";
-import { getOpenCodeConfigPaths } from "./opencode-config-dir";
+import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
 
 const KEYS = [
     "HOME",
@@ -30,7 +31,13 @@ const KEYS = [
     "OPENCODE_DISABLE_PRUNE",
 ] as const;
 /** What the preload gives each test, taken before a test sets its own. */
-const PRELOAD = { xdg: process.env.XDG_CONFIG_HOME, named: process.env.OPENCODE_CONFIG_DIR };
+const PRELOADED = [
+    "XDG_CONFIG_HOME",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_CONFIG",
+    "OPENCODE_CONFIG_CONTENT",
+] as const;
+const PRELOAD = Object.fromEntries(PRELOADED.map((key) => [key, process.env[key]]));
 
 /** Named exports as they are, since a mock of the module replaces what `os` gives. */
 const realOs = { ...os };
@@ -55,6 +62,8 @@ beforeEach(() => {
     process.env.HOME = join(root, "home");
     process.env.XDG_CONFIG_HOME = join(root, "xdg");
     process.env.OPENCODE_CONFIG_DIR = named;
+    // On Windows the variable does not lead to it, and no test may read or write the developer's own files.
+    expect(openCodeConfigDirs()).toEqual({ own, named });
 });
 
 afterEach(() => {
@@ -87,6 +96,11 @@ describe("OpenCode's configuration in two directories", () => {
         expect(detectConflicts(project).reasons).toEqual([]);
         expect(pluginEntriesOutside(project)).toEqual(["file:///plugin-of-the-person"]);
 
+        // An entry in both directories stands in the list by each file, and is no conflict.
+        write(variables, { ...address, plugin: ["file:///plugin-of-the-person"] });
+        expect(pluginEntriesOutside(project)).toHaveLength(2);
+        expect(detectConflicts(project).reasons).toEqual([]);
+
         // The variable's value over the person's, and over each file of the project.
         write(variables, { compaction: { auto: true } });
         expect(auto()).toBe(true);
@@ -112,6 +126,12 @@ describe("OpenCode's configuration in two directories", () => {
             custom,
             ...filesOf(named),
         ]);
+    });
+
+    // Rejects a new pin whose order nobody has read. Run `opencode debug config` of the new release for the cases of the
+    // two tests around this one, with `compaction.auto` set differently in two files, and only then change this number.
+    test("the order is that of the OpenCode release that the harness closure pins", () => {
+        expect(productionInputs.harnesses.opencode.version).toBe("1.19.6");
     });
 
     // Rejects a repair of the person's file, or of the project's, whose value OpenCode does not use.
@@ -205,18 +225,16 @@ describe("OpenCode's configuration in two directories", () => {
             ...project_,
         ]);
 
-        // The preload names one place by both variables. The e2e runner gives both the same directory, which makes two.
-        const preloadRoot = join(PRELOAD.xdg as string, "..");
-        for (const [xdg, variable, within] of [
-            [PRELOAD.xdg, PRELOAD.named, preloadRoot],
-            [root, root, root],
-        ] as const) {
-            process.env.XDG_CONFIG_HOME = xdg;
-            process.env.OPENCODE_CONFIG_DIR = variable;
-            const layers = openCodeConfigLayerPaths(join(within as string, "work"));
-            expect(layers.filter((path) => !path.startsWith(`${within}/`))).toEqual([]);
-            expect(new Set(layers).size).toBe(layers.length);
+        // The preload names one place by both variables, and no file beside it.
+        for (const key of PRELOADED) {
+            if (PRELOAD[key] === undefined) delete process.env[key];
+            else process.env[key] = PRELOAD[key];
         }
+        const within = join(PRELOAD.XDG_CONFIG_HOME as string, "..");
+        const layers = openCodeConfigLayerPaths(join(within, "work"));
+        expect(layers.filter((path) => !path.startsWith(`${within}/`))).toEqual([]);
+        expect(new Set(layers).size).toBe(layers.length);
+        expect(PRELOAD.OPENCODE_CONFIG_CONTENT).toBeUndefined();
     });
 
     test("the README says which of OpenCode's directories Eidnara reads, and where setup writes", () => {

@@ -132,16 +132,11 @@ export function fixConflicts(
             const target = compactionRepairTarget(layers, key, value);
             if (!target) continue;
             const text = pending.get(target.target) ?? target.text;
-            if (isRecord(target.config.compaction)) {
-                pending.set(target.target, setJsoncValue(text, ["compaction", key], value));
-                updatedCompactionKeys.set(key, value);
-            } else {
-                // A non-object `compaction` requires whole-block replacement to apply the patched keys.
-                pending.set(target.target, setJsoncValue(text, ["compaction"], compactionPatch));
-                for (const written of patchKeys) {
-                    updatedCompactionKeys.set(written, compactionPatch[written] as boolean);
-                }
-            }
+            // A missing or non-object `compaction` is replaced by a block of this key alone: the other can be another file's.
+            const fresh = !isRecord(target.config.compaction) && !pending.has(target.target);
+            const path = fresh ? ["compaction"] : ["compaction", key];
+            pending.set(target.target, setJsoncValue(text, path, fresh ? { [key]: value } : value));
+            updatedCompactionKeys.set(key, value);
         }
 
         if (conflicts.dcpPlugin) {
