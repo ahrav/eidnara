@@ -3142,7 +3142,7 @@ pub struct HandlerCore {
     /// How many milliseconds of a paused clock each look of `capture_consent` takes in such a handler.
     #[cfg(test)]
     capture_look_ms: Arc<std::sync::atomic::AtomicU64>,
-    /// The change time of the file that `capture_consent` says yes by, in such a handler.
+    /// The change time of the file that `capture_consent` says yes by, in such a handler, and 0 where there is no file.
     #[cfg(test)]
     capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
     /// The models that `capture_consent` finds in such a handler: the first of these at each look, until the last one is left.
@@ -4622,6 +4622,11 @@ impl HandlerCore {
                 let opened =
                     Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
                         .await;
+                // A no of the user's that is gone by the first message still counts. A file that hangs holds nothing up.
+                if opened {
+                    let consent = capture_consent.clone();
+                    task_admission.spawn_blocking(move || consent.word());
+                }
                 // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
@@ -5071,8 +5076,10 @@ impl Handler {
                                 unread: false,
                             };
                         }
-                        let changed_ms = changed.load(SeqCst);
-                        let nanoseconds = changed_ms % 1_000 * 1_000_000 + 1;
+                        let changed = match changed.load(SeqCst) {
+                            0 => config::Changed::NEVER,
+                            at => config::Changed::at((at / 1_000, at % 1_000 * 1_000_000 + 1)),
+                        };
                         let mut named = named.lock().expect("named models mutex");
                         let models = named.front().cloned().expect("a look finds models");
                         if named.len() > 1 {
@@ -5080,7 +5087,7 @@ impl Handler {
                         }
                         config::CaptureSetting::Yes {
                             in_jsonc: true,
-                            changed: config::Changed::at((changed_ms / 1_000, nanoseconds)),
+                            changed,
                             models,
                         }
                     })

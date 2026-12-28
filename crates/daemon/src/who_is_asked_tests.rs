@@ -383,7 +383,8 @@ impl Desk {
         let rig = &desk.rig;
         rig.state_rules(&[THURSDAY, LINTER]).await;
         rig.drain().await;
-        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        let behind_each_change = u64::try_from(now_ms()).unwrap() + 60_000;
+        rig.user_says_later("later-1", behind_each_change, TUESDAY)
             .await;
         desk.write_own(EVERYONE_ON, "memory");
         desk.start_sessions().await;

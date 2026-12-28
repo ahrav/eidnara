@@ -491,7 +491,8 @@ async fn offer(handler: &HandlerCore, messages: &[Value]) -> (String, usize) {
 
 /// One evening. The user turns capture off, says something, turns it on again the next morning and goes on in the same
 /// session, whose plugin offers all of it. The morning begins with the file and not with the first look behind it,
-/// which comes with a message, and a later change of the file moves nothing. A change counts 20 ms behind its stamp.
+/// which comes with a message. A later change of the file passes over what was said ahead of it and leaves what is queued.
+/// A change counts 20 ms behind its stamp.
 #[tokio::test]
 async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() {
     let (handler, store, _dir, project) = capturing().await;
@@ -518,7 +519,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
 
     handler.capture_changed_ms.store(now_ms(), SeqCst);
     let second = said("second", Some(morning + 22));
-    assert_eq!(offer(&handler, &[second]).await, accepted(1));
+    assert_eq!(offer(&handler, &[second]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
@@ -531,7 +532,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     let checkpointed = handler
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 2)
         .await;
-    assert_eq!(checkpointed, 1);
+    assert_eq!(checkpointed, 0);
     let reserve = metered_decode::unbounded_reserve();
     let again = handler.capture_checkpoint(Arc::clone(&store), &pi, &request, 2, &reserve);
     assert!(
@@ -539,7 +540,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         "what was passed over is not looked at again"
     );
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-    assert_eq!(status.pending, 5);
+    assert_eq!(status.pending, 3);
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
@@ -710,7 +711,7 @@ async fn a_daemon_that_starts_anew_knows_that_capture_was_off() {
     let mark = memory_store::CaptureMark::default();
     let asked = now_ms();
     for (kept, changed_ms, taken) in [
-        (mark, now_ms(), 2),
+        (mark, asked, 1),
         (
             memory_store::CaptureMark {
                 off_ms: Some(asked + 5),
@@ -751,10 +752,10 @@ async fn a_daemon_that_starts_anew_knows_that_capture_was_off() {
 }
 
 /// A file system that holds the look at the user's file. The question goes without an answer and leaves nothing behind it,
-/// the message stays with its harness, and it is taken at the next offer, also where the file was changed meanwhile.
+/// the message stays with its harness, and it is taken at the next offer, but where the file was changed behind it.
 #[tokio::test]
 async fn a_slow_disk_costs_no_message() {
-    for is_changed in [false, true] {
+    for (is_changed, taken) in [(false, 1), (true, 0)] {
         let (mut handler, store, _dir, _project) = capturing().await;
         let holds = holds_the_file(&mut handler);
         handler.capture_changed_ms.store(1_000, SeqCst);
@@ -769,8 +770,55 @@ async fn a_slow_disk_costs_no_message() {
         }
         holds.store(false, SeqCst);
         let reply = offer(&handler, &early).await;
-        assert_eq!(reply, ("accepted".to_owned(), 1), "{is_changed}");
+        assert_eq!(reply, ("accepted".to_owned(), taken), "{is_changed}");
     }
+}
+
+/// The file says no as the daemon opens its store, and nobody asks for anything: no pass, no call of capture, and no review
+/// of sessions, whose pass is a look. The mark holds the no all the same.
+#[tokio::test]
+async fn a_no_at_the_stores_open_is_in_the_mark() {
+    let state = Arc::new(ProducerState::default());
+    let factory = Arc::new(TestProducerFactory { state });
+    let handler = Handler::with_producer_factory_and_config(factory, default_test_config());
+    handler.capture_yeses.store(0, SeqCst);
+    let data = tempfile::tempdir().unwrap();
+    let opened_at = now_ms();
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    handler.begin_store_open(descriptor).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    let mark = loop {
+        let mark = handler.store().map(|store| store.capture_mark().unwrap());
+        if mark.is_some_and(|mark| mark.off_ms.is_some()) || Instant::now() >= until {
+            break mark.expect("the store opens");
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    assert!(mark.off_ms.is_some_and(|off| opened_at <= off), "{mark:?}");
+}
+
+/// What the queue holds was taken in under a yes, so a later change of the file takes nothing out of it, and it is handed
+/// out once.
+#[tokio::test]
+async fn the_queue_is_read_behind_an_edit() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let at = now_ms();
+    let messages = [said("taken", Some(at)), said("late", Some(at))];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(1));
+
+    handler.capture_changed_ms.store(at, SeqCst);
+    assert_eq!(offer(&handler, &messages).await, accepted(0));
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let messages = prompt["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{prompt}");
+    assert!(
+        messages[0].to_string().contains("deploy taken on"),
+        "{prompt}"
+    );
+    let again = answer(&handler, "memory.capture.next", json!({})).await;
+    assert_eq!(again["state"], "pending", "{again}");
 }
 
 /// The user edits the file and asks the status whether it took, ahead of the next message. No other look comes in between.
