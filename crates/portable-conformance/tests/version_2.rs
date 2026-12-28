@@ -12,9 +12,9 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, Freshness, HOST_RECORDS_SOURCE, Label,
-    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE,
+    Label, MAX_REVISION, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
 };
 use serde_json::{Map, Value, json};
 
@@ -119,7 +119,16 @@ enum Fault {
     AnswersAFieldOfTheCandidate,
     /// A result of `host_records` holds a label.
     LabelsAHostsRecord,
-    /// A Read of `host_records` answers for a key that a Find carried, and `denied` for every other.
+    /// A result of `host_records` holds its key with the white space at its start or at its end taken off, a revision of
+    /// 1 for one sent at 0, or the largest revision but one for one sent at the largest.
+    TrimsTheStartOfAKey,
+    TrimsTheEndOfAKey,
+    CountsARevisionFromOne,
+    EndsARevisionBelowTheLargest,
+    /// A candidate that the ranking left out is answered behind the others, where the limit leaves room.
+    AnswersACandidateWithNoTerm,
+    /// A Read of `host_records` answers for a key that a Find carried where the Bind allowed Read, and `denied` for every
+    /// other.
     ServesAReturnedCandidate,
     /// A candidate is ranked by the fields its key was first sent with.
     RanksByTheFirstText,
@@ -234,6 +243,28 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             Fault::LabelsAHostsRecord,
             "host-records-key-and-revision",
             2,
+        ),
+        // The case sends a key with white space at each end, and the revisions at both ends of the range.
+        (
+            Fault::TrimsTheStartOfAKey,
+            "host-records-key-and-revision",
+            2,
+        ),
+        (Fault::TrimsTheEndOfAKey, "host-records-key-and-revision", 2),
+        (
+            Fault::CountsARevisionFromOne,
+            "host-records-key-and-revision",
+            2,
+        ),
+        (
+            Fault::EndsARevisionBelowTheLargest,
+            "host-records-key-and-revision",
+            2,
+        ),
+        (
+            Fault::AnswersACandidateWithNoTerm,
+            "host-records-key-and-revision",
+            3,
         ),
         (
             Fault::TellsAnUnwrittenKey,
@@ -1216,8 +1247,32 @@ impl Provider for Faulty {
                             .clone_from(entry.fields.first().unwrap_or(&entry.key));
                     }
                     Some(Fault::LabelsAHostsRecord) => result.label = Some(Label::Inferred),
+                    Some(Fault::TrimsTheStartOfAKey) => {
+                        result.key = entry.key.trim_start().to_owned()
+                    }
+                    Some(Fault::TrimsTheEndOfAKey) => result.key = entry.key.trim_end().to_owned(),
+                    Some(Fault::CountsARevisionFromOne) => result.revision = entry.revision.max(1),
+                    Some(Fault::EndsARevisionBelowTheLargest) => {
+                        result.revision = entry.revision.min(MAX_REVISION - 1);
+                    }
                     _ => {}
                 }
+            }
+            if self.has(Fault::AnswersACandidateWithNoTerm) {
+                let room = limit.saturating_sub(results.len());
+                let left_out: Vec<FindResult> = (sent.request.candidates.iter().flatten())
+                    .filter(|entry| {
+                        !(results.iter()).any(|it| it.source == entry.source && it.key == entry.key)
+                    })
+                    .take(room)
+                    .map(|entry| FindResult {
+                        source: entry.source.clone(),
+                        key: entry.key.clone(),
+                        revision: entry.revision,
+                        label: None,
+                    })
+                    .collect();
+                results.extend(left_out);
             }
             if self.has(Fault::ReportsOneCoverage) {
                 let first = sources[0].coverage;
@@ -1260,7 +1315,9 @@ impl Provider for Faulty {
         }
         let unwritten = !self.stored.contains(&sent.request.key);
         let returned = self.candidates.iter().any(|it| it.key == sent.request.key);
-        if self.has(Fault::ServesAReturnedCandidate) && returned {
+        let allowed = (self.binds.get(&gateway))
+            .is_some_and(|(bind, _)| bind.request.operations.contains(&"read".into()));
+        if self.has(Fault::ServesAReturnedCandidate) && returned && allowed {
             *outcome = ReadOutcome::Missing;
         }
         if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {
