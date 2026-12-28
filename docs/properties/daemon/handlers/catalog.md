@@ -1538,8 +1538,8 @@ Reachability: default-production - the guard read at `lib.rs:9446-9460` and the
 store at `:9558-9568` are both on the unconditional paged-transform path.
 Status: active
 Exercised: partial - a final page sent again inside one process, while the first
-call applies, across its end and behind it; no test redrives a final page across a
-restart.
+call applies, across its end and behind it; no test sends a committed series again
+where no response is retained, across a restart or inside one process.
 Guarantee: a final transform page that was applied once produces at most one
 durable cache-state effect, however many times it is redriven, including across
 a restart.
@@ -1547,8 +1547,9 @@ Check: `always` per identity, with a **ceiling of one** as the primary oracle an
 attempted and acknowledged counted separately as the cheap screen, per METHOD.md's
 effect-accounting rule. For one `(session, transform_page_id, generation)`
 identity: the number of committed cache-state transitions is **at most one**, and
-separately it is at least the number of acknowledged final-page responses and at
-most the number of attempted final-page deliveries. The explicit ceiling is a
+separately it is at least one where an acknowledged response reports
+`committed: true`, and at most the number of attempted final-page deliveries. The
+explicit ceiling is a
 correction applied this disposition (F11): the record's own scenario is one commit,
 a lost acknowledgement, and a redrive, which is two attempts and zero
 acknowledgements, so the bounds alone permit `0 <= 2 <= 2` and cannot fail on the
@@ -1561,18 +1562,20 @@ response. A restart inside that window loses the acknowledgement and the guard
 at the same time. Inside one process the look-up of the retained response and
 the staging are one decision under one guard of the page coordinator's mutex, in
 `crates/daemon/src/lib.rs#handle_transform_page_value`, so a retry of the same
-page on the same route finds the first call applying and is refused
+final page on the same route finds the first call applying and is refused
 `in_progress`, or finds it ended and is answered its retained response. While a
 newer series of the session is pending, the retry is refused and applies nothing;
 a page 0 also discards that series while it is still collecting.
 Where no response is retained there is no guard, without a restart as well: a
 response past the completed budget, evicted for another session's, or replaced by
-the session's next answered series; an error or a stream; a call abandoned before
-its answer; and a discard during or after the apply (the session's last route
+the response of a later series; an apply that ended in an error or a stream, or
+was abandoned before `finish_apply`; and a discard during or after the apply (the session's last route
 closes or is bound to another session, `session.delete`).
 Required faults and enabling state: a paged series whose final page commits;
-response lost or restart before the caller records success; caller redrives the
-final page against a fresh process.
+response lost or restart before the caller records success; caller sends the
+series again from page 0 under the same identity against a fresh process; and a
+change of the session's state in between that lets a second pass commit, as a
+segment the History Summarizer publishes.
 Confidence: medium - [evidence](evidence/stagelc-restart-drops-the-only-page-level-replay-guard.md).
 Verified that the `completed` slot is the only page-level replay guard, that it
 is in-memory, and that it is cleared by `shutdown` (`:12097`). The durable CAS
@@ -1589,7 +1592,8 @@ route. It does not reject a look-up and a staging that stand under two guards
 again behind its hook. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
 sends the final page again behind the first call, and
 `crates/daemon/src/transform_unit/tests.rs#aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finishes`
-while it applies. None found for the cross-restart case.
+while it applies. None found for a committed series whose response is not
+retained, across a restart or inside one process.
 Impact: the terminal handler's own CAS does not reject the replay, so a series
 sent again without a guard runs a second pass and answers with another
 `output_revision`. Where the History Summarizer published a segment in between,

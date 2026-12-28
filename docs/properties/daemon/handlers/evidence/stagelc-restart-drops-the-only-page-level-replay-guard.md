@@ -60,9 +60,9 @@ A second, restart-independent hole in the same guard:
 
 Inside one process, read at the change of #1891:
 
-- `crates/daemon/src/lib.rs#handle_transform_page_value` takes the page
-  coordinator's mutex once and under that guard asks for the completed record and
-  stages the page. A retry of the same final page on the same route therefore finds
+- `crates/daemon/src/lib.rs#handle_transform_page_value` asks for the completed
+  record and, on a miss, stages the page under one guard of the page coordinator's
+  mutex. A retry of the same final page on the same route therefore finds
   the first call applying and is refused `in_progress`, or finds it ended and is
   answered the retained response. While a newer series of the session is pending,
   the retry is refused and applies nothing; a page 0 also discards that series
@@ -71,12 +71,14 @@ Inside one process, read at the change of #1891:
   whose look-up ran while the first call applied, and whose staging ran after that
   call had ended, was staged as a new attempt. A series of one page ran a second
   pass; the final page of a longer series was refused `attempt_mismatch` in the
-  place of its retained response.
+  place of its retained response. A page 0 of a longer series was acknowledged and
+  opened a collection of the completed id, so the final page behind it ran a second
+  pass; that page 0 is refused `digest_mismatch` now.
 - What leaves no record, so that a one-page series or a longer one sent again from
   its first page is applied again: a response past the completed budget, one
-  evicted for another session's or replaced by the session's next answered series,
-  a final page that ended in an error or a stream, a call abandoned before its
-  answer (`crates/daemon/src/transform_unit.rs#PageApplyGuard`), a discard during
+  evicted for another session's or replaced by the response of a later series, an
+  apply that ended in an error or a stream, or was abandoned before `finish_apply`
+  (`crates/daemon/src/transform_unit.rs#PageApplyGuard`), a discard during
   or after the apply (the session's last route closes or is bound to another
   session, `session.delete`), and a restart.
 
@@ -150,13 +152,17 @@ shown inside one process, and no test takes the series across a restart.
    retry on a hook until that call has ended, and counts the passes by the pass
    trace. The hook stands ahead of the one guard, so the test does not reject a
    look-up and a staging that are split again behind it.
-5. Drive `H1.shutdown()`. Build H2 over the same store. Re-send the whole series.
+5. Wait until the History Summarizer has published a segment, since a second pass
+   over an unchanged session commits nothing. Drive `H1.shutdown()`. Build H2 over
+   the same store. Re-send the whole series.
 6. Per-identity oracle: assert the number of committed cache-state transitions
    for that `(session, transform_page_id, generation)` is exactly 1 across both
-   processes.
+   processes, counted by the distinct `output_revision` values among the answers with
+   `committed: true`, since a correct replay repeats both.
 7. Separate arm for the non-`Response` hole: arrange for the terminal step to
    return `PreparedOutcome::Error`, then redrive the series in the *same* process
-   and apply the same per-identity oracle. The `drive-fault` feature block at
+   and apply the same per-identity oracle on the stored state, since an error answer
+   carries no `committed`. The `drive-fault` feature block at
    `:13229-13337` exists to inject handler faults and is the natural lever, though
    it is absent from a default build.
 
@@ -170,7 +176,9 @@ finding.
 - Sources examined: the call site (`:9528-9536`) and the method's declared range
   (`:8007-8615`), plus the scope map's description of the CAS as living at the end
   of `transform.rs`'s `apply_once` (`transform.rs:3222-5697`, described in
-  `part-4-module/_lenses/scope-map-and-risk-ranking.md`).
+  `part-4-module/_lenses/scope-map-and-risk-ranking.md`). At #1891:
+  `crates/daemon/src/transform.rs#apply_once`, a run of the test with its hook
+  between the two guards, one-off runs, and the standing tests named below.
 - Findings: the CAS compares the row version that the pass itself loaded
   (`crates/daemon/src/transform.rs#apply_once`), so a pass that starts behind an
   earlier one's commit expects that commit's version and is not rejected.
@@ -182,10 +190,12 @@ finding.
   between the two: the second pass is `HARD` and folds it, and a one-off run that
   read its answer found `committed: true`. Where no segment was published in
   between, the second pass answered `committed: false` in every one-off run, at 10
-  to 96 percent of the context limit. The row version alone does not tell the two
+  to 96 percent of the context limit, as
+  `crates/daemon/src/lib.rs#committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets`
+  asserts for one repeated request. The row version alone does not tell the two
   apart, since the summarizer's own steps write the same row.
-- Missing evidence: none for this question. No run took a paged series across a
-  restart.
+- Missing evidence: no standing test reads `committed: true` for the second pass;
+  that reading is a one-off run. No run took a paged series across a restart.
 - Conclusion: resolved, no. The CAS does not reject a second application at the
   same generation. A second pass runs and can commit, so without the page-level guard
   a series sent again can be a double-apply.
