@@ -213,7 +213,7 @@ fn a_commit_of_a_daemon_producer_replays_behind_a_remediation() {
     let store = KernelStore::open(directory.path()).unwrap();
     seed_domain(&store);
     let captured = || CommitIntent {
-        producer: "eidnara-daemon/memory-capture".to_string(),
+        producer: "memory_capture".to_string(),
         ..intent("capture", 'a')
     };
     let first = store.commit(captured(), |envelope| {
@@ -235,16 +235,12 @@ fn a_commit_of_a_daemon_producer_replays_behind_a_remediation() {
     assert_eq!(looked_up.unwrap().1, Some(replay));
 }
 
-/// The read answers for a commit that inserted a decision, or folded one into it, whose text a later commit overwrote,
-/// and for no other commit.
+/// The read answers for a commit that inserted a decision, or corrected another into it, whose text a later commit
+/// overwrote, and for no other commit.
 #[test]
 fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
-    let marker = DecisionPayload {
-        summary: "[redacted:operator]".to_string(),
-        rationale: String::new(),
-    };
     let insert = |key: &str, spec: DecisionSpec| {
         let inserted = store.commit(intent(key, 'a'), |envelope| {
             envelope.insert_decision(spec)?;
@@ -260,24 +256,37 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
     let with_its_domain = with_its_domain.unwrap();
     let alone = insert("alone", decision(2));
     let overwritten = insert("overwritten", decision(3));
-    let held_the_marker = DecisionSpec {
+    let retired = store.commit(intent("retire", 'a'), |envelope| {
+        envelope.retire_decision("decision-object-3")?;
+        Ok(String::new())
+    });
+    let retired = retired.unwrap();
+    let marker = DecisionPayload {
+        summary: "[redacted:operator]".to_string(),
+        rationale: String::new(),
+    };
+    let of_the_marker = DecisionSpec {
         payload: marker,
         ..decision(4)
     };
-    let held_the_marker = insert("marker", held_the_marker);
+    let held_the_marker = insert("marker", of_the_marker);
     let folded = insert("folded", decision(5));
     let survivor = insert("survivor", decision(6));
-    let fold = store.commit(intent("fold", 'a'), |envelope| {
-        envelope.supersede_decision("decision-object-5", decision(6))?;
-        Ok(String::new())
-    });
-    let fold = fold.unwrap();
+    let fold = |key: &str, folded: &str| {
+        let fold = store.commit(intent(key, 'a'), |envelope| {
+            envelope.supersede_decision(folded, decision(6))?;
+            Ok(String::new())
+        });
+        fold.unwrap()
+    };
+    let folded_ahead = fold("fold", "decision-object-5");
     let erased = [
         "decision-object-3",
         "decision-object-4",
         "decision-object-6",
     ];
     let remediation = remediate(&store, "erase", &erased);
+    let folded_behind = fold("fold-behind", "decision-object-2");
     let renamed = store.commit(intent("rename", 'a'), |envelope| {
         let object_id = "domain-object".to_string();
         let target = RemediationTarget::CanonicalDomainName { object_id };
@@ -290,10 +299,16 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
         ("a remediated domain's commit", with_its_domain, false),
         ("an insert alone", alone, false),
         ("an insert and a later remediation", overwritten, true),
+        ("the retirement of that decision", retired, false),
         ("a text that was the marker", held_the_marker, false),
         ("the decision that was folded", folded, false),
         ("the survivor's insert", survivor, true),
-        ("the fold into it", fold, true),
+        ("the fold into it", folded_ahead, true),
+        (
+            "a fold into it behind its remediation",
+            folded_behind,
+            false,
+        ),
         ("the remediation itself", remediation, false),
     ];
     for (commit, receipt, wrote) in expected {

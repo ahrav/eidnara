@@ -1147,16 +1147,16 @@ impl PreviewRun {
 }
 
 /// An identity the store already holds replays its receipt instead of being
-/// judged again, or is refused as reused, the same answer the commit gives;
-/// otherwise every operation is judged at the tip, each after the ones before
-/// it.
+/// judged again, the same answer the commit gives; otherwise every operation
+/// is judged at the tip, each after the ones before it.
 enum PreviewOutcome {
     Replay(CommitReceipt),
     Judged(Vec<DispositionPreview>),
 }
 
 /// Every operation of a preview must be a disposition; the tokens must be
-/// absent because a preview checks none.
+/// absent because a preview checks none. The identity of a commit whose text
+/// was erased since is refused as a reused one, as the commit refuses it.
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
@@ -1418,7 +1418,7 @@ fn run(
 
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again.
+/// again. For every other plan, the replay of a commit whose text was erased since answers as a reused key.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
@@ -1434,10 +1434,11 @@ fn run_and_settle(
     else {
         let receipt = run(store, &plan, budget)?;
         if receipt.replayed {
-            let erased = store.preview(Instant::now() + READ_WAIT, |preview| {
+            let read = store.preview(Instant::now() + READ_WAIT, |preview| {
                 preview.wrote_remediated_decision(&receipt)
             });
-            if erased.map_err(CommitFailure::Kernel)?.1 {
+            let (_, erased) = read.map_err(CommitFailure::Kernel)?;
+            if erased {
                 return Err(CommitFailure::OperationKeyReused);
             }
         }
