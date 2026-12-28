@@ -42,3 +42,22 @@ The capture queue took it as it stands: the row of `memory_capture_jobs` holds t
 It must not store the sentence unscanned, and must not print a value that the scan took for a secret.
 
 **Limits.** One sentence, one session, three tries in seven minutes; the ninth try and its notice were not reached. The extractor is a script that quotes the whole sentence; a real model might quote less of it or nothing, and a shorter quotation might pass. Which rule of the scan fires inside the plan I did not establish.
+
+**Added 15:43 UTC: the same sentence alone, as the first message of a new project** (data root `r7`, `~/research/outside/lab/steps/q01-ninth.ts`, answer `evidence/lab-out/g/q01.ts.json`). One Pi session: the sentence, then sixteen plain turns ("Thanks, go on (1)." to "(16)."), 58 seconds in all.
+
+- The daemon's log: `daemon: native memory capture plan refused by the store` at 15:41:38, 15:41:41 and 15:41:44 UTC, and not again.
+- `memory.capture.status` behind each of the sixteen turns: `"failed":1,"pending":1` (`completed` rises by 2 a turn, 1 to 33).
+- The queue's row behind the sixteenth turn (a read-only copy of `store.db`): `"attempts":3,"failures":3,"last_error":"extraction_failed","abandoned_at_ms":null`, `created_at_ms` 1798472498331 (15:41:38 UTC) and `paused_until_ms` 1798494104583, which is 21,606 seconds later: 21:41:44 UTC. So behind three refusals inside six seconds the message rests for six hours before its fourth try; the ninth try, where the README has it given up, is more than a day away, and I did not wait for it.
+- Pi said nothing unasked in the 17 turns (`"said": []`). `/eidnara-status` behind them: "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 28, 2026, 3:41 PM. It can be a part of a longer one." `/eidnara-memory-mark list DEPLOY_API_KEY`: "/data/tsw/tmp/h200.zrbA2t/p-r7 has no memory to list."
+
+So the sentence is reproduced with nothing else in the store (2 of 2 runs), and the person's view is the one line "1 message waits" for six hours at a stretch.
+
+**Added 15:45 UTC: which sentences it takes** (`r7`, `~/research/outside/lab/steps/q02-variants.ts`, answer `evidence/lab-out/g/q02.ts.json`). Ten more rules in one new Pi session, each a message of its own, each naming a key's variable or a placeholder where a value would stand. Stored whole, as typed (7): `api_key = ${DEPLOY_API_KEY}` without quotes; `"$DEPLOY_API_KEY"`; `password: "{{ vault_password }}"`; `token = "your-token-here"`; `API_KEY="changeme"`; `"api_key": "${DEPLOY_API_KEY}"`; `DEPLOY_API_KEY=$(pass show deploy/api-key)`. Refused by the store and left waiting (3), each with `"attempts":1,"failures":1,"last_error":"extraction_failed"` eight seconds behind the last turn, and the log's line three more times:
+
+```
+Always set secret_key = os.environ["DEPLOY_SECRET_KEY"] in settings.py (variant 8).
+Always set password = "" in the test fixtures (variant 9).
+Always set api_key = "${DEPLOY_API_KEY}" in settings.toml (variant 10).
+```
+
+`memory.capture.status` behind them: `{"completed":50,"failed":4,"pending":4,...}`; Pi said nothing unasked. So 4 of the 11 sentences I tried are never stored, and what they share is a name such as `api_key`, `secret_key` or `password`, then ` = ` with a blank on each side, then double quotes: the way a value is set in TOML, Python and many configuration files, and so the way a person writes down where a secret must come from. The same names with `=` and no blanks, with a colon, or as a JSON member pass.

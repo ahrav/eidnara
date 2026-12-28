@@ -1,0 +1,4 @@
+r10 live/conversation: 29 requests; with a key of K1-K4: 29 (OM,PM); with K5, N or H: 12 (OM,PM)
+r10 live/memory_capture: 20 requests; with a key of K1-K4: 0 (); with K5, N or H: 13 (OM,PM)
+r10-later live/conversation: 3 requests; with a key of K1-K4: 0 (); with K5, N or H: 0 ()
+r10-later live/memory_capture: 2 requests; with a key of K1-K4: 0 (); with K5, N or H: 2 (OM,PM)

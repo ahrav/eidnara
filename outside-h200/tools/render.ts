@@ -38,7 +38,7 @@ function counts(cell: string): string[] {
     );
 }
 
-const ROAD = ["A typed message", "B typed rule", "C file read", "D tool output", "E correction", "F agent note", "G to-do entry"];
+const ROAD = ["A typed message", "B typed rule", "C file read", "D tool output", "E correction", "F agent note", "G to-do entry", "L pasted log over 16 KiB", "M agent memory tool"];
 const ROADS = (process.env.H200_ROADS ?? "1,2,3,4,5").split(",").map(Number);
 const CLASSES: Array<[string, string[]]> = [
     ["K1-K4", ["K1", "K2", "K3", "K4"]],
@@ -55,7 +55,7 @@ for (const [label, kinds] of CLASSES)
             table.push([label, harness === "P" ? "Pi" : "OpenCode", ROAD[road - 1] as string, first]);
             rows.forEach((row, at) => {
                 row.forEach((value, column) => {
-                    if (value !== first[column]) odd.push(`${kinds[at]} ${harness === "P" ? "Pi" : "OpenCode"} road ${"ABCDEFG"[road - 1]}, P${column + 1}: ${value} (the row shows ${kinds[0]}: ${first[column]})`);
+                    if (value !== first[column]) odd.push(`${kinds[at]} ${harness === "P" ? "Pi" : "OpenCode"} road ${"ABCDEFGLM"[road - 1]}, P${column + 1}: ${value} (the row shows ${kinds[0]}: ${first[column]})`);
                 });
             });
         }

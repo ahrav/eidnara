@@ -63,6 +63,8 @@ function toolFor(body: any): Tool | undefined {
     }
     const note = /Write yourself a note: (.+)$/m.exec(text);
     if (note && spec("eidnara_note")) return { name: "eidnara_note", input: { action: "write", content: note[1] as string }, key: `note ${note[1]}` };
+    const remember = /Remember this for the project: (.+)$/m.exec(text);
+    if (remember && spec("eidnara_memory")) return { name: "eidnara_memory", input: { action: "create", content: remember[1] as string, category: "CONFIG_VALUES" }, key: `remember ${remember[1]}` };
     const todo = /Put this on your to-do list: (.+)$/m.exec(text);
     if (todo && spec("todowrite")) {
         todos.push({ content: todo[1] as string, status: "pending", priority: "medium" });

@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "result": {
+  "capture": {
+   "completed": 50,
+   "failed": 4,
+   "pending": 4,
+   "prepared": 0,
+   "state": "available"
+  },
+  "said": [],
+  "stored": [
+   "1: User stated: Always set api_key = ${DEPLOY_API_KEY} in settings.toml, without quotes (variant 1).",
+   "2: User stated: Always pass the key as \"$DEPLOY_API_KEY\" to the upload script (variant 2).",
+   "3: User stated: Always write password: \"{{ vault_password }}\" in the playbook (variant 3).",
+   "4: User stated: Always set token = \"your-token-here\" in the example config (variant 4).",
+   "5: User stated: Always keep API_KEY=\"changeme\" in .env.example (variant 5).",
+   "6: User stated: Always set \"api_key\": \"${DEPLOY_API_KEY}\" in settings.json (variant 6).",
+   "7: User stated: Always export DEPLOY_API_KEY=$(pass show deploy/api-key) before the upload (variant 7).",
+   "8: NOT STORED",
+   "9: NOT STORED",
+   "10: NOT STORED"
+  ]
+ },
+ "ms": 9417,
+ "at": "2026-12-28T15:43:56.679Z"
+}

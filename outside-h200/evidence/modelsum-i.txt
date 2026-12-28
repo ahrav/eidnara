@@ -1,0 +1,4 @@
+m10 live/conversation: 3 requests; with a key of K1-K4: 0 (); with K5, N or H: 3 (PB)
+m10 live/memory_capture: 3 requests; with a key of K1-K4: 0 (); with K5, N or H: 3 (PB)
+m10-later live/conversation: 3 requests; with a key of K1-K4: 0 (); with K5, N or H: 2 (PB)
+m10-later live/memory_capture: 2 requests; with a key of K1-K4: 0 (); with K5, N or H: 2 (PB)

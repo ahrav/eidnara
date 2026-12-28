@@ -34,3 +34,23 @@ P3 `store.db` `tags`, live; P4 `cache_state`, live (here its column `meta`: the 
 - What the person was told: nothing (Pi: 0 notices).
 
 **Limits.** One run. I did not ask the agent to read its notes with the filter `all` behind the delete, so "no surface" rests on the `notes` table holding 0 rows with the text. No dismiss, no update of a note, no completed to-do entry. Nothing here is older than three minutes.
+
+**Added 15:41 UTC: the five roads of part 1 with `source_capture.enabled` turned on** (data root `r6`, the daemon's user file `{"source_capture":{"enabled":true}}`, the fill of part 1, then the 12 erases (12 of 12 `{"joined":[],"state":"done"}`, exit 0), the OpenCode session's delete and the removal of Pi's session file; scans `~/research/outside/evidence/scans/s0.json` and `s2-deleted.json`).
+
+- One more place: `eidnara/context/kernel/artifacts/objects/`, one file a typed message of the user (roads A, B and E; a file's line and a tool's output make none). K5, N and H stand in 18 such files, 9 a harness, 1 copy each. K1 to K4: 0 copies in any of the 37 object files, so the redaction holds in this copy as well.
+- Behind the erases and both deletes all 18 files stand, OpenCode's 9 among them. So with this switch on, OpenCode's session delete no longer takes a typed line out of Eidnara's store: the README's sentence "on OpenCode deleting that session removes that history" holds for `tags` (0 rows behind the delete here too) and not for the source's copy, which the paragraph names one clause earlier for the erase alone ("a source message that the memory cites, which is stored only where source capture or memory review was turned on"). A typed message that no memory cites (road A) has such a file as well.
+- The cure for these files: none short of the whole store, in both harnesses; seat h187's `OUTSIDE-use-source-store-30-days` has the store's own retention. I ran no day here.
+
+**Added 15:48 UTC: a pasted log of 21,040 bytes in one typed message** (road L, data root `r8`, `~/research/outside/lab/steps/l10-log.ts`, `plan.ts` `pastedLog`; one session a harness; scan `evidence/scans/L0.json`). K2 to K5, N and H stand on lines of their own; K1 stands so that byte 16,384 of the message falls in its middle, where the plugins cut a long message into pieces for the capture queue.
+
+- K1 to K4: 0 bytes in the kernel store, `store.db` and their logs, and 0 bytes of either half of K1 there. The 4 extraction requests held 0 copies of either half of K1 and 4 `<AWS_ACCESS_KEY_ID_REDACTED>` marks. The tip is right here: a key that the cut runs through is taken out of every piece.
+- K5, N and H: 1 live row of `tags` each, in each harness, as on road A.
+- The harness's own copies: Pi's session file 1 a value; OpenCode's `part` and `event` 1 row each.
+- Told: nothing, as on every other road.
+
+**Added 15:57 UTC: the agent's memory tool** (road M, data root `r11`, `~/research/outside/lab/steps/r10-remember.ts`; "Remember this for the project: use <value> for the artifact upload."; the scripted model calls `eidnara_memory` with `action: create`; seven values in one session a harness; scans `evidence/scans/M0.json`, `M1-erased-one.json`).
+
+- 14 of 14 writes answered the agent `"outcome":"applied"`, `"served":"search_only"`, "Stored for search. ...". For the 8 writes with a key of K1 to K4 what is stored is `use <AWS_ACCESS_KEY_ID_REDACTED> for the artifact upload.` (and the three other marks); 0 bytes of the keys in the kernel store and `store.db`. The tool's answer has no word of the mark, so neither the agent nor the person learns that what was "remembered" has a hole (this belongs with `~/requests/OUTSIDE-use-redacted-rule-served-unsaid.md`).
+- K5, N and H: 1 live row in the kernel store and 1 in `tags` a value. The list shows each as "not in block (written with the memory tool; a search finds it): use ..." and finds them by words (`list Quandtborg`: 4 of 14).
+- Later sessions (one a harness): 0 of 3 conversation requests hold a value (such a memory has no line in the block) and 2 of 2 extraction requests hold K5, N and H of both harnesses: a memory kept "for search alone" is sent to the model that reads the person's messages at every later turn, as a stale rule is (`~/requests/OUTSIDE-use-stale-rule-still-sent-to-model.md`).
+- The erase works on it as on a rule: `{"joined":[],"state":"done"}`, exit 0, the kernel store's row and its log at 0 behind it; the `tags` row of the session stays, as on every road.

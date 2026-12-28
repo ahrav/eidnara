@@ -46,11 +46,14 @@ interface Needle {
 }
 const needles: Needle[] = [];
 for (const harness of ["P", "O"] as const)
-    for (let road = 1; road <= 7; road += 1)
+    for (let road = 1; road <= 9; road += 1)
         for (const kind of plan.VALUES) needles.push({ cell: `${kind}.${harness}${road}`, text: plan.needle(kind, harness, road) });
 const stems: Needle[] = [
     { cell: "stem.K1", text: "AKIA·MADEUPSEATH2Z" },
     { cell: "stem.K1-tail", text: "MADEUPSEATH2Z" },
+    { cell: "stem.K1-left-half", text: "AKIAMADEUP" },
+    { cell: "stem.K1-right-half", text: "SEATH2ZPLQ" },
+    { cell: "stem.K1-right-half-oc", text: "SEATH2ZOLQ" },
     { cell: "stem.K2", text: "MadeUpTokenOfSeatH200NotReal" },
     { cell: "stem.K3", text: "MadeUpKeyOfSeatH200x" },
     { cell: "stem.K3-tail", text: "NotARealKeyAtAllx" },

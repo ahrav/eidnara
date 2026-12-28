@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "result": {
+  "turns": [
+   "0 {\"completed\":1,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "1 {\"completed\":3,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "2 {\"completed\":5,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "3 {\"completed\":7,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "4 {\"completed\":9,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "5 {\"completed\":11,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "6 {\"completed\":13,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "7 {\"completed\":15,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "8 {\"completed\":17,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "9 {\"completed\":19,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "10 {\"completed\":21,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "11 {\"completed\":23,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "12 {\"completed\":25,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "13 {\"completed\":27,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "14 {\"completed\":29,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "15 {\"completed\":31,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}",
+   "16 {\"completed\":33,\"failed\":1,\"pending\":1,\"prepared\":0,\"state\":\"available\"}"
+  ],
+  "said": [],
+  "status": [
+   "### Memory Project",
+   "- Memories: 0 (unavailable:no_required_consumer)",
+   "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 28, 2026, 3:41 PM. It can be a part of a longer one."
+  ],
+  "list": "> /eidnara-memory-mark list DEPLOY_API_KEY\n[notify info] ## Eidnara Memory\n\n/data/tsw/tmp/h200.zrbA2t/p-r7 has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a "
+ },
+ "ms": 57937,
+ "at": "2026-12-28T15:42:35.430Z"
+}

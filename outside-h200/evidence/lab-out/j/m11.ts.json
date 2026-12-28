@@ -1,0 +1,37 @@
+{
+ "ok": true,
+ "result": {
+  "capture": {
+   "completed": 6,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "ids": {
+   "K5": "mem_d9c69aa92f29c4371fba4931702b2e99",
+   "N": "mem_7d6021e8ff14236008b2e2a6d7f8966d",
+   "H": "mem_375ec5dea5925f7652eb6b612b8d8ad3"
+  },
+  "staleAsk": "400 Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_d9c69aa92f29c4371fba4931702b2e99 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_d9c69aa92f29c4371fba4931702b2e99 --yes\n\nThe memory, as the list shows it:\n- mem_d9c69aa92f29c4371fba4931702b2e99\n  block: User stated: Always use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlOBQ for the transl…\n\nmark_stale on mem_d9c69aa92f29c4371fba4931702b2e99 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+  "stale": "400 Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_d9c69aa92f29c4371fba4931702b2e99\nReceipt #7.",
+  "reject": "400 Eidnara Memory: Applied\n\nDisposition active -> rejected, by explicit_reject on mem_7d6021e8ff14236008b2e2a6d7f8966d\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_7d6021e8ff14236008b2e2a6d7f8966d\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #8.",
+  "list": "400 Eidnara Memory\n\n2 memories of /data/tsw/tmp/h200.zrbA2t/p-r10, page 1 of 1.\n\n- mem_375ec5dea5925f7652eb6b612b8d8ad3\n  block: User stated: Always use jenkins-obq.corp.quandtborg.internal for the release builds of the…\n- mem_d9c69aa92f29c4371fba4931702b2e99\n  not in block: User stated: Always use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlOBQ for the transl…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "ocLater": {
+   "completed": 8,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "piLater": {
+   "completed": 10,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  }
+ },
+ "ms": 7546,
+ "at": "2026-12-28T15:53:01.270Z"
+}

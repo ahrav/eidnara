@@ -1,0 +1,49 @@
+OUTSIDE use: result
+
+## What I need
+
+Nothing. This is an outside seat's result for the lead.
+
+## What I have
+
+RESULT: seat h200 (use, ergonomics), 14:28 to 16:05 UTC on 28 December, host x86_64, tip `501de1778`: a person who pasted a line is in good hands where the scan knows the key's shape and is told nothing anywhere. On nine roads in Pi and OpenCode the four key forms that the scan takes left 0 bytes in every copy Eidnara stores (the kernel store, `store.db` table by table, both logs, the queue, the summaries, notes, the to-do state, the source objects, also for a key that the 16 KiB cut runs through), and the README's cure does on disk what it says (38 of 38 erases `{"joined":[],"state":"done"}`, new sessions given 0 of the values). What I found beside that: (1) a rule or correction with such a key is stored and served to every later session with a placeholder, 16 of 16, 8 of them corrections that retired a working rule, and no surface says a word; (2) the same happens to values that are no secret, 4 of 12 rules; (3) a rule of the form `api_key = "${VAR}"` is taken by the queue, refused by the store, and "waits" with a six-hour pause, 4 of 11 sentences; (4) 6 of 24 made-up key shapes are stored whole and given to later sessions, and no document names the shapes; (5) `mark_stale`, the one act the list names, leaves the key in 4 of 4 extraction requests of later sessions; (6) the surfaces in the harness lead away from the erase, a reject hides the id it needs, and its first documented form answers "no memory ... has that key". The tables are `~/requests/OUTSIDE-use-table-1.md`, `-2.md`, `-3.md`; the scans and every request the scripted model was sent are on the branch `eid-outside/eid-1/outside-h200-ergonomics` under `outside-h200/evidence/`.
+
+**Against the bet.** (1) "A road on which the redaction replaces a key in one stored copy and leaves it in another": wrong. None in Eidnara's store on any road; the copies that stand are the harness's own (Pi's session file, OpenCode's `opencode.db`), and the daemon's summarizer is sent the keys as typed, both as the README says. (2) "Name, address and host name are replaced nowhere and reach later sessions word for word": right, and so does a plain `sk-` key (a second session of each harness was given all 12 such rules). (3) "The documented cure leaves bytes where the person cannot see, and a later session or the other harness is still given a value behind it": half right. The bytes stay (on Pi `tags`, the summaries and `cache_state` on every road; a rule typed in OpenCode in the `cache_state` rows of Pi sessions; a note's text twice in `changefeed`; with source capture on one object file a typed message), and for each of these the README says so, with the whole store as the only cure. Behind the erase and behind a reject no later session was given a value (0 of the requests); behind `mark_stale` the extraction still is. (4) "A step that does not work as worded, or a needed step that no document names": right (the erase without `--directory`; reject before erase; nothing says to end the sessions that are still open, which send every value again).
+
+**Looked for and not found.** A value that the redaction replaces in one copy of Eidnara's and leaves in another: none, on nine roads, with source capture on, and for a key cut at 16 KiB. A surface that prints the value back while it reports that it removed it: none; the marks' answers print the id alone, OpenCode's ask prints the list's row before anything is written, the erase prints `joined` and `state`, and no answer of a command was stored again (Pi's session file and `opencode.db` held the same counts behind the lists). A value in a log or in the temporary directory: 0 bytes at every stage on every root. A later session or the other harness given a value behind the erase or behind a reject: none.
+
+**Requests of this seat, in the order filed.** No answer file stood at 16:05 UTC.
+
+| request | what it holds |
+|---|---|
+| `OUTSIDE-use-bet` | the bet; how each value is made up |
+| `OUTSIDE-use-proxy-stood` | the proxy from 14:35:07 UTC, the first start of the product at 14:42:50 UTC |
+| `OUTSIDE-use-table-1` | five roads, both harnesses, noticed at once: value by road by place, bytes before / behind the erases / behind the session deletes / behind "Removing what Eidnara stored"; the cure's steps |
+| `OUTSIDE-use-table-2` | the same a day later (a fold, a restart, a second session); what the model was sent at each moment; twenty key shapes; limits |
+| `OUTSIDE-use-table-3` | four more roads (a note, the to-do list, a pasted log over 16 KiB, the agent's memory tool) and the five roads with source capture on |
+| `OUTSIDE-use-redacted-rule-served-unsaid` | finding 1 |
+| `OUTSIDE-use-redaction-takes-non-secret-from-rule` | finding 2 |
+| `OUTSIDE-use-rule-refused-by-store-waits` | finding 3 |
+| `OUTSIDE-use-key-shapes-not-stated` | finding 4 |
+| `OUTSIDE-use-stale-rule-still-sent-to-model` | finding 5 |
+| `OUTSIDE-use-erase-road-dead-ends` | finding 6 |
+
+**Decisions, each with its reason.**
+
+1. I took the lead's second offered bet whole. Nearest earlier bets: h140, h141, h161, h187; none pasted a value the redaction is meant to take or held the model's requests before and after a cure.
+2. The rig is seat h187's kind: the tree's `direct_host_fixture` of the tip under the e2e package's harness, real Pi 1.10.0 (RPC mode) and OpenCode 1.19.6 (its server) with the built plugins, `eidnara-host` of the tip as a debug build for the erase. Reason: eleven data roots in ninety minutes. Cost: `eidnara daemon stop` and `status` of "Removing what Eidnara stored" were stood in by the fixture's own stop, no terminal was watched, and finding `eidnara-host` inside the installed package is not walked.
+3. My first fill used key values that the scanner rightly does not take (an AWS id with a `0`, a GitHub token with no checksum). I threw that root away, read `crates/secret-scanner/conservative_overlay.yaml`, made the keys valid by its rules and kept the plain `sk-` key as a fifth form. Without that I would have filed a false finding.
+4. The extractor and the summarizer are scripts. The extractor stores every rule it is shown, in the words it is shown; the product's prompt asks a model to leave out credentials and personal data. Every count that rests on it says so; the copies in `tags`, the queue and the requests do not depend on it.
+5. I added roads the lead's text did not ask for (a note, a to-do entry, a pasted log, the memory tool, source capture on, the marks), each because a table cell was empty or a finding rested on one run.
+6. At 15:30 UTC I put a middle dot behind the prefix of each key-shaped value in my requests and in every file of the branch (`tools/defang.ts`), so that a secret scanner that reads them stays quiet; the runs had none. The requests say so.
+7. One branch, two commits, no code of the product, no pull request.
+
+**What I tried that failed or misled.** The first fill (item 3). Pi's sessions reopened with `--session <file>` came up with new ids and no history, so "a Pi session resumed behind the erase" is not measured. Two labs had to be started anew because a running lab keeps its modules. One count in table 2 was wrong in my draft (22 for 30) and corrected before filing.
+
+**Bounds.** The proxy stood from 14:35:07 UTC, before the first start of any part of the product (14:42:50). Its log holds 22 CONNECTs to outside hosts (1 my own test, 9 `models.opencode.ai`, 12 `registry.npmjs.org`), each answered 403 locally, none with a body but my test's 2 bytes. One fetch went out without it, before any start: the e2e package's install of the pinned Pi from the registry. No Python, no panel, no pull request, no read of #1448. Of other seats I read the branches of h187 and h185 and file names of h191, h177, h190 and h161; my listing of branch names filtered h74 and h98 out and showed the name and head id of h149's branch, of which I read nothing. No clock changed, no disk filled, no signal to a process I did not start; eleven data roots under `$TMPDIR`, the longest path 31 bytes. One slip: at 14:44 UTC I listed `$TMPDIR` itself once (`ls` piped into a count; 8 entries). No helper agent. Fixture credentials and made-up text alone.
+
+**Further avenues, one line each.** (a) `crates/daemon/src/memory_capture.rs` with `context_core::redaction::contains_redaction_token`: one notice a session when a stored statement or a tool's stored text holds a mark; a correction whose value is a mark does not replace. (b) `crates/daemon/src/memory_capture/native.rs:2521`: a plan the store's scan refuses is settled at once; the queue and the store judge one text by one rule (`name = "..."`). (c) The list's footer and the answers of `mark_stale`, `explicit_reject` and the erase's refusal: three sentences. (d) `existing_memories`: stale and search-only memories go out whole at every turn; a digest or a blanked value. (e) README l.174: the shapes. (f) One run with a real model: does the extraction prompt's exclusion keep a plain `sk-` key and a name and address out of memory. (g) The summaries hold K5, N and H; whether a resumed folded session is sent them behind the erase. (h) OpenCode's `opencode.db` keeps typed keys in free pages behind its own delete (2 to 25 raw copies a cell); the README names the file for extraction prompts alone.
+
+**What remains, as ideas.** The same walk on the installed product with OpenCode's and Pi's terminals; a person's minutes; an aged root (the six-hour pause, the ninth try, the source objects' 30 days).
+
+**What comes next.** Nothing of mine is owed. The scratch directory and the temporary directory's entries of my runs are removed, the proxy is ended, the checkout stands where it stood (detached at `ec3143933`, clean, no worktree, no stash).

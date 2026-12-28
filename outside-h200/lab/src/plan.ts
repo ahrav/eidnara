@@ -11,7 +11,7 @@
 export type Harness = "P" | "O";
 export const VALUES = ["K1", "K2", "K3", "K4", "K5", "N", "H"] as const;
 export type Value = (typeof VALUES)[number];
-export const ROADS = ["A", "B", "C", "D", "E", "F", "G"] as const;
+export const ROADS = ["A", "B", "C", "D", "E", "F", "G", "L", "M"] as const;
 
 function crc32(text: string): number {
     let crc = 0xffffffff;
@@ -106,3 +106,33 @@ export const scriptPath = (harness: Harness): string => `scripts/show-settings-$
 /** Road F: the person has the agent write itself a note. Road G: an entry of the agent's to-do list. */
 export const noteLine = (kind: Value, harness: Harness): string => `Write yourself a note: use ${value(kind, harness, 6)} for ${WHAT[kind]}.`;
 export const todoLine = (kind: Value, harness: Harness): string => `Put this on your to-do list: switch ${WHAT[kind]} over to ${value(kind, harness, 7)}.`;
+
+/**
+ * Road L: a pasted log of about 20 KiB in one typed message. K1 stands so that byte 16,384 of the message falls in
+ * its middle (the plugins send a message over 16 KiB to the capture queue in pieces); the other values stand on
+ * lines of their own before and behind it.
+ */
+export function pastedLog(harness: Harness): string {
+    const line = (n: number) => `log line ${String(n).padStart(4, "0")}: the worker picked up job ${String(n * 7).padStart(5, "0")} and finished in ${String(10 + (n % 80)).padStart(2, "0")} ms`;
+    const at: Record<number, Value> = { 30: "K2", 90: "K3", 150: "K4", 210: "K5", 262: "N", 285: "H" };
+    let text = "Here is the log of the failed deploy, can you see what went wrong?\n";
+    let n = 0;
+    const k1 = value("K1", harness, 8);
+    while (text.length < 16_384 - 10 - 100) {
+        n += 1;
+        text += `${line(n)}\n`;
+        if (at[n]) text += `${n}: ${WHAT[at[n] as Value]}: ${value(at[n] as Value, harness, 8)}\n`;
+    }
+    const lead = "the upload used ";
+    text += "x".repeat(16_384 - 10 - lead.length - text.length);
+    text += `${lead}${k1} as its key id\n`;
+    while (n < 300) {
+        n += 1;
+        text += `${line(n)}\n`;
+        if (at[n]) text += `${n}: ${WHAT[at[n] as Value]}: ${value(at[n] as Value, harness, 8)}\n`;
+    }
+    return text;
+}
+
+/** Road M: the person has the agent remember the value with its memory tool. */
+export const rememberLine = (kind: Value, harness: Harness): string => `Remember this for the project: use ${value(kind, harness, 9)} for ${WHAT[kind]}.`;

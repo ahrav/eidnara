@@ -5,7 +5,7 @@ import * as plan from "/home/tsw/research/outside/lab/src/plan.ts";
 
 const needles: Array<[string, string]> = [];
 for (const harness of ["P", "O"] as const)
-    for (let road = 1; road <= 7; road += 1) for (const kind of plan.VALUES) needles.push([`${kind}.${harness}${plan.ROADS[road - 1]}`, plan.needle(kind, harness, road)]);
+    for (let road = 1; road <= 9; road += 1) for (const kind of plan.VALUES) needles.push([`${kind}.${harness}${plan.ROADS[road - 1]}`, plan.needle(kind, harness, road)]);
 const rows: Record<string, { n: number; r: number; u: number; cells: Set<string> }> = {};
 for (const line of readFileSync(process.argv[2] as string, "utf8").split("\n")) {
     if (line.length === 0) continue;

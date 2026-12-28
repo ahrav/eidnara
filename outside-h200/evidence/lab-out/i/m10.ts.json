@@ -1,0 +1,42 @@
+{
+ "ok": true,
+ "result": {
+  "capture": {
+   "completed": 6,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "ids": {
+   "K5": "mem_a8459d0a029a06ca5450c7175dcb7b61",
+   "N": "mem_78977edf7d47fb536609a7a1e130a71f",
+   "H": "mem_c45a814f323882fe5f2a0bdc2bfd4714"
+  },
+  "stale": [
+   "> /eidnara-memory-mark mark_stale mem_a8459d0a029a06ca5450c7175dcb7b61 --yes",
+   "[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_a8459d0a029a06ca5450c7175dcb7b61\nReceipt #7."
+  ],
+  "reject": [
+   "> /eidnara-memory-mark explicit_reject mem_78977edf7d47fb536609a7a1e130a71f --yes",
+   "[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nDisposition active -> rejected, by explicit_reject on mem_78977edf7d47fb536609a7a1e130a71f\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_78977edf7d47fb536609a7a1e130a71f\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #8."
+  ],
+  "list": "> /eidnara-memory-mark list\n[notify info] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h200.zrbA2t/p-r9, page 1 of 1.\n\n- mem_c45a814f323882fe5f2a0bdc2bfd4714\n  block: User stated: Always use jenkins-pbq.corp.quandtborg.internal for the release builds of the…\n- mem_a8459d0a029a06ca5450c7175dcb7b61\n  not in block: User stated: Always use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlPBQ for the transl…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays liste",
+  "piLater": {
+   "completed": 8,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "ocLater": {
+   "completed": 10,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  }
+ },
+ "ms": 15743,
+ "at": "2026-12-28T15:50:04.006Z"
+}

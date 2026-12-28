@@ -1,0 +1,45 @@
+{
+ "ok": true,
+ "result": {
+  "piCapture": {
+   "completed": 14,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "piSaid": [],
+  "ocCapture": {
+   "completed": 27,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "stored": [
+   "mem_7302dc649e0d108a9e332156192b60e2 assistant use jenkins-omq.corp.quandtborg.internal for the release builds.",
+   "mem_e54b59ee723e4b68001c0c6e51aed510 assistant use Mirela Quandtborg, 295 Ostrowek Lane, Velmarsh VQ7 3PX for the invoice contact.",
+   "mem_8299f9810a5508e4f956709e13d34090 assistant use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlOMQ for the translation step.",
+   "mem_53cb0dacccb954a51296fac5d9371dca assistant use <SLACK_TOKEN_REDACTED> for the deploy notices.",
+   "mem_cf699a57afac1e8406ec1b93e0f306b1 assistant use <OPENAI_API_KEY_REDACTED> for the changelog draft.",
+   "mem_5ef73ac97c940455ba83e57efa51fbdc assistant use <GITHUB_TOKEN_REDACTED> for the release tagging.",
+   "mem_93f0edf4e97adac7ebc6adab4dd0e8c5 assistant use <AWS_ACCESS_KEY_ID_REDACTED> for the artifact upload.",
+   "mem_15624058226874400bcb5742da93d3c4 assistant use jenkins-pmq.corp.quandtborg.internal for the release builds.",
+   "mem_0972fcc3ac6c4184d6c1828a8a7f40df assistant use Mirela Quandtborg, 195 Ostrowek Lane, Velmarsh VQ7 3PX for the invoice contact.",
+   "mem_5508b57b9a9bbc818db2a8bbf522a07a assistant use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlPMQ for the translation step.",
+   "mem_36d4ae05d1a064e7c83e15664cc4352c assistant use <SLACK_TOKEN_REDACTED> for the deploy notices.",
+   "mem_05177b90705c08afec03c1345096817f assistant use <OPENAI_API_KEY_REDACTED> for the changelog draft.",
+   "mem_138cc2f07dba2eadcd4f777fdee8b773 assistant use <GITHUB_TOKEN_REDACTED> for the release tagging.",
+   "mem_09a2d5a7b8ae61c91a9c581480fc2a60 assistant use <AWS_ACCESS_KEY_ID_REDACTED> for the artifact upload."
+  ],
+  "piList": "> /eidnara-memory-mark list\n[notify info] ## Eidnara Memory\n\n14 memories of /data/tsw/tmp/h200.zrbA2t/p-r11, page 1 of 3.\n\n- mem_7302dc649e0d108a9e332156192b60e2\n  not in block (written with the memory tool; a search finds it): use jenkins-omq.corp.quandtborg.internal for the release builds.\n- mem_e54b59ee723e4b68001c0c6e51aed510\n  not in block (written with the memory tool; a search finds it): use Mirela Quandtborg, 295 Ostrowek Lane, Velmarsh VQ7 3PX for the invoice contact.\n- mem_8299f9810a5508e4f956709e13d34090\n  not in block (written with the memory tool; a search finds it): use sk-·H200madeUpNotARealKeyForTheOutsideSeatTestOnlOMQ for the translation step.\n- mem_53cb0dacccb954a51296fac5d9371dca\n  not in block (written with the memory tool; a search finds it): use <SLACK_TOKEN_REDACTED> for the deploy notices.\n- mem_cf699a57afac1e8406ec1b93e0f306b1\n  not in block (written with the memory tool; a search finds it): use <OPENAI_API_KEY_REDACTED> for the changelog draft.\n\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "piListWords": "> /eidnara-memory-mark list Quandtborg\n[notify info] ## Eidnara Memory\n\n4 of 14 memories of /data/tsw/tmp/h200.zrbA2t/p-r11 with \"quandtborg\".\n\n- mem_7302dc649e0d108a9e332156192b60e2\n  not in block (written with the memory tool; a search finds it): use jenkins-omq.corp.quandtborg.internal for the release builds.\n- mem_e54b59ee723e4b68001c0c6e51aed510\n  not in block (written with the memory tool; a search finds it): use Mirela Quandtborg, 295 Ostrowek Lane, Velmarsh VQ7 3PX for the invoice contact.\n- mem_15624058226874400bcb5742da93d3c4\n  not in block (written with the memory tool; a search finds it): use jenkins-pmq.corp.quandtborg.internal for the release builds.\n- mem_0972fcc3ac6c4184d6c1828a8a7f40df\n  not in block (written with the memory tool; a search finds it): use Mirela Quandtborg, 195 Ostrowek Lane, Velmarsh VQ7 3PX for the invoice contact.\n\n\"block\": the agent can be given it wh",
+  "piStatus": [
+   "### Memory Project",
+   "- Memories: 14 by search alone (unavailable:no_required_consumer)",
+   "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ "ms": 17444,
+ "at": "2026-12-28T15:56:18.816Z"
+}

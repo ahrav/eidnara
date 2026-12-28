@@ -1,0 +1,28 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "sessionId": "01a2bd55-0e4e-7158-aa50-a701ad1259fd",
+   "capture": {
+    "completed": 10,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "said": []
+  },
+  "oc": {
+   "sessionId": "ses_d42aae332ffe9OQXTx7Y65n6Xm",
+   "capture": {
+    "completed": 10,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  }
+ },
+ "ms": 13733,
+ "at": "2026-12-28T15:46:50.915Z"
+}
