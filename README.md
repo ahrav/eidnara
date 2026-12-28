@@ -50,7 +50,8 @@ sessions, and a long session keeps working inside its context window.
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
   text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
-  daemon bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected,
+  daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
+  One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
@@ -1101,6 +1102,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
