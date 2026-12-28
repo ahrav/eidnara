@@ -23,9 +23,11 @@ const DB_SCHEMA: &str = "Run the migration check before every schema change, and
 const RETRY_LOOP: &str = "That retry loop is fine as it is, so leave the three attempts and the fixed delay alone in this change, since the upload client it wraps already backs off on its own and a second backoff on top of it would only make a failed upload take longer to report.";
 const TEST_NAMES: &str = "Name integration test files after the module they cover.";
 
+/// With no room in the block, so that any lasting row is judged.
 fn capture_config() -> DaemonConfig {
     DaemonConfig {
         memory_auto_capture: true,
+        memory_budget_tokens: 1.0,
         ..default_test_config()
     }
 }
@@ -973,6 +975,82 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     settle(&handler).await;
     assert_eq!(connects(&producer), 1, "the drained queue starts the run");
     assert_eq!(stored_marks(&handler, &project).len(), 1);
+}
+
+/// The marks decide only which rows a full block leaves out. So nobody is asked while the project's lasting rows take three
+/// quarters of the smallest block of its open sessions, and with one token more they are judged, whichever session drains
+/// the queue. A session with memory off has no block, and one of another project has none of these rows.
+#[tokio::test]
+async fn rows_are_judged_above_three_quarters_of_the_projects_smallest_block() {
+    let with_room = |budget: f64| DaemonConfig {
+        memory_budget_tokens: budget,
+        ..capture_config()
+    };
+    let (handler, _producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..3);
+    // The budget that one of the three rows does not fit is a token under what all of them take.
+    let taken = two_of_three(&delivered(&handler, &project, UNBOUNDED)) + 1.0;
+    let fits = (taken / 0.75).ceil();
+    let crowded = fits - 2.0;
+    for (case, own, other, is_judged) in [
+        ("the only session, at the line", fits, None, false),
+        ("the only session, above it", crowded, None, true),
+        (
+            "a smaller block beside it",
+            fits,
+            Some(("same", true, crowded)),
+            true,
+        ),
+        (
+            "a larger block beside it",
+            crowded,
+            Some(("same", true, fits)),
+            true,
+        ),
+        (
+            "a smaller one with memory off",
+            fits,
+            Some(("same", false, crowded)),
+            false,
+        ),
+        (
+            "a smaller one of another project",
+            fits,
+            Some(("other", true, crowded)),
+            false,
+        ),
+    ] {
+        let (handler, producer, dir, project) = self::project().await;
+        seed(&handler, &project, 0..3);
+        bind(&handler, WRITER, &project, "writer", with_room(own));
+        if let Some((of, memory_enabled, room)) = other {
+            let root = if of == "same" {
+                project.clone()
+            } else {
+                dir.path().join(of)
+            };
+            std::fs::create_dir_all(&root).unwrap();
+            let config = DaemonConfig {
+                memory_enabled,
+                ..with_room(room)
+            };
+            bind(&handler, OTHER_HARNESS, &root, "child", config);
+        }
+        script(&producer, "1 standing\n2 standing\n3 standing\n");
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), usize::from(is_judged), "{case}");
+        let marks = if is_judged { 3 } else { 0 };
+        assert_eq!(stored_marks(&handler, &project).len(), marks, "{case}");
+        assert!(handler.block_order.failed().is_empty(), "{case}");
+
+        // Rows that were passed over so are judged once a block is too small for them.
+        bind(&handler, WRITER, &project, "writer", with_room(crowded));
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(stored_marks(&handler, &project).len(), 3, "{case}");
+        assert_eq!(attempts(&producer).len(), 1, "{case}");
+    }
 }
 
 /// On a drained queue, a judging run requires a nonempty `model_chain`, and

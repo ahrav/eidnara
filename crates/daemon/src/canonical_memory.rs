@@ -755,6 +755,35 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
+/// Every lasting row a new session of the project can receive, as its block prints it, with no budget over them.
+pub(crate) fn lasting_rows(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
+    let mut response = read_other_sessions(
+        store,
+        project,
+        &[None],
+        store.tip()?,
+        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+    )?;
+    show_leads(&mut response);
+    show_contests(store, project, &mut response)?;
+    let snapshot = injectable_snapshot_with(
+        response,
+        vec![],
+        vec![],
+        &std::collections::HashMap::new(),
+        f64::MAX,
+        RowHandle::ObjectId,
+    );
+    let rows = snapshot.rows().iter();
+    Ok(rows
+        .filter(|row| is_positive_memory_category(&row.category))
+        .cloned()
+        .collect())
+}
+
 /// The most payload pages one delivery walk loads. A page holds at most the
 /// caller's row and byte caps, so with the read caps of 8,192 rows and
 /// 8 MiB the walk loads up to 64 MiB of payloads before it stops. Every

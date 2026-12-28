@@ -1420,7 +1420,7 @@ with a summary of its own. The notice at the refusal says which of the two helps
 | Call | When | Model |
 |---|---|---|
 | Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
-| Standing or remark sorting | when a poll finds the capture queue drained, in the background; up to 40 statements a call | the same |
+| Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
 

@@ -31,7 +31,9 @@ repository.
 
 ### D2. No configuration switch for the judging
 
-- State: in force.
+- State: in force. Since 28 December 2026 the judging asks only where a project's lasting memories take more than three
+  quarters of the smallest block of its open sessions. The marks decide only which memories a block leaves out, and in
+  four readings of the standing check no block left one out: the fullest held 2,256 of 4,000 tokens.
 - Choice: the judging keeps running under the capture consent (`memory.auto_capture`), with no key of its own.
 - Reason: on the held-out feed it averaged 0.95 calls and about 0.002 USD per fed session (the long-project evaluation
   of 2026-12-04), in the background. Rows that hold no mark are ordered as before the marks. No measurement shows a

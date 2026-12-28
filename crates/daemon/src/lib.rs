@@ -27085,6 +27085,8 @@ mod tests {
             SessionBinding {
                 config: DaemonConfig {
                     memory_auto_capture: true,
+                    // The one memory is judged, since it does not fit the block.
+                    memory_budget_tokens: 1.0,
                     ..default_test_config()
                 },
                 ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")

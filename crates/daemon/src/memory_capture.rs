@@ -3096,6 +3096,7 @@ impl CaptureWork {
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
             model: model.to_owned(),
+            rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
         });
     }
