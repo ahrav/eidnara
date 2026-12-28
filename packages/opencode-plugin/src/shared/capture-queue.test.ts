@@ -67,12 +67,24 @@ describe("captureQueueLines", () => {
         );
     });
 
-    // 59,999 ms; 3,600,000 ms; 172,799,999 ms, a millisecond under two days; 172,800,000 ms.
+    // Each state alone holds a statement, which then is the oldest one: the queue is not empty where none of them waits.
+    it("names the oldest statement's age where one state alone holds one", () => {
+        const none = { waiting: 0, leased: 0, retrying: 0, paused: 0, prepared: 0 };
+        for (const state of ["waiting", "leased", "retrying", "paused", "prepared"] as const) {
+            const line = captureQueueLines({ ...QUEUE, ...none, [state]: 1 }, NOW)[0];
+            expect(line?.split("; ")[1]).toBe("oldest 26 h");
+        }
+    });
+
+    // 59,999 ms; 60,000 ms; 3,599,999 ms; 3,600,000 ms; 172,799,999 ms, a millisecond under two days; 172,800,000 ms.
     it("shows a span in whole seconds, minutes, hours and days, rounded down", () => {
         const oldest = (ms: number) =>
             captureQueueLines({ ...QUEUE, oldest_pending_age_ms: ms }, NOW)[0]?.split("; ")[1];
-        expect([59_999, 3_600_000, 172_799_999, 172_800_000].map(oldest)).toEqual([
+        const spans = [59_999, 60_000, 3_599_999, 3_600_000, 172_799_999, 172_800_000];
+        expect(spans.map(oldest)).toEqual([
             "oldest 59 s",
+            "oldest 1 min",
+            "oldest 59 min",
             "oldest 1 h",
             "oldest 47 h",
             "oldest 2 d",
