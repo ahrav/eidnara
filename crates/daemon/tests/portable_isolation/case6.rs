@@ -268,6 +268,9 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
                 fold(&first).await;
             }
             let before = first.rows();
+            let served = |answer: Result<Value, CallError>| {
+                answer.unwrap_or_else(|error| panic!("{id}: a call was not served: {error}"))
+            };
             let answered = |[pass, status, deleted]: [&Value; 3]| {
                 assert_eq!(pass["committed"], true, "{id}: {pass}");
                 assert_eq!(
@@ -278,8 +281,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             };
 
             let apart = Session::open(own, &globex, plugin, &id, None).await;
-            let answers = converse(&apart, said).await;
-            let answers = answers.map(|answer| answer.expect("the control 6.14 is served"));
+            let answers = converse(&apart, said).await.map(served);
             let [_, pass, status, deleted] = &answers;
             answered([pass, status, deleted]);
             let holds_a_word_of_the_firsts = json!(answers).to_string().contains("falcon");
@@ -291,8 +293,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             let [ahead, pass, status, deleted] = converse(&second, said).await;
             let refused = ahead.expect_err("a refused status");
             assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
-            let [pass, status, deleted] =
-                [pass, status, deleted].map(|answer| answer.expect("a call behind it is served"));
+            let [pass, status, deleted] = [pass, status, deleted].map(served);
             answered([&pass, &status, &deleted]);
             assert_eq!(pass.to_string().contains(SEGMENT), folded, "{id}: {pass}");
             // The status counts the writes of the first project's pass too.

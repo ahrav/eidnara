@@ -172,7 +172,6 @@ impl<'a> Session<'a> {
             "serializer_profile": self.profile,
             "session_id": self.id,
             "render_config": "config-1",
-            "messages": [],
         });
         let owned = self.profile == "owned-llmrunner";
         let window = if owned { "messages" } else { "native_messages" };
@@ -1248,12 +1247,12 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
 /// signed one, which a parse of an integer takes, and on another letter.
 #[test]
 fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
-    for closed in [
-        "9.1\t9\tDIFFERS\tnone\t#1926\tan answer",
-        "9.1\t9\tDIFFERS\tnone\tT3\tan answer",
-        "9.1\t9\tDIFFERS\tnone\tU1\tan answer",
+    for (closed, unit) in [
+        ("9.1\t9\tDIFFERS\tnone\t#1926\tan answer", "#1926"),
+        ("9.1\t9\tDIFFERS\tnone\tT3\tan answer", "T3"),
+        ("9.1\t9\tDIFFERS\tnone\tU1\tan answer", "U1"),
     ] {
-        assert_eq!(registry(closed).len(), 1);
+        assert_eq!(registry(closed)[0].unit, unit);
     }
     for other in [
         "9.1\t9\tDIFFERS\tnone\t#\tan answer",

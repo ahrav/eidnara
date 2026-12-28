@@ -149,8 +149,9 @@ async fn case1_two_users() {
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
-/// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two sessions of the
-/// harness `pi` at one project, each of a route whose identity names its person as the principal.
+/// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two routes of the
+/// harness `pi` at one project, each of which names its person as the principal; in 1.9 and 1.13, the controls, bob's
+/// route names alice.
 ///
 /// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
