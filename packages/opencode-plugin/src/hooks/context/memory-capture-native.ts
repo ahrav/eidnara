@@ -446,7 +446,8 @@ async function unlistedReader(
     return (
         `A message of yours was to be read for memory by ${model}. OpenCode does not list that model, so no memory came of the ` +
         "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a " +
-        `project's do not count for this. Or run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`
+        "project's do not count for this. Or choose another model: outside of a project with OpenCode settings of its own, run " +
+        `\`eidnara setup --harness opencode\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`
     );
 }
 

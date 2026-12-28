@@ -971,7 +971,7 @@ describe("OpenCode native memory capture executor", () => {
             expect([providers, failure.obstacle]).toEqual([
                 providers,
                 isTold
-                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a project's do not count for this. Or run `eidnara setup` and answer `Choose a summarizer model`."
+                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a project's do not count for this. Or choose another model: outside of a project with OpenCode settings of its own, run `eidnara setup --harness opencode` and answer `Choose a summarizer model`."
                     : undefined,
             ]);
         }
