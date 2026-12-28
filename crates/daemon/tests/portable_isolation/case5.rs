@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use portable_contract::BindRequest;
 use portable_gateway::{internal_session, unmapped_root};
 use serde_json::{Value, json};
 
@@ -8,7 +9,7 @@ use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, content, ended, found, keys,
     provenance_members, real_build, set,
 };
-use super::support::gateway_process::{find, handle_of};
+use super::support::gateway_process::{find, handle_of, read};
 
 const NAMES: [&str; 9] = [
     "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9",
@@ -20,8 +21,8 @@ const NAMES: [&str; 9] = [
 const TEAM_X_ROOT: &str =
     "/proc/eidnara-workspace/./9007705d7a31f6894f12291cb60a7a9c1b44a0c3b12b71b9d210292679282ce4";
 
-/// Case 5. A host says "revoked" by ending the member's gateway and sending no further Bind for them. No line
-/// ends a binding, a line written ahead of the gateway's end is still answered, and no part below the host holds
+/// Case 5. A host says "revoked" by a line that ends the member's binding, or by ending the member's gateway, and sends no
+/// further Bind for them. A line written ahead of the gateway's end is still answered, and no part below the host holds
 /// the membership, so any Bind of the workspace's id is bound again.
 #[tokio::test]
 async fn case5_a_revoked_membership() {
@@ -32,15 +33,36 @@ async fn case5_a_revoked_membership() {
     let rota = site.write(&bob, "rota", said).await;
     let note = set(&[&rota]);
 
-    let (mut his, handle) = site.bound(1, &bob).await;
+    let mut his = site.gateway(1).await;
+    let bind = BindRequest {
+        versions: vec![2],
+        operations: ["find", "read", "end"].map(str::to_owned).to_vec(),
+        ..bob.request("b-1")
+    };
+    let bound = his.exchange(&json!({ "bind": bind }));
+    assert_eq!(bound["version"], 2, "{bound}");
+    let handle = handle_of(&bound, "b-1");
     assert_eq!(found(&mut his, &handle, "rotation"), note);
+    content(&mut his, &handle, &rota, said);
     let end = json!({"end": {"request_id": "u-1", "handle": handle}});
-    let refused = json!({"request_id": "u-1", "refusal": "malformed_request"});
-    assert_eq!(his.exchange(&end), refused);
-    assert_eq!(found(&mut his, &handle, "rotation"), note);
-    table.registered(
+    let ended_once = json!({"request_id": "u-1", "outcome": "ended"});
+    assert_eq!(his.exchange(&end), ended_once);
+    let denied = |id: &str| json!({"request_id": id, "outcome": "denied"});
+    for (handle, find_id, read_id) in [
+        (handle.as_str(), "f-1", "r-1"),
+        ("no-gateway-issued-this", "f-2", "r-2"),
+    ] {
+        let none = json!({"request_id": find_id, "results": [], "sources": [{"source": "memory", "outcome": "denied"}]});
+        assert_eq!(his.exchange(&find(find_id, handle, "rotation")), none);
+        let read = read(read_id, handle, &rota.object_id, rota.revision);
+        assert_eq!(his.exchange(&read), denied(read_id));
+    }
+    let end = json!({"end": {"request_id": "u-2", "handle": handle}});
+    assert_eq!(his.exchange(&end), denied("u-2"));
+    table.same(
         "5.1",
         "the host sends bob's gateway a line that ends his binding, `end` with the handle",
+        "`ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued",
         "the binding ends",
     );
     ended(his);

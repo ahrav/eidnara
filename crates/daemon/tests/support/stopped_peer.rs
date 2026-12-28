@@ -40,6 +40,7 @@ pub async fn plugin_route(client: &Client, workspace: &str, session: &str) -> Cl
         project_root: unmapped_root(workspace),
         harness: "opencode".to_owned(),
         session: session.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),

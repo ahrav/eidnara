@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
+    type ConfigAdmission,
     emptyChainCause,
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
@@ -223,13 +224,21 @@ const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
-/** For a footer, which has one line and cuts what is longer. */
-export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
+/** For a footer, which has one line and cuts what is longer, the command at its end first. */
+export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
 export const MESSAGES_WAIT_WHILE_OFF =
     "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
+
+const SETTINGS_REFUSED = "Eidnara's settings are refused";
+/**
+ * The same two where a settings file is refused. The loader gives no chain for it then, also where it names one. They say
+ * nothing of a model: the daemon reads the file by itself, and can ask the one that it names.
+ */
+export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
+export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
 
@@ -361,13 +370,20 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
     return memoryOffNotice({ ...config, memoryOffSources });
 }
 
-/** Memory extraction requires a summarizer model even when auto-capture is enabled. */
-export function memoryExtractionNotice(config: {
-    memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
-    history_summarizer?: unknown;
-}): string | undefined {
+/**
+ * Memory extraction requires a summarizer model even when auto-capture is enabled. `admission` is the loader's word on the
+ * files that `config` came from: of a refused one the user is told that, and not to choose a model.
+ */
+export function memoryExtractionNotice(
+    config: {
+        memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
+        history_summarizer?: unknown;
+    },
+    admission: ConfigAdmission,
+): string | undefined {
     const cause = emptyChainCause(config.history_summarizer);
     if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
+    if (admission.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
     return isSummarizerTurnedOff(config)
         ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
@@ -375,9 +391,10 @@ export function memoryExtractionNotice(config: {
 
 /** The line of a footer in the place of {@link memoryExtractionNotice}. */
 export function memoryExtractionStatus(
-    config: Parameters<typeof memoryExtractionNotice>[0],
+    ...[config, admission]: Parameters<typeof memoryExtractionNotice>
 ): string | undefined {
-    if (memoryExtractionNotice(config) === undefined) return undefined;
+    if (memoryExtractionNotice(config, admission) === undefined) return undefined;
+    if (admission.status === "unresolved") return SETTINGS_REFUSED_STATUS;
     return isSummarizerTurnedOff(config)
         ? MEMORY_EXTRACTION_OFF_STATUS
         : MEMORY_EXTRACTION_WAITS_STATUS;
@@ -1032,18 +1049,31 @@ const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
  *   user, which this client says then.
  *
  * A notice that `show` fails on, or answers `false` for since nobody was shown it, comes again with the next answer, and
- * `isFirst` is false then. No call waits for it. */
+ * `isFirst` is false then. A `show` that takes its time asks `holds` first, and only then for the words: the file can be
+ * mended meanwhile, or be broken in another place, and capture can be off again, and nobody is to take the words for what
+ * is so now. No call waits for it. */
 export function tellingOfTheSwitch(
     client: Pick<RustModeModuleClient, "call">,
     config: UserFileConfig,
-    show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
+    show: (
+        notice: () => string,
+        isFirst: boolean,
+        holds: () => boolean,
+    ) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
     let cameOn: { isTold: boolean; atMs: number } | undefined;
-    const tell = async (told: { isTold: boolean }, notice: string, isFirst: boolean) => {
+    /** Whether capture is off, by the latest answer that says so or that it came on. The others say nothing of it. */
+    let isOff = false;
+    const tell = async (
+        told: { isTold: boolean },
+        notice: () => string,
+        isFirst: boolean,
+        holds: () => boolean,
+    ) => {
         told.isTold = true;
         try {
-            told.isTold = await show(notice, isFirst);
+            told.isTold = await show(notice, isFirst, holds);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;
@@ -1058,7 +1088,9 @@ export function tellingOfTheSwitch(
         if (isFirst) cameOn = { isTold: false, atMs };
         const told = cameOn;
         if (told === undefined || told.isTold) return;
-        if (!(await tell(told, captureCameOnNotice(config.host?.connection_file), isFirst))) return;
+        const holds = () => cameOn === told && !isOff;
+        const notice = () => captureCameOnNotice(config.host?.connection_file);
+        if (!(await tell(told, notice, isFirst, holds))) return;
         const method = "memory.capture";
         const body = { method, session_id: sessionId, project_root: projectRoot, told_ms: atMs };
         try {
@@ -1071,13 +1103,17 @@ export function tellingOfTheSwitch(
         call: async (request) => {
             const answer = await client.call(request);
             const cameOnMs = record(answer)?.came_on_ms;
+            if (stateOf(answer) === "disabled") isOff = true;
+            else if (typeof cameOnMs === "number") isOff = false;
             if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
             if (record(answer)?.unread !== true) {
                 if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
             } else if (!stretch?.isTold) {
                 const isFirst = stretch === undefined;
                 stretch ??= { isTold: false };
-                void tell(stretch, unreadConfigurationNotice(config), isFirst);
+                const told = stretch;
+                const holds = () => stretch === told;
+                void tell(told, () => unreadConfigurationNotice(config), isFirst, holds);
             }
             return answer;
         },

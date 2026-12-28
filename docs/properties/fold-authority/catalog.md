@@ -2552,11 +2552,13 @@ commit keeps the line's days and minute unknown after a later commit takes it.
 Guarantee: A native `pi` or `opencode-aisdk` additive pass whose m0 was
 composed from a served read keeps m0's bytes across a project-memory epoch
 while memory stays injected, the session stays in the project m0 was
-composed for, and the pass's own read shows every line of m0's inventory: a
+composed for, the route's principal is the one that composed it,
+and the pass's own read shows every line of m0's inventory: a
 line it hands the budget's trim has the same digest of category, object id
 and text with every mark and date in it but a user statement's trailing
 minutes, and a `NAMED_FILES` line's path is
-among the files the read can list. A disable, a project move, a withheld
+among the files the read can list. A disable, a project move, a change of
+the route's principal, a withheld
 read of an m0 that holds kernel memory, a line the read does not show, and
 an oversized inventory at an epoch take the HARD. A missing or unreadable
 inventory takes it once on every additive profile. A withheld read of an m0

@@ -569,8 +569,8 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
 /// What the calls of a gateway met of its daemon. Each mark stays once it is set.
 #[derive(Default)]
 pub(crate) struct Met {
-    /// A Find or a Read found the connection or the Bind's own route ended, as [`Budget::lose`] marks it, or a `reach`
-    /// the connection.
+    /// A Find or a Read found the connection or the Bind's own route ended, as [`Budget::lose`] marks it, or a `reach` or
+    /// the close behind an `end` the connection.
     pub(crate) lost: AtomicBool,
     /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
     /// take a request for a page, which a daemon of this build always takes.

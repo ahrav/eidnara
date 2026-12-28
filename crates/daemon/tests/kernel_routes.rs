@@ -8,8 +8,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use daemon::kernel_route_fixtures::{
     DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
-    ingest_finish_request, ingest_page_request, ingest_request, intent, project_scope_spec,
-    read_request, route_identity, route_request, seed_domain, sha256_hex, wire_intent,
+    ingest_finish_request, ingest_page_request, ingest_request, intent, place_decision_under,
+    project_scope_spec, read_request, route_identity, route_request, seed_domain, sha256_hex,
+    wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -3079,12 +3080,20 @@ async fn egress_fixture(daemon: &Daemon) -> [String; 3] {
         )
         .await;
     assert_state(&owners, "available", None);
+    let normal_b = store
+        .ingest_artifact(ingest_request(
+            "normal-b",
+            b"public bytes",
+            Sensitivity::Normal,
+        ))
+        .unwrap();
+    assert_eq!(normal_b.digest, normal.digest);
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     let mut write_b = commit_request(
         &project_b,
         SESSION,
         "b",
-        vec![citing_decision(2, "evidence-normal")],
+        vec![citing_decision(2, "evidence-normal-b")],
         vec![],
     );
     write_b["session_id"] = json!("session-b");
@@ -3525,8 +3534,8 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
         )
         .await;
     assert_state(&own, "available", None);
-    // Only `implements` feeds the alignment projection; any other dependency
-    // kind may cite a live object that carries no scope, such as the domain.
+    // Every dependency kind is held to the bound project, so a row that
+    // carries no scope, such as the domain's, answers as an id never written.
     let cites_domain = daemon
         .commit(
             "cite-domain",
@@ -3534,7 +3543,7 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
             vec![],
         )
         .await;
-    assert_state(&cites_domain, "available", None);
+    assert_state(&cites_domain, "invalid", Some("not_found"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -6598,15 +6607,19 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
             Ok(String::new())
         })
         .unwrap();
-    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+    let scope_a = daemon.project_scope_id().await;
+    let cite_in = |scope: &str, key: &str, evidence_id: &str, index: i64| {
         store
             .commit(intent(&format!("foreign-{key}")), |envelope| {
-                let mut spec = store_decision(index, "a-foreign-scope", &format!("foreign-{key}"));
+                let mut spec = store_decision(index, scope, &format!("foreign-{key}"));
                 spec.evidence_id = Some(evidence_id.to_string());
                 envelope.insert_decision(spec)?;
                 Ok(String::new())
             })
             .unwrap();
+    };
+    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+        cite_in("a-foreign-scope", key, evidence_id, index);
     };
     let shared = daemon.project_evidence("shared", 9).await;
     cite_foreign("shared", &shared, 50);
@@ -6630,6 +6643,7 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
         .evidence_id;
     cite_foreign("first-a", &foreign_first, 52);
     cite_foreign("first-b", &foreign_first, 53);
+    // The route itself takes no first citation of it once another project's row cites it.
     assert_state(
         &daemon
             .commit(
@@ -6638,9 +6652,14 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
                 vec![],
             )
             .await,
-        "available",
-        None,
+        "invalid",
+        Some("not_found"),
     );
+    cite_in(&scope_a, "own-last", &foreign_first, 54);
+    // Behind its own project's citation it does, though the foreign scope is met first.
+    let cites = vec![citing_decision(10, &foreign_first)];
+    let taken = daemon.commit("cite-beside-foreign", cites, vec![]).await;
+    assert_state(&taken, "available", None);
     let applied = daemon
         .commit(
             "foreign-first",
@@ -9186,7 +9205,8 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
         json!([resolved("chain-x-0", "chain-x-0", "chain-x-0", 1, true)])
     );
     // The correction's successor names the second project's scope.
-    extend_chain(&store, "x", &scope_b, 1..=1);
+    extend_chain(&store, "x", &scope_a, 1..=1);
+    place_decision_under(&store, "chain-x-1", &scope_b);
     let on_a = daemon.chain(&["chain-x-0", "chain-x-1"]).await;
     assert_eq!(on_a["chains"], json!([absent(), absent()]));
     let on_b = daemon
@@ -9650,11 +9670,10 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
-    extend_chain(&store, "e", "scope-member", 0..=0);
-    extend_chain(&store, "e", &scope_a, 1..=1);
+    extend_chain(&store, "e", &scope_a, 0..=1);
     store
         .commit(intent("merge-sources"), |envelope| {
-            envelope.insert_decision(chain_spec("g", 0, "scope-member"))?;
+            envelope.insert_decision(chain_spec("g", 0, &scope_a))?;
             envelope.insert_decision(chain_spec("g", 1, &scope_a))?;
             Ok(String::new())
         })
@@ -9667,6 +9686,9 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
+    for member in ["chain-e-0", "chain-g-0"] {
+        place_decision_under(&store, member, "scope-member");
+    }
     let ids = ["never-written", "chain-e-1", "chain-g-5"];
     let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
     let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);

@@ -33,7 +33,7 @@ export interface Conversation {
 
 /**
  * Runs `command` at a pseudo terminal. A question that holds a key of `answers` is answered with the line that holds its
- * value, wherever it stands in the list, and each other one with Enter alone.
+ * value, wherever it stands in the list, and each other one with Enter alone. It fails where a question refuses its answer.
  */
 export async function answerAtTerminal(
     command: string[],
@@ -72,9 +72,15 @@ export async function answerAtTerminal(
             const drawn = plain(output.slice(from)).trimEnd();
             // An open question ends with this corner, and a line that only tells something does not.
             if (Date.now() - heardAt < QUIET_MS || !drawn.endsWith("└")) continue;
+            // A line that warns has the sign of a refused answer too. The open question draws its own behind each such line,
+            // and what an arrow draws anew has none.
+            if (lastOf(/^([◆▲]) /gm, drawn) === "▲")
+                throw new Error(`"${asked.at(-1)?.question}" refuses its answer`);
             const question = lastOf(/◆ +(.*)/g, plain(output.slice(begin)));
             if (question === undefined) continue;
-            const line = lastOf(/● +(.*)/g, drawn) ?? "";
+            // A line that informs has the sign of a chosen one, and stands ahead of the question.
+            const open = drawn.slice(Math.max(0, drawn.lastIndexOf("\n◆ ")));
+            const line = lastOf(/● +(.*)/g, open) ?? "";
             const wanted = Object.entries(options.answers).find(([key]) => question.includes(key));
             if (wanted !== undefined && !line.includes(wanted[1])) {
                 if (++steps > MAX_STEPS) throw new Error(`"${question}" has no "${wanted[1]}"`);

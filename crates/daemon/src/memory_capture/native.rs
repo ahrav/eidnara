@@ -1304,20 +1304,19 @@ impl CaptureWork {
         }
         if let Some(error) = error {
             for job in &plan.jobs {
-                if self
-                    .store
-                    .fail_memory_capture(
-                        job.row(),
-                        error,
-                        // Every dispatch backs off, cancellation included, so a
-                        // claim/cancel loop cannot spin the store.
-                        now.saturating_add(capture_retry_delay_ms(job.attempts)),
-                        matches!(error, "model_failed" | "output_limit"),
-                        now,
-                    )
-                    .is_err()
-                {
-                    return respond(json!({"state":"store_failed"}));
+                let failed = self.store.fail_memory_capture(
+                    job.row(),
+                    error,
+                    // Every dispatch backs off, cancellation included, so a
+                    // claim/cancel loop cannot spin the store.
+                    now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                    matches!(error, "model_failed" | "output_limit"),
+                    now,
+                );
+                match failed {
+                    Ok(true) => super::report_abandoned_source(error),
+                    Ok(false) => {}
+                    Err(_) => return respond(json!({"state":"store_failed"})),
                 }
             }
             if error == "provider_unavailable" && self.rest_behind_silence(&plan.jobs, now).is_err()
