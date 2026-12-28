@@ -2072,7 +2072,7 @@ text of the message. It holds at most 1,024 bytes, label and ending
 included. A citation of the memory is looked up by the quotation, without
 the label and the ending, under the citation rules of every captured memory. That is the length of one field of a search result: the
 search tool shows a memory's stored text, a line feed, and its rationale as
-one field cut at 1,024 bytes. The stored text comes first, so a stored pasted
+one field cut at 1,024 bytes; the rationale of a finding, and that of a rejected approach, stands on a line of its own, cut at the same length. The stored text comes first, so a stored pasted
 block is shown whole through its closing fence, and what the field has room
 for of the rationale, a JSON object, follows on the next line, after the
 closed block. The label names where the text was taken from and is no attribution
