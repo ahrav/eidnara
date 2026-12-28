@@ -2625,9 +2625,9 @@ pub(crate) mod tests {
     }
 
     /// OpenCode sends the output of a stopped call from its metadata, so a release that reached the error alone left it all
-    /// in the request.
+    /// in the request, and a number there was never seen.
     #[test]
-    fn a_release_reaches_the_output_of_a_stopped_call() {
+    fn a_release_and_a_number_reach_the_output_of_a_stopped_call() {
         let raw = json!({
             "info": { "id": "stopped", "role": "assistant" },
             "parts": [{
@@ -2640,23 +2640,25 @@ pub(crate) mod tests {
             }]
         });
         let decoded = decode_opencode(std::slice::from_ref(&raw));
-        let mut message = decoded.messages[0].ck.clone();
-        let BlockKind::ToolResult { output, .. } = message.content()[1].kind() else {
+        let message = &decoded.messages[0].ck;
+        let result = &message.content()[1];
+        let BlockKind::ToolResult { output, .. } = result.kind() else {
             panic!("expected a tool result");
         };
-        assert_eq!(
-            output_status_text(output),
-            ("error", "a long log".to_string())
-        );
+        let (status, text) = output_status_text(output);
+        assert_eq!((status, &*text), ("error", "a long log"));
 
-        let released = crate::wire::reduced_block(&message.content()[1], "[dropped]", None);
-        message.content_mut()[1] = released;
-        let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+        for sent in ["[dropped]", "\u{a7}7\u{a7} a long log"] {
+            let mut message = message.clone();
+            // Of a failed call this leaves an error text, as the overlay does that puts a number ahead of the output.
+            message.content_mut()[1] = crate::wire::reduced_block(result, sent, None);
+            let encoded = encode_opencode(&[message], &decoded.sidecar, None);
 
-        let mut expected = raw;
-        expected["parts"][0]["state"]["error"] = json!("[dropped]");
-        expected["parts"][0]["state"]["metadata"]["output"] = json!("[dropped]");
-        assert_eq!(encoded, [expected]);
+            let mut expected = raw.clone();
+            expected["parts"][0]["state"]["error"] = json!(sent);
+            expected["parts"][0]["state"]["metadata"]["output"] = json!(sent);
+            assert_eq!(encoded, [expected]);
+        }
     }
 
     /// The unchanged-envelope shortcut returns the retained envelope only where the full render
