@@ -156,8 +156,8 @@ describe("summarizerNotice", () => {
         expect(shown?.text).toBe(
             "The last try to summarize this session failed. Your configuration sends the calls to anthropic to " +
                 "gateway.example, and Eidnara's daemon does not use that address, so it does not call `anthropic/claude-a`. " +
-                "In `eidnara setup --harness opencode` answer `No summarizer`, or name only models of providers that you call at their " +
-                "own address, which get the text. When the conversation is too long for the model, type /compact.",
+                "In `eidnara setup --harness opencode` answer `No summarizer`. Or name only models of providers that you call at their " +
+                "own address, which get the text. In a long session, type /compact.",
         );
         expect(shown?.short).toBe(
             "Last summary failed: the daemon does not call anthropic/claude-a at your address",
@@ -168,9 +168,8 @@ describe("summarizerNotice", () => {
         expect(library?.text).toBe(
             "The last try to summarize this session failed. OpenCode calls anthropic through another client library than " +
                 "the provider's own, and Eidnara's daemon does not use that library, so it does not call " +
-                "`anthropic/claude-a`. In `eidnara setup --harness opencode` answer `No summarizer`, or name only models of providers " +
-                "called by their own library, which get the text. When the conversation is too long for the model, type " +
-                "/compact.",
+                "`anthropic/claude-a`. In `eidnara setup --harness opencode` answer `No summarizer`. Or name only models of providers " +
+                "called by their own library, which get the text. In a long session, type /compact.",
         );
         expect(library?.short).toBe(
             "Last summary failed: OpenCode calls anthropic/claude-a through another client library",
@@ -225,10 +224,9 @@ describe("summarizerNotice", () => {
             short: "No summaries: the daemon has no key for anthropic",
             text:
                 "Eidnara's daemon has no ANTHROPIC_API_KEY, this session shows none, and a sign-in inside OpenCode does not " +
-                "serve for its calls, so this session gets no summaries. When the conversation is too long for the model, " +
-                "type /compact. Put a summarizer model first whose provider the daemon has a key for, which then gets this " +
-                "session's text. Or set ANTHROPIC_API_KEY where OpenCode starts, close every harness, run `eidnara daemon " +
-                "stop`, and start again.",
+                "serve for its calls, so this session gets no summaries. In a long session, type /compact. Set " +
+                "ANTHROPIC_API_KEY where OpenCode starts, close every harness, run `eidnara daemon stop`, and start again. " +
+                "Or put a summarizer model first whose provider the daemon has a key for, which then gets this session's text.",
             first: untried?.text as string,
             unasked: true,
         });
@@ -238,7 +236,7 @@ describe("summarizerNotice", () => {
         const pi = summarizerNotice({}, "Pi", undefined, moved, true)?.text;
         expect(pi).toContain("a sign-in inside Pi does not");
         expect(pi).not.toContain("/compact");
-        expect(pi).toEndWith("names again where it was started, with the same variable.");
+        expect(pi).toContain("names again where it was started, with the same variable. Or put ");
         expect(summarizerNotice({}, "OpenCode")).toBeUndefined();
     });
 

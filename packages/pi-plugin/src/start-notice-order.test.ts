@@ -315,14 +315,14 @@ describe("Pi start notice delivery order", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, daemon);
             module.showPendingStartNotices({ hasUI: true, ui: { notify } });
             expect(notify.mock.calls.slice(1)).toEqual([
-                [expect.stringContaining("makes its model calls for Pi with Pi "), "warning"],
+                [expect.stringContaining("Eidnara's daemon runs Pi "), "warning"],
             ]);
 
             leftOutSpy.mockReturnValue("harness_copy_unwritable");
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
             module.showPendingStartNotices({ hasUI: true, ui: { notify } });
             expect(notify.mock.calls.slice(2)).toEqual([
-                [expect.stringContaining("this session could not write one"), "warning"],
+                [expect.stringContaining("This session could not write one"), "warning"],
             ]);
         } finally {
             leftOutSpy.mockRestore();
@@ -415,7 +415,7 @@ describe("Pi start notice delivery order", () => {
             for (const handler of starts)
                 await handler({ reason: "resume" }, { ...base, hasUI: true });
             expect(notify.mock.calls).toEqual([
-                [expect.stringContaining("makes its model calls for Pi with Pi "), "warning"],
+                [expect.stringContaining("Eidnara's daemon runs Pi "), "warning"],
             ]);
         } finally {
             letAnswer.resolve();

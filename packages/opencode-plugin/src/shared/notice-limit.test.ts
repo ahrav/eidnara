@@ -1,0 +1,258 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { SUMMARIZER_DISABLED } from "../config/fold-authority";
+import * as events from "../hooks/context/event-handler";
+import {
+    NO_HISTORY_ELSEWHERE_NOTICE,
+    noHistoryNotice,
+} from "../hooks/context/opencode-transform-adapter";
+import { SUMMARY_WAIT_NOTICES } from "../hooks/context/request-ahead";
+import * as passes from "../hooks/context/transform-session-client";
+import { createRouteNotices } from "./credential-notice";
+import { _resetHarnessForTesting, type HarnessId, setHarness } from "./harness";
+import * as starts from "./host-lifecycle/start-notice";
+import * as capture from "./memory-capture";
+import { OTHER_LIBRARY, OTHER_THAN_FIRST, UNSTATED_ADDRESS } from "./moved-address";
+import { networkNotice } from "./network-report";
+import { fitNotice, MAX_NOTICE_WORDS, wholeNotice, wordsIn } from "./notice-limit";
+import { refusedModelNotices } from "./summarizer-failure";
+import { summarizerOffNotice } from "./summarizer-off-notice";
+
+const REST = "Eidnara's log has the rest.";
+const HARNESSES: HarnessId[] = ["opencode", "pi"];
+const LONG = { text: Array(65).fill("cause").join(" "), rank: 0 };
+
+/** No text may be longer, and one that was cut says so. */
+const expectShown = (name: string, shown: string | undefined): void =>
+    expect([name, shown, wordsIn(shown ?? "") <= MAX_NOTICE_WORDS]).toEqual([name, shown, true]);
+
+beforeEach(_resetHarnessForTesting);
+afterEach(_resetHarnessForTesting);
+
+describe("a notice that is too long", () => {
+    test("loses what has the highest rank, keeps its order, and says where the rest stands", () => {
+        const parts = [
+            { text: "last to go", rank: 1 },
+            { text: "first to go because it has the highest rank", rank: 5 },
+            LONG,
+            { text: "short", rank: 3 },
+        ];
+        expect(fitNotice(parts)).toBe(`last to go ${LONG.text} short ${REST}`);
+        const [, , ...fits] = parts;
+        expect(fitNotice(fits)).toBe(wholeNotice(fits));
+        expect(wordsIn(fitNotice(parts))).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+    });
+});
+
+type Case<Axes extends Record<string, readonly unknown[]>> = {
+    [Name in keyof Axes]: Axes[Name][number];
+};
+
+/** Every choice of one value from each of `axes`. */
+function casesOf<const Axes extends Record<string, readonly unknown[]>>(axes: Axes): Case<Axes>[] {
+    const none: Record<string, unknown>[] = [{}];
+    // SAFETY: each step gives every case one more member, a value of the axis with that name.
+    return Object.entries(axes).reduce(
+        (cases, [name, values]) =>
+            cases.flatMap((one) => values.map((value) => ({ ...one, [name]: value }))),
+        none,
+    ) as Case<Axes>[];
+}
+
+/** What can stand between a session and the daemon, alone and beside a daemon that has no copy of the harness. */
+const ROUTES = casesOf({
+    isNamed: [false, true],
+    provider: ["anthropic", "amazon-bedrock"],
+    second: [undefined, "openai"],
+    difference: [undefined, "differs", "absent_on_host", "absent_on_route"],
+    address: [undefined, "https://gateway.example", OTHER_LIBRARY, "region us-west-2"],
+    // The daemon's word on what the session stated of its address.
+    stated: [undefined, UNSTATED_ADDRESS, OTHER_THAN_FIRST],
+    // What the settings name the first model for.
+    named: ["summaries", "reviews", "nothing"],
+    harnessUnavailable: [undefined, "descriptor_absent"],
+    leftOut: [
+        undefined,
+        "harness_copy_unwritable",
+        "harness_credentials_differ",
+        "harness_inputs_differ",
+    ],
+});
+
+/** What a route's notice says for the log, and what it shows, one text behind another. */
+function told(route: (typeof ROUTES)[number]): { whole: string | undefined; shown: string[] } {
+    const { provider, second, difference, address, stated, named, harnessUnavailable } = route;
+    const providers = second === undefined ? [provider] : [provider, second];
+    const notices = createRouteNotices(
+        () => ({ reason: "the installed release is not 1.11.0" }),
+        () => route.leftOut,
+        new Set(),
+    );
+    const [model, ...fallback_models] = providers.map((name) => `${name}/m`);
+    const whole = notices.answered(
+        {
+            ...(named === "summaries" ? { history_summarizer: { model, fallback_models } } : {}),
+            ...(named === "reviews" ? { memory_reviewer: { enabled: true, model } } : {}),
+            ...(route.isNamed ? { host: { connection_file: "/run/eidnara.json" } } : {}),
+        },
+        {
+            ...(harnessUnavailable === undefined ? {} : { harnessUnavailable }),
+            ...(stated === undefined ? {} : { addressDifferences: { [provider]: stated } }),
+            ...(difference === undefined
+                ? { credentialDifferences: {}, keyless: stated === undefined ? [provider] : [] }
+                : {
+                      credentialDifferences: Object.fromEntries(
+                          providers.map((name) => [name, difference]),
+                      ),
+                  }),
+        },
+        Uint8Array.of(1),
+        address === undefined ? {} : { [provider]: address },
+    );
+    const shown: string[] = [];
+    while (notices.deliver((text) => shown.push(text) > 0));
+    return { whole, shown };
+}
+
+/** How a sentence begins that says what to do against one of these. */
+const STEP =
+    /`eidnara setup|Install (?:it|what)|Check that|Set the same|run `eidnara daemon stop`|take that setting out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
+
+const COMPACT = expect.stringContaining("type /compact");
+
+describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) => {
+    beforeEach(() => setHarness(harness));
+
+    test("about what the daemon does not do for a session has the first step in it, and the log has all", () => {
+        const names: string[] = [];
+        for (const route of ROUTES) {
+            // Pi names an address or none.
+            if (harness === "pi" && route.address === OTHER_LIBRARY) continue;
+            const { whole, shown } = told(route);
+            if (whole === undefined) continue;
+            const name = JSON.stringify(route);
+            names.push(name);
+            for (const text of shown) {
+                expectShown(name, text);
+                expect([name, text]).toEqual([name, expect.stringMatching(STEP)]);
+                // Where nothing compacts the session, the text says what does.
+                if (text.includes("is not compacted"))
+                    expect([name, text]).toEqual([name, COMPACT]);
+            }
+            // Whoever sits behind a gateway did not choose it, and this way alone keeps the summaries.
+            const isGateway = whole.includes("AWS_ENDPOINT_URL_BEDROCK_RUNTIME");
+            expect([name, isGateway]).toEqual([name, shown.join().includes("BEDROCK_RUNTIME")]);
+            const isCut = shown.length > 1 || shown.some((text) => text.endsWith(REST));
+            expect([name, isCut]).toEqual([name, shown.join() !== whole]);
+            expect(whole).not.toContain(REST);
+        }
+        expect(names.length).toBeGreaterThan(500);
+    });
+
+    test("is short enough", () => {
+        const disabled = { model: "anthropic/m", disable: true };
+        const reviewer = { enabled: true, model: "google/r" };
+        const texts: Record<string, string | undefined> = {
+            ...Object.fromEntries(
+                [
+                    {},
+                    { memory: { auto_capture: false } },
+                    { compaction: { enabled: false } },
+                    { memory_reviewer: reviewer },
+                    { memory_reviewer: { enabled: true } },
+                    { memory_reviewer: reviewer, history_summarizer: { disable: true } },
+                ].map((config) => [
+                    `off ${JSON.stringify(config)}`,
+                    summarizerOffNotice({ history_summarizer: disabled, ...config })?.shown,
+                ]),
+            ),
+            given: capture.givenUpToast(3),
+            unopened: capture.givenUpToast(3, 3),
+            elsewhere: capture.givenUpToast(3, 1, 2),
+            "all three": capture.givenUpToast(9, 2, 3),
+            "without a model": capture.givenUpToast(9, 2, 3, SUMMARIZER_DISABLED),
+            repeat: capture.rejectedRepeatNotice([`mem_${"0".repeat(32)}`]),
+            foreign: capture.foreignSessionNotice("start a new session"),
+            "came on": capture.captureCameOnNotice(undefined),
+            "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
+            "no history": noHistoryNotice("a prompt of mine ".repeat(40)),
+            "no history elsewhere": NO_HISTORY_ELSEWHERE_NOTICE,
+        };
+        for (const { refusedFor, servedLastApplied } of casesOf({
+            refusedFor: ["half", "form", "large", "changed", "failed"],
+            servedLastApplied: [false, true],
+        }))
+            texts[`refused for ${refusedFor}, ${servedLastApplied}`] = passes.refusedNotice(
+                { kind: "declined", refusedFor, servedLastApplied },
+                harness,
+            );
+        for (const [name, value] of [
+            ...Object.entries(events),
+            ...Object.entries(passes),
+            ...Object.entries(starts),
+            ...Object.entries(capture),
+            ...Object.entries(SUMMARY_WAIT_NOTICES),
+            ...Object.entries(starts.KERNEL_NOTICES),
+        ])
+            if (
+                typeof value === "string" &&
+                (/NOTICE$/.test(name) ||
+                    name in SUMMARY_WAIT_NOTICES ||
+                    name in starts.KERNEL_NOTICES)
+            )
+                texts[name] = value;
+        for (const names of [
+            ["HTTPS_PROXY"],
+            ["NODE_EXTRA_CA_CERTS"],
+            ["HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"],
+        ]) {
+            const here = Object.fromEntries(names.map((name) => [name, "set"]));
+            const lacks = { network: { taken: [], left_out: {} } };
+            texts[`network ${names}`] = networkNotice(lacks, here, harness);
+            texts[`network beyond ${names}`] = networkNotice(
+                { network: { taken: names, left_out: {} } },
+                {},
+                harness,
+            );
+        }
+        for (const model of [undefined, "anthropic/m"])
+            for (const isTurnedOff of [false, true]) {
+                const name = `unread ${JSON.stringify({ model, isTurnedOff })}`;
+                capture.noticeUnreadText(
+                    { oldestAtMs: 0, isTurnedOff, ...(model ? { model } : {}) },
+                    (text) => {
+                        texts[name] = text;
+                        return false;
+                    },
+                );
+                expect(texts[name]).toBeDefined();
+            }
+        for (const { text } of refusedModelNotices({
+            models: [{ named: "openai/gpt", taken: "openai/gpt-mini" }],
+            summarizerStopped: true,
+        }))
+            texts["another model"] = text;
+        for (const [name, text] of Object.entries(texts)) expectShown(name, text);
+        expect(Object.values(texts).filter(Boolean).length).toBeGreaterThan(40);
+    });
+
+    test("about a settings file that nobody can read is short enough", async () => {
+        for (const config of [
+            {
+                memory: {},
+                history_summarizer: { model: "a/b" },
+                memory_reviewer: { enabled: true, model: "a/b" },
+            },
+            { host: { connection_file: "/run/eidnara.json" } },
+        ]) {
+            const told: string[] = [];
+            const client = capture.tellingOfTheSwitch(
+                { call: async () => ({ state: "ready", unread: true }) } as never,
+                config,
+                (notice) => told.push(notice()) > 0,
+            );
+            await client.call({ sessionId: "ses", projectRoot: "/repo" } as never);
+            expect(told).toHaveLength(1);
+            for (const text of told) expectShown(JSON.stringify(config), text);
+        }
+    });
+});

@@ -43,6 +43,7 @@ import {
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
+    givenUpToast,
     isMemoryOffUnread,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
@@ -637,14 +638,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
-            const notice = givenUpNotice(count, unopened, elsewhere, cause);
-            sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            const given = [count, unopened, elsewhere, cause] as const;
+            sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(...given)}`);
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
             // ends, so this comes at once, and it stays long enough for its length.
             holdScreen(20_000);
-            void showCaptureWarning(() => notice, undefined, 20_000);
+            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000);
         },
         onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(

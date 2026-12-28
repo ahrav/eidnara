@@ -299,6 +299,13 @@ const server: Plugin = async (ctx) => {
     const liveSessionState = createLiveSessionState(ctx.directory);
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    /** Tells what the routes were answered with, by one toast behind another. */
+    const tellRoutes = (show: (toast: TuiToast) => boolean): void => {
+        const deliver = () => routeNotices.deliver((text) => show(routeToast(text)));
+        void inTurn(ctx.client, atItsTurn, deliver).then((isShown) => {
+            if (isShown) tellRoutes(show);
+        });
+    };
     let isUnfoldedByRoute = false;
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
@@ -331,8 +338,7 @@ const server: Plugin = async (ctx) => {
             void eidnara?.checkpointWaitingSessions();
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
-            const show = () => routeNotices.deliver((text) => showLong(routeToast(text)));
-            void inTurn(ctx.client, atItsTurn, show);
+            tellRoutes(showLong);
         },
         addresses,
     );
@@ -392,8 +398,7 @@ const server: Plugin = async (ctx) => {
             const isStale =
                 held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
             if (held !== undefined && (isStale || show(held.toast))) heldRefusal = undefined;
-            const tellRoute = () => routeNotices.deliver((text) => show(routeToast(text)));
-            void inTurn(ctx.client, atItsTurn, tellRoute);
+            tellRoutes(show);
         });
 
         // Startup warms this instance's model context limits from OpenCode's SDK once.
@@ -447,7 +452,7 @@ const server: Plugin = async (ctx) => {
     // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
     const offNotice =
         pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
-    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice.whole}`);
     const showSummarizerOff = (message: string): boolean =>
         showLong({
             title: "Eidnara: the summarizer is off",
@@ -458,7 +463,7 @@ const server: Plugin = async (ctx) => {
     const notifySummarizerOff = (): void => {
         if (offNotice === undefined) return;
         // The file counts as it was when this process started, so the notice stays true until the next start.
-        const show = () => tellSummarizerOff(offNotice, showSummarizerOff);
+        const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
 

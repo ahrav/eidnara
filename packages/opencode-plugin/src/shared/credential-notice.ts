@@ -26,13 +26,13 @@ import {
     type UnservedAddresses,
     unservedAddresses,
 } from "./moved-address";
-import { FOLD_HISTORY, runnerNotice, type Withheld } from "./runner-notice";
+import { fitNotice, keepsUpTo, type NoticePart, wholeNotice } from "./notice-limit";
+import { FOLD_HISTORY, runnerNotice, STOP_DAEMON, type Withheld } from "./runner-notice";
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
     Parameters<typeof memoryAutoCaptureEnabled>[0] &
     AskedModelsConfig;
 
-const STOP_DAEMON = "Close every harness, run `eidnara daemon stop`, and start again.";
 /** `eidnara daemon stop` ends the managed daemon and not the daemon that the user's `host.connection_file` names. */
 const RESTART_NAMED_DAEMON =
     "Your host.connection_file names that daemon: restart it where it was started, with this " +
@@ -88,7 +88,7 @@ function movedNotice(
             unfolded && !isPi
                 ? `This session is not compacted where setup turned OpenCode's own compaction off: ${why}, so ${lost}.`
                 : `${why.charAt(0).toUpperCase()}${why.slice(1)}, so ${lost}.`,
-        remedy: `${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`,
+        ...waysOf(`${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`),
         unfolded,
         isOfInstance: true,
     };
@@ -224,21 +224,47 @@ type Subject = ModelExecutionProvider | "runner";
 
 interface Notice {
     readonly cause: string;
+    /** What stands behind the cause where there is room. */
+    readonly why?: string;
     readonly remedy: string;
+    readonly end?: string;
+    /** Other ways to the same end, and where to look. */
+    readonly others?: readonly string[];
     /** Whether nothing folds the session ({@link foldsNothing}), so that it can come to the end of its window. */
     readonly unfolded?: boolean;
     /** Whether an address decides what it says, which each instance of the plugin has by itself. */
     readonly isOfInstance?: true;
 }
 
-function noticeText(notices: Iterable<Notice>): string {
+/** The rank of a cause and of a step against it. What stands above it can be left out. */
+const STEP_RANK = 2;
+
+/** The first way that `remedy` names, and the others to the same end, each of which begins with "Or". */
+function waysOf(remedy: string): Pick<Notice, "remedy" | "others"> {
+    const [first = "", ...others] = remedy.split(/(?<=\.) (?=Or )/);
+    return { remedy: first, others };
+}
+
+/**
+ * What the notices say, as one text. Where it is too long, the first cause stays and what helps against each.
+ */
+function noticeParts(notices: Iterable<Notice>): NoticePart[] {
     const all = [...notices];
-    const remedies = new Set(all.map(({ remedy }) => remedy));
+    const steps = all.flatMap(({ remedy, end }) => [
+        { text: remedy, rank: 1 },
+        ...(end === undefined ? [] : [{ text: end, rank: 1 }]),
+    ]);
     // Pi compacts by itself at the end of the window, unless its user has turned that off.
     const fills = getHarness() !== "pi" && all.some(({ unfolded }) => unfolded);
-    return [...all.map(({ cause }) => cause), ...(fills ? [TYPE_COMPACT] : []), ...remedies].join(
-        " ",
-    );
+    return [
+        ...all.flatMap(({ cause, why }, at) => [
+            { text: cause, rank: at === 0 ? 0 : STEP_RANK },
+            ...(why === undefined ? [] : [{ text: why, rank: 4 }]),
+        ]),
+        ...(fills ? [{ text: TYPE_COMPACT, rank: 3 }] : []),
+        ...steps.filter(({ text }, at) => steps.findIndex((step) => step.text === text) === at),
+        ...all.flatMap(({ others = [] }) => others.map((text) => ({ text, rank: 4 }))),
+    ];
 }
 
 /**
@@ -288,7 +314,7 @@ export function createRouteNotices(
                 if (waiting.get(subject)?.cause !== notice.cause) added.push(notice);
                 waiting.set(subject, notice);
             };
-            const told = () => (added.length === 0 ? undefined : noticeText(added));
+            const told = () => (added.length === 0 ? undefined : wholeNotice(noticeParts(added)));
             const jobs = daemonJobs(config);
             if (harnessUnavailable === undefined || jobs.length === 0) waiting.delete("runner");
             else if (!shownByProcess.has(key("runner"))) {
@@ -324,7 +350,7 @@ export function createRouteNotices(
                 const ofKey = difference as KeyDifference;
                 wait(provider, {
                     cause: `${cause(provider, ofKey)}, so ${lost}.`,
-                    remedy: remedy(provider, ofKey, origin, provider === chain[0]),
+                    ...waysOf(remedy(provider, ofKey, origin, provider === chain[0])),
                     unfolded,
                     isOfInstance:
                         lost !== loss(config, provider, difference, undefined, runs) || undefined,
@@ -332,13 +358,25 @@ export function createRouteNotices(
             }
             return told();
         },
-        /** Hands the waiting notices to `show` as one text, and answers whether it was shown. They keep waiting if not. */
+        /**
+         * Hands the waiting notices to `show` as one text, and answers whether it was shown. One whose cause and steps find no
+         * room beside those before it keeps waiting, as all do where `show` answers no, so whoever is answered yes asks once
+         * more. What `answered` returned has all of the text.
+         */
         deliver(show: (notice: string) => boolean): boolean {
             for (const [subject, notice] of waiting)
                 if (shownOf(notice).has(key(subject))) waiting.delete(subject);
-            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return false;
-            for (const [subject, notice] of waiting) shownOf(notice).add(key(subject));
-            waiting.clear();
+            const told: [Subject, Notice][] = [];
+            for (const next of waiting) {
+                const beside = noticeParts([...told, next].map(([, notice]) => notice));
+                if (told.length === 0 || keepsUpTo(beside, STEP_RANK)) told.push(next);
+            }
+            if (told.length === 0 || !show(fitNotice(noticeParts(told.map(([, of]) => of)))))
+                return false;
+            for (const [subject, notice] of told) {
+                shownOf(notice).add(key(subject));
+                waiting.delete(subject);
+            }
             return true;
         },
     };

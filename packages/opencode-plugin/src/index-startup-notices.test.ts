@@ -298,7 +298,7 @@ describe("automatic startup notices", () => {
 
         const unseen = await start();
         await chatMessage(unseen, SESSION_ID);
-        expect(logLines(logWarnSpy, "history_summarizer.disable is true")).toHaveLength(1);
+        expect(logLines(logWarnSpy, "take `history_summarizer.disable` out of")).toHaveLength(1);
         await disposeInstance(unseen, directory);
 
         registerNotificationSink({
@@ -572,7 +572,7 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /^Eidnara's daemon makes .* for OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                        /^For its model calls, Eidnara's daemon runs OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\./,
                     ),
                 },
             ]);
@@ -590,7 +590,7 @@ describe("automatic startup notices", () => {
             const missing = {
                 title: "⚠️ Eidnara's daemon does less for this session",
                 message: expect.stringMatching(
-                    /^Eidnara's daemon makes its model calls for OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
+                    /^For its model calls, Eidnara's daemon runs OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
                 ),
             };
             expect(toasts(second.notifications)).toMatchObject([missing]);
@@ -599,7 +599,7 @@ describe("automatic startup notices", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(3));
             await receivedEverySentFrame(second);
             const unwritten = {
-                message: expect.stringContaining("this session could not write one"),
+                message: expect.stringContaining("This session could not write one"),
             };
             expect(toasts(second.notifications)).toMatchObject([missing, unwritten]);
         } finally {

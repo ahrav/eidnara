@@ -2576,3 +2576,22 @@ exception and no precedent.
   `a_row_of_opencodes_differs_by_the_reminder_alone` and
   `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
   `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
+
+### D124. A notice that comes by itself has 75 words at most, and one cause gives one notice
+
+- State: in force with the pull request that adds this entry.
+- Choice: where nothing is wrong, no notice comes by itself. Where something is, each cause has one notice, and none
+  has more than 75 words. A text that is longer loses its less important sentences, by a rank that each has, and says
+  that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
+  against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
+  the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
+- Two causes stand in one notice where both fit with their steps. Where they do not, the second one waits and has a
+  notice of its own behind the first.
+- Reason: OpenCode shows a notice for twenty seconds, which is some 75 words at four words a second. Of 177 texts that
+  the two plugins made in a count of their cases, 62 were longer, the longest with 138 words.
+- What it leaves alone: a dialog, which stays until it is answered; the answer to a command; and OpenCode's list of
+  settings that Eidnara passes over, which names up to five.
+- Known limits: a path or a model's name counts as one word, whatever its length. A daemon's reason for a failure is
+  not cut.
+- Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
+  harnesses, and `packages/pi-plugin/src/index-home-directory-notice.test.ts`.
