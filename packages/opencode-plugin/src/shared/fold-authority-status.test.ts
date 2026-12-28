@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadPluginConfigDetailed } from "../config";
@@ -258,8 +266,9 @@ describe("foldAuthorityStatus", () => {
     });
 
     // The daemon names the file by the home as it is spelled. Rejects a comparison that folds `link/..` to the link's directory.
+    // The directory is made under the resolved temporary directory, so a link on the way to it adds no second spelling.
     it("takes a home with `..` behind a link for the directory it leads to", () => {
-        const dir = mkdtempSync(join(tmpdir(), "eidnara-fold-root-"));
+        const dir = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-fold-root-"));
         try {
             mkdirSync(join(dir, "real", "deep"), { recursive: true });
             symlinkSync(join("real", "deep"), join(dir, "link"));
