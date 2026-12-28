@@ -904,6 +904,38 @@ is outside the shape below, and a consumer reads such an object as absent.
 
 The `context` component MAY also carry `metrics.session_state_unsupported_sessions`, an unsigned integer beside `storage_state`: the number of distinct sessions of which the daemon has refused a pass with `session_state_unsupported` (Section 7.10.4) since it started. The daemon tells at most 1,024 such sessions apart, so 1,024 means 1,024 or more. The count is held in memory alone and names no session. A value that is not an integer from 0 to 1,024 is dropped, and an absent member means unknown, never zero.
 
+The `context` component MAY also carry a sanitized `metrics.memory_capture`
+object: the memory capture queue (Section 7.9) over every project of the
+daemon's store, split by none, as the daemon last sampled it. Every field is a
+count or milliseconds; no field carries a text, an error code, a digest, or the
+name of a project, a session or a message. The block is sanitized field by field
+under the `kernel` integer rules: a non-object drops the block whole, unknown
+fields are dropped, and fields are additive. An absent block says that no sample
+of the queue stands, as where the store is not open, no read has ended yet, the
+last read failed or took longer than one second, or the last sample is older
+than five minutes. The first five fields name one state each, and their sum is
+the count of pending sources: a source is counted under the first of `leased`,
+`prepared`, `paused`, `retrying` and `waiting` that holds of it. `given_up`
+counts abandoned sources that the store still holds, so it stands across a start
+of the daemon and falls when an enqueue deletes one, more than 30 days after its
+abandonment, or when one is deleted with its session. `stored`, `ended` and
+`refused` start at zero when the daemon opens its store.
+
+| field | type | rule |
+| --- | --- | --- |
+| `waiting` | unsigned integer | pending sources with no recorded extraction dispatch |
+| `leased` | unsigned integer | pending sources under a capture lease that held issued work and had not expired when sampled |
+| `retrying` | unsigned integer | pending sources with a recorded dispatch; retry backoff is capped at 128 seconds |
+| `paused` | unsigned integer | pending sources whose pause for recorded failures or unanswered extractions still held when sampled |
+| `prepared` | unsigned integer | pending sources holding a frozen plan |
+| `oldest_pending_age_ms` | unsigned integer | milliseconds from the earliest first enqueue among pending sources to `sampled_at_ms`, floored at 0; 0 with none pending |
+| `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
+| `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
+| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by a refused or conflicting frozen plan at or beyond the dispatch limit, or by expiry without a frozen plan more than seven days after first enqueue |
+| `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
+| `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
+| `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
+
 The `model_execution` component MAY carry a sanitized `metrics.network` object
 that says by name which nonempty network settings of the user the host's children get
 (Section 13.7): `taken`, an array of names, and `left_out`, an object from a
@@ -2334,28 +2366,33 @@ that time, a yes takes nothing: `memory.capture` answers `store_failed` with an 
 no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
 capture is off, a message that bears a later time than the last look can be taken. A tier file that is there and gives
 no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
-follow, or is or lies below a link without a target), or whose path or link's target cannot be looked up, turns
-`memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a warning, unless this
-daemon holds the object that an earlier load admitted from that same file; an object admitted from the tier's other
-filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything
-stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings and an
-object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three still
-holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under each of
-these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
+follow, is or lies below a link without a target, or holds at any depth an object with the key
+`$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns
+`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` off for every route that binds before it reads, with a
+warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
+the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
+where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
+settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
+three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
 `memory.enabled` itself, and undoes no `false`. A top-level `memory` in other letters that holds anything but an object,
 `true` among them, counts as `memory.enabled` set to `false` too; of an object there the daemon reads the switch alone,
-also beside a block `memory`. A top-level key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`,
-and else sets nothing, and in a project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's
-value reaches no other project, but for a route below a checkout's root, as given behind this. The daemon warns of each
-such key that the schema does not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`.
-It warns of every other key at the top level or inside `memory` that the schema does not hold, and changes nothing for
-it, but can turn capture off for one in the user's own file. Each plugin refuses to start over a switch in another
-spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a
-project's with a warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone. Where a
-route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest such
-directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
+also beside a block `memory`. Inside `memory`, an `auto_promote` or an `auto_capture` that is no boolean counts as
+`false` in either tier, with a warning, and where `memory` is no object each of the three does. A top-level key
+`memory.auto_promote`, in exactly these letters, turns `memory.auto_promote` off where it is `false` or no boolean, and
+in a project's file a top-level key `memory.auto_capture`, in exactly these letters, turns `memory.auto_capture` off
+where it is `false` or no boolean, each also beside a nested literal `true`. A `true` sets nothing under either key, and
+undoes no `false`. A project's value reaches no other project, but for a route below a checkout's root, as given behind
+this. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
+hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
+over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
+warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
+`memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
+opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,

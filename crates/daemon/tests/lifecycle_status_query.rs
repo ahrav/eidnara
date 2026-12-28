@@ -816,7 +816,7 @@ async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
     let data = tempfile::tempdir().expect("data");
     let descriptor = daemon::dev_descriptor_at(data.path().to_str().expect("a UTF-8 path"));
     let handler = daemon::Handler::new();
-    handler.disable_kernel_sampler_for_test();
+    handler.disable_background_samplers_for_test();
     let init = host_runtime::HostInit {
         storage: Some(serde_json::json!(descriptor)),
         ..Default::default()

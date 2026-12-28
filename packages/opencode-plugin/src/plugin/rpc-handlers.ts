@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
+import type { MemoryOffSource } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -65,8 +66,10 @@ import {
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
     captureStatusText,
+    isMemoryOffUnread,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryOffNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
@@ -131,6 +134,8 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
+    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
     ownership: CompactionOwnership;
@@ -869,7 +874,7 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig;
+        config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
         /** The loader's word on the files that `config` came from. */
         admission: ConfigAdmission;
         client: PluginContext["client"] | null;
@@ -921,6 +926,7 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         memoryNotice: memoryExtractionNotice(config, args.admission),
+        memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
@@ -1059,6 +1065,7 @@ export function registerRpcHandlers(
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
         const memory = [
+            owner?.memoryOffUnread,
             owner?.liveSessionState.standingNotices.get(sessionId),
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
         ].filter((text) => text !== undefined);

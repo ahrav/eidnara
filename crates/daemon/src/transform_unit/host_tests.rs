@@ -151,7 +151,7 @@ impl DaemonHost {
         kernel: bool,
         harness: &str,
     ) -> Self {
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         if kernel {
             handler
                 .kernel

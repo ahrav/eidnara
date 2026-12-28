@@ -132,7 +132,8 @@ const TOKEN_EOF = 17;
 
 /**
  * Removes JSONC comments with the package scanner, preserving comment markers inside strings.
- * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`.
+ * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`. One that nothing closes is no JSONC, as for
+ * the daemon, and what stands behind it can be a setting.
  */
 export function stripJsoncComments(content: string): string {
     const scanner = createScanner(content, false);
@@ -142,6 +143,8 @@ export function stripJsoncComments(content: string): string {
         if (kind === TOKEN_EOF) return result;
         if (kind === TOKEN_LINE_COMMENT) continue;
         if (kind === TOKEN_BLOCK_COMMENT) {
+            // The `ScanError` of a comment that nothing closes.
+            if (scanner.getTokenError() === 1) throw new SyntaxError("Invalid JSONC");
             result += " ";
             continue;
         }
@@ -225,12 +228,14 @@ function nodeToJsonValue(node: Node): unknown {
 
 /**
  * The path of each key that an object of `node` holds more than once, one path for each. The last of them is the value
- * that {@link parseConfigJsonc} gives and that the daemon reads, whole, and the others are lost.
+ * that {@link parseConfigJsonc} gives and that the daemon reads, whole, and the others are lost. Below the eighth level,
+ * where no setting stands, none is looked for: each step down copies the path, and a file can nest to any depth.
  */
 export function repeatedKeyPaths(
     node: Node,
     path: readonly (string | number)[] = [],
 ): (string | number)[][] {
+    if (path.length >= 8) return [];
     if (node.type === "array")
         return (node.children ?? []).flatMap((child, index) =>
             repeatedKeyPaths(child, [...path, index]),

@@ -1376,6 +1376,20 @@ async fn the_attempt_is_charged_under_the_holds_job_while_another_job_is_live() 
 }
 
 #[test]
+fn a_nul_of_the_evidence_is_a_space_in_what_is_checked_digested_and_sent() {
+    let fixture = Fixture::open();
+    let (broker, _) = fixture.broker();
+    let prepared = |text: &str| {
+        let evidence = broker.render_host_text(text).unwrap();
+        fixture.prepared(&broker, vec![evidence])
+    };
+    let (held, spaced) = (prepared("a\0b\u{1b}[31m"), prepared("a b\u{1b}[31m"));
+    assert_eq!(held.body_digest(), spaced.body_digest());
+    assert_eq!(held.tags(), spaced.tags());
+    assert_ne!(held.body_digest(), prepared("a b [31m").body_digest());
+}
+
+#[test]
 fn the_assembled_prompt_is_render_checked_across_buffer_boundaries() {
     let fixture = Fixture::open();
     let (broker, _) = fixture.broker();

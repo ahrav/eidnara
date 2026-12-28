@@ -22,6 +22,7 @@ use super::memory_off::{
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
+use crate::support::log_time::text_of;
 
 /// The document every whole version of the tier's file holds.
 const OFF: &str = r#"{"memory":{"enabled":false}}"#;
@@ -401,4 +402,39 @@ async fn a_plugins_route_over_the_users_linked_file_goes_by_the_file_it_names() 
     assert!(tool.contains(TOOL_OFF), "{tool}");
     let page = daemon.read(&project, None).await;
     assert_eq!(page["rows"], json!([]), "{page}");
+}
+
+/// Two projects hold a memory each, and one of their files writes the switch as a text. A binding made to that project
+/// beside an open one to the other is served nothing, the open one is served as before, and the daemon's log names the
+/// key and the file. The bindings ahead of the file are the control that both memories are there to find. A route that
+/// takes its switch from a load made for another root serves the memory here, and so does a loader that takes the text
+/// for the default.
+#[tokio::test]
+async fn a_second_route_reads_a_projects_switch_as_a_first_does() {
+    const OTHER: &str = "kept-in-the-second-project";
+    let daemon = Daemon::start().await;
+    let [plain, wrong] = ["plain", "wrong"].map(|name| checkout(&daemon, name));
+    daemon.plugin_put(&plain, KEPT).await;
+    daemon.plugin_put(&wrong, OTHER).await;
+    let of_plain = mapped("b-1", "ws-plain", &plain);
+    let of_wrong = mapped("b-2", "ws-wrong", &wrong);
+    assert_served(&served(&daemon, &of_wrong, OTHER).await, OTHER);
+
+    let file = project_tier(&daemon, &wrong);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"memory":{"enabled":"false"}}"#).unwrap();
+    let mut first = daemon.gateway().with_clock(start);
+    let handle = handle_of(&first.bind(&of_plain).await);
+    assert_served(&answers(&first, &handle, KEPT).await, KEPT);
+    assert_none(&served(&daemon, &of_wrong, OTHER).await);
+    assert_served(&answers(&first, &handle, KEPT).await, KEPT);
+    end(&daemon, first).await;
+
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    let told = "daemon: config warning: /memory/enabled in the project tier is not a literal boolean; memory is off (config file .eidnara/eidnara.jsonc of the bound project)";
+    assert!(log.lines().any(|line| text_of(line) == Some(told)), "{log}");
 }

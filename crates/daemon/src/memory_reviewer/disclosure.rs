@@ -245,7 +245,10 @@ pub fn prepare_body(
     }
     let system_text =
         String::from_utf8(system_text).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
-    let content = String::from_utf8(content).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
+    // The host refuses a prompt that holds a NUL, which a tool's output can. It is a space from here on, ahead of the check, the digest and the size; one byte takes the place of one, so each tag's range holds.
+    let content = String::from_utf8(content)
+        .map_err(|_| DisclosureRefusal::PromptNotUtf8)?
+        .replace('\0', " ");
     // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider.
     check_render(format!("{system_text}{content}").as_bytes(), None)
         .map_err(|_| DisclosureRefusal::RenderCheck)?;
