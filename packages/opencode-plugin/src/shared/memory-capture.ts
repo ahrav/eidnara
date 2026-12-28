@@ -1132,7 +1132,7 @@ export function givenUpNotice(
             : "";
     const inAnother =
         elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days for a session of ${elsewhere === 1 ? "its" : "their"} own project and harness. ${isRead}`
+            ? `${elsewhere} of ${count} waited thirty days for a session of ${elsewhere === 1 ? "its own project and harness that asked for it" : "their own project and harness that asked for them"}. ${isRead}`
             : "";
     const reader =
         cause === SUMMARIZER_DISABLED
