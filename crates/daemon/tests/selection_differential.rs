@@ -2404,7 +2404,6 @@ fn generators_reach_every_decision_class() {
     let mut drops = 0usize;
     let mut skeletons = 0usize;
     let mut edit_markers = 0usize;
-    let mut releases = 0usize;
     let mut supersession_runs = 0usize;
     let mut withheld = 0usize;
 
@@ -2438,7 +2437,6 @@ fn generators_reach_every_decision_class() {
                     "drop" => drops += 1,
                     "skeleton" => skeletons += 1,
                     "edit_marker" => edit_markers += 1,
-                    "release" => releases += 1,
                     other => panic!("unexpected decision kind {other}"),
                 }
             }
@@ -2460,7 +2458,6 @@ fn generators_reach_every_decision_class() {
     assert!(drops > 0, "no drop decisions were generated");
     assert!(skeletons > 0, "no skeleton decisions were generated");
     assert!(edit_markers > 0, "no edit_marker decisions were generated");
-    assert!(releases > 0, "no release decisions were generated");
     assert!(supersession_runs > 0, "the supersession selector never ran");
     assert!(withheld > 0, "no supersession arc was ever withheld");
 }
