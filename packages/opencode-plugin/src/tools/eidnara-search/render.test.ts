@@ -128,6 +128,22 @@ describe("packed search text rendering", () => {
         ]);
     });
 
+    it("cuts each part of a rejected approach and its rationale as a field of its own", () => {
+        const part = (letter: string) => letter.repeat(2000);
+        const cut = (letter: string) => letter.repeat(1024);
+        const rejected = {
+            ...antiMemoryResult(part("r")),
+            rejectedStrategy: part("s"),
+            rejectionReason: part("w"),
+            saferAlternative: part("a"),
+            trigger: part("t"),
+        };
+        expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
+            `⚠ Previously rejected: ${cut("s")}. Reason: ${cut("w")}. Safer alternative: ${cut("a")}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t")}. (see ${rejected.objectId})`,
+            `Rationale: ${cut("r")}`,
+        ]);
+    });
+
     it("bounds the echoed query", () => {
         const text = formatSearchResults("q".repeat(5000), []);
         expect(Buffer.byteLength(text, "utf8")).toBeLessThan(MAX_RENDER_FIELD_BYTES + 200);

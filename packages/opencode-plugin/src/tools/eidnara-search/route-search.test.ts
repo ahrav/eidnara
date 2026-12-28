@@ -1135,6 +1135,22 @@ describe("eidnara_search through the fused route", () => {
         }
     });
 
+    it("shows a finding with an empty rationale as its text with no evidence line, on the route and on the fallback", async () => {
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "FINDING",
+                summary: "The nightly import stops.",
+            });
+            kernel.routeReply = () =>
+                fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
+            const { text } = await run({ query: "nightly import" });
+            const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
+            expect(block?.split("\n").slice(1)).toEqual(["The nightly import stops."]);
+        }
+    });
+
     it("names what changed a statement a session review replaced or made moot, after its whole text, on the route and on the fallback", async () => {
         // A statement longer than the field cap keeps its change line.
         const replaced = `User stated: Cut release branches on Thursdays. ${"Keep notes. ".repeat(120)}`;
