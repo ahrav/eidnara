@@ -829,6 +829,94 @@ async fn a_no_at_the_stores_open_is_in_the_mark() {
     assert!(opened_at <= off, "{opened_at} {off}");
 }
 
+/// A yes behind a no settles a time, and nobody has told it. The file is changed again: each answer has the settled time
+/// still, and a harness that says that it told that time ends it.
+#[tokio::test]
+async fn a_later_change_of_the_file_moves_no_settled_time() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let ask = async |fields: Value| answer(&handler, "memory.capture", fields).await;
+    let nothing_new = json!({"messages": [said("m1", Some(1))]});
+    handler.capture_yeses.store(0, SeqCst);
+    assert_eq!(ask(nothing_new.clone()).await["state"], "disabled");
+    tokio::time::sleep(Duration::from_millis(5)).await;
+
+    let changed = now_ms();
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    handler.capture_changed_ms.store(changed, SeqCst);
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let settled = changed + 20;
+    assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], settled);
+
+    let again = settled + 2_000;
+    handler.capture_changed_ms.store(again, SeqCst);
+    assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], settled);
+    ask(json!({"told_ms": settled})).await;
+    assert_eq!(ask(nothing_new).await.get("came_on_ms"), None);
+}
+
+/// Behind a no, a yes whose file has a stamp ahead of the clock settles a time no later than its look. What is said up to
+/// the change of the file is passed over all the same.
+#[tokio::test]
+async fn a_stamp_ahead_of_the_clock_settles_no_time_behind_the_look() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    handler.capture_yeses.store(0, SeqCst);
+    assert_eq!(offer(&handler, &[said("m1", None)]).await.0, "disabled");
+    let floor = now_ms() + 60_020;
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    handler.capture_changed_ms.store(floor - 20, SeqCst);
+    let messages = json!({"messages": [said("at-the-floor", Some(floor))]});
+    let reply = answer(&handler, "memory.capture", messages).await;
+    assert_eq!(reply["jobs"], json!([]), "{reply}");
+    assert!(reply["came_on_ms"].as_i64().unwrap() <= now_ms(), "{reply}");
+    let behind = said("behind", Some(floor + 1));
+    assert_eq!(offer(&handler, &[behind]).await, ("accepted".to_owned(), 1));
+}
+
+/// No look met a no, and the file was changed. One request holds a message from ahead of the change and one that gives no
+/// time, and the second alone is taken.
+#[tokio::test]
+async fn a_change_of_the_file_passes_over_no_message_without_a_time() {
+    let (handler, store, _dir, project) = capturing().await;
+    let changed = now_ms();
+    handler.capture_changed_ms.store(changed, SeqCst);
+    let messages = [said("ahead", Some(changed - 1)), said("undated", None)];
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
+    let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
+    let queued: Vec<_> = (queued.unwrap().into_iter())
+        .map(|job| job.message_id)
+        .collect();
+    assert_eq!(queued, ["undated"]);
+}
+
+/// No look met a no. The user puts a link in the place of the directory of their file, and the file that it leads to is
+/// older than a message that was said ahead of the link.
+#[tokio::test]
+async fn a_link_on_the_way_to_the_file_passes_over_what_was_said_ahead_of_it() {
+    use std::os::unix::fs::{MetadataExt as _, symlink};
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let elsewhere = home.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("eidnara.jsonc"), "{}").unwrap();
+    let stamped = |path: &Path| {
+        let stamp = std::fs::symlink_metadata(path).unwrap();
+        stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000
+    };
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let link = home.path().join("eidnara");
+    symlink(&elsewhere, &link).unwrap();
+    let linked = stamped(&link);
+    let ahead = linked - 1;
+    assert!(stamped(&elsewhere.join("eidnara.jsonc")) + 20 < ahead);
+    asks_the_file_under(&mut handler, home.path());
+    let messages = [
+        said("ahead", Some(ahead)),
+        said("behind", Some(linked + 1_100)),
+    ];
+    assert_eq!(offer(&handler, &messages[..1]).await.1, 0);
+    assert_eq!(offer(&handler, &messages).await.1, 1);
+}
+
 /// What the queue holds was taken in under a yes, so a later change of the file takes nothing out of it, and it is handed
 /// out once.
 #[tokio::test]

@@ -1691,6 +1691,29 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
     }
 }
 
+/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A file that a message ahead of that
+/// named has no record. One that a message behind it named has one, and so has one whose message gives no time.
+#[tokio::test]
+async fn a_file_that_was_named_ahead_of_the_users_files_change_is_not_recorded() {
+    let dated = json!({ "type": "message", "parentId": null });
+    for (made_at, members, records) in [(1_979, &dated, 0), (2_001, &dated, 1), (1, &json!({}), 1)]
+    {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let changed = &handler.capture_changed_ms;
+        changed.store(1_980, std::sync::atomic::Ordering::SeqCst);
+        let mut turn = pi_turn(true);
+        turn[0]["message"]["timestamp"] = json!(made_at);
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend(members.as_object().unwrap().clone());
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, records, "made at {made_at}, {members}");
+    }
+}
+
 /// Over the routes: a Pi session's passes show the user naming a file and the agent reading
 /// it, the pass that shows the read records the file with the pass's time once its transform
 /// has succeeded, and another session's served block lists the file. A pass the daemon

@@ -9460,6 +9460,27 @@ async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
     assert!(handler.failure_checkpoint(&binding, &window()).is_none());
 }
 
+/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A command that was called ahead of
+/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one, and so
+/// does one whose call gives no time.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() {
+    for (called_at, records) in [(Some(1_979), 0), (Some(2_001), 1), (None, 1)] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        handler.capture_changed_ms.store(1_980, Ordering::SeqCst);
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", 2_001)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        match called_at {
+            Some(at) => call["timestamp"] = json!(at),
+            None => assert!(call.remove("timestamp").is_some()),
+        }
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "{called_at:?}");
+    }
+}
+
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
 /// task. Marked results of 64 KiB each fill that after 127 of them, so the
 /// pass hands off those and leaves the later ones, a small one included,
