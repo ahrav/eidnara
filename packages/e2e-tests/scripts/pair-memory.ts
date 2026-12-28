@@ -388,9 +388,9 @@ async function play(run: Run, { stack, a, b }: World): Promise<void> {
     run.act = "CLOSE";
     await typeTurns(run, a, b);
     // A plugin logs a pass behind the provider's answer to its request.
-    const passes = () => passesOf(a).length + passesOf(b).length;
-    const logged = () => passes() >= run.requests.length || undefined;
-    await waitFor("a pass line for each request", logged, 15_000, () => `${passes()} lines`);
+    const logged = () => [a, b].every((s) => passesOf(s).length >= 2 * s.turns) || undefined;
+    const counts = () => `A has ${passesOf(a).length} lines, B has ${passesOf(b).length}`;
+    await waitFor("a pass line for each request", logged, 15_000, counts);
 }
 
 /** The `rust pass:` lines of the session's plugin, one for each of its requests. */
@@ -439,14 +439,16 @@ function summarizeAct(run: Run, act: Act): ActSummary {
 async function measure(pair: Pair, out: string): Promise<void> {
     const run: Run = { act: "", requests: [], acts: [], stored: {} };
     const opened: Disposable[] = [];
-    // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too.
+    // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too. One that
+    // comes while the sessions open takes effect once they are open and `opened` holds them all.
     const stopped = new Promise<never>((_, reject) => {
         for (const signal of ["SIGINT", "SIGTERM"]) {
             process.once(signal, () => reject(new Error(`stopped by ${signal}`)));
         }
     });
+    stopped.catch(() => undefined);
     try {
-        const world = await Promise.race([openWorld(pair, run, opened), stopped]);
+        const world = await openWorld(pair, run, opened);
         const sessions = [world.a, world.b];
         const requestsOf = (s: Session) => run.requests.filter((r) => r.session === s.label);
         try {
@@ -497,7 +499,7 @@ async function main(): Promise<void> {
     rmSync(join(out, "summary.json"), { force: true });
     // The harness makes its directories under `os.tmpdir()`, and its reaper of stale daemons scans that
     // directory. One of the process's own keeps both away from every other run. A failed run leaves it,
-    // with what the daemon and the plugins logged.
+    // with the log of Pi's plugin.
     const own = mkdtempSync(join(process.env.TMPDIR, "pm-"));
     process.env.TMPDIR = own;
     await measure(pair, out);
