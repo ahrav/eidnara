@@ -13,6 +13,7 @@ pub mod bundle;
 pub mod embed_tokens;
 pub mod inference;
 pub mod jobs;
+mod memory;
 pub mod preflight;
 pub mod protocol;
 mod scheduler;
@@ -1846,6 +1847,12 @@ fn load_lane(
         }
         let _ = write_artifact_failure(&mut log, reason);
     }
+    // The payload is whole where memory alone is short, so its check stands and the line names the limit.
+    if let Err(InferenceError::Execution(reason)) = &loaded
+        && reason.starts_with(memory::MEMORY_SHORT)
+    {
+        let _ = write_artifact_failure(&mut std::io::stderr().lock(), reason);
+    }
     loaded
 }
 
@@ -1887,7 +1894,13 @@ fn verify_and_load(
         &config.limits,
         config.bundle_manifest_sha256.as_deref(),
     )
-    .map_err(|error| InferenceError::Artifact(error.0))?;
+    .map_err(|error| {
+        if error.0.starts_with(memory::MEMORY_SHORT) {
+            InferenceError::Execution(error.0)
+        } else {
+            InferenceError::Artifact(error.0)
+        }
+    })?;
     if deferred_model.is_some_and(|pin| {
         config.bundle_manifest_sha256.is_none()
             || bundle.manifest.model_file.sha256 != pin.sha256

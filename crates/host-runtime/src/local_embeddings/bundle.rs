@@ -238,6 +238,11 @@ pub fn load_bundle(
         weights.push(open_artifact(dir, &artifact.name)?);
     }
     validate_weights_budget(weights.iter().map(|weight| weight.len), MAX_MODEL_BYTES)?;
+    // The budget above bounds the sum, so it cannot overflow here.
+    let weights_bytes = weights.iter().map(|weight| weight.len).sum();
+    if let Some(refusal) = super::memory::refusal(weights_bytes, &super::memory::limits()) {
+        return Err(err(refusal));
+    }
 
     let mut weights = weights.into_iter();
     let onnx = read_verified_open(
