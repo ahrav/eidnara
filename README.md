@@ -191,7 +191,8 @@ sessions, and a long session keeps working inside its context window.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
-  using its own paths for sessions and sign-in.
+  using its own paths for sessions and sign-in. A daemon reads the user configuration selected by the environment
+  that started it. If you use different `XDG_CONFIG_HOME` directories, give each its own `XDG_DATA_HOME` and daemon.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
@@ -602,9 +603,10 @@ What a fresh install does:
   `ALL_PROXY` (or `all_proxy`), Pi's own Bedrock and Codex calls use it, but its other model calls do not. Set
   `HTTPS_PROXY` for those calls. A proxy that opens the traffic by a certificate of its own, as many companies run
   one, can read the text of calls that use it. Where one side has a proxy or certificate setting and the other has
-  none, the OpenCode TUI or Pi says once what can follow for the calls. It does not find two different
-  proxies. After a change, or where you leave the network that needs the proxy, close every harness, run
-  `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
+  none, the OpenCode TUI or Pi says once what can follow for the calls. The daemon keeps its starter's proxy, bypass
+  list, and extra certificates; a quiet join or matching names in `eidnara daemon doctor` does not tell you whether
+  they match this terminal's. After a change, or where you leave the network that needs the proxy, close every harness,
+  run `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
   without a certificate stops no start: the OpenCode TUI or Pi says so once, and the calls trust the usual roots alone.
   `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
   to the proxy as it does from your harness, in the clear where its address begins with `http://`.
