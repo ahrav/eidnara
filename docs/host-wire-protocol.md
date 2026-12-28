@@ -4230,7 +4230,7 @@ answers `available` with `retracted` for each candidate, its `known_as_of` and
 `invalid` with `admission_policy` once the `project_root` has passed, ahead of
 the body, and keep nothing.
 
-A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing.
+A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing. A row that either operation writes on a route that names a principal stores that name as its `author`, and with `principal_only: true` as its `applies_to` too; no member of the `spec` sets either, and a fold keeps the names of the live fact. On a route in whose principal the secret scanner of the running build finds a secret, each `insert_decision` and each `supersede_decision` is therefore refused, whatever its `principal_only`: where no other refusal and no stored receipt answers first, it answers `invalid` with `invalid_input`, and the commit writes nothing. Such a route opens and its reads are answered as on any other. The word does not tell this cause from another, and the same commit is refused again; a peer that is to write opens a route whose principal holds no secret, which is another principal (Section 7.2).
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -4320,7 +4320,12 @@ answer is that failure's state alone, with no `chains` member.
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
 normative for the five request members and the three answer members a matching
-page adds, and for what fails a matching page; it does not restate the route.
+page adds, for what fails a matching page, and for the payload members `author`
+and `applies_to` of every page; it does not otherwise restate the route.
+
+On every `kernel.read` page, a decision's `payload` carries `summary` and
+`rationale`, masked as below, and each stored `author` or `applies_to` unchanged
+and unmasked. A row with neither identifier keeps its encoding.
 
 The request members stand together:
 
@@ -4338,8 +4343,9 @@ body is refused with `invalid_params`, before any row is read, where it holds
 without `matching`; `room` without `top`; any of the five beside `object_ids` or
 `gated: true`; a member out of its bound or of another type; or a query with no
 term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members gets an
-answer of the shape, and by the page rules, that stood before them. The bytes of
+`before` do. A body without the five members gets an answer of the shape, and by
+the page rules, that stood before them, but for the payload members `author` and
+`applies_to`. The bytes of
 a decision's `summary` and `rationale` can differ from one build to another,
 since each page masks these two texts by the secret scanner of the running
 build; the length of an encoded page, and the row at which its byte budget ends
@@ -4504,7 +4510,11 @@ answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change of shape or of page rules unless it sends one: with `matching`, it reads
-truncated pages that can hold no row. The TypeScript client sends none of the
+truncated pages that can hold no row. The payload members `author` and
+`applies_to` are the exception: a decision served on its page carries each
+stored `author` or `applies_to` in its `payload`, whatever the body holds, and
+their bytes count toward the page's byte budget. A peer ignores a member of a
+`payload` that it does not know. The TypeScript client sends none of the
 members. The TypeScript
 fake kernel serves no matching page and refuses with `invalid_params` each of
 the members that a body holds and that is not `null`.
@@ -4552,7 +4562,7 @@ it, and refuses a query of more than 1,024 bytes; a consumer that wants segments
 
 ### 7.16 Erasing a record's text
 
-`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record on whose approval a revision was admitted, and retires the record and those statement records where they are live. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
+`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
 
 Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_decision` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; an `object_id` that names a statement record or a row of the domains `named-files` and `block-order`; a preview that holds an `erase_decision`. An `object_id` that names no decision of the bound project answers `invalid:not_found`.
 
@@ -4971,7 +4981,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, and what fails a matching page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
 
 ## 18. Provenance ledger
 

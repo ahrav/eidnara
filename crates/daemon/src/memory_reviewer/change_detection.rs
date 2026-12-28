@@ -2285,6 +2285,7 @@ mod tests {
                 summary: summary.to_string(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: seq,
             sensitivity: Sensitivity::Normal,
         }
