@@ -1,0 +1,41 @@
+
+  ┃                                                                                                                     Saltmarsh notes
+  ┃  Keep every old dune survey under the directory dunes-old. Measure each dune crest in metres. Name each dune
+  ┃  after its nearest well.                                                                                            Context
+  ┃                                                                                                                     3,010 tokens
+                                                                                                                        2% used
+     Understood. (scripted answer 3)                                                                                    $0.01 spent
+
+     ▣  Build · Claude Haiku 4.5 (US) · 4.1s
+                                                                                                                          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  Plant marram grass on each new dune.                                                                                2.0% / 65%                3K / 150K
+  ┃
+                                                                                                                         HistorySegments              9 (0%)
+     Understood. (scripted answer 4)                                                                                     Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms                                                                             conversation, not measured apart.
+                                                                                                                         Hygiene excludes reasoning.
+  ┃                                                                                                                      Hygiene           0.0% · 0 / 50 tok
+  ┃  Fence each dune path in spring.
+  ┃                                                                                                                      HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+     Understood. (scripted answer 5)
+                                                                                                                         Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms                                                                             Memories                          3
+                                                                                                                         Count of  …p/h210.VqGLvf/work4/dune
+  ┃
+  ┃  Log each dune storm within a day.                                                                                   Stats
+  ┃                                                                                                                      Total tokens                     3K
+
+     Understood. (scripted answer 6)
+                                                                                                                        LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 64ms                                                                            LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work4/dune:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work4/dune                                           3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+

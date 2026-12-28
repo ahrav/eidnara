@@ -16,7 +16,7 @@ Seat h210 (use, usability), bet "I have not touched this project for three month
 | Pi, new | `pi` | seq 324 | 90 | 18 | 0 |
 | OpenCode, the session of 27 September | `opencode -s ses_f1bb…` | seq 329 | 90 | 18 | 0 |
 
-A line reads `mem_10aab8194660c4021bdfab43a9c39a4a: User stated: Regenerate engine/tables/index.json after a table changes.` The block's one date is of a document, not of a rule: `README.md (changed 2026-12-05)` under `CHANGED_DOCS`. The old session's conversation does carry the gap (`<!-- +13w 1d -->` ahead of my new message, in Pi and in OpenCode), so the product knows the age of what was typed and says it there; the rules beside it have none. No screen said anything at either open: Pi's footer read `eidnara: 3K (2%) · on`.
+A line reads `mem_10aab8194660c4021bdfab43a9c39a4a: User stated: Regenerate engine/tables/index.json after a table changes.` The block's one date is of a document, not of a rule: `README.md (changed 2026-12-05)` under `CHANGED_DOCS`. That list held the README alone in all three requests: `docs/STYLE.md`, which five rules cite and a commit of 20 November deleted, is not on it. The old session's conversation does carry the gap (`<!-- +13w 1d -->` ahead of my new message, in Pi and in OpenCode), so the product knows the age of what was typed and says it there; the rules beside it have none. No screen said anything at either open: Pi's footer read `eidnara: 3K (2%) · on`.
 
 **An agent that follows such a rule.** My scripted model does what the request's own text tells it: for the typed line `Run the project check as my rules say.` it takes the command from the first rule of the request that gives one. In the new Pi session (seq 326 on):
 

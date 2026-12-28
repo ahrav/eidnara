@@ -143,3 +143,10 @@ Y09	Photograph each reef at low tide.
 Y10	Send the reef log on Fridays.
 Y11	Store each reef sample in the cold room.
 X09	Until Friday, skip the slow kelp count.
+Z01	Keep every old dune survey under the directory dunes-old.
+Z02	Measure each dune crest in metres.
+Z03	Name each dune after its nearest well.
+Z04	Plant marram grass on each new dune.
+Z05	Fence each dune path in spring.
+Z06	Log each dune storm within a day.
+Z07	Until Friday, leave the north dune closed.

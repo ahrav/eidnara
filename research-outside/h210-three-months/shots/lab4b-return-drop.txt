@@ -1,0 +1,38 @@
+
+                                                                                                                        New session - 2026-12-28T20:32:55.
+                                                                                                                        513Z
+
+                                                                                                                        Context
+                                                                                                                        0 tokens
+                                                                                                                        0% used
+                                                                                                                        $0.00 spent
+
+                                                                                                                          ▼ Eidnara                   v0.1.0
+
+                                                                                                                         HistorySummarizer              idle
+                                                                                                                         HistorySegments                   0
+                                                    Eidnara Memory: Dropped
+                                                                                                                         Memory
+                                                    8 messages of this project in OpenCode ("/data/tsw/tmp/              Memories                          3
+                                                    h210.VqGLvf/work4/dune") dropped. A long one counts as               Count of  …p/h210.VqGLvf/work4/dune
+                                                    several. Capture makes no memory of them, also when a
+                                                    session of theirs is opened again within 30 days. A                  Stats
+                                                    fork that you made of it can offer them again, and so                Total tokens                      0
+                                                    can the session itself where you delete it and bring
+                                                    it back.
+                                                                                                                        LSP
+                                                    A message that was already on its way to a model is                 LSPs are disabled
+                                                    not stopped. The drop changes no setting: what Eidnara
+                                                    takes in from now on, also a message that you typed a
+                                                    moment ago, goes the way it went before.
+
+                                                    OpenCode still has its sessions: one that you open
+                                                    again sends its history to the model that you then use.
+
+  ┃
+  ┃
+  ┃                                                                                                                     /data/tsw/tmp/h210.VqGLvf/work4/dune:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                                       main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work4/dune             ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

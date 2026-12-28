@@ -1,0 +1,8 @@
+<project-memory>
+<PROJECT_RULES>
+mem_06360fe1011a16f80c7a74995758759f: User stated: Keep every old dune survey under the directory dunes-old.
+mem_2fcd001aa8b4c8fba819e8a206701e01: User stated: Measure each dune crest in metres.
+mem_7109f4545225a7f3127044f099115365: User stated: Name each dune after its nearest well.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

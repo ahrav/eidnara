@@ -591,6 +591,34 @@
     {
       "id": "X09",
       "quote": "Until Friday, skip the slow kelp count."
+    },
+    {
+      "id": "Z01",
+      "quote": "Keep every old dune survey under the directory dunes-old."
+    },
+    {
+      "id": "Z02",
+      "quote": "Measure each dune crest in metres."
+    },
+    {
+      "id": "Z03",
+      "quote": "Name each dune after its nearest well."
+    },
+    {
+      "id": "Z04",
+      "quote": "Plant marram grass on each new dune."
+    },
+    {
+      "id": "Z05",
+      "quote": "Fence each dune path in spring."
+    },
+    {
+      "id": "Z06",
+      "quote": "Log each dune storm within a day."
+    },
+    {
+      "id": "Z07",
+      "quote": "Until Friday, leave the north dune closed."
     }
   ]
 }

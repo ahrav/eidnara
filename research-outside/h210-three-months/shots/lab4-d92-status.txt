@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                     Saltmarsh notes
+  ┃  Keep every old dune survey under the directory dunes-old. Measure each dune crest in metres. Name each dune
+  ┃  after its nearest well.                                                                                            Context
+  ┃                                                                                                                     3,010 tokens
+                                                                                                                        2% used
+     Understood. (scripted answer 3)                                                                                    $0.02 spent
+
+     ▣  Build · Claude Haiku 4.5 (US) · 4.1s
+                                                                                                                          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  Plant marram grass on each new dune.                                                                                2.0% / 65%                3K / 150K
+  ┃
+                                                                                                                         HistorySegments              9 (0%)
+     Understood. (scripted answer 4)                ⚡ Eidnara Status v0.1.0                                             Everything else*          3K (100%)
+                                                                                                                         * System prompt, tools, memory and
+     ▣  Build · Claude Haiku 4.5 (US) · 74ms        Capture is on: Eidnara takes in what you say in this   █             conversation, not measured apart.
+                                                    session for memory.                                    █             Hygiene excludes reasoning.
+  ┃                                                 8 messages wait to be read for memory, the oldest      █             Hygiene           0.0% · 0 / 50 tok
+  ┃  Fence each dune path in spring.                since Sep 27, 2026, 8:29 PM. A long one counts as      █
+  ┃                                                 several.                                               █             HistorySummarizer              idle
+                                                                                                           █             HistorySegments                   0
+     Understood. (scripted answer 5)                2.0% / 65%                            3K / 150K tokens █
+                                                    Context: 3k / 150k usable (2.0%) — window 200k − 50k   █             Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms        output reserve [shared_upfront]                        █             Memories                          3
+                                                                                                           █             Count of  …p/h210.VqGLvf/work4/dune
+  ┃                                                 HistorySegments (0)                           9 (0.3%) █
+  ┃  Log each dune storm within a day.              Everything else*                            3K (99.7%) █             Stats
+  ┃                                                 * System prompt, tools, memory and conversation, not   █             Total tokens                     3K
+                                                    measured apart. Hygiene excludes reasoning.            █
+     Understood. (scripted answer 6)                Hygiene                              0.0% · 0 / 50 tok █
+                                                    HistorySummarizer                                 idle ▀            LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 64ms                                                                            LSPs are disabled
+                                                    Tags                         Reductions
+  ┃                                                 Total                   9    Execute threshold     65%
+  ┃  Until Friday, leave the north dune closed.
+  ┃                                                 Pending Queue                Context Details
+                                                    Drops                   0    Protected tags         20
+     Understood. (scripted answer 7)                                             Subagent               no
+                                                    Cache TTL
+     ▣  Build · Claude Haiku 4.5 (US) · 65ms        Configured             5m    History Compression
+                                                    Last response     27s ago    Boundary           absent
+                                                    Remaining            273s    Coverage ordinal     none
+  ┃                                                 Auto-execute at TTL or       HistorySegments         0
+  ┃                                                              ≥65%            History block      ~9 tok
+  ┃                                                                              Budget ~15K tok (0% used)              /data/tsw/tmp/h210.VqGLvf/work4/dune:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock   Memory                                                              main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀
+   /data/tsw/tmp/h210.VqGLvf/work4/dune             ↑/↓ scroll · enter or esc close                           mmands    • OpenCode 1.19.6
+

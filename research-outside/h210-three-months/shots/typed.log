@@ -361,3 +361,28 @@
 20:23:44 [0] lab2:d2h h2 lab2-h-return-file seq=547
 20:23:58 [0] lab2:d2h h3 lab2-h-return-new typed: What holds for the kelp count this week?
 20:24:02 [0] lab2:d2h h3 lab2-h-return-new seq=550
+20:27:40 [0] lab2:d2g g2 lab2-g-agent-archive typed: Archive the memory: mem_92cdebbad848fac90220a86a6bfcfbdc
+20:27:45 [0] lab2:d2g g2 lab2-g-agent-archive seq=552
+20:27:45 [0] lab2:d2g g2 lab2-g-agent-archive-list typed: /eidnara-memory-mark list
+20:29:12 [-7948800] lab2:d4 z1 lab4-d92-Z1 typed: Keep every old dune survey under the directory dunes-old. Measure each dune crest in metres. Name each dune after its nearest well.
+20:29:19 [-7948800] lab2:d4 z1 lab4-d92-Z1 seq=556
+20:29:24 [-7948800] lab2:d4 z1 lab4-d92-Z04 typed: Plant marram grass on each new dune.
+20:29:25 [-7948800] lab2:d4 z1 lab4-d92-Z04 seq=558
+20:29:25 [-7948800] lab2:d4 z1 lab4-d92-Z05 typed: Fence each dune path in spring.
+20:29:27 [-7948800] lab2:d4 z1 lab4-d92-Z05 seq=560
+20:29:27 [-7948800] lab2:d4 z1 lab4-d92-Z06 typed: Log each dune storm within a day.
+20:29:28 [-7948800] lab2:d4 z1 lab4-d92-Z06 seq=564
+20:29:28 [-7948800] lab2:d4 z1 lab4-d92-Z07 typed: Until Friday, leave the north dune closed.
+20:29:30 [-7948800] lab2:d4 z1 lab4-d92-Z07 seq=568
+20:29:33 [-7948800] lab2:d4 z1 lab4-d92-status typed: /eidnara-status
+20:29:55 [-7948800] lab2:d4 z1 lab4-d92-status typed: /eidnara-status
+20:30:23 [-7948800] lab2:d4 LEAVE lab 4 (OpenCode): tmux kill-session, eidnara daemon stop
+20:30:39 [0] lab2:d4 lab 4 return (OpenCode, real clock): opencode (a new session)
+20:30:51 [0] lab2:d4 z2 lab4-return-status typed: /eidnara-status
+20:30:58 [0] lab2:d4 z2 lab4-return-list-dunes typed: /eidnara-memory-mark list dunes-old
+20:31:41 [0] lab2:d4 z2 lab4-return-list-dunes typed: /eidnara-memory-mark list dunes-old
+20:31:51 [0] lab2:d4 z2 lab4-return-first typed: What should I know before I move the dune surveys?
+20:31:59 [0] lab2:d4 z2 lab4-return-first seq=575
+20:32:30 [0] lab2:d4 z2 lab4-return-list-after typed: /eidnara-memory-mark list
+20:32:43 [0] lab2:d4b lab 4 copy b (OpenCode): opencode, then as the first act /eidnara-memory-mark drop-waiting --yes
+20:32:55 [0] lab2:d4b z3 lab4b-return-drop typed: /eidnara-memory-mark drop-waiting --yes

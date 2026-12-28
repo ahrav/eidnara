@@ -20,10 +20,10 @@ files alone.
   `openssl` under the seat's clock so that it holds from July 2026) by the repository's `BedrockPeer` with the seat's
   script; every other host gets 403. The script answers a turn with "Understood.", answers capture by quoting the
   sentences of `rig/rules.tsv` (`rig/script.json` is made from it; `captureFails` makes capture answer with a
-  sentence in place of JSON), and for seven typed forms calls a tool: `Search your memory for: …`
+  sentence in place of JSON), and for these typed forms calls a tool: `Search your memory for: …`
   (`eidnara_search`), `Open the file <path> …` (`read`), `Write the note: …` and `Show your notes.`
   (`eidnara_note`), `Keep this to-do list: a; b; c` (`todowrite`), `Record the rejected approach: trigger | strategy |
-  reason` and `Get the memory: <id>` (`eidnara_memory`), `Run the project check as my rules say.` (`bash`, with the
+  reason`, `Get the memory: <id>` and `Archive the memory: <id>` (`eidnara_memory`), `Run the project check as my rules say.` (`bash`, with the
   command of the first rule of the request that gives one).
 - `rig/env.sh`, `rig/drv.sh`: one user (`env -i` with a `HOME`, data home, configuration home and temp dir of its own,
   the repository's fixture key for Bedrock, the proxy variables, a tmux server on its own socket) and the driver that
@@ -51,7 +51,8 @@ approaches, notes, two to-do lists and 37 waiting typed lines were laid on six d
 146, 120, 100 and 92 days back). `kelp`: one commit, two rules, six waiting typed lines, laid 92 days back; its data
 root's `context` directory was copied eight times while stopped (copies a to h; `labX-*` are the timer runs on
 copies e and f, with a second made-up project `other`). `reef`: two commits, six rules, one rejected
-approach, one note, a to-do list and four waiting typed lines, laid 92 days back with the older release.
+approach, one note, a to-do list and four waiting typed lines, laid 92 days back with the older release. `dune`:
+two commits, three rules and four waiting typed lines laid in OpenCode 92 days back (`lab4-*`, two copies).
 
 ## Limits
 

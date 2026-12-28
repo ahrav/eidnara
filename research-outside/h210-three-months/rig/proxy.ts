@@ -243,6 +243,8 @@ peer.handle = (transport: string, received: { body: Buffer }) => {
                     },
                 },
             };
+        } else if ((hit = m(new RegExp(`${P}Archive the memory: (mem_[0-9a-f]+)`)))) {
+            call = { name: "eidnara_memory", input: { action: "archive", objectId: hit[1], reason: "the repository no longer holds what it names" } };
         } else if ((hit = m(new RegExp(`${P}Get the memory: (mem_[0-9a-f]+)`)))) {
             call = { name: "eidnara_memory", input: { action: "get", objectIds: [hit[1]] } };
         } else if (m(new RegExp(`${P}Run the project check as my rules say\\.`))) {

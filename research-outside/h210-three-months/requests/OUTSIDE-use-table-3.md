@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
 
-Seat h210 (use, usability); the build and the form are in `OUTSIDE-use-table-1`. Two small projects beside the large one, each laid on one day that the seat's clock read as 27 September 2026 and opened again on the real clock on 28 December.
+Seat h210 (use, usability); the build and the form are in `OUTSIDE-use-table-1`. Three small projects beside the large one, each laid on one day that the seat's clock read as 27 September 2026 and opened again on the real clock on 28 December.
 
 **A. Project `kelp`: 2 rules, 6 typed lines waiting (12 messages by the product's count), eight copies of one stopped data root** (the tip `61e637ee4` throughout):
 
@@ -20,6 +20,8 @@ Seat h210 (use, usability); the build and the form are in `OUTSIDE-use-table-1`.
 | was away while a timer ran Pi in another project of the same data home | two runs of `pi -p …` in `…/work2/other`, 61 minutes of the seat's clock apart; then, in `kelp`, `pi -c`, `/eidnara-status`, a typed line, the list, `drop-waiting`, `eidnara doctor` | 0 | the second run prints `[eidnara] Eidnara gave up on 12 messages or parts of long ones: … 12 of 12 waited thirty days in another project …`; in `kelp` behind a restart of the daemon: no word in six places, and `eidnara daemon status` counts `given up 12 that the store still holds`; with the daemon still up, the warning shows once at the open (`OUTSIDE-use-timer-gives-up-what-waited-elsewhere`) |
 | had dropped what waited before leaving (`pi -p … '/eidnara-memory-mark drop-waiting --yes'` on the day the clock read 27 September) | `pi --session 01a0e469 …`, the session whose 12 messages were dropped | 1, carrying one reply of a later turn | the 12 are not offered again at 92 days; the list holds the 2 rules it held (right: the drop holds past the README's "within 30 days") |
 | had typed a rule with a time limit that waited (`Until Friday, skip the slow kelp count.`, on Sunday 27 September) | `pi -c`; a line that names a file; a new session | read at the open | the new session's block: `User stated: Until Friday, skip the slow kelp count. [2026-12-28T20:23Z]` |
+| comes back in OpenCode (project `dune`: 3 rules, 4 typed lines waiting, 8 by the count; two copies) | `opencode`; `/eidnara-status`; `/eidnara-memory-mark list dunes-old`; then a first typed line | 0 until the typed line, then 7 | the status, before anything is sent: `8 messages wait to be read for memory, the oldest since Sep 27, 2026, 8:29 PM.`; the search: `1 of 3 memories …`; the first request: 3 rule lines, the one that names the renamed `dunes-old` among them, 0 dated; behind it the list holds 7, `Until Friday, leave the north dune closed.` on top |
+| drops first in OpenCode | `opencode`; `/eidnara-memory-mark drop-waiting --yes` as the first act | 0 | `8 messages of this project in OpenCode ("…/dune") dropped.` So OpenCode lets a person look and drop before anything is sent; Pi's terminal does not. |
 
 **B. Project `reef`, behind an update: laid with the release `eidnara-2026.12.27` (`9bf1e8da9`, built, packed and installed by the same Install steps), opened again after the README's steps "To update Eidnara, Pi or OpenCode" to the tip `61e637ee4`** (1,491 commits on). Laid: 6 rules (one corrected; two name `old-maps/` and `./lint.sh`), one rejected approach, one note, a to-do list of three, 4 typed lines waiting, source capture on. While away: one commit of a colleague moved `old-maps` and replaced `./lint.sh` by `make lint`.
 
