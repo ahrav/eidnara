@@ -68,6 +68,9 @@ pub struct HistorySummarizerChunk {
     /// tool_only_ranges may contain only tool-only transcript noise.
     #[serde(default)]
     pub tool_only_ranges: Vec<MessageRange>,
+    /// The messages in which nobody says a word: each holds a tool's call or its output, or nothing at all, and no text, no file and no part that the daemon does not know. The end of a history_segment moves over these alone. A range of `tool_only_ranges` can have others, for the chunk shows no text that has the form of a harness's own.
+    #[serde(default)]
+    pub tool_only_ordinals: Vec<u64>,
     /// completed_tool_arcs identifies invocation/result ranges whose terminal publication boundary must remain atomic.
     #[serde(default)]
     pub completed_tool_arcs: Vec<MessageRange>,
@@ -614,18 +617,13 @@ pub fn validate_history_summarizer_output(
         ));
     }
 
-    heal_history_segment_gaps(
-        &mut parsed.history_segments,
-        &chunk.tool_only_ranges,
-        &present_ordinals,
-    );
+    heal_history_segment_gaps(&mut parsed.history_segments, chunk, &present_ordinals);
     join_history_segments_that_end_on_a_host_summary(&mut parsed, &chunk.lines, &present_ordinals);
     heal_terminal_completed_tool_arc(
         &mut parsed.history_segments,
         &mut parsed.unprocessed_from,
-        &chunk.completed_tool_arcs,
+        chunk,
         &present_ordinals,
-        chunk.end_index,
     );
 
     let emitted = map_parsed_history_segments_to_chunk(
@@ -1024,36 +1022,44 @@ pub(crate) fn boundary_splits_completed_tool_arc(boundary: u64, arcs: &[MessageR
         .any(|arc| completed_tool_arc_crosses_boundary(arc.start, arc.end, boundary))
 }
 
+/// Moves the end of the last history_segment behind the rest of a tool call that it stops in, over messages in which nobody says a word. Where another one stands there, the end stays in the middle of the call, and the answer is refused for that: no history_segment tells of what was said.
 fn heal_terminal_completed_tool_arc(
     history_segments: &mut [ParsedHistorySegment],
     unprocessed_from: &mut Option<u64>,
-    arcs: &[MessageRange],
+    chunk: &HistorySummarizerChunk,
     present_ordinals: &[u64],
-    chunk_end: u64,
 ) {
+    let arcs = &chunk.completed_tool_arcs;
     let Some(last) = history_segments.last_mut() else {
         return;
     };
-    let original_end = last.end_message;
+    let mut end = last.end_message;
     for _ in 0..=arcs.len() {
-        let boundary = last.end_message.saturating_add(1);
+        let boundary = end.saturating_add(1);
         let next_end = arcs
             .iter()
             .filter(|arc| {
-                arc.end <= chunk_end
+                arc.end <= chunk.end_index
                     && completed_tool_arc_crosses_boundary(arc.start, arc.end, boundary)
             })
             .map(|arc| arc.end)
             .max()
-            .unwrap_or(last.end_message);
-        if next_end == last.end_message {
+            .unwrap_or(end);
+        if next_end == end {
             break;
         }
-        last.end_message = next_end;
+        end = next_end;
     }
-    if last.end_message != original_end
-        && let Some(unprocessed) = unprocessed_from.as_mut()
+    let mut taken_in = present_ordinals
+        .iter()
+        .filter(|ordinal| **ordinal > last.end_message && **ordinal <= end);
+    if end == last.end_message
+        || !taken_in.all(|ordinal| chunk.tool_only_ordinals.contains(ordinal))
     {
+        return;
+    }
+    last.end_message = end;
+    if let Some(unprocessed) = unprocessed_from.as_mut() {
         *unprocessed = next_present_after(present_ordinals, last.end_message)
             .unwrap_or_else(|| last.end_message.saturating_add(1));
     }
@@ -1061,7 +1067,7 @@ fn heal_terminal_completed_tool_arc(
 
 fn heal_history_segment_gaps(
     history_segments: &mut [ParsedHistorySegment],
-    tool_only_ranges: &[MessageRange],
+    chunk: &HistorySummarizerChunk,
     present_ordinals: &[u64],
 ) {
     for i in 1..history_segments.len() {
@@ -1079,9 +1085,9 @@ fn heal_history_segment_gaps(
             continue;
         }
         let fully_inside_tool_only = omitted_present.iter().all(|ordinal| {
-            tool_only_ranges
-                .iter()
-                .any(|range| range.start <= *ordinal && range.end >= *ordinal)
+            chunk.tool_only_ordinals.contains(ordinal)
+                && (chunk.tool_only_ranges.iter())
+                    .any(|range| range.start <= *ordinal && range.end >= *ordinal)
         });
         // Only tool-only gaps may be absorbed; narrative gaps reject before the publish path advances the durable boundary.
         if fully_inside_tool_only {
@@ -1636,6 +1642,7 @@ mod tests {
                 .collect(),
             present_ordinals: (start..=end).collect(),
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         }
     }
@@ -1881,6 +1888,7 @@ full narrative
             ],
             present_ordinals: vec![1, 1, 2],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let duplicate_error = validate_chunk_coverage(&duplicate).expect("duplicate rejected");
@@ -1909,6 +1917,7 @@ full narrative
             ],
             present_ordinals: vec![1, 2, 3],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let decreasing_error = validate_chunk_coverage(&decreasing).expect("decrease rejected");
@@ -2249,6 +2258,7 @@ full narrative
             start: 123,
             end: 124,
         }];
+        row_chunk.tool_only_ordinals = vec![124];
         let text = xml(&[(98, 123, "covered prefix")], 124, "");
 
         let validated = validate_history_summarizer_output(
@@ -2321,6 +2331,7 @@ full narrative
                 .collect(),
             present_ordinals: vec![1, 2, 100],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let text = xml(&[(1, 1, "first"), (2, 2, "provisional")], 100, "");

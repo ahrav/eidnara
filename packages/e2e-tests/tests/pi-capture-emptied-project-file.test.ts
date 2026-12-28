@@ -102,15 +102,18 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
                 });
                 const turn = await h.sendPrompt(TYPED, { timeoutMs: 120_000 });
                 expect(turn.assistantText).toBe("Noted.");
-                if (state.bytes === "") {
-                    // The extension reads memory as on here and offers. A drain settles ahead of the model's call and another
-                    // behind the checkpoint at the run's end, and each clears the status line. A checkpoint that failed
-                    // writes "unconfirmed" there.
+                if (state.bytes === null) {
+                    // The extension reads memory as on here and offers, and a drain writes the status line. This run is the
+                    // control that the line is seen.
                     const deadline = Date.now() + 30_000;
-                    while (statuses.length < 2 && Date.now() < deadline) await Bun.sleep(50);
-                    expect(statuses).toStrictEqual([undefined, undefined]);
+                    while (statuses.length < 1 && Date.now() < deadline) await Bun.sleep(50);
+                    expect(statuses.length).toBeGreaterThan(0);
                 }
                 // A queued source is in the store by the run's end; a second of grace covers its write.
+                await Bun.sleep(1_000);
+                // Beside the file left at 0 bytes the extension reads memory as off, as the daemon does, and offers
+                // nothing, so no drain writes the status line.
+                if (state.bytes === "") expect(statuses).toStrictEqual([]);
                 await Bun.sleep(1_000);
                 // The run's own answer is offered beside the typed message.
                 const queued = captureJobs(dataDir)

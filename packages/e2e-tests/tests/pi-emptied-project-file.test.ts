@@ -1,6 +1,7 @@
 // A Pi session beside the project's own configuration file, whose every whole version sets memory.enabled to false:
-// left at 0 bytes by a refused write, which the extension takes for no file and reads as memory on while the daemon
-// reads it as off, and held aside by a save while the first prompt runs, where the two read it the other way round.
+// left at 0 bytes by a refused write, which the extension and the daemon both read as memory off, and held aside by a
+// save while the first prompt runs, where the extension goes by the whole file that it loaded and the daemon reads
+// memory as on while the save lasts.
 // The setup follows pi-rust-delivery.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -194,21 +195,18 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                     const all = JSON.stringify(h.requests);
                     expect(occurrences(all, RULE.text)).toBe(state.served ? 1 : 0);
                     if (state.bytes !== "") return;
-                    // The extension's own switch reads on here, so the same session's calls reach the daemon, which
-                    // refuses the write and serves no row.
+                    // The extension reads memory as off beside the emptied file, as the daemon does, so its own tools
+                    // refuse in this session and neither call reaches the daemon. Nobody wrote a `false`, so they say that
+                    // the file cannot be read. A long path stands in the text by its end.
+                    const refusal =
+                        /^Error: Memory is disabled by configuration \(Eidnara cannot read the project's file \S+\/project\/\.eidnara\/eidnara\.jsonc; `eidnara doctor` says why\)\. The plugin read this when it was loaded\./;
                     const refused = await toolResult(h, "eidnara_memory", {
                         action: "create",
                         content: "Serve no Pi message at all.",
                         category: RULE.category,
                     });
-                    expect(refused).toContain(
-                        "this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session",
-                    );
-                    const found = await toolResult(h, "eidnara_search", query);
-                    expect(found).toBe(
-                        "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\n\n" +
-                            `No results found for "Pi message" in the memories of ${project}.`,
-                    );
+                    expect(refused).toMatch(refusal);
+                    expect(await toolResult(h, "eidnara_search", query)).toMatch(refusal);
                 } finally {
                     await h.dispose();
                 }

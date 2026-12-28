@@ -336,7 +336,10 @@ describe("capture that came on again behind the user's no", () => {
         try {
             const file = join(base, "eidnara", "eidnara.jsonc");
             const named = `your configuration file (most likely ${shownFilePath(file)})`;
-            expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            const notice = captureCameOnNotice(undefined);
+            expect(notice).toContain(`${named} is not there`);
+            // A review that the user turned on can read it, so the notice speaks of capture alone.
+            expect(notice).toContain("Capture passes over what you said while it was off. ");
             const waiting = Promise.withResolvers<() => string>();
             const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
                 waiting.resolve(notice);
@@ -379,10 +382,14 @@ describe("memory extraction notice", () => {
     });
 
     it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
-        for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
+        for (const [models, once] of [
+            [{}, "take the key out and name a summarizer model"],
+            [{ model: "provider/summarizer" }, "take the key out"],
+            [{ module_model: "a/b" }, "take the key out"],
+        ] as const) {
             const history_summarizer = { ...models, disable: true };
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
-                "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
             );
             // A footer names the key too, and not the setup that would write a model.
             expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
@@ -441,6 +448,24 @@ describe("the sign of memory that is off", () => {
         expect(memoryOffNotice({ memory: { enabled: false }, memoryOffSources })).toBe(
             `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`,
         );
+        // Rejects a text that puts the switch into a file that could not be read.
+        const unread = {
+            tier: "user" as const,
+            shownPath: "/u/eidnara.jsonc",
+            unread: true,
+        } as const;
+        const cause =
+            "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why";
+        for (const [sources, said] of [
+            [[unread], cause],
+            [
+                [unread, ...memoryOffSources],
+                `${cause}, and memory.enabled = false in the project's file ${file}`,
+            ],
+        ] as const)
+            expect(
+                memoryOffNotice({ memory: { enabled: false }, memoryOffSources: sources }),
+            ).toStartWith(`Memory is off (${said}), and nothing you say`);
         // With capture or promotion off memory is on, and a status has other words for those.
         for (const memory of [
             undefined,

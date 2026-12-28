@@ -8,7 +8,9 @@ import {
     blankTrailingCommas,
     isJsoncEmpty,
     parseConfigJsonc,
+    parseJsoncTree,
     readJsoncFile,
+    repeatedKeyPaths,
     sanitizeParsedJson,
 } from "./jsonc-parser";
 
@@ -232,6 +234,23 @@ describe("isJsoncEmpty", () => {
         ]) {
             expect(isJsoncEmpty(text), JSON.stringify(text)).toBe(false);
         }
+    });
+});
+
+describe("repeatedKeyPaths", () => {
+    // Rejects a walk that goes to any depth: each of these objects would cost a copy of a path of 4,000 steps.
+    it("tells of the repeated keys down to the eighth level, and looks no deeper", () => {
+        const at = (depth: number, inner: string) =>
+            `${'{"b":'.repeat(depth)}${inner}${"}".repeat(depth)}`;
+        const paths = (text: string) => repeatedKeyPaths(parseJsoncTree(text));
+        const twice = '{"a": 1, "a": 2}';
+        expect(paths(at(7, twice))).toEqual([[..."bbbbbbb", "a"]]);
+        expect(paths(at(8, twice))).toEqual([]);
+        const deep = `{"disabled_hooks": ${"[".repeat(4_000)}${Array(20_000).fill(twice).join(",")}${"]".repeat(4_000)}, ${twice.slice(1)}`;
+        const tree = parseJsoncTree(deep);
+        const began = performance.now();
+        expect(repeatedKeyPaths(tree)).toEqual([["a"]]);
+        expect(performance.now() - began).toBeLessThan(1_000);
     });
 });
 

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ConfigAdmission } from "../config/fold-authority";
+import type { MemoryOffSource } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -82,6 +83,7 @@ function register(
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
+    memoryOffSources?: readonly MemoryOffSource[],
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -103,10 +105,13 @@ function register(
     };
     registerRpcHandlers(server, {
         directory,
-        config: EidnaraConfigSchema.parse({
-            host: { connection_file: MISSING_CONNECTION_FILE },
-            ...configOverrides,
-        }),
+        config: {
+            ...EidnaraConfigSchema.parse({
+                host: { connection_file: MISSING_CONNECTION_FILE },
+                ...configOverrides,
+            }),
+            memoryOffSources,
+        },
         admission,
         client: naming(named),
         liveSessionState,
@@ -275,6 +280,46 @@ describe("registerRpcHandlers", () => {
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toBe(notice);
             expect(detail.awsCredentials).toBeDefined();
+        }
+    });
+
+    test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.standingNotices.set("ses-stands", "Its requests go out without memory.");
+        const { handlers } = register({}, DAEMON_STATUS, liveSessionState);
+        const noticeOf = async (sessionId: string) =>
+            ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                .memoryNotice;
+        expect(await noticeOf("ses-stands")).toBe(
+            `Its requests go out without memory. ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+        );
+        expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
+    });
+
+    // The daemon that cannot read the file either says that capture is off, and a user has to hear why.
+    test("status-detail says that memory is off since a settings file cannot be read, and not for a switch that somebody wrote", async () => {
+        const capture = "Automatic capture is off";
+        for (const [unread, said] of [
+            [true, "Memory is off (Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara"],
+            [undefined, capture],
+        ] as const) {
+            const source = { tier: "user" as const, shownPath: "/u/eidnara.jsonc", unread };
+            const { handlers } = register(
+                { memory: { enabled: false } },
+                { ...DAEMON_STATUS, capture: "off" },
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                [source],
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-memory-off",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toStartWith(said);
+            expect(detail.memoryNotice).toContain(capture);
         }
     });
 
