@@ -33,7 +33,7 @@ const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
-/// The descriptors and evidence objects that one commit of a step behind the erase writes at most.
+/// About as many descriptors and evidence objects as one commit of a project's retirement, or of the overwrite, writes.
 const COMMIT_OBJECTS: usize = 256;
 /// The decisions of a project whose claims one commit retires.
 const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
@@ -479,8 +479,8 @@ fn clear_claims(
     Ok((!stands, end, addressed))
 }
 
-/// Overwrites the address and the length in the rows of the retired `evidence`, each with the one descriptor that the
-/// materializer published of it.
+/// Overwrites the address and the length in the rows of the retired `evidence`, each with the descriptors that
+/// cite it.
 fn forget_addresses(
     store: &KernelStore,
     evidence: &[String],
