@@ -459,8 +459,8 @@ and tokens per caller, and memory.
   forwards probes, native compaction, and every Eidnara model call to Bedrock
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
-- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The three Pi arms launch the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
+- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `pi-keyed`,
+  `oc-off`, `oc-on`, `oc-keyed`. Each Pi arm launches the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
   the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
   daemon's Pi child runs. On `pi-on` and `oc-on` the
   closure gateway strips a temperature from the daemon's model calls, since
@@ -473,7 +473,13 @@ and tokens per caller, and memory.
   `provider_data_share`, set for the `bedrock-runtime` endpoint in the gateway's
   region (`AWS_REGION`, else `us-west-2`), unless the account has zero data
   retention approval for it. Without that, Bedrock refuses each forwarded call
-  with a `ValidationException`. Eidnara arms run the release `direct_host_fixture` with the pinned
+  with a `ValidationException`. `pi-keyed` and `oc-keyed` load nothing of Eidnara.
+  They give the harness two tools over a plain log of the turns the arm lived:
+  `lookup` returns the turn of an id, and `search` the turns that hold every word
+  of a query, newest first. A tool server beside the harness reads the log,
+  `arms/<arm>/keyed/turns.jsonl`, and the calls it answered stand in
+  `results/<arm>/keyed-calls.jsonl`. The log holds the turns alone: what `lookup`
+  and `search` themselves returned is not logged again. Eidnara arms run the release `direct_host_fixture` with the pinned
   harness closures: `target/release/examples/direct_host_fixture`, or the
   `--fixture-bin` path, built with `cargo build -p daemon --example
   direct_host_fixture --features direct-host-fixture --locked --release`, and

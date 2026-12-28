@@ -140,9 +140,18 @@ impl DaemonHost {
         kernel: bool,
         harness: &str,
     ) -> Self {
-        let (handler, store, dir, project) =
-            handler_with_store(Arc::new(ProducerState::default()), config);
-        handler.disable_kernel_sampler_for_test();
+        let built = handler_with_store(Arc::new(ProducerState::default()), config);
+        Self::start_over(built, hook, kernel, harness).await
+    }
+
+    /// A host over a store that a test wrote to, as a restart finds it.
+    async fn start_over(
+        (handler, store, dir, project): (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf),
+        hook: Box<dyn FnOnce() + Send>,
+        kernel: bool,
+        harness: &str,
+    ) -> Self {
+        handler.disable_background_samplers_for_test();
         if kernel {
             handler
                 .kernel
@@ -313,6 +322,35 @@ impl DaemonHost {
             .unwrap()
             .expect("host must shut down cleanly");
     }
+}
+
+/// A run that waited when the daemon stopped has no model call by the start alone, nor by the open of a route: the daemon asks
+/// for its connection at a pass of the session, whose binding says what the harness states. The wait here is a sample: it
+/// would miss a call that a timer brings later. With the host that verifies, `gateway-opencode.test.ts` of the end-to-end
+/// tests holds the same for a new run, which is refused until a session states where it calls the provider.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass() {
+    let producer = Arc::new(ProducerState::default());
+    let built = handler_with_store(Arc::clone(&producer), default_test_config());
+    let messages = seed_a_run_that_waits(&built.1, &producer);
+    let host = DaemonHost::start_over(built, Box::new(|| {}), false, "daemon-test").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+
+    let body = serde_json::to_vec(&request(messages)).unwrap();
+    watchdog(
+        host.client
+            .request(host.route, body, RequestOptions::default()),
+    )
+    .await
+    .unwrap();
+    watchdog(async {
+        while producer.connects.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+    })
+    .await;
+    host.stop().await;
 }
 
 #[derive(Clone, Copy)]

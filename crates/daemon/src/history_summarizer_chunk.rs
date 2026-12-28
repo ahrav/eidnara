@@ -903,7 +903,7 @@ pub fn firing_token_budget(
 }
 
 /// One segment covering the chunk, so coverage stays contiguous past messages no model would summarize. A segment that ends between a tool invocation and its result is refused, so it stops before an arc that the end of the chunk would split and leaves that unprocessed.
-fn placeholder_output(chunk: &HistorySummarizerChunk, failures: u32) -> String {
+fn placeholder_output(chunk: &HistorySummarizerChunk) -> String {
     let start = chunk.start_index;
     let mut end = chunk.end_index;
     while let Some(arc) = chunk
@@ -914,7 +914,7 @@ fn placeholder_output(chunk: &HistorySummarizerChunk, failures: u32) -> String {
         end = arc.start - 1;
     }
     let body = format!(
-        "Messages {start}-{end} were not summarized: {failures} summarizer attempts on them failed."
+        "Messages {start}-{end} were not summarized: every attempt to summarize them failed."
     );
     format!(
         "<output><history_segments>\n<history_segment start=\"{start}\" end=\"{end}\" title=\"Unsummarized messages {start}-{end}\" importance=\"1\"><p1>{body}</p1><p2>{body}</p2><p3>{body}</p3><p4 /></history_segment>\n</history_segments><meta><unprocessed_from>{}</unprocessed_from></meta></output>",
@@ -1280,8 +1280,7 @@ pub fn assemble_history_summarizer_firing(
             now_ms,
             failure_backoff_at_ms: config.failure_backoff_at_ms,
             boundary_dates,
-            placeholder_output: is_placeholder
-                .then(|| placeholder_output(&chunk.chunk, chunk_failures)),
+            placeholder_output: is_placeholder.then(|| placeholder_output(&chunk.chunk)),
             chunk_failures,
             chunk,
             project_memory: project_memory.map(CanonicalMemoryRead::composition),
@@ -3743,7 +3742,7 @@ mod tests {
             start: end - 1,
             end: end + 2,
         }];
-        let output = placeholder_output(&chunk, PLACEHOLDER_AFTER_FAILURES);
+        let output = placeholder_output(&chunk);
         let validated = crate::history_summarizer_validate::validate_history_summarizer_output(
             &output,
             &chunk,

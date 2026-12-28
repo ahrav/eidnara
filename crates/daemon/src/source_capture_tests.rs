@@ -362,7 +362,7 @@ async fn a_session_with_other_keys_publishes_no_source() {
         handler.bind_session(
             test_route(7),
             kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
-            Some(&differences),
+            Some(&keys_found(differences.clone())),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -5243,4 +5243,105 @@ async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
     go.send(()).unwrap();
     assert_eq!(submit.await.unwrap(), "processed");
     settle(&handler).await;
+}
+
+/// A message that a memory quotes, and one beside it, of made-up lower-case words.
+const QUOTED: (&str, &str) = ("pi-quoted", "use the made up port 4321 for staging.");
+const BESIDE: (&str, &str) = ("pi-beside", "the made up build runs on a blue host.");
+
+/// A handler whose store holds the captures of [`QUOTED`] and [`BESIDE`], both read. The test's clock is paused and set
+/// ahead, so that a slow setup spends no part of the capture job's budget.
+async fn two_captures() -> (
+    Arc<Handler>,
+    tempfile::TempDir,
+    Arc<KernelStore>,
+    [ArtifactHandle; 2],
+) {
+    let (handler, dir, _project) = settling_handler().await;
+    tokio::time::advance(Duration::from_secs(120)).await;
+    let rows = [
+        user_row(QUOTED.0, QUOTED.1, 0),
+        user_row(BESIDE.0, BESIDE.1, 1),
+    ];
+    pass(&handler, pi_request(&rows, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let evidence = message_evidence(&store);
+    let handles = [QUOTED, BESIDE].map(|(id, text)| {
+        let handle = ArtifactHandle {
+            digest: kernel::source_identity::payload_id(text.as_bytes()),
+            evidence_id: evidence[&(id.to_owned(), 0)].clone(),
+        };
+        assert_eq!(store.read_artifact(&handle).unwrap(), text.as_bytes());
+        handle
+    });
+    (handler, dir, store, handles)
+}
+
+/// A day past the deadline of a capture observed now.
+fn past_deadline() -> i64 {
+    now_ms() + crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS + 24 * 60 * 60 * 1_000
+}
+
+/// Expiry during citation, the citation first: the deadline passes, a sweep and the collector run, and the bytes that
+/// the memory cites are still read, while the uncited capture of the same window is gone. It rejects a sweep that takes
+/// cited evidence, and one that keeps the row and lets the collector take its object.
+///
+/// The claim consumer is registered behind the captures and so has passed them: the collector keeps the
+/// object of a captured source that a consumer has yet to pass, or that none is registered to pass.
+#[tokio::test(start_paused = true)]
+async fn a_capture_cited_ahead_of_its_expiry_is_still_read_behind_the_collector() {
+    let (handler, dir, store, [quoted, beside]) = two_captures().await;
+    crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+    let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
+    assert_eq!(state, "processed");
+    let cited = &captured_decisions(dir.path())[QUOTED.0].events[0].1;
+    assert_eq!(cited.as_ref(), Some(&quoted.evidence_id));
+
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (1, 1));
+    let collected = store.run_staging_maintenance(past_deadline()).unwrap();
+    assert_eq!(collected.artifact_gc.reclaimed_objects, 1);
+    assert_eq!(store.read_artifact(&quoted).unwrap(), QUOTED.1.as_bytes());
+    let gone = store.read_artifact(&beside).unwrap_err();
+    assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
+}
+
+/// Expiry during citation, the sweep first: the memory commits uncited with the miss reason `descriptor_not_found`,
+/// anchored and approved as a cited one is, and no live row cites the retired evidence. It rejects a publish that cites
+/// retired evidence, and one that fails or leaves half of its rows where the capture is gone.
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
+    let (handler, dir, store, [quoted, _]) = two_captures().await;
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (2, 0));
+    let gone = store.read_artifact(&quoted).unwrap_err();
+    assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
+    let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
+    assert_eq!(state, "processed");
+
+    let decisions = captured_decisions(dir.path());
+    assert_eq!(decisions.keys().collect::<Vec<_>>(), [QUOTED.0]);
+    let memory = &decisions[QUOTED.0];
+    assert_eq!(memory.rationale["citation"], "descriptor_not_found");
+    assert_eq!(memory.rationale.get("citation_evidence"), None);
+    assert!(anchor_oids(dir.path()).contains_key(memory.anchor_id.as_ref().unwrap()));
+    let kernel = kernel_db(dir.path());
+    let admission = "SELECT effective_maturity,elevated_support FROM admission_decisions
+                     WHERE subject_object_id=?1";
+    let admission: (String, i64) = kernel
+        .query_row(admission, [&memory.object_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(admission, ("approved".to_owned(), 1));
+    let named = "SELECT (SELECT COUNT(*) FROM observations
+                         WHERE evidence_id=?1 AND invalidated_commit_seq IS NULL)
+                      + (SELECT COUNT(*) FROM decisions WHERE evidence_id=?1)
+                      + (SELECT COUNT(*) FROM decision_events WHERE evidence_id=?1)
+                      + (SELECT COUNT(*) FROM asserted_edges WHERE evidence_id=?1)";
+    let named = kernel.query_row(named, [&quoted.evidence_id], |row| row.get(0));
+    assert_eq!(named, Ok(0));
+    assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
+    assert_eq!(counter(&handler, "decisions_cited"), 0);
 }

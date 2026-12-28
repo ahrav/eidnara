@@ -1,10 +1,11 @@
-//! The search of a data root's files for a text that a test looks for or looks to be absent.
+//! The files of a data root and their bytes, for a comparison of what stood there at two times. The search of a data
+//! root for a value stands in `data_files.rs`.
 
 use std::path::{Path, PathBuf};
 
 /// The regular files under `root`, in the order of their paths. A link among the entries fails, since its target is
-/// not searched.
-pub fn files(root: &Path) -> Vec<PathBuf> {
+/// not read.
+fn files(root: &Path) -> Vec<PathBuf> {
     fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
             let entry = entry.expect("a directory entry");
@@ -38,17 +39,4 @@ pub fn contents(root: &Path) -> Vec<(String, Vec<u8>)> {
         contents.push((below.to_string_lossy().into_owned(), bytes));
     }
     contents
-}
-
-/// For each of `needles`, the files of [`contents`] that hold its bytes, by their paths below the root.
-pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
-    let mut holding = vec![Vec::new(); needles.len()];
-    for (below, bytes) in contents(root) {
-        for (holding, needle) in holding.iter_mut().zip(needles) {
-            if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
-                holding.push(below.clone());
-            }
-        }
-    }
-    holding
 }

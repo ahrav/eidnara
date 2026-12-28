@@ -21,6 +21,7 @@ import {
     startedWith,
     statedAddresses,
 } from "@eidnara/opencode/shared/provider-address";
+import { eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -96,7 +97,7 @@ afterEach(() => {
 });
 
 describe("Pi start notice delivery order", () => {
-    it("shows a refusal raised by this turn's memory capture before agent_end returns", async () => {
+    it("shows a refusal raised by this turn's memory capture once", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-start-notice-"));
         tempRoots.push(root);
         process.env.XDG_CONFIG_HOME = join(root, "config");
@@ -127,7 +128,9 @@ describe("Pi start notice delivery order", () => {
             hasUI: true,
             ui: { setStatus: mock(() => undefined), notify },
         };
+        // The turn does not wait for the capture, whose end shows what the start refused.
         for (const handler of agentEnds) await handler({}, ctx);
+        await eventually(() => notify.mock.calls.length > 0);
         await __test.settleMemoryCapture();
 
         expect(notify).toHaveBeenCalledTimes(1);
