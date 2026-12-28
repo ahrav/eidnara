@@ -491,7 +491,13 @@ describe("what a route states of the addresses of its harness", () => {
         expect(statedBy({}, { provider: { openai: { options: {} } } })).toEqual(
             all.filter((name) => name !== "openai"),
         );
-        expect(statedBy({}, { provider: { corp: { options: { baseURL: GATEWAY } } } })).toEqual([]);
+        // The daemon calls none of these for a session without a claim, so a local model's address beside them says nothing.
+        const local = { npm: "@ai-sdk/openai-compatible", options: { baseURL: GATEWAY } };
+        const beside = { enabled_providers: ["ollama"], provider: { ollama: local } };
+        expect(statedBy({}, beside)).toEqual(all);
+        expect(statedBy({ OPENAI_API_KEY: key }, beside)).toEqual(
+            all.filter((name) => name !== "openai"),
+        );
         // One that is signed in to is on the list, and goes by what stands there.
         const signedIn = withOptions("openai", { baseURL: GATEWAY });
         expect(statedBy({}, {}, signedIn)).not.toContain("openai");

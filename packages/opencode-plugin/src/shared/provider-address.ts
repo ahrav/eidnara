@@ -232,20 +232,24 @@ function namesItsOwnWay(entry: unknown): boolean {
 /**
  * The providers that OpenCode's `configuration` only switches off, or that `env` has no key for. OpenCode leaves them off
  * its list and calls none of them. Unstated, one without a key that the user named second would keep all that he types from
- * memory. One with an entry of its own is not among them, whatever the entry says. None is where an entry of any name has an
- * address or a client library of its own: under such a name a firm's gateway can serve the models of any provider.
+ * memory. One with an entry of its own is not among them, whatever the entry says. One that has a key is not where an entry
+ * of any name has an address or a client library of its own: under such a name a firm's gateway can serve its models. One
+ * without a key is there also beside such an entry, as a local model has it: the daemon calls no provider for a session that
+ * claims no key for it.
  */
 function leftOut(configuration: unknown, env: Environment): readonly ModelExecutionProvider[] {
     const disabled = member(configuration, "disabled_providers");
     const enabled = member(configuration, "enabled_providers");
     const own = member(configuration, "provider") ?? {};
-    if (!isRecord(own) || Object.values(own).some(namesItsOwnWay)) return [];
+    if (!isRecord(own)) return [];
+    const canServeAnother = Object.values(own).some(namesItsOwnWay);
+    const isOff = (provider: string) =>
+        (Array.isArray(disabled) && disabled.includes(provider)) ||
+        (Array.isArray(enabled) && !enabled.includes(provider));
     return MODEL_EXECUTION_PROVIDERS.filter(
         (provider) =>
-            member(own, provider) === undefined &&
-            ((Array.isArray(disabled) && disabled.includes(provider)) ||
-                (Array.isArray(enabled) && !enabled.includes(provider)) ||
-                isWithoutKey(provider, env)),
+            own[provider] === undefined &&
+            (isWithoutKey(provider, env) || (isOff(provider) && !canServeAnother)),
     );
 }
 
