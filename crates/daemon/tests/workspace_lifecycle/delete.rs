@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use daemon::claim_sources::{ClaimMaterializer, MaterializationEnd};
+use daemon::claim_sources::ClaimMaterializer;
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
     memory_decision_spec, read_request, route_identity, sha256_hex,
@@ -14,16 +14,13 @@ use daemon::kernel_route_fixtures::{
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use daemon::search_seed::SeedVerification;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
-use kernel::{
-    ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, SourceClass,
-    TaintClass,
-};
+use kernel::{ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, SourceClass, TaintClass};
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::NOW;
+use super::claims::{NOW, live, materialize_within};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
@@ -48,19 +45,9 @@ fn delete() -> Value {
     json!({"op": "erase_project", "operator_id": OPERATOR})
 }
 
-/// Runs episodes under the bounds of the daemon's own runner until the consumer has passed its own publications too.
-/// The bounds of the erase's tests are smaller than one batch.
+/// The bounds of the daemon's own runner, since those of the erase's tests are smaller than one batch.
 fn materialize(store: &KernelStore) {
-    loop {
-        let report = ClaimMaterializer::new(store, ProviderEgress::LocalOnly)
-            .run_episode(CLAIM_SLICE_BOUNDS.commits, NOW)
-            .unwrap();
-        let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
-        assert!(reached, "{report:?}");
-        if report.acknowledged_through == store.tip().unwrap() {
-            return;
-        }
-    }
+    materialize_within(store, CLAIM_SLICE_BOUNDS.commits);
 }
 
 /// One number of the Kernel store.
@@ -117,12 +104,6 @@ fn hold_behind(root: &Path, reached: impl Fn() -> bool) -> Connection {
         std::hint::spin_loop();
     }
     writer
-}
-
-fn live_evidence(root: &Path) -> i64 {
-    let sql = "SELECT COUNT(*) FROM object_registry
-               WHERE object_kind='evidence' AND invalidated_commit_seq IS NULL";
-    count(root, sql)
 }
 
 /// Writes the records `row-<n>` of the numbers `rows`, each with texts of its own.
@@ -318,17 +299,17 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
         request["deadline_ms"] = json!(deadline_ms);
         erased(&daemon.call(request).await).clone()
     };
-    let evidence = live_evidence(root);
+    let evidence = live(root, "evidence");
     assert_eq!(evidence, 2);
     let tip = daemon.tip();
     assert_eq!(within(2_000).await, pending("records"));
-    let stands = (daemon.tip(), left(root), live_evidence(root));
+    let stands = (daemon.tip(), left(root), live(root, "evidence"));
     assert_eq!(stands, (tip + 1, 1, evidence));
 
     // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass.
     materialize(&store);
     assert_eq!(within(30_000).await, pending("claim_artifacts"));
-    assert_eq!((left(root), live_evidence(root)), (0, 0));
+    assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
     assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
@@ -368,13 +349,16 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         !taken.is_empty() && rest > 0,
         "{taken:?} batches, {rest} rows"
     );
-    assert_eq!((payload(root, "note"), live_evidence(root)), (marker(), 2));
+    assert_eq!(
+        (payload(root, "note"), live(root, "evidence")),
+        (marker(), 2)
+    );
     request["deadline_ms"] = json!(30_000);
     assert_eq!(
         erased(&daemon.call(request).await),
         &pending("claim_artifacts")
     );
-    assert_eq!((left(root), live_evidence(root)), (0, 0));
+    assert_eq!((left(root), live(root, "evidence")), (0, 0));
 }
 
 /// Another writer that waits for the store gets it between two batches: of the commits that a second thread makes one
@@ -504,14 +488,14 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
     ClaimMaterializer::register(&store, NOW).unwrap();
     fill(&daemon, 0..420).await;
     materialize(&store);
-    let evidence = live_evidence(root);
+    let evidence = live(root, "evidence");
     let cancel = CancellationToken::new();
     let holder = std::thread::spawn({
         let (root, cancel) = (root.to_owned(), cancel.clone());
         move || {
-            let writer = hold_behind(&root, || live_evidence(&root) < evidence);
+            let writer = hold_behind(&root, || live(&root, "evidence") < evidence);
             cancel.cancel();
-            (writer, live_evidence(&root), Instant::now())
+            (writer, live(&root, "evidence"), Instant::now())
         }
     });
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
@@ -520,10 +504,10 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
     let (writer, standing, cancelled) = holder.join().unwrap();
     assert!(cancelled.elapsed() < Duration::from_secs(3));
     assert!((1..evidence).contains(&standing), "{standing}");
-    assert_eq!((left(root), live_evidence(root)), (0, standing));
+    assert_eq!((left(root), live(root, "evidence")), (0, standing));
     drop(writer);
     write(&daemon, "delete", vec![delete()]).await;
-    assert_eq!(live_evidence(root), 0);
+    assert_eq!(live(root, "evidence"), 0);
 }
 
 /// Offers one message of the user's to capture on the daemon's route and returns its job.
@@ -642,7 +626,7 @@ async fn a_message_that_could_not_be_abandoned_is_pending() {
         memory.execute_batch(&refuse).unwrap();
         let refused = write(&daemon, "delete", vec![delete()]).await;
         assert_eq!(refused["erase"], pending("records"), "{refusal}");
-        assert_eq!((left(root), live_evidence(root)), (0, 2));
+        assert_eq!((left(root), live(root, "evidence")), (0, 2));
         assert_eq!(rows_holding(&memory, said).len(), 1);
         memory.execute_batch("DROP TRIGGER refuse").unwrap();
     }
@@ -681,7 +665,7 @@ async fn a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_pr
     daemon.call_on(route, theirs).await;
     write(&daemon, "observe", vec![observe((0, &cited))]).await;
     materialize(&store);
-    assert_eq!(live_evidence(root), 4);
+    assert_eq!(live(root, "evidence"), 4);
     write(&daemon, "delete", vec![delete()]).await;
     materialize(&store);
     let held = write(&daemon, "delete", vec![delete()]).await;
@@ -692,7 +676,7 @@ async fn a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_pr
     });
     retire.unwrap();
     let answer = write(&daemon, "delete", vec![delete()]).await;
-    assert_eq!((&answer["erase"], live_evidence(root)), (&done(), 2));
+    assert_eq!((&answer["erase"], live(root, "evidence")), (&done(), 2));
 }
 
 /// Evidence that a live observation of the project cites stays with its artifact, and the delete is `pending` with
@@ -731,7 +715,7 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
             pending("claim_artifacts"),
             "{retired} retired"
         );
-        assert_eq!(live_evidence(root), 2 - retired);
+        assert_eq!(live(root, "evidence"), 2 - retired);
         assert!(object.is_file());
         let retire = store.commit(intent(&format!("retire-{retired}")), |envelope| {
             envelope.retire_observation(&format!("saw-{retired}"))?;
