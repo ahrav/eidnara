@@ -24,9 +24,9 @@ use crate::memory_capture::{STATEMENT_DOMAIN_ID, approving_statement};
 use crate::search_replacement::selection::residue::built_from;
 
 const PRODUCER: &str = "eidnara-daemon/kernel-erase";
-/// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
-/// stands, and its answer needs them.
-const READ_WAIT: Duration = Duration::from_secs(5);
+/// How long each read behind an applied or replayed commit waits for a reader, also where the request's deadline has
+/// passed: the commit stands, and its answer needs them.
+pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]

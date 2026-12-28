@@ -54,7 +54,9 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
 //! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
-//! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
+//! with different bytes answers `operation_key_reused`, and so does, with any bytes, the identity of a
+//! commit that wrote a decision whose text was erased since, because a replay would confirm a guess of
+//! that text. Each refusal writes nothing, and a preview
 //! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
@@ -84,6 +86,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::dispute::{self, DisputeReason, EvidenceRef};
+use super::erase::READ_WAIT;
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
 use super::{
     ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
@@ -1144,8 +1147,9 @@ impl PreviewRun {
 }
 
 /// An identity the store already holds replays its receipt instead of being
-/// judged again, the same answer the commit gives; otherwise every operation
-/// is judged at the tip, each after the ones before it.
+/// judged again, or is refused as reused, the same answer the commit gives;
+/// otherwise every operation is judged at the tip, each after the ones before
+/// it.
 enum PreviewOutcome {
     Replay(CommitReceipt),
     Judged(Vec<DispositionPreview>),
@@ -1157,6 +1161,9 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
     store
         .preview(Instant::now() + plan.deadline, |preview| {
             if let Some(receipt) = preview.stored_receipt(plan.intent.clone())? {
+                if preview.wrote_remediated_decision(&receipt)? {
+                    return Err(KernelError::Conflict);
+                }
                 return Ok(PreviewOutcome::Replay(receipt));
             }
             let mut run = PreviewRun::new(preview, plan)?;
@@ -1425,7 +1432,16 @@ fn run_and_settle(
         },
     ] = plan.operations.as_slice()
     else {
-        return Ok((run(store, &plan, budget)?, None));
+        let receipt = run(store, &plan, budget)?;
+        if receipt.replayed {
+            let erased = store.preview(Instant::now() + READ_WAIT, |preview| {
+                preview.wrote_remediated_decision(&receipt)
+            });
+            if erased.map_err(CommitFailure::Kernel)?.1 {
+                return Err(CommitFailure::OperationKeyReused);
+            }
+        }
+        return Ok((receipt, None));
     };
     if budget.is_exhausted() {
         return Err(CommitFailure::Kernel(KernelError::Deadline));

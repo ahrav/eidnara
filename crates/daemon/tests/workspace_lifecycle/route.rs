@@ -1,5 +1,7 @@
 //! The operation's refusals and answers on the route, with the Kernel store open in the test's process.
 
+use std::path::Path;
+
 use daemon::attestation_verifier::attest::Identity;
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
@@ -434,9 +436,9 @@ async fn an_unknown_operation_is_refused_by_an_error_and_spends_no_key() {
     assert_eq!(answer["receipt"]["replayed"], false);
 }
 
-/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase and the write that made the record,
-/// each repeated under its key, are replayed and write nothing; an erase under a new key makes a commit that changes
-/// no row; and the record takes no successor.
+/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase, repeated under its key, is replayed,
+/// and the write that made the record, repeated under its own, is refused as a reused key, and neither writes anything;
+/// an erase under a new key makes a commit that changes no row; and the record takes no successor.
 #[tokio::test]
 async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let daemon = KernelDaemon::start().await;
@@ -450,15 +452,7 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     let after = daemon.read("explicit_search", stood, None).await;
     assert_eq!(summary(&after), marker(), "{after}");
-    let events = || -> Vec<(i64, String)> {
-        let store = kernel(daemon.data_home());
-        let sql = "SELECT commit_seq,change_kind FROM change_event ORDER BY commit_seq,ordinal";
-        let mut statement = store.prepare(sql).unwrap();
-        let rows = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap();
-        rows.map(Result::unwrap).collect()
-    };
+    let events = || events(daemon.data_home());
     let (tip, wrote) = (daemon.tip(), events());
     let erased_at = first["receipt"]["commit_seq"].as_i64().unwrap();
     let kinds = ["operator_remediation", "decision_retire"];
@@ -470,11 +464,8 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let again = write(&daemon, "erase", vec![erase("note")]).await;
     let receipt = json!({"commit_seq": erased_at, "replayed": true});
     assert_eq!((&again["erase"], &again["receipt"]), (&done(), &receipt));
-    let rewritten = write(&daemon, "write", vec![insert("note", "note")]).await;
-    assert_eq!(
-        rewritten["receipt"],
-        json!({"commit_seq": stood, "replayed": true})
-    );
+    let rewritten = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(rewritten, reused());
     assert_eq!((daemon.tip(), events()), (tip, wrote.clone()));
 
     let anew = write(&daemon, "erase-anew", vec![erase("note")]).await;
@@ -484,4 +475,85 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let refused = daemon.commit("succeed", vec![successor]).await;
     assert_eq!(state_reason(&refused), Some("not_found"));
     assert_gone(daemon.data_home(), &texts);
+}
+
+/// Every change event of the store under `root`: its commit and its kind.
+fn events(root: &Path) -> Vec<(i64, String)> {
+    let store = kernel(root);
+    let sql = "SELECT commit_seq,change_kind FROM change_event ORDER BY commit_seq,ordinal";
+    let mut statement = store.prepare(sql).unwrap();
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+/// The whole answer to a send under a reused key.
+fn reused() -> Value {
+    json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}})
+}
+
+/// Behind a record's erase, a send under the key of the write that made it gets one answer, whatever it holds: the
+/// digest of the erased text is told from no other, by a commit or by a preview. The write of a second record of the
+/// project, which stands, replays by both.
+#[tokio::test]
+async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds() {
+    let daemon = KernelDaemon::start().await;
+    let commit = |key: &str, seed: &str, operation: Value| {
+        commit_request(daemon.project(), key, seed, vec![operation])
+    };
+    // A preview takes dispositions alone, and judges none where its key has a receipt, so any one does here.
+    let preview = |key: &str, seed: &str| {
+        let mark = json!({"op": "disposition", "object_id": "other", "event": "mark_stale"});
+        let mut request = commit(key, seed, mark);
+        request["preview"] = json!(true);
+        request
+    };
+    let first = commit("write", "the note", insert("note", "note"));
+    let written = daemon.call(first.clone()).await;
+    assert_eq!(written["receipt"]["replayed"], false, "{written}");
+    let second = commit("beside", "the other", insert("other", "other"));
+    let stands = daemon.call(second.clone()).await;
+    assert_eq!(stands["receipt"]["replayed"], false, "{stands}");
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let behind = (daemon.tip(), events(daemon.data_home()));
+
+    let same = daemon.call(first).await;
+    let guess = commit("write", "a guess", insert("note", "guess"));
+    let guess = daemon.call(guess).await;
+    let previewed = daemon.call(preview("write", "the note")).await;
+    assert_eq!([same, guess, previewed], [reused(), reused(), reused()]);
+
+    let replayed = json!({"commit_seq": stands["receipt"]["commit_seq"], "replayed": true});
+    assert_eq!(daemon.call(second).await["receipt"], replayed);
+    let previewed = daemon.call(preview("beside", "the other")).await;
+    assert_eq!(previewed["receipt"], replayed);
+    assert_eq!((daemon.tip(), events(daemon.data_home())), behind);
+}
+
+/// An erase marks the key of each commit that made a revision of the record, whichever revision it named, and the key
+/// of a commit that wrote the record beside another one.
+#[tokio::test]
+async fn the_key_of_each_revision_is_marked() {
+    let daemon = KernelDaemon::start().await;
+    for named in ["1", "2"] {
+        let [first, second] = ["1", "2"].map(|revision| format!("by-{named}-{revision}"));
+        let made = [
+            (first.as_str(), insert(&first, "first")),
+            (&second, supersede(&first, &second, 2, &prose("second", 12))),
+        ];
+        for (key, operation) in made.clone() {
+            write(&daemon, key, vec![operation]).await;
+        }
+        let erased = format!("by-{named}-{named}");
+        write(&daemon, &format!("erase-{named}"), vec![erase(&erased)]).await;
+        for (key, operation) in made {
+            let again = daemon.commit(key, vec![operation]).await;
+            assert_eq!(again, reused(), "{key} behind an erase of {erased}");
+        }
+    }
+    let pair = vec![insert("left", "left"), insert("right", "right")];
+    write(&daemon, "pair", pair.clone()).await;
+    write(&daemon, "erase-right", vec![erase("right")]).await;
+    assert_eq!(daemon.commit("pair", pair).await, reused());
 }

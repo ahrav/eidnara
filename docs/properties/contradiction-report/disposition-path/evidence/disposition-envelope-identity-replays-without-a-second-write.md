@@ -38,6 +38,14 @@ per report.
   receipt.commit_seq` and copies `dispositions` (`:1224-1240`), so a
   replay reports the original verdict even if the subject has since moved.
 - Preview honors the same identity (`:890-892`).
+- Exception behind an erase (issue #2062): the route answers
+  `operation_key_reused` in place of a replay where
+  `Envelope::wrote_remediated_decision` finds an `operator_remediation` event,
+  of a later commit, on a decision that the receipt's commit inserted or
+  corrected another into. A preview asks it in the snapshot of its look-up, a
+  commit behind a receipt that came back `replayed`. The Kernel's own look-up
+  does not ask it, so a producer of the daemon still replays
+  (`crates/kernel/tests/kernel_slice.rs#a_commit_of_a_daemon_producer_replays_behind_a_remediation`).
 - Reissue: the client reissues a write once under the same identity after
   an ambiguous send (`client.ts:330-331`, `:505-511`), relying on this
   property.
@@ -66,6 +74,10 @@ the original commit and the replay; the replay still returns the original
   equal `commit_seq`, byte-equal `dispositions`, unchanged counts.
 - A repeat with a different digest: `invalid/operation_key_reused`,
   unchanged counts.
+- A write, its record's erase, then a repeat with the equal digest, one with a
+  different digest and a preview with the equal one: three equal answers
+  `invalid/operation_key_reused`, unchanged tip and change events, while the
+  write of a record that stands replays.
 - A second identity moving the subject, then a replay of the first: the
   replay's `dispositions[0].disposition` differs from `stored_disposition`.
 - Per-identity accounting: `COUNT(commit_log WHERE producer, operation_key)
