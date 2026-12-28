@@ -6451,7 +6451,9 @@ pub(crate) fn contest_reviewed_statement(
     // the sentence change detection records in the commit that contests with
     // it is judged by its own decision kind.
     let observation = envelope.decisions_for_objects_in_commit(&[later.to_owned()])?;
-    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row)) {
+    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row))
+        || envelope.contest_observation_marked(later)?
+    {
         return Ok(None);
     }
     record_reviewed_contest(envelope, project, statement, later, recorded_at)
@@ -6981,25 +6983,28 @@ fn contest_statements(
             continue;
         }
         for (contest, target) in ready {
-            if !contested.insert(target.as_str()) {
+            if contested.contains(target.as_str()) {
                 continue;
             }
+            let observation = renamed
+                .get(&contest.observation)
+                .unwrap_or(&contest.observation);
+            if envelope.contest_observation_marked(observation)? {
+                continue;
+            }
+            contested.insert(target.as_str());
             let revision =
                 checked_capture_target(envelope, plan.project, plan.output, target, false)?;
-            if let (Some(revision), Some(statement)) = (revision, plan.earlier.get(target)) {
-                let observation = renamed
-                    .get(&contest.observation)
-                    .unwrap_or(&contest.observation)
-                    .clone();
-                if let Some(id) = contest_statement(
+            if let (Some(revision), Some(statement)) = (revision, plan.earlier.get(target))
+                && let Some(id) = contest_statement(
                     envelope,
                     plan,
                     (statement, revision),
-                    &observation,
+                    observation,
                     recorded_at,
-                )? {
-                    renamed.insert(target.clone(), id);
-                }
+                )?
+            {
+                renamed.insert(target.clone(), id);
             }
         }
         // A target already contested in this commit takes no second contest.

@@ -1571,6 +1571,126 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn a_verified_report_leaves_native_pi_m0_as_a_row_and_a_quote_when_marked_stale() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    write_statement_and_report(&s, true);
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains(&format!("mem-report: {REPORT}")), "{first}");
+    assert!(
+        m0.contains(&format!("by mem-report: \"{REPORT}\"")),
+        "{first}"
+    );
+
+    s.change("stale-verified-report", |envelope| {
+        report_event(envelope, kernel::EventKind::MarkStale).map(drop)
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(rebuilt["action"], "HARD", "{rebuilt}");
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(m0.contains("User stated: The limit is 300."), "{m0}");
+    assert!(!m0.contains("mem-report") && !m0.contains(REPORT), "{m0}");
+    let steady = s.pass().await;
+    assert_eq!(steady["action"], "SOFT+", "{steady}");
+    assert_eq!(steady["committed"], false, "{steady}");
+    assert_eq!(
+        steady["native_messages"], rebuilt["native_messages"],
+        "{steady}"
+    );
+}
+
+/// The report's lineage is marked after the facts read. Only a later block read omits its quote.
+#[tokio::test(flavor = "current_thread")]
+async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    write_quoted_report(&s.kernel, &scope, REPORT);
+    let now = crate::now_ms();
+    s.kernel
+        .stage_candidate(kernel::StagingCandidateSpec {
+            extraction_run_id: "report-mark-run".into(),
+            candidate_id: "report-lineage-candidate".into(),
+            extractor: "fixture".into(),
+            source_kind: "repo".into(),
+            source_id: "mem-report-lineage".into(),
+            source_revision: 1,
+            candidate_kind: "domain".into(),
+            payload: "candidate for the report's lineage".into(),
+            provenance: Some(kernel::RepositoryProvenance {
+                repository_id: "repo".into(),
+                revision: "fixture".into(),
+            }),
+            recorded_at: now,
+            lease_expires_at: now + 60_000,
+        })
+        .unwrap();
+
+    let kernel = Arc::clone(&s.kernel);
+    canonical_memory::cut_read_for_test("facts", move || {
+        kernel
+            .commit(
+                kernel_route_fixtures::intent("mark-report-lineage"),
+                |envelope| {
+                    let mut mark = kernel_route_fixtures::admission(
+                        "mem-report",
+                        kernel::EventKind::MarkStale,
+                        None,
+                        (
+                            kernel::SourceClass::TrustedLocalCode,
+                            kernel::TaintClass::CurrentCode,
+                        ),
+                    );
+                    mark.subject_object_id = None;
+                    mark.candidate_id = Some("report-lineage-candidate".into());
+                    assert_eq!(
+                        envelope.record_admission(mark)?.disposition,
+                        kernel::Disposition::Stale
+                    );
+                    let (own, _) = envelope.subject_admission("mem-report")?.unwrap();
+                    assert_eq!(own.disposition, kernel::Disposition::Active);
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+    });
+    let pinned = s.read();
+    assert_eq!(pinned.len(), 1, "{pinned:?}");
+    assert!(pinned[0].content.contains(REPORT), "{pinned:?}");
+    let fresh = s.read();
+    assert_eq!(fresh.len(), 1, "{fresh:?}");
+    assert_eq!(fresh[0].object_id, pinned[0].object_id);
+    assert!(!fresh[0].content.contains(REPORT), "{fresh:?}");
+
+    let marked_at = s.kernel.tip().unwrap();
+    let future = ["mem-future-report".to_owned()];
+    s.change("later-object-of-marked-lineage", |envelope| {
+        let mut spec = kernel_route_fixtures::memory_decision_spec(
+            &future[0],
+            &scope,
+            "PROJECT_RULES",
+            REPORT,
+        );
+        spec.source_id = "mem-report-lineage".into();
+        envelope.insert_decision(spec).map(drop)
+    });
+    assert!(
+        s.kernel
+            .contest_marked_ids_as_of(marked_at, &future)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        s.kernel
+            .contest_marked_ids_as_of(s.kernel.tip().unwrap(), &future)
+            .unwrap()
+            .as_slice(),
+        &future
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn a_contest_recorded_after_the_freeze_rebuilds_native_pi_m0() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
     write_statement_and_report(&s, false);

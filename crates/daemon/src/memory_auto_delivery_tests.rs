@@ -14789,6 +14789,29 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
     );
 }
 
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
 /// A single stale mark removes only that observation's quote from the next block. A second,
 /// active labeled observation still contests its statement, and explicit search keeps the stale row.
 #[tokio::test]
@@ -14843,30 +14866,16 @@ async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
     let kernel = handler.kernel.kernel_store().unwrap();
     let before_mark = kernel.tip().unwrap();
 
-    let marked = body(
-        handler
-            .dispatch_value_for_test(
-                test_route(FIRST),
-                kernel_route_fixtures::commit_request(
-                    &project,
-                    "s1",
-                    "stale-observation",
-                    vec![json!({"op": "disposition", "object_id": observation, "event": "mark_stale"})],
-                    Vec::new(),
-                ),
-            )
-            .await,
-    );
-    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
     assert!(
         kernel
-            .stale_object_ids_as_of(before_mark, ids)
+            .contest_marked_ids_as_of(before_mark, ids)
             .unwrap()
             .is_empty()
     );
     assert_eq!(
         kernel
-            .stale_object_ids_as_of(kernel.tip().unwrap(), ids)
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
             .unwrap()
             .as_slice(),
         ids
@@ -14887,6 +14896,100 @@ async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
         searched.contains(&(report, "labeled".to_string())),
         "{searched:?}"
     );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
 }
 
 /// The user states the contested fact again. The extractor names the

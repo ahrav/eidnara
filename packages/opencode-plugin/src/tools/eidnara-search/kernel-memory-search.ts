@@ -34,7 +34,7 @@ import {
     splitQueryOperands,
 } from "./bounds";
 
-/** The observation that contests a user's statement: the contesting memory's own result id and the quoted excerpt of its text. `excerpt` is absent when the observation's row could not be read. */
+/** The observation that contests a user's statement: its own result id and excerpt. The excerpt is absent when its text or tip caution could not be checked. */
 export interface MemoryContest {
     memory: string;
     excerpt?: string;
@@ -338,7 +338,7 @@ function servesAsObservation(row: ReadRow): boolean {
 }
 
 /**
- * Fills `contestedBy` on each result whose statement names a contesting memory. The contest shows the observation's own served text, so each named memory is read by id on explicit search at `asOf`, the store state the results were read at, unless `rows` already holds it. A memory that read does not serve, such as one the Kernel hides or one that was retired, contests nothing a reader is shown. When the read fails, the result names the observation without its text and the returned note says so.
+ * Fills `contestedBy` from each observation's own explicit-search row at `asOf`, fetched by id if needed. A row that does not serve there, or whose own live head has a stale or disputed caution at the tip, adds no contest line. If the row or tip check cannot be read, show only the id.
  */
 export async function resolveContests(args: {
     client: KernelClient;
@@ -350,12 +350,15 @@ export async function resolveContests(args: {
     deadline?: Deadline;
     /** `false` keeps the token of a contesting memory that is read here out of the token cache. */
     cacheTokens?: false;
+    /** The explicit list renders a contest label but never its excerpt. */
+    checkTipMarks?: false;
 }): Promise<string | undefined> {
     const pending = args.results.filter(
         (result): result is MemorySearchResult & { contestingMemoryId: string } =>
             result.source === "memory" && result.contestingMemoryId !== undefined,
     );
     if (pending.length === 0) return undefined;
+    const connection = args.client.connectionIdentity();
     const known = new Map(args.rows.map((row) => [row.object.object_id, row]));
     const missing = [
         ...new Set(
@@ -382,10 +385,29 @@ export async function resolveContests(args: {
             for (const id of missing) unreadIds.add(id);
         }
     }
+    const candidates = [...new Set(pending.map((result) => result.contestingMemoryId))].filter(
+        (id) => {
+            const row = known.get(id);
+            return row !== undefined && servesAsObservation(row);
+        },
+    );
+    let marked = new Set<string>();
+    if (args.checkTipMarks !== false && candidates.length > 0) {
+        const marks = await args.client.contestMarks({
+            objectIds: candidates,
+            ...(args.signal ? { signal: args.signal } : {}),
+            deadlineMs: Math.min(2_000, args.deadline?.remainingMs() ?? 2_000),
+        });
+        const checked = isAvailable(marks) && args.client.connectionIdentity() === connection;
+        if (checked) marked = new Set(marks.marked);
+        for (const id of checked ? marks.unread : candidates) unreadIds.add(id);
+    }
     let unresolved = false;
     for (const result of pending) {
+        delete result.contestedBy;
+        if (marked.has(result.contestingMemoryId)) continue;
         const row = known.get(result.contestingMemoryId);
-        if (row === undefined && unreadIds.has(result.contestingMemoryId)) {
+        if (unreadIds.has(result.contestingMemoryId)) {
             result.contestedBy = { memory: result.contestingMemoryId };
             unresolved = true;
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {

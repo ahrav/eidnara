@@ -3306,11 +3306,12 @@ one, such as a long correcting sentence, can be cut before its value, and the
 fact id leads to the full text through `eidnara_search`. A reader takes the contesting text from the
 contesting fact's own row, read by id on `explicit_search` in the project at
 the store state of the statements it renders, and shows the contest only
-while that read serves the fact: live, not hidden, and of normal sensitivity.
-A labeled fact, such as an assistant's report, is served there; a fact a
-disposition hides, a retired fact, a fact of another project, and a pasted
-block of a user message (`decision_kind` `PASTED_TEXT`, above) contest
-nothing a reader is shown. In those cases the block shows the replacement
+while that read serves a live, nonhidden fact of normal sensitivity whose
+governing disposition at that snapshot is neither stale nor disputed. An
+active labeled fact, such as an assistant's report, can still be quoted.
+A stale or disputed fact, a fact a disposition hides, a retired fact, a fact
+of another project, and a pasted block of a user message (`decision_kind`
+`PASTED_TEXT`, above) contest nothing a reader is shown. In those cases the block shows the replacement
 line (above) for a statement whose rationale holds a `replaces_observation`
 record and the statement's line with no contest for any other (the two-span
 line when its rationale holds a `lead`), and names neither the
@@ -3325,8 +3326,13 @@ statement nor its contest, as with every fact captured from its own messages.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
-of that fact's served text; when the contesting fact cannot be read, the line
-is `Contested by <fact id>` and a note says so. `eidnara_search` renders a
+of that fact's served text. After reading it, the plugins ask `kernel.chain`
+at the tip: a stale or disputed caution on the same live head suppresses the
+contest line. If the observation or the head's caution cannot be checked, the
+line is `Contested by <fact id>` and a note says so. That caution reports the
+head's own marks, so a governing lineage mark can still leave an excerpt in
+search. A deliberate explicit read of the marked memory itself is unchanged.
+`eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel
 serves the fact as approved and by ` state=ended` when it is labeled and its

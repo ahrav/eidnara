@@ -1179,8 +1179,8 @@ fn marked_line(
 ///
 /// The observations are read by id in one project-scoped read on explicit
 /// search at the response's snapshot, so a contest shows the text of a
-/// memory that is live, belongs to the project, is not hidden or stale, and
-/// has normal sensitivity there. An active labeled observation, such as an
+/// memory that is live, belongs to the project, is not hidden, stale or disputed,
+/// and has normal sensitivity there. An active labeled observation, such as an
 /// assistant's report, can still be quoted. A failed read fails the pass.
 fn show_contests(
     store: &kernel::KernelStore,
@@ -1217,8 +1217,8 @@ fn show_contests(
     Ok(())
 }
 
-/// The quotable observations among `ids` at commit `as_of`, by id: live, not hidden or stale, of
-/// normal sensitivity, a memory decision, and no pasted block of a user message.
+/// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
+/// sensitivity, neither hidden, stale, disputed nor pasted blocks.
 fn quotable_observations(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1240,10 +1240,10 @@ fn quotable_observations(
             observations.insert(decision.object_id, decision.payload.summary);
         }
     }
-    // Explicit search labels both active observations and stale memories. Only the former can
-    // still be quoted in the block; use the same historical cut as the visibility read.
-    for stale in store.stale_object_ids_as_of(as_of, &labeled)? {
-        observations.remove(&stale);
+    // Explicit search can still serve a marked observation. Withhold its quote using the same
+    // historical cut as the visibility read.
+    for marked in store.contest_marked_ids_as_of(as_of, &labeled)? {
+        observations.remove(&marked);
     }
     Ok(observations)
 }
