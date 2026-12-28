@@ -2695,6 +2695,28 @@ pub(crate) mod tests {
         }
     }
 
+    /// A call that ended has its output where every other one has it, whatever its metadata says of a stop.
+    #[test]
+    fn a_release_leaves_the_partial_output_of_a_call_that_ended() {
+        let mut native = json!({
+            "info": { "id": "ended", "role": "assistant" },
+            "parts": [{
+                "type": "tool", "callID": "call-ended", "tool": "bash",
+                "state": {
+                    "status": "completed", "input": { "command": "make" }, "output": "whole",
+                    "metadata": { "interrupted": true, "output": "partial" }
+                }
+            }]
+        });
+        let decoded = decode_opencode(std::slice::from_ref(&native));
+        let mut message = decoded.messages[0].ck.clone();
+        let result = message.content()[1].clone();
+        message.content_mut()[1] = crate::wire::reduced_block(&result, "[dropped]", None);
+        let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+        native["parts"][0]["state"]["output"] = json!("[dropped]");
+        assert_eq!(encoded, [native]);
+    }
+
     /// The unchanged-envelope shortcut returns the retained envelope only where the full render
     /// returns it: over the parity corpus, the golden windows, and envelopes the shortcut must
     /// decline, under unchanged, re-roled, and dropped-block encodes with and without

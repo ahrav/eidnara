@@ -2863,6 +2863,29 @@
                   "tool_name": "bash",
                   "type": "tool_result"
                 }
+              },
+              {
+                "kind": {
+                  "id": "call_finished",
+                  "input": {
+                    "command": "make"
+                  },
+                  "name": "bash",
+                  "type": "tool_call"
+                }
+              },
+              {
+                "kind": {
+                  "id": "call_finished",
+                  "output": {
+                    "kind": {
+                      "text": "Compiling daemon\nFinished\n",
+                      "type": "text"
+                    }
+                  },
+                  "tool_name": "bash",
+                  "type": "tool_result"
+                }
               }
             ],
             "meta": {
@@ -3041,6 +3064,22 @@
                 },
                 "output": "left over",
                 "status": "error"
+              },
+              "tool": "bash",
+              "type": "tool"
+            },
+            {
+              "callID": "call_finished",
+              "state": {
+                "input": {
+                  "command": "make"
+                },
+                "metadata": {
+                  "interrupted": true,
+                  "output": "Compiling daemon\n"
+                },
+                "output": "Compiling daemon\nFinished\n",
+                "status": "completed"
               },
               "tool": "bash",
               "type": "tool"
