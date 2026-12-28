@@ -2550,6 +2550,18 @@ exception and no precedent.
   the user's words cut in both: such a text has no end of its own, so nothing tells it from what the user typed below.
   To make the old cuts anew behind a new head: a review found four faults in that.
 - How often: no marker stands in 534 texts that people typed. With one laid into each of them by ten forms, a word of
-  the user went in 2,671 of 5,340 by the rule of before and in none by this one, by a copy of the two in TypeScript.
+  the user went in 2,671 of 5,340 by the rule of before and in none by this one. That count was made outside of the
+  repository, by a copy of the two rules in TypeScript, and no test here repeats it.
 - Known limits: a user of a plugin that posts directives and notices pays for them until a summary takes their messages.
-  What stands between the two tags of a reminder that the user pasted bare goes with them.
+  What stands between the two tags of a reminder that the user pasted bare goes with them. A harness can wrap what its
+  user types while the agent works into a whole reminder, and that goes too, as it did by the rule of before. By their
+  public sources Claude Code does so, which asks Eidnara for tools alone, and OpenCode did until June 2026; its release
+  1.19.6 does not. Before a harness that wraps gets folds, this rule has to be looked at anew.
+- The plugin takes the same blocks out of what it hands in for memory. The two read some texts that nobody types in two
+  ways: a closing tag spelled with a long s, which the daemon alone takes for one, a marker inside of a reminder that
+  stands within a line, and a notice that is no directive with such a reminder in it.
+- Evidence: `an_older_message_loses_a_whole_reminder_and_nothing_else` and `a_notice_ends_where_the_plugin_ends_it` in
+  `crates/daemon/src/chunk_text.rs`; `a_cut_is_made_once_and_only_where_the_store_keeps_it_whole`,
+  `a_row_of_opencodes_differs_by_the_reminder_alone` and
+  `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
+  `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.

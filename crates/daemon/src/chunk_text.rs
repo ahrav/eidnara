@@ -804,8 +804,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, injected_notice_ranges,
-        is_user_written, merge_commit_hashes, normalize_text, user_text_ranges,
+        MAX_COMMITS_PER_BLOCK, OMO_INTERNAL_INITIATOR_MARKER, clean_user_text,
+        holds_injected_block, injected_notice_ranges, is_user_written, merge_commit_hashes,
+        normalize_text, replaced_reminders, user_text_ranges,
     };
     use crate::history_summarizer_chunk::escape_native;
 
@@ -907,27 +908,28 @@ mod tests {
         }
     }
 
-    /// Where the fixture's texts hold neither a reminder outside of a notice nor the initiator's comment, the ranges are what
-    /// the plugin takes out, white space aside.
+    /// Reminders and white space aside, the ranges are what the plugin takes out, but of a text with the initiator's
+    /// comment.
     #[test]
     fn a_notice_ends_where_the_plugin_ends_it() {
         let fixture: serde_json::Value =
             serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
-        let words =
-            |text: &str| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
+        let words = |text: &str| -> Vec<String> {
+            let text = replaced_reminders(text, " ");
+            text.split_whitespace().map(String::from).collect()
+        };
         let mut notices = 0;
         for case in fixture["cases"].as_array().unwrap() {
             let text = case["text"].as_str().unwrap();
+            if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
+                continue;
+            }
             let ranges = injected_notice_ranges(text);
-            let count = ranges.len();
+            notices += ranges.len();
             let mut kept = text.to_owned();
             for range in ranges.into_iter().rev() {
                 kept.replace_range(range, "\n");
             }
-            if kept.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
-                continue;
-            }
-            notices += count;
             assert_eq!(
                 words(&kept),
                 words(case["kept"].as_str().unwrap()),

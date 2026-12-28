@@ -66,22 +66,27 @@ export function removeSystemInjections(text: string): string {
  */
 export function removeInjectedBlocks(text: string): string {
     if (text.includes(OMO_INTERNAL_INITIATOR_MARKER)) return "";
-    const kept = removeNotices(
-        removeBlocksStartingWith(text, nextReminder, reminderEnd, opensLine),
-        opensLine,
-    );
+    const withoutReminders = (of: string) =>
+        removeBlocksStartingWith(text, nextReminder, reminderEnd, opensLine, of);
+    // The tags are paired on the text as it stands, as in the daemon: one that goes here can close another reminder.
+    const blanked = withoutReminders(blankReminders(text));
+    const kept = removeNotices(withoutReminders(text), opensLine, blanked);
     return kept === text ? text : closeGaps(kept);
 }
 
-function removeNotices(text: string, counts?: (text: string, start: number) => boolean): string {
+/** `blanked` is `text` with blanks for its reminders, where their tags were paired in a longer one. */
+function removeNotices(
+    text: string,
+    counts?: (text: string, start: number) => boolean,
+    blanked = blankReminders(text.replaceAll(OMO_INTERNAL_INITIATOR_MARKER, "")),
+): string {
     let cleaned = text.replaceAll(OMO_INTERNAL_INITIATOR_MARKER, "");
-    const blanked = blankReminders(cleaned);
     cleaned = removeBlocksStartingWith(
         cleaned,
         SYSTEM_DIRECTIVE_PREFIX,
         // A directive that stands inside of a reminder is not in `blanked`.
         (source, start) => directiveBlockEnd(blanked[start] === "[" ? blanked : source, start),
-        counts,
+        (source, start) => counts?.(blanked[start] === "[" ? blanked : source, start) ?? true,
     );
     for (const marker of SYSTEM_NOTICE_MARKERS) {
         cleaned = removeBlocksStartingWith(
@@ -102,13 +107,14 @@ function closeGaps(text: string): string {
 /**
  * Collecting kept segments avoids copying the remaining tail for each marker. A marker that `counts`
  * refuses stays. `endOf` must return an index past `start`, or `null` for a block that never ends,
- * which ends the search.
+ * which ends the search. The segments are those of `of`, a text of the same length.
  */
 function removeBlocksStartingWith(
     text: string,
     marker: string | ((text: string, from: number) => number),
     endOf: (text: string, start: number) => number | null,
     counts: (text: string, start: number) => boolean = () => true,
+    of = text,
 ): string {
     const next = typeof marker === "string" ? markerAt(marker) : marker;
     const kept: string[] = [];
@@ -119,13 +125,13 @@ function removeBlocksStartingWith(
         if (counts(text, start)) {
             const end = endOf(text, start);
             if (end === null) break;
-            kept.push(text.slice(cursor, start));
+            kept.push(of.slice(cursor, start));
             cursor = end;
             from = end;
         }
         start = next(text, from);
     }
-    kept.push(text.slice(cursor));
+    kept.push(of.slice(cursor));
     return kept.join("");
 }
 

@@ -32175,11 +32175,18 @@ pub(crate) mod tests {
     #[test]
     fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
         let long = terse_text_compression_test_source("the new words");
-        for (name, edit, on_a_bust) in [
-            ("quiet", long.as_str(), false),
-            ("bust", long.as_str(), true),
-            ("quiet-short", "the new words", false),
-            ("bust-short", "the new words", true),
+        for (name, first, edit, on_a_bust) in [
+            ("quiet", None, long.as_str(), false),
+            ("bust", None, long.as_str(), true),
+            ("quiet-short", None, "the new words", false),
+            ("bust-short", None, "the new words", true),
+            // No unit stands for the message, so none is outdated by the edit.
+            (
+                "bust-from-short",
+                Some("the old words"),
+                long.as_str(),
+                true,
+            ),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -32191,8 +32198,8 @@ pub(crate) mod tests {
                 let mut messages = vec![item("anchor", 1, "covered")];
                 messages.extend((2..=6).map(|ordinal| {
                     let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
-                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
-                    item(&format!("m{ordinal}"), ordinal, text)
+                    let second = edited.or(first).filter(|_| ordinal == 2);
+                    item(&format!("m{ordinal}"), ordinal, second.unwrap_or(&old))
                 }));
                 let mut request = req(&session, "cfg", messages);
                 request.terse_text_compression_enabled = true;
@@ -32207,8 +32214,10 @@ pub(crate) mod tests {
             run(&store, &request(None), &spine());
             store.arm_soft_refresh(&session).unwrap();
             let bust = run(&store, &request(None), &spine());
-            let old = unit().expect("enabling state: the old text is shortened");
-            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+            let old = unit().map(|unit| unit.frozen_payload);
+            assert_eq!(old.is_some(), first.is_none(), "enabling state: {name}");
+            let served = old.as_deref().or(first).unwrap();
+            assert_eq!(tail_bytes(&bust, "m2"), served, "{name}");
 
             if on_a_bust {
                 store.arm_soft_refresh(&session).unwrap();
