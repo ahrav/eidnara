@@ -940,10 +940,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         });
     });
 
-    it("says that messages wait for a model and can expire where the proposed file names none", async () => {
+    it("says that messages wait for a model and when they can be dropped where the proposed file names none", async () => {
         const warning =
             "warn:The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. " +
-            "Messages that wait can expire after seven days; memories already saved are unaffected.";
+            "A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.";
         for (const [existing, selections, warned] of [
             [{}, ["remove"], true],
             [{}, ["keep"], true],

@@ -6,7 +6,10 @@
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
-import { MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION } from "../src/shared/memory-capture";
+import {
+    MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION,
+    WAITING_MESSAGES_EXPIRE,
+} from "../src/shared/memory-capture";
 import { youngCheckoutSentence } from "../src/testing/checkout-tree";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
@@ -264,18 +267,16 @@ const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).
 const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
-// At 80 by 24 with every warning on, the opening screen ends inside the last sentence of the last warning, at
-// "Restart": the screen holds the setup notice up to there, and the text the dialog scrolls through holds it whole.
-const LAST = "Restart for a new session.";
-const [command = ""] = EXTRACTION.split(" Restart ");
+// At 80 by 24 with every warning on, the opening screen ends inside the last sentence of the last warning, which says
+// when a message can be dropped: the screen holds the setup notice up to there, and the text the dialog scrolls through
+// holds it whole.
+const command = EXTRACTION.replace(WAITING_MESSAGES_EXPIRE, "");
 for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, command]) {
     const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;
     check(`the status opens with "${name}"`, top.includes(squeezed(part)), top);
 }
-const isWhole =
-    EXTRACTION.endsWith(` ${LAST}`) &&
-    usual.some((rows) => squeezed(rows.join("")).includes(squeezed(EXTRACTION)));
-check(`the status scrolls to the whole setup notice, "${LAST}" with it`, isWhole, printed(usual));
+const isWhole = usual.some((rows) => squeezed(rows.join("")).includes(squeezed(EXTRACTION)));
+check("the status scrolls to the whole setup notice", isWhole, printed(usual));
 const end = usual.at(-1)?.at(-1) ?? "";
 check("the status scrolls to its last row", /^Last error time .*05\.000Z$/.test(end), end);
 check("the status says who folds", shows(usual, /^On disk: Eidnara folds$/), printed(usual));

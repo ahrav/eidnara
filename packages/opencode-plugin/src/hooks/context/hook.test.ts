@@ -3895,7 +3895,7 @@ describe("eidnara hook", () => {
             expect(told).toEqual([0, 1, 2]);
             const why =
                 "saving memories from them failed nine times, or they waited for more than seven days. " +
-                "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them.";
+                "Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`.";
             expect(
                 showToast.mock.calls.map(
                     ([toast]) =>

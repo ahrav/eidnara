@@ -195,7 +195,7 @@ describe("what doctor says of messages that wait while the summarizer is off", (
     const model = "anthropic/claude-haiku-4-5";
     const off = { history_summarizer: { model, disable: true } };
     const waits = (once: string) =>
-        `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+        `What you say still waits and is read once you ${once}; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.`;
 
     it("says that they wait, and how to keep none", () => {
         expect(waitsWhileOffNotice(load(off))).toBe(
@@ -207,7 +207,7 @@ describe("what doctor says of messages that wait while the summarizer is off", (
         );
         for (const block of [{ module_model: model }, { fallback_models: [model] }]) {
             const config = { history_summarizer: { ...block, disable: true } };
-            expect(waitsWhileOffNotice(load(config))).toContain("take the key out. ");
+            expect(waitsWhileOffNotice(load(config))).toContain("take the key out; ");
         }
         const host = { connection_file: "/run/connection.json" };
         expect(waitsWhileOffNotice(load({ ...off, host }))).toBe(

@@ -220,10 +220,11 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
- * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
-export const WAITING_MESSAGES_EXPIRE =
-    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+/** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
+ * project and harness have asked for work for an hour, and past thirty (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
+const WAITING_CAN_BE_DROPPED =
+    "can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case";
+export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DROPPED}; memories already saved are unaffected.`;
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
@@ -235,7 +236,7 @@ export function messagesWaitWhileOff(block: unknown): string {
     const once = namesModel(block)
         ? "take the key out"
         : "take the key out and name a summarizer model";
-    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+    return `What you say still waits and is read once you ${once}; a message ${WAITING_CAN_BE_DROPPED}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -248,19 +249,24 @@ const SETTINGS_REFUSED = "Eidnara's settings are refused";
 export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
 export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session. ${WAITING_MESSAGES_EXPIRE}`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
     return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
 }
 
+/** The seven days of `WAITING_CAN_BE_DROPPED`, for the queue that a status counts. */
+const WAITING_HERE_CAN_BE_DROPPED =
+    "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
+
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
 /**
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
+ * `session.status`, how many of them this session does not get, and then `notice` or, where none is handed in, when the
+ * store can drop one.
  * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
  * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
  * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
@@ -289,7 +295,7 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
     const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
-    return notice === undefined ? waiting : `${waiting} ${notice}`;
+    return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
 /**
@@ -325,7 +331,7 @@ export interface UnreadText {
 }
 
 /**
- * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * Tells the user, once in a process, when what no model has read since `oldestAtMs` can be dropped. `show` answers
  * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
@@ -352,7 +358,7 @@ export function noticeUnreadText(
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
     const isShown = show(
-        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+        `${why} The oldest message has waited ${days} days. Eidnara can drop one that has waited more than seven days once you have worked in this project with this harness for an hour, and one that has waited more than 30 days wherever you work. ${ways}`,
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
@@ -1177,17 +1183,20 @@ export function givenUpNotice(
 ): string {
     const isRead =
         cause === undefined
-            ? "What still waits there is read once you open that project in that harness and send a message. "
+            ? "Anything that still waits there is read once you open that project in that harness and send a message. "
             : "";
     const inAnother =
         elsewhere > 0
             ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
             : "";
-    const reader =
+    const step =
         cause === SUMMARIZER_DISABLED
             ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-            : " Run `eidnara setup` to choose the model that reads them.";
-    const step = cause !== undefined || count > unopened + elsewhere ? reader : "";
+            : cause !== undefined
+              ? " Run `eidnara setup` to choose the model that reads them."
+              : count > unopened + elsewhere
+                ? " Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`."
+                : "";
     const waited =
         unopened > 0
             ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `

@@ -31,7 +31,6 @@ import {
     piUserOffer,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
-    WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -361,16 +360,11 @@ describe("capture that came on again behind the user's no", () => {
 describe("memory extraction notice", () => {
     const admitted = { status: "admitted" } as const;
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toStartWith(
-            "Memory extraction waits for a summarizer model. ",
-        );
         // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
-            " Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toBe(
+            "Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.",
         );
         expect(MEMORY_EXTRACTION_WAITS_STATUS).toBe("Memory waits for a model: run eidnara setup");
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
-        expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -389,7 +383,7 @@ describe("memory extraction notice", () => {
         ] as const) {
             const history_summarizer = { ...models, disable: true };
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
-                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you ${once}; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.`,
             );
             // A footer names the key too, and not the setup that would write a model.
             expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
@@ -490,6 +484,19 @@ describe("the notice of text that no model reads", () => {
         delete kept[SHOWN];
     });
 
+    const canDrop =
+        "Eidnara can drop one that has waited more than seven days once you have worked in this project with this harness for an hour, and one that has waited more than 30 days wherever you work.";
+
+    // The store keeps a message of 21 days, and one of 31, until a later turn meets the rule: neither is gone by its age.
+    it.each([5, 21, 31])("says of a message of %i days when it can be dropped", (days) => {
+        const notices: string[] = [];
+        const oldestAtMs = Date.now() - days * DAY_MS;
+        noticeUnreadText({ oldestAtMs }, (notice) => notices.push(notice) > 0);
+        expect(notices).toEqual([
+            `Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited ${days} days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,
+        ]);
+    });
+
     it("comes once in a process, from the fourth day on, and names both ways out", () => {
         const notices: string[] = [];
         const show = (notice: string) => notices.push(notice) > 0;
@@ -499,7 +506,7 @@ describe("the notice of text that no model reads", () => {
         noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
         expect(notices).toHaveLength(1);
         expect(notices[0]).toContain(
-            "The oldest message has waited 5 days; after seven it is not kept.",
+            ` The oldest message has waited 5 days. ${canDrop} If you want`,
         );
         expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
         expect(notices[0]).toEndWith(
@@ -515,7 +522,7 @@ describe("the notice of text that no model reads", () => {
         );
         expect(notices).toHaveLength(1);
         expect(notices[0]).toStartWith(
-            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
+            `Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days. ${canDrop} Check your key`,
         );
         expect(notices[0]).not.toContain("no model is set");
         expect(notices[0]).toEndWith(
@@ -530,7 +537,7 @@ describe("the notice of text that no model reads", () => {
             (notice) => notices.push(notice) > 0,
         );
         expect(notices).toEqual([
-            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+            `Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.`,
         ]);
     });
 
@@ -560,6 +567,12 @@ describe("the notice of text that no model reads", () => {
 });
 
 describe("what is told of messages that were given up", () => {
+    const lost =
+        "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. ";
+    const elsewhereOf2 = (count: number) =>
+        `${count} of 2 waited thirty days in another project or for the other harness. `;
+    const unsaved = "Capture saved no memory from them.";
+
     it("names those that waited for their own session, and no others", () => {
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
         const why =
@@ -570,23 +583,21 @@ describe("what is told of messages that were given up", () => {
         expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
     });
 
-    it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
-        const setup = "Run `eidnara setup`";
-        const elsewhere =
-            "1 of 2 waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. ";
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
-        expect(plain).not.toContain("another project");
-        expect(named.replace(elsewhere, "")).toBe(plain);
-        expect(named).toContain(elsewhere);
-        expect(named).toContain(setup);
+    it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where no model answered", () => {
+        const setup =
+            " Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`.";
+        const isRead =
+            "Anything that still waits there is read once you open that project in that harness and send a message. ";
+        expect(givenUpNotice(2)).toBe(`${lost}${unsaved}${setup}`);
+        expect(givenUpNotice(2, 0, 1)).toBe(`${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`);
+        expect(givenUpNotice(2, 0, 2)).toBe(`${lost}${elsewhereOf2(2)}${isRead}${unsaved}`);
         for (const [unopened, others] of [
-            [0, 2],
             [2, 0],
             [1, 1],
         ] as const) {
             const notice = givenUpNotice(2, unopened, others);
-            expect(notice).not.toContain(setup);
-            expect(notice).toEndWith("Capture saved no memory from them.");
+            expect(notice).not.toContain("eidnara setup");
+            expect(notice).toEndWith(unsaved);
         }
     });
 
@@ -599,11 +610,11 @@ describe("what is told of messages that were given up", () => {
             [undefined, " Run `eidnara setup` to choose the model that reads them."],
         ] as const) {
             const cause = emptyChainCause(history_summarizer);
-            for (const elsewhere of [0, 1, 2]) {
-                const notice = givenUpNotice(2, 0, elsewhere, cause);
-                expect(notice).toEndWith(step);
-                expect(notice).not.toContain("What still waits there is read");
-            }
+            expect(givenUpNotice(2, 0, 0, cause)).toBe(`${lost}${unsaved}${step}`);
+            for (const elsewhere of [1, 2])
+                expect(givenUpNotice(2, 0, elsewhere, cause)).toBe(
+                    `${lost}${elsewhereOf2(elsewhere)}${unsaved}${step}`,
+                );
         }
     });
 });
@@ -614,13 +625,18 @@ describe("what a status says of memory", () => {
         const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
             waiting_messages: { count, oldest_at_ms },
         });
-        const waiting = memoryStatusText(status(3), undefined);
-        expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
-        expect(waiting).toContain("2026");
-        expect(waiting).toEndWith(". A long one counts as several.");
-        const one = memoryStatusText(status(1), undefined);
-        expect(one).toStartWith("1 message waits to be read");
-        expect(one).toEndWith(". It can be a part of a longer one.");
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const waiting = `3 messages wait to be read for memory, the oldest since ${since}. A long one counts as several.`;
+        // Only a status that no notice goes with says when one can be dropped.
+        const canDrop =
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
+        expect(memoryStatusText(status(3), undefined)).toBe(`${waiting}${canDrop}`);
+        expect(memoryStatusText(status(1), undefined)).toBe(
+            `1 message waits to be read for memory, the oldest since ${since}. It can be a part of a longer one.${canDrop}`,
+        );
         expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
             `${waiting} A notice, run: this`,
         );
@@ -630,10 +646,10 @@ describe("what a status says of memory", () => {
                 undefined,
             );
         expect(others(2)).toBe(
-            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.`,
+            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.${canDrop}`,
         );
         expect(others(1)).toContain(" 1 of 3 waits for its own session, since this one ");
-        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(waiting as string);
+        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(`${waiting}${canDrop}`);
         for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
             expect(memoryStatusText(other, "A notice")).toBe("A notice");
         expect(memoryStatusText({}, undefined)).toBeUndefined();
@@ -652,17 +668,21 @@ describe("what a status says of memory", () => {
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
         // The usual case: nothing waits, and nothing else tells the user that their no was heard.
-        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(off);
-        expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
-            `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
-        );
+        for (const notice of ["A notice, run: this", undefined]) {
+            expect(memoryStatusText({ capture: "off" }, notice)).toBe(off);
+            expect(memoryStatusText(status(2, "off"), notice)).toBe(
+                `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
+            );
+        }
         expect(memoryStatusText(status(3, "off", { in_other_sessions: 2 }), undefined)).toContain(
             `the oldest since ${since}. A long one counts as several. 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without. This session gives them to no model for it`,
         );
         expect(memoryStatusText(status(1, "off"), undefined)).toContain(
             `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
-        expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+        expect(memoryStatusText(status(2, "on"), undefined)).toBe(
+            `2 messages wait to be read for memory, the oldest since ${since}. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.`,
+        );
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {

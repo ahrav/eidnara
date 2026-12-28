@@ -34,7 +34,7 @@ describe("the notice of a summarizer that the user's file turns off", () => {
                 "this one does: Eidnara summarizes no session and takes no memory from new messages. OpenCode's own " +
                 "compaction stays off where setup turned it off: run `eidnara setup --harness opencode` and answer `Keep the existing summarizer`, or type " +
                 "/compact in a long session. " +
-                "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false. " +
+                "What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false. " +
                 "To have the summarizer back, take the key out and restart OpenCode.",
         );
         setHarness("pi");
@@ -63,7 +63,7 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         const without = { memory_reviewer, history_summarizer: { disable: true } };
         expect(off(without)).toBe("reviews no memory");
         expect(summarizerOffNotice(without)).toContain(
-            "is read once you take the key out and name a summarizer model. ",
+            "is read once you take the key out and name a summarizer model; ",
         );
         const alone =
             "To have the review alone, take the summarizer's models out in place of the key.";
