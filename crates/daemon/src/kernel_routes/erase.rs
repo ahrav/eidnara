@@ -31,6 +31,8 @@ const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
 const READ_WAIT: Duration = Duration::from_secs(5);
+/// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
+const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
 const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
 
@@ -362,7 +364,7 @@ pub(super) fn erase_project(
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
         match take_batch(store, project, by, budget) {
-            Ok(true) => {}
+            Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
             Err(error) => return Err(error),

@@ -377,6 +377,41 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     assert_eq!((left(root), live_evidence(root)), (0, 0));
 }
 
+/// Another writer that waits for the store gets it between two batches: of the commits that a second thread makes one
+/// after the other meanwhile, at least one stands behind every second batch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_waiting_writer_commits_between_the_batches() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    fill(&daemon, 0..2_560).await;
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writer = std::thread::spawn({
+        let ended = Arc::clone(&ended);
+        move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            for at in 0.. {
+                if ended.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                let beside = intent(&format!("beside-{at}"));
+                let written = store.commit_before(deadline, beside, |_| Ok(String::new()));
+                written.unwrap();
+            }
+        }
+    });
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    assert_eq!(erased(&daemon.call(request).await), &done());
+    ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    writer.join().unwrap();
+    let batches = batches(root).len();
+    // The batches that stand right behind another one.
+    let back_to_back = "SELECT COUNT(*) FROM commit_log a JOIN commit_log b ON b.commit_seq=a.commit_seq+1
+                        WHERE a.operation_key GLOB '*:erase_batch:*' AND b.operation_key GLOB '*:erase_batch:*'";
+    let back_to_back = count(root, back_to_back);
+    assert!(back_to_back <= 5, "{back_to_back} of {batches} batches");
+}
+
 /// Two calls of one request at once: each batch is taken by one of them, neither answers ahead of the last row, and the
 /// request has one commit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
