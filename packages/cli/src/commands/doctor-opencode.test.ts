@@ -105,6 +105,8 @@ function installIsolatedHome(): { configDir: string; opencodeConfigPath: string 
     process.env.XDG_CONFIG_HOME = configHome;
     process.env.XDG_DATA_HOME = join(root, ".local", "share");
     process.env.PATH = binDir;
+    // The default is one place for every process of this user, so a doctor would read the log of the machine.
+    process.env.EIDNARA_LOG_PATH = join(root, "eidnara.log");
     delete process.env.OPENCODE_CONFIG_DIR;
     // The conflict detector reads these as extra config layers; the host's own config must not leak in.
     delete process.env.OPENCODE_CONFIG;

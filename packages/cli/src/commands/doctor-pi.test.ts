@@ -114,6 +114,8 @@ function setEnv(root: string, cwd: string): string {
     process.env.PI_CODING_AGENT_DIR = join(root, ".pi", "agent");
     process.env.XDG_DATA_HOME = join(root, ".local", "share");
     process.env.XDG_CONFIG_HOME = join(root, ".config");
+    // The default is one place for every process of this user, so a doctor would read the log of the machine.
+    process.env.EIDNARA_LOG_PATH = join(root, "eidnara.log");
     mkdirSync(process.env.PI_CODING_AGENT_DIR, { recursive: true });
     mkdirSync(join(process.env.XDG_CONFIG_HOME, "eidnara"), { recursive: true });
     mkdirSync(join(cwd, ".eidnara"), { recursive: true });
