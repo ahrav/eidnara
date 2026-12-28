@@ -1,0 +1,46 @@
+== tip: build
+14:55:58
+    Finished `release` profile [optimized] target(s) in 4m 23s
+  Executable unittests src/lib.rs (target/release/deps/daemon-fd716a46b9c49695)
+== tip: run 1
+15:00:22
+H197 ja one sentence: 113 bytes, offered 64, median 81.187064ms, min 71.964869ms, max 91.287227ms
+H197 en one sentence: 74 bytes, offered 64, median 80.053828ms, min 72.064321ms, max 86.787853ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 81.035142ms, min 71.390949ms, max 87.399963ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 81.401723ms, min 69.010682ms, max 85.950568ms
+== tip: run 2
+15:00:38
+H197 ja one sentence: 113 bytes, offered 64, median 77.378271ms, min 69.148447ms, max 92.132458ms
+H197 en one sentence: 74 bytes, offered 64, median 76.407712ms, min 69.637124ms, max 84.295497ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 78.22372ms, min 71.125208ms, max 85.314521ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 76.394085ms, min 69.487744ms, max 85.644573ms
+== tip: run 3
+15:00:54
+H197 ja one sentence: 113 bytes, offered 64, median 77.414858ms, min 70.760726ms, max 94.244638ms
+H197 en one sentence: 74 bytes, offered 64, median 77.616738ms, min 68.61101ms, max 84.69757ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 74.761579ms, min 71.513879ms, max 84.841749ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 77.664888ms, min 69.042812ms, max 84.329618ms
+== proto: build
+15:01:10
+    Finished `release` profile [optimized] target(s) in 4m 14s
+  Executable unittests src/lib.rs (target/release/deps/daemon-fd716a46b9c49695)
+== proto: run 1
+15:05:25
+H197 ja one sentence: 113 bytes, offered 64, median 75.002541ms, min 70.263956ms, max 91.838762ms
+H197 en one sentence: 74 bytes, offered 64, median 73.976236ms, min 70.556988ms, max 83.85758ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 77.938721ms, min 71.919492ms, max 86.099515ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 74.756629ms, min 72.047251ms, max 81.53023ms
+== proto: run 2
+15:05:41
+H197 ja one sentence: 113 bytes, offered 64, median 76.583585ms, min 72.848993ms, max 95.743896ms
+H197 en one sentence: 74 bytes, offered 64, median 76.262053ms, min 72.748212ms, max 85.200183ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 78.28233ms, min 72.994853ms, max 87.80234ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 76.027408ms, min 70.808178ms, max 82.521346ms
+== proto: run 3
+15:05:57
+H197 ja one sentence: 113 bytes, offered 64, median 79.625917ms, min 73.110008ms, max 95.221035ms
+H197 en one sentence: 74 bytes, offered 64, median 77.26496ms, min 69.390567ms, max 84.164149ms
+H197 ja 16 KiB: 16277 bytes, offered 64, median 79.560918ms, min 72.666954ms, max 87.5693ms
+H197 en 16 KiB: 16238 bytes, offered 64, median 78.752114ms, min 70.932168ms, max 87.38236ms
+TIMING-DONE
+15:06:13

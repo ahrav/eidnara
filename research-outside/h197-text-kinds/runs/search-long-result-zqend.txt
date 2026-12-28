@@ -1,0 +1,6 @@
+§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "zqend":
+
+[1] [memory] score=1.00 id=mem_8e2a5fd73c473f15d85ea5dbe9faa38d category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+Never import any of the retired modules zqstart, mod0001, mod0002, mod0003, mod0004, mod0005, mod0006, mod0007, mod0008, mod0009, mod0010, mod0011, mod0012, mod0013, mod0014, mod0015, mod0016, mod0017, mod0018, mod0019, mod0020, mod0021, mod0022, mod0023, mod0024, mod0025, mod0026, mod0027, mod0028, mod0029, mod0030, mod0031, mod0032, mod0033, mod0034, mod0035, mod0036, mod0037, mod0038, mod0039, mod0040, mod0041, mod0042, mod0043, mod0044, mod0045, mod0046, mod0047, mod0048, mod0049, mod0050, mod0051, mod0052, mod0053, mod0054, mod0055, mod0056, mod0057, mod0058, mod0059, mod0060, mod0061, mod0062, mod0063, mod0064, mod0065, mod0066, mod0067, mod0068, mod0069, mod0070, mod0071, mod0072, mod0073, mod0074, mod0075, mod0076, mod0077, mod0078, mod0079, mod0080, mod0081, mod0082, mod0083, mod0084, mod0085, mod0086, mod0087, mod0088, mod0089, mod0090, mod0091, mod0092, mod0093, mod0094, mod0095, mod0096, mod0097, mod0098, mod0099, mod0100, mod0101, mod0102, mod0103, mod0104, mod0105, mod0106, mod0107, mod0108, mod

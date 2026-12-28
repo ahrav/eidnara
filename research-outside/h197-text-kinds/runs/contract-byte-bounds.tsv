@@ -1,0 +1,10 @@
+query ascii 4096 (4096 bytes, 4096 units, 4096 scalars)	memory:complete	0 results
+query ascii 4097 (4097 bytes, 4097 units, 4097 scalars)	malformed_request	0 results
+query kanji 1365 +1 ascii (4096 bytes, 1366 units, 1366 scalars)	memory:complete	0 results
+query kanji 1366 (4098 bytes, 1366 units, 1366 scalars)	malformed_request	0 results
+query emoji 1024 (4096 bytes, 2048 units, 1024 scalars)	memory:complete	0 results
+query emoji 1024 +1 ascii (4097 bytes, 2049 units, 1025 scalars)	malformed_request	0 results
+candidate kanji field 1365 +1 (fields 4096 bytes, 1366 units; key 3 bytes)	host_records:complete	1 results
+candidate kanji field 1366 (fields 4098 bytes, 1366 units; key 3 bytes)	malformed_request	0 results
+candidate key kanji 170 +2 ascii (fields 15 bytes, 5 units; key 512 bytes)	host_records:complete	1 results
+candidate key kanji 171 (fields 15 bytes, 5 units; key 513 bytes)	malformed_request	0 results

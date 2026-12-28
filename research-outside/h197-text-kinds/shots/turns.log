@@ -220,3 +220,30 @@ piG-protoB hello (before) seq=542
 14:39:59 piG-protoB piG-protoB-corr2-k02-ja conv=335 seq=544 tool=136 (was conv=334 tool=136) bytes=75
 14:40:21 piH-protoB piH-protoB-hello conv=336 seq=546 tool=136 (was conv=335 tool=136) bytes=52
 piH-protoB hello (after) seq=546
+14:44:35 piJ-mpi piJ-mpi-s1 conv=338 seq=549 tool=137 (was conv=336 tool=136) bytes=16
+14:44:37 piJ-mpi piJ-mpi-s2 conv=340 seq=552 tool=138 (was conv=338 tool=137) bytes=23
+14:46:02 piJ-mpi piJ-mpi-get conv=342 seq=555 tool=139 (was conv=340 tool=138) bytes=80
+piK-before book-searches first-tool-line=139
+15:07:51 piK-before piK-before-search-meta:model conv=344 seq=561 tool=140 (was conv=342 tool=139) bytes=16
+15:07:53 piK-before piK-before-search-meta:session conv=346 seq=564 tool=141 (was conv=344 tool=140) bytes=18
+15:07:56 piK-before piK-before-search-meta:haiku conv=348 seq=567 tool=142 (was conv=346 tool=141) bytes=16
+15:07:58 piK-before piK-before-search-label:user conv=350 seq=570 tool=143 (was conv=348 tool=142) bytes=15
+15:08:00 piK-before piK-before-search-meta:which-model conv=352 seq=573 tool=144 (was conv=350 tool=143) bytes=48
+15:08:03 piK-before piK-before-search-k09-ws:plain-space conv=354 seq=576 tool=145 (was conv=352 tool=144) bytes=16
+15:08:05 piK-before piK-before-search-k01-de:word conv=356 seq=579 tool=146 (was conv=354 tool=145) bytes=24
+15:08:07 piK-before piK-before-search-k02-ja:word conv=358 seq=584 tool=147 (was conv=356 tool=146) bytes=26
+15:08:10 piK-before piK-before-search-k10b-case:word conv=360 seq=587 tool=148 (was conv=358 tool=147) bytes=22
+15:08:12 piK-before piK-before-search-k06-code:word conv=362 seq=590 tool=149 (was conv=360 tool=148) bytes=26
+15:08:15 book before done
+piK-after book-searches first-tool-line=149
+15:08:27 piK-after piK-after-search-meta:model conv=364 seq=593 tool=150 (was conv=362 tool=149) bytes=16
+15:08:29 piK-after piK-after-search-meta:session conv=366 seq=596 tool=151 (was conv=364 tool=150) bytes=18
+15:08:31 piK-after piK-after-search-meta:haiku conv=368 seq=599 tool=152 (was conv=366 tool=151) bytes=16
+15:08:34 piK-after piK-after-search-label:user conv=370 seq=602 tool=153 (was conv=368 tool=152) bytes=15
+15:08:36 piK-after piK-after-search-meta:which-model conv=372 seq=605 tool=154 (was conv=370 tool=153) bytes=48
+15:08:38 piK-after piK-after-search-k09-ws:plain-space conv=374 seq=608 tool=155 (was conv=372 tool=154) bytes=16
+15:08:41 piK-after piK-after-search-k01-de:word conv=376 seq=611 tool=156 (was conv=374 tool=155) bytes=24
+15:08:43 piK-after piK-after-search-k02-ja:word conv=378 seq=614 tool=157 (was conv=376 tool=156) bytes=26
+15:08:45 piK-after piK-after-search-k10b-case:word conv=380 seq=617 tool=158 (was conv=378 tool=157) bytes=22
+15:08:48 piK-after piK-after-search-k06-code:word conv=382 seq=620 tool=159 (was conv=380 tool=158) bytes=26
+15:08:51 book after done

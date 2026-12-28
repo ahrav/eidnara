@@ -1,0 +1,6 @@
+§5§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "終わり松":
+
+[1] [memory] score=1.00 id=mem_f3fc59cce4460f3278764645ece8c417 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+次の古い部品は使わないでください、始まり梅、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお、部品あいうえお
