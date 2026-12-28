@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import {
+    MEMORY_EXTRACTION_WAITS_NOTICE,
+    MESSAGES_WAIT_WHILE_OFF,
+} from "@eidnara/opencode/shared/memory-capture";
 import {
     keylessModelNotice,
     uncallableModelWarning,
     unlistedModelNotice,
     waitingExtractionWarning,
+    waitsWhileOffNotice,
 } from "./waiting-extraction";
 
 const load = (config: unknown) => loadUserTierConfigText("/eidnara.jsonc", JSON.stringify(config));
@@ -130,6 +134,35 @@ describe("setup's word on a model that the harness does not list", () => {
         expect(of({}, ["openai/gpt-6"])).toBeUndefined();
         for (const more of [{ enabled: false }, { memory: { auto_capture: false } }])
             expect(of(haiku, ["openai/gpt-6"], more)).toBeUndefined();
+    });
+});
+
+describe("what doctor says of messages that wait while the summarizer is off", () => {
+    const model = "anthropic/claude-haiku-4-5";
+    const off = { history_summarizer: { model, disable: true } };
+
+    it("says that they wait, and how to keep none", () => {
+        expect(waitsWhileOffNotice(load(off))).toBe(
+            `By the files that doctor reads: ${MESSAGES_WAIT_WHILE_OFF}`,
+        );
+        const host = { connection_file: "/run/connection.json" };
+        expect(waitsWhileOffNotice(load({ ...off, host }))).toBe(
+            `By the files that doctor reads, and the daemon of your host.connection_file can go by others: ${MESSAGES_WAIT_WHILE_OFF}`,
+        );
+    });
+
+    it("says nothing where the key is not set, or where none is queued", () => {
+        for (const config of [
+            {},
+            { history_summarizer: { model } },
+            { history_summarizer: { model, disable: false } },
+            { ...off, enabled: false },
+            { ...off, memory: { auto_capture: false } },
+            { ...off, memory: { enabled: false } },
+        ])
+            expect(waitsWhileOffNotice(load(config))).toBeUndefined();
+        expect(waitsWhileOffNotice(load(off), "no entry loads Eidnara")).toBeUndefined();
+        expect(waitsWhileOffNotice(undefined)).toBeUndefined();
     });
 });
 

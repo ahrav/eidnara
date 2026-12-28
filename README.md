@@ -557,22 +557,23 @@ What a fresh install does:
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
-  project folder. Look at that count before you change a key or a sign-in. `/eidnara-memory-mark drop-waiting` drops
-  them unread, and with `all` those of every project of this harness; it asks first, or tells you the line that ends in
-  `--yes`. Taking a message back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still
-  become a memory. Capture makes no memory of what a drop took, also when its session is opened again within 30 days. A
-  fork that you made of that session can offer the messages again, and so can the session itself where you delete it and
-  bring it back. Where you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its
-  reviews read what you said from the store of sources, which keeps it that long and which a drop leaves as it is, so
-  they can send what you dropped and change a memory by it. The review of one memory that is under way at that moment
-  goes on. What a model has read already stays. What is at a model at that moment has been sent, and capture makes no
-  memory of it either. The harness still has its sessions: one that you open again sends its history to whatever model
-  you then use. The daemon compares the keys when a session opens, for the models that your configuration names at that
-  time. So before you name a model of another provider or turn the review on, know that what was kept until then can be
-  sent to it under the key of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
-  `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a
-  sign-in of a harness: two sessions of one project with two of these can send each other's messages. Two accounts that
-  must not see each other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
+  project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
+  it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness; it
+  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. Taking a message
+  back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
+  makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
+  that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
+  you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
+  said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
+  dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
+  read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
+  harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
+  compares the keys when a session opens, for the models that your configuration names at that time. So before you name
+  a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
+  of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and
+  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of a harness:
+  two sessions of one project with two of these can send each other's messages. Two accounts that must not see each
+  other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
   `PI_CODING_AGENT_DIR` as well. A daemon that has no key of the model's provider is stricter with a session that shows
   it one: of the messages that waited when the daemon was started, it gives that session its own alone, and the others

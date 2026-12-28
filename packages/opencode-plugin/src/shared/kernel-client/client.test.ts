@@ -1207,9 +1207,19 @@ describe("KernelClient mutations", () => {
     });
 
     test("a truncated one-object refresh with no row is an internal error, not a retraction", async () => {
+        // The words for that state send the reader to the plugin's log.
+        const lines: unknown[] = [];
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, line) => {
+            lines.push(line);
+        });
         const transport = new FakeTransport().queue({ ...readReply(3), truncated: true });
-        const result = await client(transport).archive("o1", intent);
+        const result = await client(transport)
+            .archive("o1", intent)
+            .finally(() => warn.mockRestore());
         expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        expect(lines).toEqual([
+            "memory kernel.read failed as invalid:internal: one object alone did not fit an answer",
+        ]);
         expect(transport.bodies("kernel.read")).toHaveLength(1);
         expect(transport.bodies("kernel.commit")).toHaveLength(0);
     });

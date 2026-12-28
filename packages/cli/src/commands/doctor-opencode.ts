@@ -79,6 +79,7 @@ import {
     keylessModelNotice,
     uncallableModelWarning,
     waitingExtractionWarning,
+    waitsWhileOffNotice,
 } from "../lib/waiting-extraction";
 import {
     buildSuffix,
@@ -774,6 +775,8 @@ export async function runDoctor(
     log.info(describePastedText(loaded, inOpenCode));
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);
+    const waitsWhileOff = waitsWhileOffNotice(loaded, inOpenCode);
+    if (waitsWhileOff !== undefined) log.info(waitsWhileOff);
     const keyless = keylessModelNotice(loaded?.config ?? {});
     if (keyless !== undefined) log.info(keyless);
     const uncallable = uncallableModelWarning(loaded?.config ?? {});

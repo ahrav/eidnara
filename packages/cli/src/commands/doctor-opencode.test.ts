@@ -913,6 +913,35 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("says that messages wait also while the user's own key turns the summarizer off", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        try {
+            for (const [disable, times] of [
+                [true, 1],
+                [false, 0],
+            ] as const) {
+                infos.length = 0;
+                writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+                    history_summarizer: { model: "openai/gpt-6", disable },
+                });
+                await runDoctor({ cwd });
+                const lead = "By the files that doctor reads: What you say still waits ";
+                expect(infos.filter((line) => line.startsWith(lead))).toHaveLength(times);
+            }
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("warns of a summarizer that the daemon cannot call, though OpenCode can", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

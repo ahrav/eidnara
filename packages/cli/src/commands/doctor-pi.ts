@@ -65,6 +65,7 @@ import {
     keylessModelNotice,
     uncallableModelWarning,
     waitingExtractionWarning,
+    waitsWhileOffNotice,
 } from "../lib/waiting-extraction";
 import {
     buildSuffix,
@@ -561,6 +562,8 @@ async function runHealthChecks(options: {
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);
+    const waitsWhileOff = waitsWhileOffNotice(loadedConfig, inPi);
+    if (waitsWhileOff !== undefined) add(results, "info", waitsWhileOff);
     const keyless = keylessModelNotice(loadedConfig?.config ?? {});
     if (keyless !== undefined) add(results, "info", keyless);
     const uncallable = uncallableModelWarning(loadedConfig?.config ?? {});

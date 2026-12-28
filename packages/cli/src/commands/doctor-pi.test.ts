@@ -816,7 +816,7 @@ describe("Pi doctor", () => {
             const prompts = new MockPrompts();
             await runDoctor(baseOptions(root, cwd, prompts));
             return prompts.messages.filter((message) =>
-                message.includes("history_summarizer.disable"),
+                /history_summarizer\.disable|still waits/.test(message),
             );
         };
         const model = "openai/gpt-6";
@@ -826,6 +826,9 @@ describe("Pi doctor", () => {
                 "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed.",
             ),
             expect.stringContaining("would give none: history_summarizer.disable is true."),
+            expect.stringContaining(
+                "INFO By the files that doctor reads: What you say still waits ",
+            ),
         ]);
     });
 

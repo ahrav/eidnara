@@ -15,6 +15,7 @@ import {
 } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     isSummarizerTurnedOff,
+    MESSAGES_WAIT_WHILE_OFF,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
@@ -150,25 +151,42 @@ export function proposedWithoutModelWarning({
     return `${why} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
+type Loaded = { config: Settings; admission: ConfigAdmission } | undefined;
+
 /**
- * What `eidnara doctor` warns of where new messages are queued for memory and no model is named that
- * would read them, by the files at its own paths. It asks no daemon, and one that the user started elsewhere can go by
- * another file. `inHarness` is what keeps Eidnara from running in
- * the harness, as for `describePastedText`: no new message is queued then. Where the user's own key turns the
- * summarizer off, each doctor has a line on that key which says what follows.
+ * How a sentence of `eidnara doctor` on what the user types begins, where new messages of it are queued for memory by the
+ * files at doctor's own paths. It asks no daemon, and one that the user started elsewhere can go by another file.
+ * `inHarness` is what keeps Eidnara from running in the harness, as for `describePastedText`: no new message is queued then.
  */
-export function waitingExtractionWarning(
-    loaded: { config: Settings; admission: ConfigAdmission } | undefined,
-    inHarness?: string,
-): string | undefined {
+function whereQueued(loaded: Loaded, inHarness: string | undefined): string | undefined {
     if (loaded === undefined || loaded.admission.status === "unresolved") return undefined;
     if (inHarness !== undefined || loaded.config.enabled === false) return undefined;
-    if (isSummarizerTurnedOff(loaded.config)) return undefined;
-    const notice = memoryExtractionNotice(loaded.config, loaded.admission);
-    if (notice === undefined) return undefined;
+    if (!memoryAutoCaptureEnabled(loaded.config)) return undefined;
     const elsewhere =
         loaded.config.host?.connection_file === undefined
             ? ""
             : ", and the daemon of your host.connection_file can go by others";
-    return `By the files that doctor reads${elsewhere}: ${notice}`;
+    return `By the files that doctor reads${elsewhere}: `;
+}
+
+/**
+ * What `eidnara doctor` warns of where new messages are queued for memory and no model is named that would read them.
+ * Where the user's own key turns the summarizer off, {@link waitsWhileOffNotice} says it.
+ */
+export function waitingExtractionWarning(loaded: Loaded, inHarness?: string): string | undefined {
+    const lead = whereQueued(loaded, inHarness);
+    if (loaded === undefined || lead === undefined) return undefined;
+    if (isSummarizerTurnedOff(loaded.config)) return undefined;
+    const notice = memoryExtractionNotice(loaded.config, loaded.admission);
+    return notice === undefined ? undefined : `${lead}${notice}`;
+}
+
+/**
+ * What `eidnara doctor` adds to its line on the key that turns the summarizer off. That line says that no memory is
+ * taken from new messages, and a user could read it as if nothing of them were kept.
+ */
+export function waitsWhileOffNotice(loaded: Loaded, inHarness?: string): string | undefined {
+    const lead = whereQueued(loaded, inHarness);
+    if (loaded === undefined || lead === undefined) return undefined;
+    return isSummarizerTurnedOff(loaded.config) ? `${lead}${MESSAGES_WAIT_WHILE_OFF}` : undefined;
 }
