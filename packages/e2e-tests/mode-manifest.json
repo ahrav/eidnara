@@ -191,6 +191,14 @@
             ]
         },
         {
+            "path": "tests/pair-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/payload-fused-search.test.ts",
             "tier": "pi-rust",
             "rationale": "OpenCode and the Pi RPC process dial the daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names: before admission both eidnara_search tools label the snapshot fallback, and after the fixture admission pair is installed both rank a memory created before activation and one created after it through the fused route's dense lane for queries whose words are disjoint from theirs, and rank the later memory through the exact lane for its bare identifier and for that identifier beside prose; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",

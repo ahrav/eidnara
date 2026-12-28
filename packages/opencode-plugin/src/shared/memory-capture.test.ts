@@ -448,6 +448,24 @@ describe("the sign of memory that is off", () => {
         expect(memoryOffNotice({ memory: { enabled: false }, memoryOffSources })).toBe(
             `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`,
         );
+        // Rejects a text that puts the switch into a file that could not be read.
+        const unread = {
+            tier: "user" as const,
+            shownPath: "/u/eidnara.jsonc",
+            unread: true,
+        } as const;
+        const cause =
+            "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why";
+        for (const [sources, said] of [
+            [[unread], cause],
+            [
+                [unread, ...memoryOffSources],
+                `${cause}, and memory.enabled = false in the project's file ${file}`,
+            ],
+        ] as const)
+            expect(
+                memoryOffNotice({ memory: { enabled: false }, memoryOffSources: sources }),
+            ).toStartWith(`Memory is off (${said}), and nothing you say`);
         // With capture or promotion off memory is on, and a status has other words for those.
         for (const memory of [
             undefined,
