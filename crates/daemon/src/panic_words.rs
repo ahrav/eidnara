@@ -6,9 +6,9 @@ use std::panic::PanicHookInfo;
 
 use tokio::task::JoinError;
 
-/// Has the log name the place of a panic, and its words only where they are a literal of the source. It holds for every
-/// thread and task of the process. `host_runtime::run` takes the hook that stands for the one of all panics that are not a
-/// handler's, so this comes ahead of it.
+/// Has the log name the place of a panic, and none of its words. It holds for every thread and task that starts behind it.
+/// The hook of `host_runtime` for a handler's panic is put ahead of this one here too, and not once the threads run, since
+/// the standard hook stands for a moment while one is exchanged for the other.
 pub fn keep_words_out_of_the_log() {
     std::panic::set_hook(Box::new(|info| {
         // The process can end with this panic, so the line does not wait in the log's queue.
@@ -18,17 +18,15 @@ pub fn keep_words_out_of_the_log() {
             host_runtime::dated_line(&report(info))
         );
     }));
+    host_runtime::redact_handler_panics();
 }
 
 fn report(info: &PanicHookInfo<'_>) -> String {
     let place = info
         .location()
         .map_or_else(|| "a place unknown".to_owned(), ToString::to_string);
-    // Words that were put together at run time are a `String`.
-    match info.payload().downcast_ref::<&'static str>() {
-        Some(words) => format!("daemon: panicked at {place}: {words}"),
-        None => format!("daemon: panicked at {place} (words left out)"),
-    }
+    // No type of the words tells whether they are the source's own: a `&'static str` can be made at run time too.
+    format!("daemon: panicked at {place} (words left out)")
 }
 
 /// How the work behind `error` ended, for a report. The error's own text quotes the words of a panic.

@@ -7525,7 +7525,10 @@ impl HandlerCore {
             Ok(Err(join_err)) => Err(history_summarizer::HistorySummarizerDriveError::Producer(
                 HistorySummarizerProducerError::RunFailed {
                     run_id: String::new(),
-                    detail: format!("inline firing task panicked: {join_err}"),
+                    detail: format!(
+                        "inline firing task ended early: {}",
+                        panic_words::how_it_ended(&join_err)
+                    ),
                     classification: None,
                     class_field_present: false,
                 },
@@ -7657,7 +7660,10 @@ impl HandlerCore {
             }
             Ok(Err(error)) => Err(WrapupFiringError::Retryable(
                 RetryableWrapupReason::SnapshotUnavailable,
-                format!("history_summarizer task failed: {error}"),
+                format!(
+                    "history_summarizer task failed: {}",
+                    panic_words::how_it_ended(&error)
+                ),
             )),
             Err(_) if Instant::now() >= deadline => Err(WrapupFiringError::Retryable(
                 RetryableWrapupReason::BudgetExhausted,
@@ -50490,6 +50496,37 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// The words of a panic can be a user's. The harness shows the answer's summary, so that says only how the task ended.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_firing_panics_answers_without_the_words_of_the_panic() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.on_start.lock().unwrap() = Some(Box::new(|| {
+            let typed = ["the", "typed", "words"].join(" ");
+            panic!("cut inside of {typed}");
+        }));
+        let (handler, _store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+
+        let response = tool_body(
+            handler
+                .dispatch_value(
+                    test_route(7),
+                    json!({
+                        "method": "session.wrapup",
+                        "session_id": "ses",
+                        "keep": 5,
+                        "command_id": "firing-panics"
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(response["disposition"], json!("retryable"), "{response}");
+        assert_eq!(response["reason"], json!("snapshot_unavailable"));
+        assert!(!response.to_string().contains("typed"), "{response}");
+        assert!(response.to_string().contains("it panicked"), "{response}");
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -481,8 +481,8 @@ async fn a_settled_direct_response_holds_its_decode_charges_until_it_publishes()
     host.stop().await;
 }
 
-/// Words of the source, which hold no user's text.
-const PANIC_LITERAL: &str = "the words of a literal";
+/// Hands the child the words to panic with, so that it reads them at run time.
+const PANIC_WORDS_ENV: &str = "EIDNARA_PANIC_WORDS";
 const PANIC_CHILD_END: &str = "the last report of the child that panics";
 
 #[tokio::test(flavor = "current_thread")]
@@ -494,6 +494,7 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
     let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", &child_name, "--nocapture"])
         .env(PANIC_CHILD_ENV, "1")
+        .env(PANIC_WORDS_ENV, PANIC_CANARY)
         .kill_on_drop(true)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -529,9 +530,8 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
         "one of the transform and one of the store's work: {stderr}"
     );
     // The panics that no handler's guard is around.
-    assert_eq!(stderr.matches("(words left out)").count(), 2, "{stderr}");
+    assert_eq!(stderr.matches("(words left out)").count(), 3, "{stderr}");
     assert_eq!(stderr.matches("joined: it panicked").count(), 2, "{stderr}");
-    assert!(stderr.contains(PANIC_LITERAL), "{stderr}");
     assert!(
         !stderr.contains(PANIC_CANARY),
         "panic payload escaped redaction"
@@ -588,8 +588,9 @@ async fn transform_panic_child() {
         let error = ended.unwrap_err();
         reportln!("joined: {}", crate::panic_words::how_it_ended(&error));
     }
-    let literal = std::panic::catch_unwind(|| std::panic::panic_any(PANIC_LITERAL));
-    assert!(literal.is_err());
+    // Words of the type of a literal that were read at run time, as a user's would be.
+    let read: &'static str = std::env::var(PANIC_WORDS_ENV).unwrap().leak();
+    assert!(std::panic::catch_unwind(|| std::panic::panic_any(read)).is_err());
     host.stop().await;
     // The process stays until its parent has read this report: an exit drops what the writer has still queued.
     reportln!("{PANIC_CHILD_END}");
