@@ -3576,7 +3576,10 @@ describe("an answer with a placeholder in the place of the history", () => {
     });
 
     it("puts what it served last there, while the model takes that", async () => {
-        const told = answer(["summary"], FIRST);
+        const told = answer(
+            ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],
+            FIRST,
+        );
         const { send, say, sent, passes } = talk(6, [told, told, unread, unread]);
         expect((await send()).kind).toBe("applied");
         say(7);

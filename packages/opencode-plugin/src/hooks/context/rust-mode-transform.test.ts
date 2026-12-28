@@ -5058,6 +5058,7 @@ describe("fail-open after an applied pass", () => {
             [whole, "starting", "starting", [whole, SINCE]],
             [whole, "startup_timeout", "absent", [whole, SINCE]],
             [whole, "connections_full", "full", [whole, SINCE]],
+            [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             // No empty message goes out, and none with rows that a mask has left without their opening tag.
             [MEMORY, "native_payload_invalid", "failed", [SINCE]],
             ["[masked]\n</project-memory>", "native_payload_invalid", "failed", undefined],
@@ -5067,10 +5068,10 @@ describe("fail-open after an applied pass", () => {
             installRawRows(sessionId, rows);
             const refusal = Object.assign(new Error(code), { code });
             expect(answersLater(refusal)).toBe(later);
-            let isRefused = false;
-            const { client } = recordingClient(
+            let fault: Error | undefined;
+            const { client, discoveries } = recordingClient(
                 (request, index) => {
-                    if (isRefused) throw refusal;
+                    if (fault) throw fault;
                     if (index === 0) return recipeResponse(request, [ahead(m0), ahead(SINCE)]);
                     const kept = { op: "keep", source: "previous", start: 0, count: 2 };
                     return {
@@ -5081,7 +5082,7 @@ describe("fail-open after an applied pass", () => {
                 },
                 undefined,
                 () => {
-                    if (isRefused) throw refusal;
+                    if (fault) throw fault;
                     return { anchors: [] };
                 },
             );
@@ -5095,18 +5096,25 @@ describe("fail-open after an applied pass", () => {
             const warn = spyOn(logger.sessionLog, "warn");
             try {
                 await send(3);
-                isRefused = true;
-                // The first request fails in the pass itself, and the next one as it looks for a boundary.
-                for (const count of [5, 6]) {
+                // Behind a request that does not fit, the next one looks for a boundary and fails there.
+                const tooLarge = new HostCallError("not_sent", "large", "frame_body_too_large");
+                for (const [count, looks] of [
+                    [5, 1],
+                    [6, 2],
+                ] as const) {
+                    fault = refusal;
                     const { own, sent } = await send(count);
                     const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
+                    expect(discoveries).toHaveLength(looks);
+                    fault = tooLarge;
+                    await send(count);
                 }
                 const lines = sessionLogs(warn, sessionId);
                 expect(lines.some((line) => line.includes("without the project's memory"))).toBe(
                     later === "failed" && served !== undefined,
                 );
-                isRefused = false;
+                fault = undefined;
                 expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
             } finally {
                 warn.mockRestore();

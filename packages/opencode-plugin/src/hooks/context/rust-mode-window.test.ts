@@ -1332,6 +1332,10 @@ describe("window-scoped fail-open", () => {
             const output = { messages: [...grown] as unknown[] };
             await transform.run(sessionId, output);
             expect(output.messages).toEqual(served);
+            limitSpy.mockReturnValue(limit - 1);
+            const longer = { messages: [...grown] as unknown[] };
+            await transform.run(sessionId, longer);
+            expect(longer.messages).toEqual(grown);
         } finally {
             limitSpy.mockRestore();
         }

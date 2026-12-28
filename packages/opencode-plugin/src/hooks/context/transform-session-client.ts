@@ -599,10 +599,9 @@ function measureInputLengths(
  * where it cannot be told from the rest. A message that held nothing else goes, since a provider can refuse an empty one.
  */
 function cutMemory(source: TransformPassSource, values: unknown[], lengths: number[]): boolean {
-    const at = values
-        .slice(0, MESSAGES_AHEAD)
-        .findIndex((value) => source.textAhead?.(value) !== undefined);
-    const m0 = at < 0 ? "" : (source.textAhead?.(values[at]) ?? "");
+    const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
+    const at = texts.findIndex((text) => text !== undefined);
+    const m0 = texts[at] ?? "";
     const text = withoutMemoryBlock(m0);
     if (text === m0) return true;
     if (text === undefined || !source.withTextAhead) return false;
@@ -957,8 +956,8 @@ export interface TransformPassPreparation {
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
  * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
  * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
- * and one whose answer lacks the history, may call `liveWindow`, `userBytesAt`, `publicationRejection`, and `publish` after `contextLimit`
- * to fail open.
+ * and one whose answer lacks the history, may call `textAhead`, `withTextAhead`, `liveWindow`, `userBytesAt`, `publicationRejection`,
+ * and `publish` after `contextLimit` to fail open.
  */
 export interface TransformPassSource {
     readonly serializerProfile: string;
@@ -981,7 +980,10 @@ export interface TransformPassSource {
     idOf(value: unknown): string | undefined;
     /** The text of a message that the daemon put ahead of the harness's own, and `undefined` for any other. */
     textAhead?(value: unknown): string | undefined;
-    /** A copy of a message that `textAhead` reads, with `text` in the place of its own. */
+    /**
+     * A copy of a message that `textAhead` reads, with `text` in the place of its own. Without it, a failed pass that has
+     * to leave the project's memory out serves the harness's own array.
+     */
     withTextAhead?(value: unknown, text: string): unknown;
     /**
      * Whether the model has refused the session's latest request as too long. A harness that makes room by itself behind
