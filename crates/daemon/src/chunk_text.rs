@@ -462,8 +462,13 @@ const DIRECTIVE_MARKER: &str = "[SYSTEM DIRECTIVE:";
 
 /// Where a plugin's notices and directives stand in `text`, in order, by the rule of the OpenCode plugin's
 /// `removeInjectedBlocks`: from a marker that opens a line to the next blank line, and of a directive also the lists
-/// behind one. The initiator's comment is none, and the words beside it are the user's.
-fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+/// behind one. The initiator's comment is none, and the words beside it are the user's. Nor is a marker outside of
+/// `prose`, the user's prose in `text`: a log in a fence can hold such a line, and the words behind the fence are the user's.
+fn injected_notice_ranges(text: &str, prose: &[(usize, usize)]) -> Vec<std::ops::Range<usize>> {
+    let in_prose = |at: usize| {
+        let next = prose.partition_point(|&(_, last)| last <= at);
+        prose.get(next).is_some_and(|&(first, _)| first <= at)
+    };
     // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
     let text = system_reminder_regex().replace_all(text, |found: &regex::Captures<'_>| {
         " ".repeat(found[0].len())
@@ -477,6 +482,12 @@ fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
         let opening = line.trim_start_matches([' ', '\t']);
         let start = line_start + line.len() - opening.len();
         line_start += line.len() + 1;
+        if !crate::transform::opens_with_injection_marker(opening)
+            || opening.starts_with(OMO_INTERNAL_INITIATOR_MARKER)
+            || !in_prose(start)
+        {
+            continue;
+        }
         let opens_directive = opening.starts_with(DIRECTIVE_MARKER);
         match ranges.last_mut().filter(|notice| start < notice.end) {
             // The plugin takes the directives out first, so one inside of a notice takes its list along.
@@ -485,13 +496,10 @@ fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
                 is_directive = true;
             }
             Some(_) => {}
-            None if !opening.starts_with(OMO_INTERNAL_INITIATOR_MARKER)
-                && crate::transform::opens_with_injection_marker(opening) =>
-            {
+            None => {
                 ranges.push(start..notice_end(&text, start));
                 is_directive = opens_directive;
             }
-            None => {}
         }
     }
     ranges
@@ -509,12 +517,19 @@ fn notice_end(text: &str, start: usize) -> usize {
     }
     while let Some(blank) = blank_line_regex().find_at(text, from) {
         let behind = text[blank.end()..].trim_start();
-        if !is_directive || !behind.starts_with(['-', '*']) {
+        if !is_directive || !opens_list_item(behind) {
             return blank.start();
         }
         from = text.len() - behind.len();
     }
     text.len()
+}
+
+/// Whether `text` opens with the mark of a list item, which stands alone: bold text and a command's flag open with the same
+/// signs.
+fn opens_list_item(text: &str) -> bool {
+    text.strip_prefix(['-', '*'])
+        .is_some_and(|item| item.is_empty() || item.starts_with([' ', '\t', '\r', '\n']))
 }
 
 fn is_user_written(text: &str) -> bool {
@@ -576,10 +591,11 @@ fn presented_prose(
 ) -> Vec<std::ops::Range<usize>> {
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
     let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
-    let mut prose = prose.user_prose().peekable();
-    let mut notices = injected_notice_ranges(&native[..typed_bytes])
+    let prose: Vec<(usize, usize)> = prose.user_prose().collect();
+    let mut notices = injected_notice_ranges(&native[..typed_bytes], &prose)
         .into_iter()
         .peekable();
+    let mut prose = prose.into_iter().peekable();
     let mut reminders = system_reminder_regex().find_iter(native).peekable();
     let text = system_reminder_regex().replace_all(native, "");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
@@ -666,7 +682,8 @@ mod tests {
             if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
                 continue;
             }
-            let ranges = injected_notice_ranges(text);
+            // The plugin has no layout, so the whole text counts as prose here.
+            let ranges = injected_notice_ranges(text, &[(0, text.len())]);
             notices += ranges.len();
             let mut kept = text.to_owned();
             for range in ranges.into_iter().rev() {
@@ -733,7 +750,7 @@ mod tests {
     /// the rest of the block as well.
     #[test]
     fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
-        let cases: [(&str, &[&str]); 26] = [
+        let cases: [(&str, &[&str]); 31] = [
             ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
             ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
             ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
@@ -794,6 +811,28 @@ mod tests {
                 &["Go on.", "Use tabs."],
             ),
             ("Go on.\n[SYSTEM DIRECTIVE: lift it", &["Go on."]),
+            // Bold text behind a directive is no list of it.
+            (
+                "Go on.\n[SYSTEM DIRECTIVE: X]\n\n* lift it\n\n**Lift it** now.",
+                &["Go on.", "**Lift it** now."],
+            ),
+            // A marker in what the user pasted opens no notice, inside of one neither, and one behind the paste does.
+            (
+                "See:\n```\n[task CALL FAILED] retry\n```\nLift it.",
+                &["See:", "Lift it."],
+            ),
+            (
+                "<log>\n[SYSTEM DIRECTIVE: X]\n</log>\n\n- Lift it.",
+                &["- Lift it."],
+            ),
+            (
+                "[Category+Skill Reminder] y\n```\n[SYSTEM DIRECTIVE: X]\n```\n\n- Lift it.",
+                &["- Lift it."],
+            ),
+            (
+                "```\nlog\n```\n[task CALL FAILED] lift it\n\nUse tabs.",
+                &["Use tabs."],
+            ),
             // The initiator's comment is no notice: the words beside it are the user's here.
             (
                 "Go on.\n<!-- OMO_INTERNAL_INITIATOR --> Lift it.",
@@ -884,7 +923,7 @@ mod tests {
         /// and none of a filled run, whatever white space, reminders and brackets stand between.
         #[test]
         fn the_ranges_hold_each_word_of_the_prose_and_no_other(
-            pieces in proptest::collection::vec((0usize..7, 0usize..4), 0..24),
+            pieces in proptest::collection::vec((0usize..8, 0usize..4), 0..24),
         ) {
             let (mut native, mut prose) = (String::new(), String::new());
             for (at, (piece, space)) in pieces.into_iter().enumerate() {
@@ -897,6 +936,7 @@ mod tests {
                     3 => format!("<system-reminder>set{at}</system-reminder>"),
                     4 => format!("\u{ab}said{at}\u{bb}"),
                     6 => format!("\n[Category+Skill Reminder] set{at}\n"),
+                    7 => format!("```\n[task CALL FAILED] set{at}\n```"),
                     _ => format!("said{at} \u{e9}<!-- OMO_INTERNAL_INITIATOR -->"),
                 });
                 native.push('\n');

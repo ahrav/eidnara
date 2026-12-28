@@ -774,7 +774,7 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
         (start, start + LIFT.len())
     };
     let whole: CitedSpan = |part| (0, part.len());
-    let cases: [(Vec<BlockKind>, CitedSpan, bool); 18] = [
+    let cases: [(Vec<BlockKind>, CitedSpan, bool); 19] = [
         // The user's text holds the words, and so does the tool result after it.
         (vec![own(), returned()], first, true),
         (vec![own(), returned()], last, false),
@@ -831,6 +831,14 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
         (
             vec![said(format!(
                 "Carry on.\n\n[Category+Skill Reminder] Use the skill.\n\nNow {LIFT}."
+            ))],
+            first,
+            true,
+        ),
+        // Such a marker in a log that the user pasted, and the user's words behind the fence.
+        (
+            vec![said(format!(
+                "The log:\n```\n[task CALL FAILED] retry\n```\nNow {LIFT}."
             ))],
             first,
             true,
