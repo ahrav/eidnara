@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import chainReply from "../../../../../crates/daemon/tests/fixtures/kernel-routes/chain-available-three-states.json";
 import {
     isMemoryDecisionRow,
+    parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parseKernelResponse,
     parsePreviewResponse,
     parseQueryResponse,
@@ -271,6 +274,44 @@ describe("parseStaleMarks", () => {
     });
 });
 
+test("only the same live head answers the contest-mark check", () => {
+    const resolved = (head_id: string, caution?: string, head_live = true) => ({
+        state: "resolved",
+        head_id,
+        head_live,
+        caution,
+    });
+    const ids = [
+        "stale",
+        "disputed",
+        "active",
+        "visible",
+        "moved",
+        "retired",
+        "absent",
+        "unread",
+        "unknown",
+    ];
+    const chains = [
+        resolved("stale", "outdated"),
+        resolved("disputed", "disputed"),
+        resolved("active", "inferred"),
+        resolved("visible"),
+        resolved("successor"),
+        resolved("retired", undefined, false),
+        { state: "absent" },
+        { state: "unresolved" },
+        resolved("unknown", "another-caution"),
+    ];
+    expect(parseContestMarks({ state: { kind: "available" }, chains }, ids)).toStrictEqual({
+        state: { kind: "available" },
+        payload: {
+            marked: ["stale", "disputed"],
+            unread: ["moved", "retired", "absent", "unread", "unknown"],
+        },
+    });
+});
+
 describe("parseCommitResponse", () => {
     test("a receipt is typed", () => {
         const parsed = parseCommitResponse({
@@ -518,6 +559,51 @@ describe("parseQueryResponse", () => {
         });
         expect(parseQueryResponse({ state: { kind: "available" } })).toEqual({
             state: UNRECOGNIZED,
+            payload: null,
+        });
+    });
+});
+
+describe("parseChainHeads", () => {
+    const state = { kind: "available" };
+
+    test("reads each entry apart, and gives a head for a live one alone", () => {
+        const resolved = { state: "resolved", head_id: "newest", head_live: true };
+        const chains = [
+            { state: "absent" },
+            resolved,
+            { state: "unresolved" },
+            { ...resolved, head_id: "itself" },
+            { ...resolved, head_live: false },
+            { ...resolved, head_live: "true" },
+            { ...resolved, head_id: 7 },
+            { ...resolved, state: "moved" },
+        ];
+        const ids = ["gone", "first", "bound", "itself", "retired", "text", "number", "word"];
+        const { payload } = parseChainHeads({ state, chains }, ids);
+        expect([...(payload?.heads ?? [])]).toEqual([
+            ["first", "newest"],
+            ["itself", "itself"],
+        ]);
+    });
+
+    test("reads the reply that the daemon's own tests hold", () => {
+        const head = "chain-l-1025";
+        const ids = [head, head, "never-written", "decision-object-1"];
+        const { payload } = parseChainHeads(chainReply, ids);
+        expect([...(payload?.heads ?? [])]).toEqual([[head, head]]);
+    });
+
+    test("refuses an answer that does not stand beside the ids, and keeps the daemon's state", () => {
+        for (const chains of [undefined, [], [{ state: "absent" }, { state: "absent" }], [null]]) {
+            expect(parseChainHeads({ state, chains }, ["one"])).toEqual({
+                state: UNRECOGNIZED,
+                payload: null,
+            });
+        }
+        const starting = { kind: "unavailable", reason: "store_starting" } as const;
+        expect(parseChainHeads({ state: starting }, ["one"])).toEqual({
+            state: starting,
             payload: null,
         });
     });

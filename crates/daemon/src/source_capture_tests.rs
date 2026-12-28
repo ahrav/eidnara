@@ -91,7 +91,7 @@ pub(super) async fn pass(handler: &Handler, request: Value) -> Value {
     pass_on(handler, test_route(7), request).await
 }
 
-async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value {
+pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value {
     let request = handler.test_client_prepare_request(request);
     let mut outcome = handler
         .handle_transform_for_test(route, request.clone())
@@ -925,6 +925,36 @@ async fn the_capture_report_reaches_host_status_field_for_field() {
 
 fn pi_row(id: &str, parent: Option<&str>, message: Value) -> Value {
     json!({ "type": "message", "id": id, "parentId": parent, "message": message })
+}
+
+/// The route of the pass is asked, and no other route of the session: what a pass on a route that names a principal leaves
+/// out, a pass of the same window on one that names nobody publishes, and a further pass on the first adds nothing.
+#[tokio::test]
+async fn a_later_pass_under_no_name_leaves_the_source_that_a_named_pass_left_out() {
+    // Fails where the gate asks the session's first or newest route.
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (named, unnamed) = (test_route(7), test_route(8));
+    for (route, principal) in [(named, Some("alice")), (unnamed, None)] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = capture_config(true);
+        bound.principal = principal.map(str::to_owned);
+        handler.bind_route(route, bound);
+    }
+    let window = [opencode_user(
+        "msg_u1",
+        1_000,
+        "Cut the release on Thursday.",
+    )];
+    for (at, (route, sources)) in [(named, 0), (unnamed, 1), (named, 1)]
+        .into_iter()
+        .enumerate()
+    {
+        let request = transform_with(&window, &format!("base-{at}"));
+        pass_on(&handler, route, request).await;
+        settle(&handler).await;
+        let held = live(&kernel_store(&handler), OccurrenceClass::Messages);
+        assert_eq!(held.len(), sources, "pass {at}");
+    }
 }
 
 /// A Pi window whose rows carry the native entry type and parent publishes its user text and each tool result text item.

@@ -1506,8 +1506,9 @@ impl HandlerCore {
     /// Copies of the command results of the window that this session's
     /// memo has not judged (see [`command_results`]), for a primary Pi
     /// session whose configuration permits memory capture and consents to
-    /// source capture: a record is a durable copy of part of a tool result,
-    /// which source capture retains under that consent. The consent read is
+    /// source capture, on a route that names nobody: a record is a durable
+    /// copy of part of a tool result, which source capture retains under
+    /// that consent, and it stands under the project. The consent read is
     /// the one the session's route saved when it was bound, off for a pass
     /// that carries `memory_enabled` as `false`. The pass hands
     /// off the earliest [`MAX_RESULTS_PER_PASS`] unjudged results whose
@@ -1536,7 +1537,7 @@ impl HandlerCore {
             pi,
             &binding.harness,
         );
-        if !consents || !capture_enabled(binding) {
+        if !consents || !capture_enabled(binding) || binding.principal.is_some() {
             return None;
         }
         let kernel = self.kernel.kernel_store().ok()?;

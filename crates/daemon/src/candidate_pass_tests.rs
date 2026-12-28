@@ -3113,7 +3113,7 @@ async fn a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row() {
 }
 
 /// A publication is scored against the project's own memories: one of the same text that one principal alone reads
-/// takes no row, where a transform on that principal's own route offers the pass. A pass that is offered her reading
+/// takes no row, where a transform on a route that names nobody offers the pass. A pass that is offered her reading
 /// scores hers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
@@ -3121,8 +3121,8 @@ async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
     let (handler, store, _dir, project) =
         handler_with_store_and_kernel(Arc::new(ProducerState::default()), config.clone()).await;
     let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
-    (bound.config, bound.principal) = (config, Some("alice".to_owned()));
-    let reader = bound.reader();
+    bound.config = config;
+    let reader = bound.kernel_project.clone().read_by(Some("alice"));
     handler.bind_route(test_route(7), bound);
     let binding = kernel_routes::ProjectBinding::new(&project);
     let kernel = kernel_of(&handler);

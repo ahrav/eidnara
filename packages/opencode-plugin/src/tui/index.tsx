@@ -7,7 +7,7 @@ import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
 import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
@@ -780,12 +780,6 @@ function getModelKeyFromMessages(api: TuiPluginApi, sessionId: string): string |
     return undefined;
 }
 
-/** What stands in for the status dialog where no answer has a text of its own. */
-const STATUS_UNREAD = {
-    title: "Eidnara Status: Unavailable",
-    message: "The status could not be read. To check Eidnara's setup, run:\neidnara doctor",
-};
-
 /**
  * Opens the status dialog. Where the read of what it shows fails, a dialog with a text opens instead: that
  * of the `answer`, which is the status as the command read it. An answer leaves an open dialog as it is,
@@ -810,8 +804,9 @@ async function showStatusDialog(
     if (typeof detail === "object") {
         api.ui.dialog.replace(() => <StatusDialog api={api} s={detail} />);
     } else {
-        const { title, message } = answer ?? STATUS_UNREAD;
-        showResultDialog(api, title, answer ? message : (detail ?? message));
+        const unread = { title: "Eidnara Status: Unavailable", message: detail };
+        const { title, message } = answer ?? unread;
+        showResultDialog(api, title, message);
     }
     return true;
 }
@@ -1121,7 +1116,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     try {
         loaded = loadSessionConfigDetailed(directory);
     } catch (error) {
-        if (error instanceof UnknownConfigKeyError) {
+        if (error instanceof RefusedConfigError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }

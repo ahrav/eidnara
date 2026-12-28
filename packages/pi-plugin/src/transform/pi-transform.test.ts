@@ -1304,6 +1304,10 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         ["a result is missing while its call stays", without(3)],
         ["a call is missing with its result", without(2, 3)],
         ["one stands there twice", [...session, { ...session[4] }]],
+        [
+            "one stands there twice and a line was put in",
+            [...session.slice(0, 5), { ...session[4] }, goal, ...session.slice(5)],
+        ],
         ["a copy of the newest stands at the front", [{ ...session[6] }, ...session]],
         ["two are the other way round", [...without(4, 5), session[5] as Json, session[4] as Json]],
         ["a note stands elsewhere", [plan, ...without(1)]],
@@ -1393,6 +1397,22 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         expect(result.messages).toHaveLength(messages.length);
         for (const [at, message] of messages.entries()) expect(result.messages?.[at]).toBe(message);
         expect(result.messages).not.toContain(NOTE_LEFT_OUT);
+    });
+
+    // Rejects a word on another extension for a kind of message that Pi itself has added.
+    it("is no other extension's where the session itself holds a role that is not known", async () => {
+        const own: Json[] = [...session, { role: "of a newer Pi", content: "", timestamp: 9 }];
+        const { request, bodies } = over([], own);
+        const outcomes: unknown[] = [];
+        for (const more of [undefined, "five"]) {
+            if (more) own.push(user(more));
+            outcomes.push((await request([...own])).outcome);
+        }
+        expect(outcomes).toEqual([
+            { kind: "declined", servedLastApplied: false },
+            { kind: "declined", servedLastApplied: false, refusedFor: "form" },
+        ]);
+        expect(bodies()).toHaveLength(0);
     });
 
     // Rejects silence where the change is seen by a message without an entry alone.

@@ -121,6 +121,7 @@ describe("the notice of a shell without a key for the first model", () => {
             const notice = of(model);
             expect(notice).toStartWith(`This shell has no ${missing}. The daemon asks ${model} `);
             expect(notice).toContain("a sign-in inside OpenCode or Pi does not serve for that.");
+            expect(notice).toContain(" A charge goes to that key or account.");
         }
         expect(of("anthropic/claude-haiku-4-5", { ANTHROPIC_API_KEY: "" })).toBeDefined();
         expect(of("anthropic/claude-haiku-4-5", { OPENAI_API_KEY: "a-key" })).toBeDefined();
@@ -227,6 +228,38 @@ describe("what doctor says of messages that wait while the summarizer is off", (
             expect(waitsWhileOffNotice(load(config))).toBeUndefined();
         expect(waitsWhileOffNotice(load(off), "no entry loads Eidnara")).toBeUndefined();
         expect(waitsWhileOffNotice(undefined)).toBeUndefined();
+    });
+});
+
+describe("what setup says at its end of a name that Pi alone has", () => {
+    const wordsFor = (harness: "OpenCode" | "Pi") => {
+        const warned: string[] = [];
+        const prompts = {
+            log: { message: () => {}, warn: (text: string) => warned.push(text) },
+            outro: () => {},
+        } as unknown as Parameters<typeof endSetup>[0];
+        const saved = process.env.OPENAI_API_KEY;
+        delete process.env.OPENAI_API_KEY;
+        try {
+            const file = { history_summarizer: { model: "openai-codex/gpt-6" } };
+            endSetup(prompts, file, "Done.", { harness, models: [] });
+        } finally {
+            if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
+        }
+        return warned;
+    };
+
+    it("is that OpenCode's daemon cannot call it, and for Pi that the key is missing", () => {
+        expect(wordsFor("OpenCode")).toEqual([
+            expect.stringMatching(
+                /^The daemon cannot call openai-codex\/gpt-6, .* Write openai\/gpt-6 for/,
+            ),
+        ]);
+        expect(wordsFor("Pi")).toEqual([
+            expect.stringMatching(
+                /^This shell has no OPENAI_API_KEY\. The daemon asks openai-codex\/gpt-6 /,
+            ),
+        ]);
     });
 });
 

@@ -212,6 +212,22 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         expect(fake.accessed).toEqual(["state", "ui", "ui"]);
     });
 
+    test("shows the dialog for a user file whose principal no route takes, and starts nothing", async () => {
+        const configPath = join(configHome, "eidnara", "eidnara.jsonc");
+        mkdirSync(join(configHome, "eidnara"), { recursive: true });
+        writeFileSync(configPath, '{"principal": 7}');
+        const fake = fakeApi({ directory });
+
+        await plugin.tui(fake.api as never, undefined, undefined as never);
+
+        expect(fake.alerts).toHaveLength(1);
+        expect(fake.alerts[0]?.message).toStartWith(
+            `The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes`,
+        );
+        expect(socketStart).not.toHaveBeenCalled();
+        expect(fake.slotRegister).not.toHaveBeenCalled();
+    });
+
     test("a TUI in a subdirectory reads the file at the checkout's root, as the server does", async () => {
         const configPath = writeProjectConfig(directory, { future_feature_flag: true });
         const sub = join(directory, "sub");
@@ -478,7 +494,8 @@ describe("TUI entry config warnings", () => {
     test("control, line, bidi, ignorable, space, and astral code points in a warning show escaped on its own line", async () => {
         const name = "EIDNARA_UNSET_\u001b\n\u009b\u202e\u2028\u2029\u{e0041}\u00a0\ufe0f_Z";
         unsetEnv([name]);
-        const configPath = writeUserConfig(`{"cache_ttl":"{env:${name}}"}`);
+        // This key takes any text, the empty one of an unset name too, so no warning of its value comes beside.
+        const configPath = writeUserConfig(`{"$schema":"{env:${name}}"}`);
         const fake = await startEntry();
         try {
             await fake.mountApp();

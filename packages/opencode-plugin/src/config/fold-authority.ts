@@ -7,6 +7,7 @@ import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { modelName } from "./model-name";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
 export { findTierFile, isMissingTier, leadsNowhere } from "./config-paths";
@@ -21,10 +22,9 @@ export function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 
-/** The daemon's `model_name` in `crates/daemon/src/config.rs` takes the same white space away. */
 export function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
-    const model = value.trim().replace(/^([^/]*?)\s*\/\s*/, "$1/");
+    const model = modelName(value);
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 

@@ -278,7 +278,7 @@ describe("Pi status dialog", () => {
             await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
             const shown = text().replace(/[\s│]+/g, " ");
             expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
-            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
+            expect(shown.includes("connection_file names again")).toBe(isNamedDaemon);
         }
     });
 

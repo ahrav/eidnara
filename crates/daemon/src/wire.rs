@@ -165,6 +165,14 @@ impl FlatBlock {
         self.ordinal
     }
 
+    /// The text of a text block, decoded; empty for each other kind.
+    pub(crate) fn text(&self) -> &str {
+        match self.wire.kind() {
+            BlockKind::Text { text } => text,
+            _ => "",
+        }
+    }
+
     /// The reduction-accounting rendering, not the provider-wire bytes.
     pub fn bytes(&self) -> &str {
         &self.bytes

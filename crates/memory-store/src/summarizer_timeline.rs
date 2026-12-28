@@ -153,7 +153,7 @@ pub enum ModelFailureCause {
     AwsCredentials,
     /// The daemon makes no calls to this provider.
     ProviderUnsupported,
-    /// The provider was busy, over a limit, or gave no answer in time.
+    /// The provider was not reached, was busy, over a limit, or gave no answer in time.
     Unavailable,
     /// The call was refused for good, as for a model that the provider does not know.
     Refused,

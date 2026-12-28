@@ -92,7 +92,7 @@ describe("README search claim", () => {
 
     test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
         expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
-            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. A new project at the path of an earlier one is given the earlier one's statements.",
+            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
         );
     });
 
