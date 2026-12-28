@@ -213,6 +213,40 @@ async fn a_pi_session_s_next_pass_holds_the_typed_rule_and_not_the_statement_a_h
         "{pass}"
     );
 
+    // The host finds the rule that the user typed and tries to correct it and to retire it.
+    let find = json!({"find": {"request_id": "f-1", "handle": handle, "query": "harbour", "sources": ["memory"],
+        "limit": 8, "deadline_ms": 5000}});
+    let found = process.exchange(&find);
+    let [rule] = &found["results"].as_array().expect("results")[..] else {
+        panic!("not one result: {found}");
+    };
+    let (rule_key, rule_revision) = (rule["key"].clone(), rule["revision"].clone());
+    let read = json!({"read": {"request_id": "r-1", "handle": handle, "source": "memory", "key": rule_key,
+        "revision": rule_revision, "deadline_ms": 5000}});
+    let typed = process.exchange(&read);
+    let mut form = text("the host rewrote the rule zorvexb");
+    form["key"] = rule_key.clone();
+    form["revision"] = rule_revision.clone();
+    let rewritten = process.exchange(&write("w-4", &handle, "ferry-4", json!({"correct": form})));
+    let retire = json!({"retire": {"key": rule_key, "revision": rule_revision}});
+    let dropped = process.exchange(&write("w-5", &handle, "ferry-5", retire));
+    let fourth = Session::open(&site, &project, "fourth-1").await;
+    let pass = fourth.pass().await;
+    println!(
+        "h175 the user's typed rule: its Read's provenance {}; a correct of it answers {}; a retire of it answers {}; the \
+         next session's pass holds the typed rule: {}; holds the host's text: {}",
+        typed["provenance"],
+        rewritten["outcome"],
+        dropped["outcome"],
+        pass.contains(RULE),
+        pass.contains("zorvexb")
+    );
+    assert_eq!(
+        (&rewritten["outcome"], &dropped["outcome"]),
+        (&json!("rejected"), &json!("rejected"))
+    );
+    assert!(pass.contains(RULE) && !pass.contains("zorvexb"), "{pass}");
+
     // The retirement, and a plugin's read behind it.
     let retire = json!({"retire": {"key": key, "revision": 2}});
     let retired = process.exchange(&write("w-3", &handle, "ferry-3", retire));
