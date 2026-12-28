@@ -8347,7 +8347,7 @@ pub struct MemoryStore {
     row_memo: Mutex<RowMemo>,
     /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
-    /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
+    /// The caller's clock at the last capture prune; `None` until the first prune after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,

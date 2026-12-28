@@ -3,9 +3,9 @@
 //! frozen before the kernel commit, so recovery repeats identical operations.
 //! Completed rows retain their replay identity but release source/output bytes.
 //! Abandoned rows retain replay identity but are excluded from queue and quota counts.
-//! An enqueue that can expire sources also deletes each completed row whose enqueue, and each
-//! abandoned one whose abandonment, lay more than [`CAPTURE_REPLAY_RETENTION_MS`] back at the
-//! prune before it too.
+//! A prune, of an enqueue or of the daemon's pass, that can expire sources also deletes each
+//! completed row whose enqueue, and each abandoned one whose abandonment, lay more than
+//! [`CAPTURE_REPLAY_RETENTION_MS`] back at the prune before it too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -57,16 +57,16 @@ pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// Every `retry_at_ms` a caller passes stands at most this far ahead of its clock. The
 /// writers store it unchecked, and a window reads one further ahead as over.
 pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
-/// The age past which an enqueue that can expire sources deletes a replay identity, by
-/// the caller's clock at the prune before that enqueue: a completed source's from its
+/// The age past which a prune that can expire sources deletes a replay identity, by
+/// the caller's clock at the prune before that one: a completed source's from its
 /// first enqueue, an abandoned one's from its abandonment, so text dropped late is not
-/// queued anew when its transcript is offered again. The identity stays until such an
-/// enqueue runs or its session is deleted. A pending source is retained until it
+/// queued anew when its transcript is offered again. The identity stays until such a
+/// prune runs or its session is deleted. A pending source is retained until it
 /// finishes or expires.
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long a pending source that holds no frozen plan waits for extraction,
 /// measured from its first enqueue; a prune after that, by an enqueue of its own
-/// project and harness, abandons it with [`CAPTURE_EXPIRED_ERROR`]. A source
+/// project and harness or by the daemon's pass, abandons it with [`CAPTURE_EXPIRED_ERROR`]. A source
 /// waits while no summarizer chain is configured and while a non-model failure
 /// keeps retrying it. Seven days outlasts a weekend or a holiday before the
 /// user configures a chain or an outage clears. They count where a harness has asked
@@ -83,7 +83,7 @@ pub const CAPTURE_EXPIRED_ERROR: &str = "source_expired";
 /// What a source that the user dropped keeps in the place of an error, since an abandoned row has
 /// to hold one. [`STATUS_SQL`] names it, so that no status counts it as failed.
 const CAPTURE_DROPPED: &str = "dropped_by_user";
-/// Enqueue prunes at most this often, in the caller's clock.
+/// The queue is pruned at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// The longest step of the caller's clock from one prune to the next at which the
 /// later one expires sources and deletes finished ones. Over a longer step the clock
@@ -181,9 +181,9 @@ const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED B
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
-/// The oldest pending sources that hold no frozen plan and were first queued before `?3`, where they are of the project
-/// `?1` and the harness `?2`, or before `?4`, where they are not.
-const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<iif(project=?1 AND harness=?2,?3,?4) ORDER BY created_at_ms,rowid LIMIT ?5";
+/// The oldest pending sources that hold no frozen plan and were first queued before `?2`, where the JSON array `?1` names
+/// their project and harness, or before `?3`, where it does not.
+const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<iif((project,harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY created_at_ms,rowid LIMIT ?4";
 /// How many sources that an expiry can drop wait in the queue of one project and harness, and since when, and how many
 /// of them, up to rowid ?4, are of another session than ?3. One statement, so that the parts do not come from two
 /// states of the queue.
@@ -211,9 +211,9 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 }
 
 /// Abandons up to [`MAX_CAPTURE_EXPIRY_BATCH`] pending sources that hold no
-/// frozen plan and were first queued more than `own_max_age_ms` before `now_ms`,
-/// where they are of `project` and `harness`, or more than
-/// [`CAPTURE_UNASKED_MAX_AGE_MS`] before it, where they are not, with the abandonment
+/// frozen plan and were first queued more than [`CAPTURE_UNPREPARED_MAX_AGE_MS`]
+/// before `now_ms`, where `in_use` holds their queue, or more than
+/// [`CAPTURE_UNASKED_MAX_AGE_MS`] before it, where it does not, with the abandonment
 /// write a failed dispatch makes: the text is cleared, the identity and
 /// [`CAPTURE_EXPIRED_ERROR`] stay, and the scan audit of the text is retired.
 /// A source that holds a frozen plan is left to the plan path. A reconciliation
@@ -221,29 +221,34 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 /// enqueue. An extraction that is out for an expired source stores nothing: each
 /// write it makes finds the row abandoned.
 ///
-/// Returns those that it abandoned.
+/// Returns those that it abandoned. One counts as elsewhere where it is not of the queue
+/// `own` of the enqueue that prunes, or without one where `in_use` does not hold its queue.
 fn expire_unprepared_captures(
     tx: &GuardedConn<'_>,
-    (project, harness): (&str, &str),
-    own_max_age_ms: i64,
+    own: Option<(&str, &str)>,
+    in_use: &BTreeSet<(String, String)>,
     now_ms: i64,
 ) -> rusqlite::Result<Vec<ExpiredSource>> {
-    let [own, elsewhere] =
-        [own_max_age_ms, CAPTURE_UNASKED_MAX_AGE_MS].map(|age_ms| now_ms.saturating_sub(age_ms));
+    let [asked, unasked] = [CAPTURE_UNPREPARED_MAX_AGE_MS, CAPTURE_UNASKED_MAX_AGE_MS]
+        .map(|age_ms| now_ms.saturating_sub(age_ms));
+    let queues = serde_json::json!(in_use).to_string();
     let jobs = {
         let mut statement = tx.prepare_cached(EXPIRED_SOURCES_SQL)?;
         statement
             .query_map(
-                params![project, harness, own, elsewhere, MAX_CAPTURE_EXPIRY_BATCH],
+                params![queues, asked, unasked, MAX_CAPTURE_EXPIRY_BATCH],
                 |row| {
-                    let (of, job): (String, String) = (row.get(0)?, row.get(1)?);
-                    let asker: Asker = (row.get(2)?, row.get(3)?);
+                    let queue: (String, String) = (row.get(0)?, row.get(2)?);
+                    let is_elsewhere = match own {
+                        Some(own) => own != (queue.0.as_str(), queue.1.as_str()),
+                        None => !in_use.contains(&queue),
+                    };
                     let source = ExpiredSource {
-                        is_elsewhere: of != project || asker.0 != harness,
-                        asker,
+                        is_elsewhere,
+                        asker: (queue.1, row.get(3)?),
                         rowid: row.get(4)?,
                     };
-                    Ok((of, job, source))
+                    Ok((queue.0, row.get::<_, String>(1)?, source))
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?
@@ -266,7 +271,7 @@ fn unprepared_of_harness(
         .collect()
 }
 
-/// A prune that an enqueue runs.
+/// A prune that an enqueue or the daemon's pass runs.
 #[derive(Clone, Copy)]
 struct CapturePrune {
     /// The caller's clock less its reading at the prune before; `None` for the
@@ -301,6 +306,13 @@ impl CapturePrune {
     }
 }
 
+/// What a claimed prune took out.
+struct PrunedCaptures {
+    prune: CapturePrune,
+    expired: Vec<ExpiredSource>,
+    deleted: usize,
+}
+
 /// The sources given up since the user was last told of any. It lives with the open store: a
 /// process that ends with sources untold tells of them never.
 #[derive(Default)]
@@ -314,8 +326,8 @@ pub(crate) struct GivenUpCaptures {
 
 /// The queues, by project and harness, that a harness asks for work, each with the first and the last ask of the
 /// stretch that lasts: its asks since the store was opened, with no [`CAPTURE_ASKS_MAX_GAP_MS`] between two of them.
-/// What waited while the user was elsewhere is asked for behind the first messages that they type there again, so an
-/// enqueue of theirs drops it by the seven days only once such a stretch is as old as the interval of the prunes.
+/// What waited while the user was elsewhere is asked for behind the first messages that they type there again, so a
+/// prune drops it by the seven days only once such a stretch is as old as the interval of the prunes.
 pub(crate) type CaptureAsks = BTreeMap<(String, String), (i64, i64)>;
 
 /// How many sources were given up, for one notice to the user.
@@ -324,7 +336,8 @@ pub struct ToldGivenUp {
     pub sources: usize,
     /// How many of them expired while they waited for their own session, which was not seen to ask for them.
     pub unopened: usize,
-    /// How many others expired in another project than the one at work, or for the other harness.
+    /// How many others expired in another project than the one at work, or for the other harness, or by the daemon's
+    /// pass in a queue that nobody had asked for an hour.
     pub elsewhere: usize,
 }
 
@@ -641,7 +654,7 @@ impl MemoryStore {
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
     /// last time and hands its work out under one guard. The user's drop and the deletion of a session hold it for
     /// their one write. So each of them ends ahead of that question, or it comes behind the hand-out and cannot call it
-    /// back. An expiry waits for nobody: while the guard lives, it is left to a later enqueue. A source that a failed
+    /// back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
     /// Nobody holds it for longer than one write of the store. It is taken behind the daemon's capture commit gate, and
@@ -656,14 +669,14 @@ impl MemoryStore {
         matches!(tried, Err(TryLockError::WouldBlock))
     }
 
-    /// Claims the prune an enqueue runs: the first after the store opens, which drops
+    /// Claims the prune an enqueue or the daemon's pass runs: the first after the store opens, which drops
     /// nothing and leaves its reading for the next, and each one a whole interval from
     /// the last, by a clock that moved either way. The
     /// reading is kept before the write, so a failed transaction skips one interval
-    /// instead of retrying the prune on every enqueue.
+    /// instead of retrying the prune on every call.
     ///
     /// The caller has the store's connection. An expiry takes sources out unread, so where a claim is about to hand
-    /// one out ([`Self::hold_unread_captures`]) the prune is left to the next enqueue, and nobody waits here. A claim
+    /// one out ([`Self::hold_unread_captures`]) the prune is left to the next caller, and nobody waits here. A claim
     /// that begins to hold them from here on asks the queue behind the caller's write.
     fn claim_capture_prune(&self, now_ms: i64) -> Option<CapturePrune> {
         let mut last = self
@@ -732,16 +745,61 @@ impl MemoryStore {
         asks
     }
 
-    /// The age at which an enqueue of `project` and `harness` drops an unread source of this queue.
-    fn own_unprepared_max_age_ms(&self, (project, harness): (&str, &str), now_ms: i64) -> i64 {
-        let asks = self.capture_asks(now_ms);
-        let asked = asks.get(&(project.to_owned(), harness.to_owned()));
-        match asked {
-            Some((first, _)) if now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS => {
-                CAPTURE_UNPREPARED_MAX_AGE_MS
+    /// The queues that a harness has asked for work for an hour: an unread source of theirs is dropped at
+    /// [`CAPTURE_UNPREPARED_MAX_AGE_MS`].
+    fn capture_queues_in_use(&self, now_ms: i64) -> BTreeSet<(String, String)> {
+        let mut asks = self.capture_asks(now_ms).clone();
+        asks.retain(|_, (first, _)| now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS);
+        asks.into_keys().collect()
+    }
+
+    /// Runs the hour's one prune where this call claims it. An enqueue names its queue as `own` and holds every other one
+    /// to the unasked age; the daemon's pass has none and holds each queue to its own age.
+    fn prune_captures(
+        &self,
+        tx: &GuardedConn<'_>,
+        own: Option<(&str, &str)>,
+        now_ms: i64,
+    ) -> rusqlite::Result<Option<PrunedCaptures>> {
+        let Some(prune) = self.claim_capture_prune(now_ms) else {
+            return Ok(None);
+        };
+        let (mut expired, mut deleted) = (Vec::new(), 0);
+        if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
+            let mut in_use = self.capture_queues_in_use(now_ms);
+            if let Some(own) = own {
+                in_use.retain(|(project, harness)| own == (project.as_str(), harness.as_str()));
             }
-            _ => CAPTURE_UNASKED_MAX_AGE_MS,
+            expired = expire_unprepared_captures(tx, own, &in_use, now_ms)?;
+            // By the reading at the prune before, the earlier of the two: a clock that
+            // runs ahead at this one alone puts no identity past its age.
+            deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
         }
+        Ok(Some(PrunedCaptures {
+            prune,
+            expired,
+            deleted,
+        }))
+    }
+
+    /// Counts what a prune expired and writes its line: behind the commit, so neither names a drop that was rolled back.
+    fn tell_of_pruned_captures(&self, PrunedCaptures { prune, expired, .. }: &PrunedCaptures) {
+        self.count_expired_captures(expired);
+        prune.log(&mut std::io::stderr(), expired.len());
+    }
+
+    /// Prunes the queue as an enqueue does, for a caller with a clock and no source to queue. Returns how many sources it
+    /// expired and finished rows it deleted: zero where an enqueue or a sweep has pruned within the hour.
+    pub fn sweep_memory_captures(&self, now_ms: i64) -> Result<usize, MemoryStoreError> {
+        let write = PreparedWrite::new(DurableWriteFamily::MemoryCapture);
+        let pruned = write.execute(&self.inner, |tx| {
+            let pruned = self.prune_captures(tx.tx(), None, now_ms)?;
+            Ok(WriteDisposition::Applied(pruned))
+        })?;
+        Ok(pruned.map_or(0, |pruned| {
+            self.tell_of_pruned_captures(&pruned);
+            pruned.expired.len() + pruned.deleted
+        }))
     }
 
     /// How many sources, of every project, were given up since the last call that answered with a
@@ -832,22 +890,10 @@ impl MemoryStore {
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
-        let mut prune = None;
-        let mut expired = Vec::new();
+        let mut pruned = None;
         let enqueued = write.execute_with_wait(&self.inner, wait, |tx| {
             let tx = tx.tx();
-            prune = self.claim_capture_prune(now_ms);
-            if let Some(CapturePrune {
-                step_ms: Some(step_ms),
-            }) = prune.filter(|prune| prune.expires())
-            {
-                let queue = (source.project, source.harness);
-                let own_max_age_ms = self.own_unprepared_max_age_ms(queue, now_ms);
-                expired = expire_unprepared_captures(tx, queue, own_max_age_ms, now_ms)?;
-                // By the reading at the prune before, the earlier of the two: a clock that
-                // runs ahead at this one alone puts no identity past its age.
-                prune_terminal_captures(tx, now_ms - step_ms)?;
-            }
+            pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
             // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
             for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
@@ -880,10 +926,8 @@ impl MemoryStore {
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
-        // After the commit, so no line and no count names a drop that was rolled back.
-        self.count_expired_captures(&expired);
-        if let Some(prune) = prune {
-            prune.log(&mut std::io::stderr(), expired.len());
+        if let Some(pruned) = &pruned {
+            self.tell_of_pruned_captures(pruned);
         }
         enqueued.ok_or_else(|| {
             MemoryStoreError::Serde("redacted capture source requires smaller fragments".into())
@@ -4104,6 +4148,7 @@ mod tests {
         asks(&store, "/project", 2 + WEEK_MS);
         let held = store.hold_unread_captures();
         let expires_at = 2 + WEEK_MS + HOUR_MS;
+        assert_eq!(store.sweep_memory_captures(expires_at).unwrap(), 0);
         let job = offer(&store, "other", "beside-the-claim", expires_at);
         let beside = store.capture_row_for_test("/project", &job);
         assert!(store.memory_capture_awaits_extraction(beside).unwrap());
@@ -4111,6 +4156,53 @@ mod tests {
         drop(held);
         offer(&store, "other", "behind-the-claim", expires_at + 1);
         assert!(!awaits(), "expiry: the next enqueue takes it out");
+    }
+
+    /// An enqueue holds to the seven days its own queue alone, also where another one was asked for an hour. It takes the
+    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds.
+    #[test]
+    fn an_enqueue_and_a_sweep_share_the_hours_prune() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |project: &str, message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                project,
+                session_id: project,
+                message_id,
+                ..source("An unread project fact.")
+            };
+            let job = accepted(store.enqueue_memory_capture(source, now_ms).unwrap());
+            store.capture_row_for_test(project, &job).rowid
+        };
+        let expired = || -> Vec<i64> {
+            store
+                .with_conn_for_test(|conn| {
+                    conn.prepare("SELECT rowid FROM memory_capture_jobs WHERE last_error='source_expired' ORDER BY rowid")?
+                        .query_map([], |row| row.get(0))?
+                        .collect()
+                })
+                .unwrap()
+        };
+        let sweep = |now_ms: i64| store.sweep_memory_captures(now_ms).unwrap();
+        let own = offer("/project", "waits", 1);
+        let other = offer("/other", "waits", 1);
+        let start = 8 * DAY_MS;
+        assert_eq!(sweep(start), 0, "the clock moved by eight days");
+        asks(&store, "/project", start);
+        asks(&store, "/other", start);
+        offer("/project", "an hour on", start + HOUR_MS);
+        assert_eq!(expired(), [own]);
+        assert_eq!(sweep(start + HOUR_MS), 0, "the enqueue took this hour");
+        assert_eq!(expired(), [own]);
+        assert_eq!(sweep(start + 2 * HOUR_MS), 1);
+        assert_eq!(expired(), [own, other]);
+
+        // A sweep deletes finished rows too: the first identity was 30 days old at the reading before, and the second
+        // was not. It expires the message that came an hour on, which nobody asked for in 30 days.
+        let later = start + 2 * HOUR_MS + CAPTURE_REPLAY_RETENTION_MS;
+        assert_eq!(sweep(later), 0, "the clock moved by 30 days");
+        assert_eq!(sweep(later + HOUR_MS), 2);
+        assert_eq!(expired().first(), Some(&other));
     }
 
     #[test]
