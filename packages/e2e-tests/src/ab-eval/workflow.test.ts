@@ -18,6 +18,7 @@ import {
     carries,
     type Fact,
     initRepo,
+    type Probe,
     type Turn,
     type World,
     type WorldPair,
@@ -91,6 +92,14 @@ describe("readWorkflow", () => {
         }
     });
 
+    it("reads the first and the last instant that Git commits", () => {
+        // Git 2.50 commits both and refuses the next second, which a row below holds.
+        for (const date of ["1970-01-01T00:00:00Z", "2099-12-31T22:59:59-01:00"]) {
+            const text = planted([...FRESH, "commit_date"], date);
+            expect(readWorkflow(text)).toEqual(JSON.parse(text));
+        }
+    });
+
     it("refuses the mark of an invented file behind another member", () => {
         const { invented, ...file } = JSON.parse(INVENTED);
         const text = JSON.stringify({ ...file, invented });
@@ -152,6 +161,7 @@ describe("readWorkflow", () => {
         [[...FRESH, "commit_date"], "0026-01-02T03:04:05Z", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "1970-01-01T00:00:00+02:00", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "2099-12-31T23:59:59-12:00", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2099-12-31T23:00:00-01:00", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "2100-01-02T03:04:05Z", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "1969-12-31T23:00:00-12:00", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "2100-01-01T00:00:00+14:00", "fresh.commit_date is not a date"],
@@ -168,6 +178,7 @@ describe("readWorkflow", () => {
         [[...FRESH, "files", "src//x"], "", '["src//x"] is not a path inside'],
         [[...FRESH, "sessions"], {}, "$.projects.fresh.sessions is not an array"],
         [[...FRESH, "sessions", 0, 0, "user"], 1, "sessions[0][0].user is not a string"],
+        [[...FRESH, "sessions", 0, 1, "task"], 1, "sessions[0][1].task is not a string"],
         [[...AGED, "sessions", 0, 0, "steps", 0, "tool"], "write", "steps[0].tool is not a tool"],
         [[...AGED, "sessions", 0, 0, "steps", 0, "path"], undefined, "steps[0].path is absent"],
         [[...AGED, "sessions", 0, 0, "steps", 2, "text"], 1, "steps[2].text is not a string"],
@@ -374,6 +385,20 @@ describe("splitPair", () => {
         expect(aged.sessions).toEqual([earlier, first, loom, second]);
     });
 
+    it("names a task turn of the aged project by the fact it asks, in whatever order", () => {
+        const pair = handPair();
+        const turns = pair.aged.sessions[3]?.turns as Turn[];
+        turns.push(...turns.splice(3, 1));
+        const { fresh, aged } = readWorkflow(splitPair(pair, OPTIONS).workflow).projects;
+        const corrected = { user: "Set the kiln limit to 21212.", steps: [{ text: "Noted." }] };
+        const asked = (...tasks: string[]) => {
+            const [first, ...rest] = tasks.map((task) => ({ task }));
+            return [first, corrected, ...rest];
+        };
+        expect(fresh.sessions[1]).toEqual(asked("task-001", "task-002", "task-003", "task-004"));
+        expect(aged.sessions[3]).toEqual(asked("task-001", "task-002", "task-004", "task-003"));
+    });
+
     it("writes nothing of a pair that the pair's check refuses", () => {
         const pair = handPair();
         (pair.aged.sessions[1]?.turns[0] as Turn).user = "The kiln port is 40404.";
@@ -452,12 +477,23 @@ describe("splitPair", () => {
         // Each prompt leads back to its fact, whose truth the labels file states.
         const { tasks } = JSON.parse(labels) as Labels;
         const probes = pair.fresh.sessions.flatMap((session) => session.turns);
+        const sessionOf = (turn?: Turn) =>
+            pair.fresh.sessions.findIndex((session) => session.turns.includes(turn as Turn));
         expect(Object.keys(tasks).length).toBe(pair.fresh.facts.length);
         for (const { id, prompt } of file.tasks) {
-            const probe = probes.find((turn) => turn.user === prompt)?.probe;
+            const asked = probes.find((turn) => turn.user === prompt);
+            const probe = asked?.probe;
             const [fresh, aged] = [pair.fresh, pair.aged].map((world) =>
                 world.facts.find((fact) => fact.id === probe?.factId),
             ) as [Fact, Fact];
+            // The evidence of a task is the fresh member's last statement of its fact, and a
+            // fact that no turn states has none.
+            const stated = probes
+                .filter((turn) => turn.kind === "fact" && turn.factIds.includes(fresh.id))
+                .at(-1);
+            const earlier = stated !== undefined && sessionOf(stated) < sessionOf(asked);
+            expect([id, tasks[id]?.entry]).toEqual([id, earlier ? "capture" : "model_input"]);
+            expect(tasks[id]?.stratum).toBe(`${fresh.kind}/${probe?.scope as Probe["scope"]}`);
             expect(tasks[id]?.required).toBe(fresh.kind === "abstain" ? null : fresh.answer);
             expect(tasks[id]?.replaced).toEqual({
                 fresh: fresh.stale ? [fresh.stale] : [],
@@ -466,6 +502,16 @@ describe("splitPair", () => {
             const { replaced } = tasks[id] as TaskLabel;
             expect(replaced.fresh.every((value) => states(file.projects.fresh, value))).toBe(true);
             expect(replaced.aged.every((value) => states(file.projects.aged, value))).toBe(true);
+        }
+        // The pair holds a corrected value asked in the session that corrects it and in a later
+        // one, and a task of each scope.
+        const reached = Object.values(tasks).map(({ stratum, entry }) => `${stratum} ${entry}`);
+        for (const label of [
+            "update/in_session model_input",
+            "update/cross_session capture",
+            "recent_control/control model_input",
+        ]) {
+            expect(reached).toContain(label);
         }
     });
 
