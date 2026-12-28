@@ -1,14 +1,17 @@
 /**
  * The update that README gives as one command: every harness closed, the new packages installed, and then
- * `eidnara daemon restart` with the environment that the harness has, in place of the two stops.
+ * `eidnara daemon restart` in place of the two stops, with the variables that README names and no other of the harness's.
  *
  * - Pi and OpenCode, each in a home of its own, with the daemon of the earlier release left running: one daemon runs
- *   behind the command, it is the new build's, and the next session is folded.
- * - The same with no daemon left.
- * - The daemon holds a harness release that the new build does not name: the command says `harness_unavailable`, the old
- *   daemon runs on, and behind `eidnara daemon stop` the next session is folded.
+ *   behind the command, it is the new build's, it holds the harness release of the old one, and the next session is
+ *   folded.
+ * - The same with no daemon left. It holds no harness then, and the session brings its own.
+ * - The daemon's selection names a harness release that the new build cannot use: the command says
+ *   `harness_unavailable`, the old daemon runs on, and behind `eidnara daemon stop` the next session is folded. The
+ *   digest is made up, so no copy of it lies there either: of the two reasons to refuse one, the walk does not tell which.
  * - OpenCode with its own compaction on and `history_summarizer.disable: true` in the file from before: behind the update
- *   Eidnara asks no model, and the user is told so once.
+ *   what is typed waits and no model reads it for memory, and the user is told so once. The sessions are too short for a
+ *   summary; that none comes either is `no-model.test.ts`'s to show.
  *
  * `EIDNARA_E2E_UPDATE_FROM` names the install of the earlier release and `EIDNARA_E2E_UPDATE_TO` that of the newer one.
  */
@@ -84,6 +87,20 @@ function processesOf(dataDir: string): Process[] {
 
 const isHost = ({ exe }: Process): boolean => exe.includes("eidnara-host");
 
+/** What README has the user give the command, and where its programs lie. */
+const NAMED =
+    /^(?:PATH|HOME|XDG_DATA_HOME|XDG_CONFIG_HOME|[A-Z0-9_]+_API_KEY|AWS_[A-Z0-9_]+|(?:https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(?:FILE|DIR))$/;
+const named = (env: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(
+        Object.entries(env).filter(([name]) => NAMED.test(name) || NAMED.test(name.toLowerCase())),
+    );
+
+const manifestOf = (release: string): string =>
+    readFileSync(
+        join(release, "node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json"),
+        "utf8",
+    );
+
 interface Answer {
     readonly exit: number | null;
     readonly state: string;
@@ -100,9 +117,14 @@ interface Home {
     untilOn(terminal: Terminal): Promise<void>;
     /** Goes on with `terminal` until a request shows a summary, and answers how many messages it shows in one. */
     fold(terminal: Terminal): Promise<number>;
-    /** `eidnara daemon ACTION --json` of the packages that are there now, with the environment that the harness had. */
+    /** `eidnara daemon ACTION --json` of the packages that are there now, with those variables of the harness that README names. */
     daemon(action: string): Answer;
     hosts(): number[];
+    /** The file that each daemon runs. Its directory has the name of the build's payload. */
+    programs(): string[];
+    /** The digest of the harness release that the daemon's selection names. */
+    held(): unknown;
+    selectionFile: string;
 }
 
 async function homeOf(
@@ -132,6 +154,11 @@ async function homeOf(
     ends.add(() => install.stopDaemon(user.dataDir));
     const store = new Store(user.dataDir);
     let shell: Record<string, string> | undefined;
+    const selectionFile = join(
+        managedSubtreePath(user.dataDir),
+        "harness-closures",
+        "active-selection.json",
+    );
     const report = (terminal: Terminal) => () =>
         `the peer was asked: ${peer.requests
             .slice(-30)
@@ -193,7 +220,7 @@ async function homeOf(
             const ran = spawnSync(
                 "node",
                 [join(install.package("cli"), "dist/index.js"), "daemon", action, "--json"],
-                { encoding: "utf8", timeout: 180_000, env: shell },
+                { encoding: "utf8", timeout: 180_000, env: named(shell) },
             );
             console.log(
                 `[restart] daemon ${action}: exit ${ran.status} ${ran.stdout.trim()} ${ran.stderr.trim().slice(0, 600)}`,
@@ -210,6 +237,13 @@ async function homeOf(
             processesOf(user.dataDir)
                 .filter(isHost)
                 .map(({ pid }) => pid),
+        programs: () =>
+            processesOf(user.dataDir)
+                .filter(isHost)
+                .map(({ exe }) => exe),
+        held: () =>
+            JSON.parse(readFileSync(selectionFile, "utf8"))[harness === "Pi" ? "pi" : "opencode"],
+        selectionFile,
     };
 }
 
@@ -218,6 +252,8 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
 
     beforeAll(() => {
         expect([...missingPackages(FROM), ...missingPackages(TO)]).toEqual([]);
+        // With one release in both variables the six cases without the notice would be green, and nothing would have been updated.
+        expect(manifestOf(TO), "two releases").not.toBe(manifestOf(FROM));
         for (const pinned of [pinnedOpencodeOnPath(), pinnedNodeOnPath()])
             expect(pinned.ok ? "pinned" : pinned.reason).toBe("pinned");
     });
@@ -244,6 +280,9 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 await early.close();
                 const old = home.hosts();
                 expect(old).toHaveLength(1);
+                const [program] = home.programs();
+                const held = home.held();
+                expect(typeof held).toBe("string");
                 home.install.replaceWith(TO);
                 expect(home.daemon("status").state).not.toBe("stopped");
                 const said = home.daemon("restart");
@@ -255,7 +294,14 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 expect(home.hosts()).toHaveLength(1);
                 expect(home.hosts()).not.toEqual(old);
                 const ours = home.hosts();
-                expect(home.daemon("status")).toMatchObject({ exit: 0, state: "running" });
+                expect(home.programs(), "the new build's program").not.toEqual([program]);
+                // Ahead of the next session, which would bring a daemon that holds none its own.
+                expect(home.held(), "the harness release is kept").toBe(held);
+                expect(home.daemon("status")).toMatchObject({
+                    exit: 0,
+                    state: "running",
+                    reason: "healthy",
+                });
                 const later = await home.open();
                 await home.untilOn(later);
                 expect(await home.fold(later)).toBeGreaterThan(0);
@@ -281,13 +327,14 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const later = await home.open();
                 await home.untilOn(later);
                 expect(await home.fold(later)).toBeGreaterThan(0);
+                expect(later.told).toEqual([]);
                 expect(home.hosts(), "no harness started another daemon").toEqual(ours);
             },
             WALK_MS,
         );
 
         it(
-            `${harness}, with a harness release that the new build does not name`,
+            `${harness}, with a harness release that the new build cannot use`,
             async () => {
                 const home = await begin(harness);
                 const early = await home.open();
@@ -296,16 +343,13 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const old = home.hosts();
                 expect(old).toHaveLength(1);
                 const key = harness === "Pi" ? "pi" : "opencode";
-                const file = join(
-                    managedSubtreePath(home.user.dataDir),
-                    "harness-closures",
-                    "active-selection.json",
-                );
+                const file = home.selectionFile;
                 const held = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
                 expect(typeof held[key]).toBe("string");
                 writeFileSync(file, JSON.stringify({ ...held, [key]: "ab".repeat(32) }));
                 home.install.replaceWith(TO);
                 expect(home.daemon("restart")).toMatchObject({
+                    exit: 1,
                     state: "running",
                     reason: "harness_unavailable",
                     effects: { stop_committed: false, start_committed: false },
@@ -316,6 +360,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const later = await home.open();
                 await home.untilOn(later);
                 expect(await home.fold(later)).toBeGreaterThan(0);
+                expect(later.told).toEqual([]);
             },
             WALK_MS,
         );
@@ -341,7 +386,8 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 );
                 if (way === "the two stops") await home.install.stopDaemon(home.user.dataDir);
                 home.install.replaceWith(TO);
-                if (way === "restart") home.daemon("restart");
+                if (way === "restart")
+                    expect(home.daemon("restart")).toMatchObject({ exit: 0, state: "running" });
                 else await home.install.stopDaemon(home.user.dataDir);
                 const from = home.peer.requests.length;
                 const typed = "Keep the name of the customer zq31 out of every report.";
@@ -360,7 +406,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                     .filter((caller) => caller !== "conversation");
                 const told = [...first.told, ...second.told];
                 console.log(`[restart] disable: told ${JSON.stringify(told)}, asked ${asked}`);
-                expect(asked, "nobody but the conversation asks a model").toEqual([]);
+                expect(asked, "nothing typed is read for memory").toEqual([]);
                 expect(home.store.waiting(sessionId).some((text) => text.includes(typed))).toBe(
                     true,
                 );
