@@ -1486,6 +1486,17 @@ repository.
   stays whole. So does the value of such a key in a JSON object that is stored as an object, whose keys `context-core`
   judges by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a
   sample.
+- Rejected: a rule for a value that stands alone on the line below its name, as in `Your new password:` with the
+  password below. It masked 21 of 24 planted ones and nothing in 5,011 recorded outputs. But each of its three forms
+  also took an ordinary name: `color100blue` below `Design token:`, `builduser42` below `Users without a new
+  password:`, and `inputPassword1` below `Password:` in a list of form fields. The two lines alone do not tell such a
+  name from a password, so that value stays as it was typed. A rule would have to read the text around them.
+- Rejected: rules for a value in quotes behind `..._pass`, or behind `pass` below a user's name, and for the cookie of a
+  session. The same 5,011 outputs lost nothing by them, and two readers found ordinary code that did: in
+  `"&db_pass=" + given + "&"` what stands between two strings reads as a value in quotes, and a closing tag behind a
+  cookie as a part of it. A pattern does not tell the inside of a string from its outside, which a reader of the language
+  would. Such lines stand in `crates/context-core/src/redaction/ordinary_code.txt`, against which a new rule is held
+  first. So the value of a line such as `pass: ...` and the cookie of a session are stored as they were typed.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
