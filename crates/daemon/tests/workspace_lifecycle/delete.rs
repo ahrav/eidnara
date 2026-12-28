@@ -24,7 +24,7 @@ use super::claims::{NOW, live, materialize_within};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
-use super::route::write;
+use super::route::{approve, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
@@ -835,6 +835,37 @@ async fn a_delete_takes_a_decision_admitted_as_explicit_user_text() {
     assert_eq!(state_reason(&refused), Some("admission_policy"));
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!((&answer["erase"], left(root)), (&done(), 0));
+    assert_gone(root, &texts);
+}
+
+/// A statement of the user's that approves two memories stands ahead of them in the batch, so that its retirement takes
+/// their approval ahead of theirs. All three go, with their texts.
+#[tokio::test]
+async fn a_delete_takes_a_statement_and_the_memories_it_approved() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let captured = store.commit(intent("captured"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        state(envelope, &scope, "stm", 1, &prose("said", 12))?;
+        for memory in ["mem1", "mem2"] {
+            envelope.insert_decision(DecisionSpec {
+                source_kind: "model".to_owned(),
+                ..memory_decision_spec(memory, &scope, "DECISION", &prose(memory, 12))
+            })?;
+            approve(envelope, memory, "stm")?;
+        }
+        Ok(String::new())
+    });
+    captured.unwrap();
+    materialize(&store);
+    let texts = needles(root, &["stm", "mem1", "mem2"]);
+    write(&daemon, "delete", vec![delete()]).await;
+    let revoked = "SELECT COUNT(*) FROM admission_decisions WHERE event_kind='approval_revoked'";
+    assert_eq!((left(root), count(root, revoked)), (0, 2));
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
     assert_gone(root, &texts);
 }
 
