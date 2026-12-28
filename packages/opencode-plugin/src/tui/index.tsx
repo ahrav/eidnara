@@ -7,7 +7,7 @@ import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
 import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
@@ -1121,7 +1121,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     try {
         loaded = loadSessionConfigDetailed(directory);
     } catch (error) {
-        if (error instanceof UnknownConfigKeyError) {
+        if (error instanceof RefusedConfigError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }

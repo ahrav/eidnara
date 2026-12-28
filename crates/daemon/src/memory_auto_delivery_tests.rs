@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "principal_capture_tests.rs"]
+mod principal_capture_tests;
+
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
 const THIRD: u16 = 23;
@@ -3613,21 +3616,17 @@ async fn end_without_answer(
     session: &str,
     work: &Value,
     error: &str,
-) {
+) -> Value {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
         "error": error,
     });
-    assert_eq!(
-        body(
-            handler
-                .handle_native_capture_submit(test_route(channel), &submission)
-                .await
-        )["state"],
-        "pending"
-    );
+    let answer = handler.handle_native_capture_submit(test_route(channel), &submission);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"], "pending");
+    answer
 }
 
 /// Answers `work`, whose prompt holds one source, with one fact quoting `quote`.
@@ -14789,6 +14788,209 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
     );
 }
 
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
+    assert!(
+        kernel
+            .contest_marked_ids_as_of(before_mark, ids)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
+}
+
 /// The user states the contested fact again. The extractor names the
 /// statement as the memory that already holds it, so nothing new is written,
 /// and the statement is shown without the contest: the user's own later
@@ -21864,11 +22066,11 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
     }
 }
 
-/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
-/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// A drain on a route that names a principal lists to the extractor the project's memories and those that the
+/// principal alone reads: what it extracts is hers. The page of another reading lists the first alone (see
 /// `the_existing_memories_follow_the_reader_of_the_binding_given`).
 #[tokio::test]
-async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_and_hers() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let named = SessionBinding {
         principal: Some("alice".to_owned()),
@@ -21885,7 +22087,7 @@ async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
         Vec::new()
     };
     capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
-    assert_eq!(listed.get(), Some(1));
+    assert_eq!(listed.get(), Some(2));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the

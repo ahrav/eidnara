@@ -27,6 +27,7 @@ import {
     parseCandidatesResponse,
     parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
@@ -654,6 +655,16 @@ export class KernelClient {
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
         return await this.chain(args, parseStaleMarks);
+    }
+
+    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    async contestMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+        return await this.chain(
+            { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
+            parseContestMarks,
+        );
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */

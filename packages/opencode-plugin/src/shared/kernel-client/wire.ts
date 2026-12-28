@@ -376,6 +376,25 @@ export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ 
     return { state, payload: { stale } };
 }
 
+/** Own-head marks at the tip, and ids whose same live head could not be checked. */
+export function parseContestMarks(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<{ marked: string[]; unread: string[] }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const marked: string[] = [];
+    const unread: string[] = [];
+    for (const [at, id] of ids.entries()) {
+        const head = chains[at];
+        if (head?.state !== "resolved" || head.head_id !== id || head.head_live !== true)
+            unread.push(id);
+        else if (head.caution === "outdated" || head.caution === "disputed") marked.push(id);
+        else if (head.caution !== undefined && head.caution !== "inferred") unread.push(id);
+    }
+    return { state, payload: { marked, unread } };
+}
+
 function parseDispositionResult(raw: unknown): DispositionResult | null {
     if (!isRecord(raw)) return null;
     if (typeof raw.object_id !== "string" || !oneOf(DISPOSITION_EVENTS, raw.event)) return null;

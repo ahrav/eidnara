@@ -573,7 +573,7 @@ fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Opt
 /// Asks of `text` what the commit asks of a unit: its length, the scan of all of it in one piece, and the length that the
 /// masks leave. `InputLimit` stands for both lengths, and the store refuses such a text. Where another failure comes
 /// back, it keeps one placeholder. A text that it keeps comes back with what it masks there.
-fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
+pub(crate) fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
     // The scan takes no text that is over the bound of the store.
     const { assert!(MAX_REDACTABLE_BYTES == MAX_DURABLE_TEXT_BYTES) };
     let stored = try_redact_durable_text(text).map_err(|error| error.kind())?;

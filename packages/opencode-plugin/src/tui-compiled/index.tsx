@@ -14,7 +14,7 @@ import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
 import { loadSessionConfigDetailed } from "../config";
 import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
@@ -1323,7 +1323,7 @@ const tui = async (api, _options, _meta) => {
   try {
     loaded = loadSessionConfigDetailed(directory);
   } catch (error) {
-    if (error instanceof UnknownConfigKeyError) {
+    if (error instanceof RefusedConfigError) {
       showConfigFileDialog(api, openCodeConfigFileNotice(error));
       if (!(await hasLiveEndpoint(directory))) return;
     }
