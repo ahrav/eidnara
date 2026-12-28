@@ -7094,14 +7094,20 @@ describe("Pi daemon transport across runtime teardown", () => {
 
         /** The requests of `memory.capture`, in order; the daemon fails to store the text `refused`. */
         function captureRequests(refused?: string) {
-            const requests: { projectRoot: string; texts: string[]; state: string }[] = [];
+            const requests: {
+                sessionId: string;
+                projectRoot: string;
+                texts: string[];
+                state: string;
+            }[] = [];
             const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
                 async (input) => {
                     if (input.method !== "memory.capture") return { state: "ready" };
+                    const { sessionId, projectRoot } = input;
                     const texts = offeredIn(input.body).map(({ text }) => text);
                     const fails = refused !== undefined && texts.includes(refused);
                     const state = fails ? "store_failed" : "accepted";
-                    requests.push({ projectRoot: input.projectRoot, texts, state });
+                    requests.push({ sessionId, projectRoot, texts, state });
                     return { state };
                 },
             );
@@ -7146,7 +7152,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const { type } = await started(fork, "startup");
                 await type("Releases need two reviews.");
                 expect(requests).toEqual([
-                    { projectRoot, texts: ["Releases need two reviews."], state: "accepted" },
+                    {
+                        sessionId: fork.getSessionId(),
+                        projectRoot,
+                        texts: ["Releases need two reviews."],
+                        state: "accepted",
+                    },
                 ]);
             } finally {
                 call.mockRestore();
@@ -7179,8 +7190,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const { type } = await started(fork, "startup");
                 fork.branch(first);
                 await type("Releases need two reviews.");
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    [PARENT[0], "Releases need two reviews."],
+                expect(requests).toEqual([
+                    {
+                        sessionId: fork.getSessionId(),
+                        projectRoot: other,
+                        texts: [PARENT[0], "Releases need two reviews."],
+                        state: "accepted",
+                    },
                 ]);
             } finally {
                 call.mockRestore();
@@ -7214,6 +7230,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await run.type(refused);
                 await run.quit();
                 expect(requests).toContainEqual({
+                    sessionId: fork.getSessionId(),
                     projectRoot: own,
                     texts: [refused],
                     state: "store_failed",

@@ -1426,8 +1426,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
-    // An entry stays for the runtime, which Pi ends at each change of session: the last checkpoint
-    // reads it behind `session_before_switch`, which has released the session by then.
+    // A session's stored leaf stays for the runtime, which Pi ends at each change of session: the last
+    // checkpoint reads it behind `session_before_switch`, which has released the session by then.
     const checkpointedLeafBySession = new Map<string, string>();
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
