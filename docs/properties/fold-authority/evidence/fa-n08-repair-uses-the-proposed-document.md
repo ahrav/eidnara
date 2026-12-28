@@ -1,5 +1,7 @@
 # fa-n08-repair-uses-the-proposed-document
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Proposed record FA-N08 of #834 (D2, D2b; C1; user stories 1 to 3 and 8).
@@ -38,10 +40,16 @@ source, and package contents are equal across the three #859 slices.
   after `:662`.
 - Freshness: setup stops when the Eidnara file changed while a prompt was open
   (`:777-783`) and re-admits the project tier (`:784-793`).
-- Writes: a snapshot precedes them (`:794-808`). Under Eidnara folds the
-  Eidnara document is written first, under native folds the OpenCode file
-  first, with `betweenWrites` between them (`:835-846`). A caught failure
-  restores the snapshot and prints the read-back (`:867-885`).
+- Writes: setup reads each file that it may write ahead of the first write
+  (`:794-808`). Under Eidnara folds the Eidnara document is written first,
+  under native folds the OpenCode file first, with `betweenWrites` between
+  them (`:835-846`). A caught failure rolls back and prints the read-back
+  (`:867-885`). Since #2064 the rollback goes by records and restores no
+  snapshot (`WrittenFiles`,
+  `packages/cli/src/lib/file-snapshot.ts#WrittenFiles`): `record` takes each
+  of setup's own writes with the text it replaced, and `run` looks ahead of a
+  conflict-repair step and behind it. `undo` puts back a file that still holds
+  the recorded text, and leaves and names one that does not.
 - Re-detection and read-back: after the writes setup re-detects
   (`:886-896`, `reportRemainingConflicts` `:457-474`) and reports "Written,
   restart required" only when `reportReadBack` (`:950-971`, called at `:897-901`) finds the Eidnara
