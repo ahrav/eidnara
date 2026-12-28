@@ -816,7 +816,13 @@ fn ownership_certificate_survives_a_missing_database_before_replacement_selectio
 
 #[test]
 fn incomplete_or_corrupt_receipts_and_missing_authority_refuse_acknowledgement() {
-    for corruption in ["authority", "omitted-disposition", "count", "identity"] {
+    for corruption in [
+        "authority",
+        "omitted-disposition",
+        "count",
+        "identity",
+        "digest",
+    ] {
         let root = tempfile::tempdir().unwrap();
         let mut case = RetirementCase::new(root.path());
         drop(case.old.take());
@@ -864,6 +870,7 @@ fn incomplete_or_corrupt_receipts_and_missing_authority_refuse_acknowledgement()
                         "omitted-disposition" => "DELETE FROM retirement_dispositions WHERE kind='barrier' AND identity=?1",
                         "count" => "UPDATE retirement_receipts SET obligation_count=obligation_count+1 WHERE receipt_id=(SELECT receipt_id FROM retirement_dispositions WHERE identity=?1)",
                         "identity" => "UPDATE retirement_dispositions SET identity=(CASE substr(identity,1,1) WHEN 'x' THEN 'y' ELSE 'x' END)||substr(identity,2) WHERE identity=?1",
+                        "digest" => "UPDATE retirement_dispositions SET artifact_digest=replace(artifact_digest,substr(artifact_digest,1,1),'x') WHERE identity=?1",
                         _ => unreachable!(),
                     };
                     let charge = || conn.query_row("SELECT count(*),sum(length(CAST(identity AS BLOB))) FROM retirement_dispositions",[],|row|Ok((row.get::<_,i64>(0)?,row.get::<_,i64>(1)?)));

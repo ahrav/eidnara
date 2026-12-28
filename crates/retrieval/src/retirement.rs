@@ -1,6 +1,6 @@
 //! Replacement-local certificates. Effects and authoritative inventory belong to the caller.
 
-use kernel::ConsumerObligation;
+use kernel::{ConsumerObligation, is_forgotten_address};
 use rusqlite::{OptionalExtension, params};
 use storage::GuardedConn;
 
@@ -16,7 +16,7 @@ pub struct RetirementReceipt<'a> {
     pub through: i64,
 }
 
-/// Exact rows, not matching counts, establish completeness against the supplied authority. A receipt for the same retirement through an earlier commit is superseded rather than conflicting: it answers `false`, and [`record_receipt`] replaces it with the later certification.
+/// Exact rows, not matching counts, establish completeness against the supplied authority. A receipt for the same retirement through an earlier commit is superseded rather than conflicting: it answers `false`, and [`record_receipt`] replaces it with the later certification. Where the authority holds a forgotten address ([`kernel::is_forgotten_address`]), which the Kernel can have written since the receipt, the recorded digest is not compared.
 pub fn verify_receipt(
     conn: &GuardedConn<'_>,
     receipt: &RetirementReceipt<'_>,
@@ -77,13 +77,16 @@ pub fn verify_receipt(
     let mut rows = statement.query([receipt.old_family])?;
     for expected in authority {
         let row = rows.next()?.ok_or(ProjectionError::CorruptRow)?;
-        let found = ConsumerObligation {
+        let mut found = ConsumerObligation {
             kind: row.get(0)?,
             identity: row.get(1)?,
             artifact_digest: row.get(2)?,
             commit_seq: row.get(3)?,
             invalidated_commit_seq: row.get(4)?,
         };
+        if is_forgotten_address(&expected.artifact_digest) {
+            found.artifact_digest.clone_from(&expected.artifact_digest);
+        }
         if &found != expected || row.get::<_, String>(5)? != "removed" {
             return Err(ProjectionError::CorruptRow);
         }

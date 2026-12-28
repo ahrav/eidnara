@@ -56,6 +56,57 @@ fn through_and_dispositions(store: &SqliteStore) -> (i64, Vec<String>) {
         .unwrap()
 }
 
+/// The Kernel can overwrite the address of an ended source behind the receipt. The receipt then stands for that source
+/// where all else of its row is equal. Another digest, and another field beside an overwritten one, are corrupt.
+#[test]
+fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path());
+    let ended = |digest: String| ConsumerObligation {
+        artifact_digest: digest,
+        invalidated_commit_seq: Some(4),
+        ..obligation("ended", 3)
+    };
+    let forgotten = || ended(format!("{}{}", "b".repeat(32), "0".repeat(32)));
+    let recorded = [ended("a".repeat(64)), obligation("live", 5)];
+    store
+        .with_conn_fenced(|conn| {
+            record_receipt(conn, &receipt(5), &recorded, 1).unwrap();
+            let verify = |ended: ConsumerObligation| {
+                verify_receipt(conn, &receipt(5), &[ended, obligation("live", 5)])
+            };
+            assert!(verify(forgotten()).unwrap());
+            for differs in [
+                ended("b".repeat(64)),
+                ended(format!("{}{}", "0".repeat(32), "a".repeat(32))),
+                ConsumerObligation {
+                    invalidated_commit_seq: None,
+                    ..forgotten()
+                },
+                ConsumerObligation {
+                    commit_seq: 2,
+                    ..forgotten()
+                },
+                ConsumerObligation {
+                    identity: "endee".to_string(),
+                    ..forgotten()
+                },
+                // One digit more, so that the sum of the bytes differs.
+                ended(format!("{}{}", "b".repeat(33), "0".repeat(32))),
+            ] {
+                let answer = verify(differs.clone());
+                assert!(
+                    matches!(answer, Err(ProjectionError::CorruptRow)),
+                    "{differs:?}: {answer:?}"
+                );
+            }
+            let missing = verify_receipt(conn, &receipt(5), &[forgotten()]);
+            assert!(matches!(missing, Err(ProjectionError::MutationConflict)));
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_later_certification_supersedes_an_earlier_receipt_and_nothing_else_does() {
     let dir = tempfile::tempdir().unwrap();
