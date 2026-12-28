@@ -60,7 +60,8 @@ struct Source {
     doubtful_rests: u32,
     /// When its last rest ends.
     rests_until_ms: i64,
-    /// The end of a rest that an answer has ended and the store has not. The next answer asks the store again.
+    /// The end of a rest that an answer has ended and the store has not, or that was over by the clock of that answer: the
+    /// store holds it on, and it stands ahead again of a clock that is set back. The next answer asks the store again.
     owed_until_ms: i64,
     /// Its other rests.
     rests: u32,
@@ -200,6 +201,7 @@ impl Unanswered {
                 source.doubtful_rests = source.doubtful_rests.saturating_add(1);
             }
             source.rests_until_ms = now_ms.saturating_add(rest_ms);
+            source.owed_until_ms = 0;
             resting.push((job, source.rests_until_ms));
         }
         self.keep_to_the_bound(jobs, now_ms);
@@ -251,6 +253,8 @@ impl Unanswered {
                     job_id: source.job_id.clone(),
                     until_ms,
                 });
+            } else {
+                source.owed_until_ms = until_ms;
             }
         }
         ended
@@ -262,6 +266,25 @@ impl Unanswered {
         if let Some(source) = source.filter(|source| source.job_id == rest.job_id) {
             source.rests_until_ms = rest.until_ms;
             source.owed_until_ms = rest.until_ms;
+        }
+    }
+
+    /// A claim at `now_ms` has set the ends of these pauses to the length of one from then, each given by its row and the
+    /// end it had. An answer that ends a rest among them ends it by the end that the store holds now. A rest that is none
+    /// of them and had the end that they have now is let go of: the pause of a recorded failure stands in its place.
+    pub(super) fn note_capped_pauses(&mut self, had: &[(i64, i64)], now_ms: i64) {
+        let capped_ms = now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS);
+        for (rowid, had_ms) in had {
+            let Some(source) = self.sources.get_mut(rowid) else {
+                continue;
+            };
+            for until_ms in [&mut source.rests_until_ms, &mut source.owed_until_ms] {
+                if until_ms == had_ms {
+                    *until_ms = capped_ms;
+                } else if *until_ms == capped_ms {
+                    *until_ms = 0;
+                }
+            }
         }
     }
 
@@ -428,6 +451,39 @@ mod tests {
         assert!(unanswered.note_silence(QUEUE, &jobs, 0).is_empty());
         let resting = unanswered.note_silence(QUEUE, &jobs, 0);
         assert_eq!(resting[0].1, CAPTURE_FAILURE_PAUSE_MS);
+    }
+
+    /// A claim that has set the end of a rest to a pause from its own clock leaves the rest to the next answer, by the end
+    /// that the store holds since. So does one that finds a rest which was over at an answer and stands ahead of its clock
+    /// again. The end of a pause that a recorded failure has written since the rest is another one, so the rest keeps its
+    /// own and ends no such pause, also where the claim gives that pause the very end that the rest had.
+    #[test]
+    fn a_rest_whose_end_a_claim_has_set_ends_by_that_end() {
+        const HAD: i64 = CAPTURE_FAILURE_PAUSE_MS + FIRST_DOUBTFUL_REST_MS;
+        const CAPPED: i64 = CAPTURE_FAILURE_PAUSE_MS + 5;
+        for (first_answer_at, had_ms, claimed_at, ends) in [
+            (None, HAD, 5, Some(CAPPED)),
+            // The store fails to end the rest at the first answer.
+            (Some(1), HAD, 5, Some(CAPPED)),
+            (Some(HAD), HAD, 5, Some(CAPPED)),
+            (None, HAD + 1, 5, Some(HAD)),
+            (None, HAD + 1, FIRST_DOUBTFUL_REST_MS, None),
+            (Some(1), HAD + 1, FIRST_DOUBTFUL_REST_MS, None),
+        ] {
+            let mut unanswered = Unanswered::default();
+            let jobs = [job(1, 2)];
+            let resting = unanswered.note_silence(QUEUE, &jobs, CAPTURE_FAILURE_PAUSE_MS);
+            assert_eq!(resting[0].1, HAD);
+            if let Some(at) = first_answer_at {
+                let ended = unanswered.note_answer(QUEUE, &[2], at);
+                assert_eq!(ended.len(), usize::from(at < HAD));
+                ended.iter().for_each(|rest| unanswered.owe(rest));
+            }
+            unanswered.note_capped_pauses(&[(3, HAD), (1, had_ms)], claimed_at);
+            let ended = unanswered.note_answer(QUEUE, &[2], claimed_at);
+            let ended = ended.first().map(|rest| rest.until_ms);
+            assert_eq!(ended, ends, "{first_answer_at:?}, {had_ms}, {claimed_at}");
+        }
     }
 
     /// Behind a start of the daemon the dispatches of a source stand for its ends without an answer, but for those of its

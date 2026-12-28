@@ -145,6 +145,24 @@ these hold on `main`:
   `/eidnara-memory-mark drop-waiting` drops it (#1945).
 - 2026-12-27: a session that calls its provider through a gateway has nothing sent past it (#1949), and a session that
   you delete in OpenCode while the daemon is off is deleted once it runs again (#1950).
+- 2026-12-27: release `eidnara-2026.12.27.2` is cut from 56769b1cb. A session that calls its provider through a gateway
+  has nothing sent past it (#1949, #1959).
+- 2026-12-27: `history_summarizer.disable` ends each model call of the daemon (#1974, #1978), the prompt behind
+  `/eidnara-aug` stands on no command line (#1975), setup names no summarizer by Enter alone (#1976), and a no at the root
+  of a checkout holds below it (#1982).
+- 2026-12-27: each review rests while memory is off (#1984). A session without a daemon or without summaries says why and
+  what helps (#1972, #1983), and a start reads its large files once (#1979).
+- 2026-12-27: what a user types as an answer or as a comment on a line is read for memory, and what a plugin or a program
+  wrote is not (#1995). An undone plan leaves with its turn, and a rejected rule stays away behind a reset (#1996, #1998).
+- 2026-12-27: the first start on a slow disk goes on behind its minute (#1997), an old daemon that still runs is named
+  (#1999), a daemon at rest no longer reads 575 MB every thirty seconds (#2001), and a project's file can only tighten how
+  older text is shortened (#2002). One test holds every switch that keeps text back against each caller of a model (#2003).
+- 2026-12-27: a Pi from its own installer has summaries (#2007).
+- 2026-12-28: a message that a harness hands in as it ends is stored also where the store is busy (#2015). Release
+  `eidnara-2026.12.28` is cut from 6b9105fe6. In the replay of the captured conventions it brings some 5 of 100 fewer
+  rules into a later session than the release before, and the cause is not found. Its page has the readings.
+- 2026-12-28: what a user typed last is kept in a kill of Pi and a quit of OpenCode, a notice that comes once waits for its
+  turn, memories are sorted only where they can outgrow a block, and setup and the statuses say what is so (#2038).
 
 ## Next, in order
 
@@ -336,7 +354,9 @@ under a heading that says that no model has sorted them yet and that they can ho
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
 - The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
-  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`:
+  `napi-derive-backend` had moved to `syn` 3 within 6.1. `packages/shm-native/Cargo.toml` now holds that crate at
+  6.1.3. The entry goes when the job has passed.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
 - The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.
