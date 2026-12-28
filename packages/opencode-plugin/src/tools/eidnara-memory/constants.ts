@@ -43,6 +43,8 @@ Actions:
 - archive: objectId; applied means hidden. No action of this tool removes text from the store.
 - merge: objectIds into one survivor + content/category or antiMemory.
 
+A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
+
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 

@@ -409,6 +409,20 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         }
     });
 
+    it("every_guidance_file_says_what_a_block_lines_id_may_be_used_for", () => {
+        for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
+            const line = readGuidanceAsset(asset)
+                .split("\n")
+                .find((candidate) => candidate.includes("names a valid `eidnara_memory` handle"));
+            expect(line, asset).toMatch(
+                /handle[:;] use it directly for `get`\. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `\/eidnara-memory-mark mark_stale` with that ID[;.] [Aa] line that opens with a number names no ID/,
+            );
+        }
+        expect(buildRegistry({}).eidnara_memory.description.split("\n")).toContain(
+            "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
+        );
+    });
+
     it("the light preset and a configured description keep their own text", () => {
         const described = (prompt_surface: object) =>
             buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory

@@ -533,6 +533,18 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_guidance_file_says_what_a_block_lines_id_may_be_used_for() {
+        for guidance in BUILT_IN_GUIDANCE {
+            assert!(
+                guidance.lines().any(|line| line
+                    .contains("names a valid `eidnara_memory` handle")
+                    && line.contains(" use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID")),
+                "{guidance}"
+            );
+        }
+    }
+
     /// Every guidance asset names the marker shapes the renderer emits, in the grammar its one
     /// formatter writes, with the precedence sentence, and forbids reproducing them. The
     /// placeholder is `name` because `key = value` is text the secret scanner flags.
