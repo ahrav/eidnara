@@ -21,10 +21,11 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use portable_conformance::{BuildProvider, Launch, Memory, Provider as _, Statement, Stored};
-use portable_contract::MemoryContent;
+use portable_conformance::{BuildProvider, Stored};
 use serde_json::Value;
 use support::gateway_process::{GatewayProcess, bind, find, read};
+use support::held_calls::Scene;
+use support::two_builds::{opened, put};
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-other-build";
@@ -36,64 +37,17 @@ struct Host {
     provider: BuildProvider,
     data: PathBuf,
     matching: [Stored; 2],
-    _scratch: tempfile::TempDir,
+    _scratch: Scene,
 }
 
 impl Host {
     /// Starts the daemon of the launcher `daemon`, or of the pinned build, and seeds two memories that hold both terms
     /// of `harbor lantern` and one that holds neither.
     fn started(daemon: Option<&Path>) -> Self {
-        let scratch = tempfile::tempdir().expect("a scratch directory");
-        let data = scratch.path().join("data");
-        std::fs::create_dir(&data).expect("the data root");
-        let data = std::fs::canonicalize(data).expect("the data root resolves");
-        let provider = match daemon {
-            None => {
-                let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-                BuildProvider::from_release(&repository, &data)
-            }
-            Some(launcher) => {
-                assert!(
-                    launcher != Path::new(OWN) || cfg!(debug_assertions),
-                    "a payload with no manifest digest needs a debug build"
-                );
-                let payload = scratch.path().join("payload");
-                std::fs::create_dir(&payload).expect("the payload");
-                std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the notices");
-                let launch = Launch {
-                    launcher: launcher.to_owned(),
-                    start_args: vec!["--payload-dir".into(), payload.into_os_string()],
-                    env: vec![
-                        ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
-                        ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
-                    ],
-                };
-                BuildProvider::new(launch, &data)
-            }
-        };
-        let mut provider = provider.expect("the build's provider");
-        provider.open(None).expect("the daemon starts");
-        let workspace = Statement::Workspace {
-            workspace: WORKSPACE.to_owned(),
-            directory: None,
-            existing_project: false,
-            resolves: true,
-        };
-        provider.seed(&workspace).expect("the workspace is stated");
-        let mut put = |summary: &str| {
-            let memory = Memory {
-                content: MemoryContent {
-                    category: "FACT".to_owned(),
-                    summary: summary.to_owned(),
-                    rationale: String::new(),
-                },
-                writer: "assistant".to_owned(),
-                lineage: "eidnara_memory".to_owned(),
-            };
-            let workspace = WORKSPACE.to_owned();
-            let put = Statement::Put { workspace, memory };
-            (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
-        };
+        let scratch = Scene::new();
+        let data = scratch.data_root();
+        let mut provider = opened(daemon, &scratch, WORKSPACE);
+        let mut put = |summary: &str| put(&mut provider, WORKSPACE, summary);
         let matching = [put(FIRST), put("the harbor master keeps the lantern oil")];
         put("a ledger of tides hangs by the door");
         Self {

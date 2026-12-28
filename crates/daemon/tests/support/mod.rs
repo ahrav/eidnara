@@ -42,6 +42,8 @@ pub mod stepped_clock;
 #[cfg(unix)]
 pub mod stopped_peer;
 pub mod tls_peer;
+#[cfg(target_os = "linux")]
+pub mod two_builds;
 pub mod user_tier_child;
 pub mod vector_reads;
 pub mod vector_store;
