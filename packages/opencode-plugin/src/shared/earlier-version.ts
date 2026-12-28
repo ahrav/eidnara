@@ -5,21 +5,22 @@
  */
 
 import { OBJECT_ID } from "../tools/eidnara-search/bounds";
-import { isAvailable, type KernelClient } from "./kernel-client";
+import { type CallOptions, isAvailable, type KernelClient } from "./kernel-client";
+import { markableId } from "./memory-mark-command";
 
-/** The newest version of each of `objectIds`, at most 64, that is an earlier version. A lookup that fails tells of none. */
+/** `newestVersions` maps earlier ids matching `OBJECT_ID` to their chain heads. It returns an empty map when `isAvailable(answer)` is false. */
 export async function newestVersions(
     client: KernelClient,
     objectIds: readonly string[],
-    signal?: AbortSignal,
+    options: CallOptions,
 ): Promise<ReadonlyMap<string, string>> {
     const ids = objectIds.filter((id) => OBJECT_ID.test(id));
     if (ids.length === 0) return new Map();
-    const answer = await client.chainHeads({ objectIds: ids, ...(signal ? { signal } : {}) });
+    const answer = await client.chainHeads({ ...options, objectIds: ids });
     if (!isAvailable(answer)) return new Map();
-    return new Map([...answer.heads].filter(([id, head]) => head !== id && OBJECT_ID.test(head)));
+    return new Map([...answer.heads].filter(([id, head]) => head !== id));
 }
 
 export function earlierVersionText(objectId: string, newestId: string): string {
-    return `${objectId} is an earlier version of ${newestId}; this answer is for the newest.`;
+    return `${objectId} is an earlier version of ${markableId(newestId)}; this answer is for the newest.`;
 }

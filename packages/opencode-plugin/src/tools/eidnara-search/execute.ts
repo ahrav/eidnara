@@ -444,7 +444,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         }
     }
     const hits =
-        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, limit, stale }) ?? [];
+        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,
@@ -479,10 +479,10 @@ async function withNewestVersions(
     if (ids === null || answer.status !== "complete") return answer;
     const found = idsOf(answer.prePack);
     const unfound = ids.filter((id) => !found.has(id));
-    let heads = await newestVersions(pass.client, unfound, pass.toolContext.abort);
+    let heads = await newestVersions(pass.client, unfound, { signal: pass.toolContext.abort });
     while (heads.size > 0) {
         const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
-        const query = newestIds.join(" ");
+        const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
         const asked = [...heads];
         // Empty where the pass is refused, and `answer` stands then.
         let served: ReadonlySet<string> = new Set();

@@ -180,7 +180,7 @@ async function listedNewest(
     objectId: string,
     signal?: AbortSignal,
 ): Promise<{ newestId: string; sentence: string; listed: string } | undefined> {
-    const newestId = (await newestVersions(client, [objectId], signal)).get(objectId);
+    const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
     if (newestId === undefined) return undefined;
     const listed = await listedMemory(client, newestId, signal);
     if (listed === undefined) return undefined;

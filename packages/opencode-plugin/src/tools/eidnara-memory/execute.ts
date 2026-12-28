@@ -604,7 +604,7 @@ async function readNewestVersions(
     nowMs: number,
     signal?: AbortSignal,
 ): Promise<{ rows: ReadRow[]; heads: [string, string][] }> {
-    const heads = [...(await newestVersions(client, earlierIds, signal))];
+    const heads = [...(await newestVersions(client, earlierIds, { signal }))];
     const unread = new Set(heads.map(([, head]) => head).filter((head) => !served.has(head)));
     const read = unread.size > 0 ? await readMemoryRows(client, signal, [...unread]) : undefined;
     const rows = read?.ok

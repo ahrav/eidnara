@@ -1520,7 +1520,7 @@ describe("eidnara_search through the fused route", () => {
             fused(
                 String(body.query)
                     .split(" ")
-                    .map((selector) => selector.replace("id:", ""))
+                    .map((selector) => selector.replace("id:", "").replaceAll('"', ""))
                     .filter((object) => kernel.objects.get(object)?.invalidated_commit_seq === null)
                     .map((object) => ({
                         object,
@@ -1550,6 +1550,28 @@ describe("eidnara_search through the fused route", () => {
 
                 await run({ query: id(11) });
                 expect(lookups()).toHaveLength(1);
+            }
+        });
+
+        it("asks both roads for a newest version by its id, whatever form that has", async () => {
+            const newest = "reviewed decision, 7";
+            for (const ranked of [true, false]) {
+                const { kernel, run } = revised();
+                const rule = { decision_kind: "NAMING", labeled: false };
+                kernel.seedDecision({ ...rule, object_id: id(1), summary: "Old name." });
+                kernel.seedCorrection(id(1), { ...rule, object_id: newest, summary: "New name." });
+                if (ranked)
+                    kernel.routeReply = ({ query }) =>
+                        fused(
+                            query === `id:${JSON.stringify(newest)}`
+                                ? [{ object: newest, revision: 2, lanes: ["exact"] }]
+                                : [],
+                        );
+                const found = await run({ query: id(1) });
+                if (found.status !== "complete") throw new Error(found.text);
+                expect(found.delivered.map(({ objectId }) => objectId)).toEqual([newest]);
+                // The sentence writes the id as the mark command takes it.
+                expect(found.text).toContain(`version of --id=${encodeURIComponent(newest)};`);
             }
         });
 

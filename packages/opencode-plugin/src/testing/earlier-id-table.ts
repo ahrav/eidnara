@@ -11,6 +11,7 @@ export const PROJECT = "/repo/project";
 export const EARLIER = `mem_${"1".repeat(32)}`;
 export const NEWEST = `mem_${"2".repeat(32)}`;
 const OTHER = `mem_${"3".repeat(32)}`;
+const ACCEPTED = `memreview-decision-${"2".repeat(32)}`;
 export const SENTENCE = `${EARLIER} is an earlier version of ${NEWEST}; this answer is for the newest.`;
 
 /** The four doors of one harness. `command` takes the words behind `/eidnara-memory-mark`. */
@@ -96,7 +97,17 @@ const MISS_ANSWERS: Answers = {
 
 export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers][] = [
     ["a served head", revisedOnce, NEWEST_ANSWERS],
+    [
+        "a served head whose id has another form",
+        () => revisedOnce({ object_id: ACCEPTED }),
+        JSON.parse(JSON.stringify(NEWEST_ANSWERS).replaceAll(NEWEST, ACCEPTED)),
+    ],
     ["a rejected head", () => revisedOnce({ disposition: "rejected" }), MISS_ANSWERS],
+    [
+        "a rejected head whose id has another form",
+        () => revisedOnce({ object_id: ACCEPTED, disposition: "rejected" }),
+        MISS_ANSWERS,
+    ],
     ["a quarantined head", () => revisedOnce({ disposition: "quarantined" }), MISS_ANSWERS],
     ["a head of another project", () => revisedOnce({ projectRoot: "/repo/b" }), MISS_ANSWERS],
     ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS],
