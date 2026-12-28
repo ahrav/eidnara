@@ -51,7 +51,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   forced compaction off even when requested. Since `4ba36413a` (#850) it
   declares `true`: the Pi `context` handler folds history through the
   daemon's window protocol, so the requested compaction setting decides
-  whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L774)
+  whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L775)
   pass that state to tool registration; the
   [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L130)
   omits reduce when compaction is off.

@@ -127,7 +127,7 @@ import {
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
-import { calledModels } from "./called-models";
+import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -679,6 +679,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const named = namedForDaemon(config, userFile);
     const addresses: AddressSource = {
         current: () => session && piAddresses(calledModels(session), environment, named()),
+        listed: () => listedForSession(session),
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
