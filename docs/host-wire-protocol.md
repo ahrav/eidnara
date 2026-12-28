@@ -2277,10 +2277,12 @@ in the daemon after a harness exits; unfinished sources await a later connected
 harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
-reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. A judging run that
-a drained `next` started (above) is the daemon's own and can outlive the harness
-that called.
+reads to finish. OpenCode tries it once for each session, without waiting
+either: as it creates the session, as its terminal names one that is opened
+again, or at the first prompt of `opencode run`. Such a call names no `model`.
+Print and JSON runs skip only these opening attempts. The normal drains at each
+prompt and after each run still apply. A judging run that a drained `next`
+started (above) is the daemon's own and can outlive the harness that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -3451,12 +3453,14 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture, or names the
-model that Pi does not have or reports no credential for; OpenCode warns
-only when a checkpoint or drain fails, and of a failed extraction, whose
-sources the daemon gives out again, at the third since a drain of the project
-last ended with no work left. Both tell of sources given up (`given_up`,
-above), and leave the age of what still waits to a later pass where one pass
-has told of a loss. Notification failure never discards the answer.
+model that Pi does not have or reports no credential for. OpenCode warns when a
+checkpoint or a drain fails, but not of a drain that the opening of a session
+began. Of a failed extraction, whose sources the daemon gives out again, each
+tells its user once in a process with the kind of cause: Pi where it has a UI,
+at the first, and OpenCode at the third since a drain of the project last ended
+with no work left. Both tell of sources given up (`given_up`, above), and leave
+the age of what still waits to a later pass where one pass has told of a loss.
+Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's

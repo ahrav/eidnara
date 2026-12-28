@@ -545,9 +545,10 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, or a
-  session in OpenCode, tries text already queued for the project under the same `principal`, if any, and due to be read. Text that never reached the queue is not read by the
-  opening polls. Work in backoff can wait longer, and the first request does not wait for a read or its memory.
+  [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
+  session in OpenCode or one that you open again in its terminal, tries text already queued for the project under the
+  same `principal`, if any, and due to be read. Text that never reached the queue is not read by the opening polls.
+  Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
@@ -575,11 +576,11 @@ What a fresh install does:
   is too slow, or where the provider refuses that turn and names no reason. When a call for memory fails, OpenCode and
   Pi with a UI say so once per process, with the kind of cause. Pi's footer reads `Memory capture: unconfirmed` where
   the daemon did not take the session's last messages, or a call for memory failed and named no cause, until the
-  daemon has taken them and a later call ends; while the daemon is still starting it says so instead. In both cases
-  OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. They also say how
-  many were given up, for that reason or because nine tries failed, once a day at most. While no terminal that loads
-  Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both stand in the log of the
-  plugin alone.
+  daemon has taken them and a later call ends; while the daemon is still starting it says so instead. While other text
+  still waits to be read, it can read `Memory capture: pending` in its place. In both cases OpenCode and Pi with a UI
+  say it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for
+  that reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
+  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.
