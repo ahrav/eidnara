@@ -21,7 +21,7 @@ export interface RunDoctorOptions {
 
 export async function runDoctor(options: RunDoctorOptions): Promise<number> {
     const argv = options.argv ?? [];
-    // A question that nobody can answer ends the process with status 0, and no report is there.
+    // A question that nobody can answer ends as a cancelled one, and no report is there.
     if (options.issue && !promptIO.interactive)
         throw new Error(
             "A report asks for a title and a description, and with no terminal nobody can give them. Nothing was written.",

@@ -73,7 +73,7 @@ export function noteRequest(requests: SentRequest[], request: SentRequest): void
 
 /**
  * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it
- * shows for the call. No provider is sent it, but for the one member that {@link interruptedOutput} reads.
+ * shows for the call. No provider is sent it, but for the one member that {@link stoppedCallText} reads.
  */
 const UNSENT: ReadonlySet<string> = new Set([
     "details",
@@ -114,16 +114,19 @@ function isOpaque(part: Record<string, unknown>, key: string): boolean {
 }
 
 /**
- * What an OpenCode tool had put out when it was interrupted. OpenCode keeps it in the metadata of the failed
- * call and sends it as the result, in the place of the error.
+ * The text that OpenCode sends a provider for a failed call that the user stopped, whose `state` this is, and
+ * `undefined` for another call: what the tool had put out by then, an empty text too, which stands in the metadata,
+ * else the error. OpenCode sends no other output and no attachment that the call still holds.
  */
-function interruptedOutput(state: Record<string, unknown>): string | undefined {
-    if (state.status !== "error") return undefined;
+export function stoppedCallText(state: Record<string, unknown>): string | undefined {
     const metadata = state.metadata as Record<string, unknown> | null | undefined;
-    return metadata?.interrupted === true && typeof metadata.output === "string"
-        ? metadata.output
-        : undefined;
+    if (metadata?.interrupted !== true) return undefined;
+    if (typeof metadata.output === "string") return metadata.output;
+    return typeof state.error === "string" ? state.error : "";
 }
+
+/** The members in which a call's `state` can hold a result. */
+const RESULT_MEMBERS: ReadonlySet<string> = new Set(["attachments", "error", "output"]);
 
 /** How the text of a message is counted: the bytes of one text, and which parts of the harness are left out. */
 interface TextCount {
@@ -163,11 +166,11 @@ function textBytesIn(value: unknown, isHarness: boolean, count: TextCount): numb
     }
     const members = value as Record<string, unknown>;
     if (isHarness && count.leavesOut(members)) return 0;
-    const output = isHarness ? interruptedOutput(members) : undefined;
-    if (output !== undefined) bytes += count.bytes(output);
+    const stopped = isHarness && members.status === "error" ? stoppedCallText(members) : undefined;
+    if (stopped !== undefined) bytes += count.bytes(stopped);
     for (const [key, member] of Object.entries(members)) {
         if (isHarness && (UNSENT.has(key) || isOpaque(members, key))) continue;
-        if (output !== undefined && key === "error") continue;
+        if (stopped !== undefined && RESULT_MEMBERS.has(key)) continue;
         bytes += textBytesIn(member, isHarness && !ARGUMENTS.has(key), count);
     }
     return bytes;

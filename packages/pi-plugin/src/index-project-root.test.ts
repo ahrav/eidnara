@@ -193,7 +193,9 @@ describe("Pi names a settings file below the checkout root that it does not read
             expect(shown.length).toBe(before + 1);
             return shown.at(-1)?.text.split("\n") ?? [];
         };
-        return { start, statusText };
+        const fireIn = (event: string, cwd: string) =>
+            fire(event, { ...fakeContext("ses-unread", cwd), hasUI: true, ui });
+        return { start, statusText, fireIn };
     }
     const unread = (file: string, rootFile: string) =>
         `${file} is not read: a Pi session takes a project's settings from ${rootFile}. Put the setting there.`;
@@ -295,7 +297,10 @@ describe("Pi names a settings file below the checkout root that it does not read
     // Rejects a load that throws out of the command, a footer that says nothing of such a root, the notice of the unread
     // file in the refusal's place, and a refusal that stays once the file is put right.
     it("a_refused_root_behind_a_change_of_directory_is_said_and_not_thrown", async () => {
-        const { start, statusText } = await runtimeIn(checkoutWithProjectConfig().root, true);
+        const { start, statusText, fireIn } = await runtimeIn(
+            checkoutWithProjectConfig().root,
+            true,
+        );
         const { root, nested, configPath } = checkoutWithProjectConfig();
         const file = turnMemoryOffIn(nested);
         writeFileSync(configPath, JSON.stringify({ future_feature_flag: true }));
@@ -306,6 +311,8 @@ describe("Pi names a settings file below the checkout root that it does not read
             expect((await start(cwd)).key).toEqual([[MEMORY_STATUS_KEY, refusal]]);
             expect(await statusText(cwd)).toEqual(["## Eidnara Status", "", refusal]);
         }
+        // Pi writes what these two throw into the chat, with its stack.
+        for (const event of ["agent_end", "session_before_compact"]) await fireIn(event, root);
         writeFileSync(configPath, "{}");
         expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, undefined]]);
         expect(await statusText(nested)).toContain(unread(file, configPath));
