@@ -1,3 +1,8 @@
+ab-c1	provider-h2	capture_extraction	533	1578750	0	0	10931	6314221	496	answered
+ab-c1	provider-h2	harness_native_compaction	4	71114	0	0	28	284449	4	answered
+ab-c1	provider-h2	harness_title	4	2934	0	0	28	11736	2	answered
+ab-c1	provider-h2	harness_turn	68	1763630	0	0	476	7054420	68	answered
+ab-c1	provider-h2	history_summarizer_fold	23	564830	0	0	46029	2259283	23	answered
 ab-xs1	provider-h2	capture_extraction	173	512851	0	0	3691	2051144	170	answered
 ab-xs1	provider-h2	harness_title	6	4234	0	0	42	16928	3	answered
 ab-xs1	provider-h2	harness_turn	64	656093	0	0	448	2624280	64	answered
@@ -133,6 +138,9 @@ pi-on-reviewwait	closure-h2	history_summarizer_fold	1	29029	0	0	849	116113	1	ans
 pi-on-reviewwait	closure-h2	session_review	3	20340	0	0	12	81354	3	answered
 pi-on-reviewwait	main-h2	capture_extraction	32	111445	0	0	958	445746	32	answered
 pi-on-reviewwait	main-h2	harness_turn	30	74000	0	0	210	1605720	30	answered
+pi-on-warm-folds	closure-h2	history_summarizer_fold	3	20238	37112	18556	1323	303622	3	answered
+pi-on-warm-folds	main-h2	capture_extraction	30	21514	81211	2805	944	422098	30	answered
+pi-on-warm-folds	main-h2	harness_turn	30	3	125623	241491	210	1468419	30	answered
 pi-on-warm	closure-h2	history_summarizer_fold	1	10755	0	18549	848	117216	1	answered
 pi-on-warm	main-h2	capture_extraction	31	21710	84017	2805	971	434099	31	answered
 pi-on-warm	main-h2	harness_turn	31	7	129955	254198	217	1536595	31	answered

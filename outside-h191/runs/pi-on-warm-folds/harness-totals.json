@@ -1,0 +1,22 @@
+{
+  "sessionFile": "/data/tsw/tmp/h191.jzgDE8/t/pi-e2e-1798464037609-bzyxr8/.pi/agent/sessions/--data-tsw-tmp-h191.jzgDE8-t-pi-e2e-1798464037609-bzyxr8-work--/2026-12-28T13-20-39-142Z_01a2bccf-68e5-72a6-8b6f-146a1bdbafc1.jsonl",
+  "sessionId": "01a2bccf-68e5-72a6-8b6f-146a1bdbafc1",
+  "userMessages": 30,
+  "assistantMessages": 30,
+  "toolCalls": 0,
+  "toolResults": 0,
+  "totalMessages": 61,
+  "tokens": {
+    "input": 3,
+    "output": 210,
+    "cacheRead": 125623,
+    "cacheWrite": 241491,
+    "total": 367327
+  },
+  "cost": 0.347026955,
+  "contextUsage": {
+    "tokens": 13950,
+    "contextWindow": 40000,
+    "percent": 34.875
+  }
+}

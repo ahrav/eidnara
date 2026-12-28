@@ -1,0 +1,152 @@
+arms run unsandboxed: agents can read other arms and the answer key
+[pi-off] started
+[oc-off] started
+[pi-off] session 0 open (01a2bccf-6968-77a5-bbe8-f906bc7e4cb4)
+[pi-off] turn 0:0 74ms rss=128MB host=0MB
+[pi-off] turn 0:25 10ms rss=148MB host=0MB
+[pi-on] started
+[oc-on] started
+[pi-off] turn 0:50 6ms rss=154MB host=0MB
+[pi-on] session 0 open (01a2bccf-6d2c-76d3-9c8d-cf32559f9841)
+[pi-on] turn 0:0 218ms rss=181MB host=135MB
+[pi-off] turn 0:75 26ms rss=174MB host=0MB
+[pi-off] turn 0:100 10ms rss=187MB host=0MB
+[pi-off] turn 0:125 35ms rss=187MB host=0MB
+[oc-off] session 0 open (ses_d43308a28ffeMS83NV20q2haLN)
+[pi-off] turn 0:150 30ms rss=192MB host=0MB
+[pi-off] probe 0:163 constraint -> wrong (21ms) Scripted answer 48: noted.
+[pi-on] turn 0:25 126ms rss=229MB host=141MB
+[pi-off] probe 0:164 rationale -> wrong (12ms) Scripted answer 58: noted.
+[oc-off] turn 0:0 1156ms rss=733MB host=0MB
+[oc-on] session 0 open (ses_d43308568ffeutZOHYs65oG7CA)
+[pi-off] probe 0:165 rationale -> wrong (14ms) Scripted answer 68: noted.
+[pi-off] probe 0:166 rationale -> wrong (12ms) Scripted answer 76: noted.
+[pi-off] probe 0:167 tool_detail -> wrong (11ms) Scripted answer 86: noted.
+[oc-on] turn 0:0 1290ms rss=766MB host=135MB
+[pi-off] probe 0:168 rationale -> wrong (11ms) Scripted answer 93: noted.
+[pi-off] probe 0:169 recent_control -> wrong (14ms) Scripted answer 101: noted.
+[oc-off] turn 0:25 126ms rss=765MB host=0MB
+[pi-off] session 0 closed disk={"harness":1023053,"eidnara":0,"closures":0}
+[pi-off] session 1 open (01a2bccf-86c0-7407-b980-795e3c18ead6)
+[pi-off] probe 1:0 decision -> wrong (78ms) Scripted answer 121: noted.
+[pi-off] turn 1:0 78ms rss=128MB host=0MB
+[pi-on] turn 0:50 103ms rss=287MB host=147MB
+[pi-off] probe 1:1 decision -> wrong (12ms) Scripted answer 132: noted.
+[pi-off] probe 1:2 abstain -> wrong (17ms) Scripted answer 141: noted.
+[pi-off] probe 1:3 repo_fact -> wrong (10ms) Scripted answer 151: noted.
+[oc-off] turn 0:50 66ms rss=753MB host=0MB
+[pi-off] probe 1:4 decision -> wrong (17ms) Scripted answer 161: noted.
+[pi-off] probe 1:5 abstain -> wrong (8ms) Scripted answer 173: noted.
+[pi-off] probe 1:6 repo_fact -> wrong (12ms) Scripted answer 185: noted.
+[pi-off] probe 1:7 repo_fact -> wrong (11ms) Scripted answer 193: noted.
+[oc-on] turn 0:25 242ms rss=869MB host=142MB
+[pi-off] probe 1:8 decision -> wrong (21ms) Scripted answer 204: noted.
+[pi-on] turn 0:75 188ms rss=296MB host=158MB
+[oc-off] turn 0:75 136ms rss=676MB host=0MB
+[pi-off] probe 1:9 abstain -> wrong (11ms) Scripted answer 214: noted.
+[pi-off] session 1 closed disk={"harness":1039002,"eidnara":0,"closures":0}
+[pi-off] done
+[oc-off] turn 0:100 137ms rss=804MB host=0MB
+[pi-on] turn 0:100 143ms rss=287MB host=164MB
+[oc-on] turn 0:50 171ms rss=844MB host=157MB
+[oc-off] turn 0:125 166ms rss=813MB host=0MB
+[pi-on] turn 0:125 190ms rss=295MB host=167MB
+[oc-off] turn 0:150 161ms rss=772MB host=0MB
+[oc-off] probe 0:163 constraint -> wrong (100ms) Scripted answer 402: noted.
+[oc-off] probe 0:164 rationale -> wrong (99ms) Scripted answer 413: noted.
+[pi-on] turn 0:150 219ms rss=321MB host=181MB
+[oc-off] probe 0:165 rationale -> wrong (107ms) Scripted answer 422: noted.
+[oc-on] turn 0:75 335ms rss=834MB host=163MB
+[oc-off] probe 0:166 rationale -> wrong (94ms) Scripted answer 433: noted.
+[oc-off] probe 0:167 tool_detail -> wrong (109ms) Scripted answer 445: noted.
+[oc-off] probe 0:168 rationale -> wrong (93ms) Scripted answer 454: noted.
+[pi-on] probe 0:163 constraint -> wrong (102ms) Scripted answer 459: noted.
+[oc-off] probe 0:169 recent_control -> wrong (101ms) Scripted answer 463: noted.
+[pi-on] probe 0:164 rationale -> wrong (99ms) Scripted answer 464: noted.
+[oc-off] session 0 closed disk={"harness":13344170,"eidnara":0,"closures":0}
+[pi-on] probe 0:165 rationale -> wrong (90ms) Scripted answer 469: noted.
+[pi-on] probe 0:166 rationale -> wrong (90ms) Scripted answer 473: noted.
+[pi-on] probe 0:167 tool_detail -> wrong (96ms) Scripted answer 476: noted.
+[pi-on] probe 0:168 rationale -> wrong (99ms) Scripted answer 480: noted.
+[pi-on] probe 0:169 recent_control -> wrong (105ms) Scripted answer 485: noted.
+[oc-off] session 1 open (ses_d43301b1bffe77A3M4dXrEOXfD)
+[pi-on] session 0 closed disk={"harness":1171422,"eidnara":15780056,"closures":359571483}
+[pi-on] session 1 open (01a2bccf-e68d-73b1-87e5-484067b9ad04)
+[pi-on] probe 1:0 decision -> wrong (174ms) Scripted answer 492: noted.
+[pi-on] turn 1:0 174ms rss=183MB host=168MB
+[oc-off] probe 1:0 decision -> wrong (1201ms) Scripted answer 495: noted.
+[oc-off] turn 1:0 1201ms rss=716MB host=0MB
+[pi-on] probe 1:1 decision -> wrong (62ms) Scripted answer 497: noted.
+[oc-off] probe 1:1 decision -> wrong (61ms) Scripted answer 500: noted.
+[pi-on] probe 1:2 abstain -> wrong (59ms) Scripted answer 503: noted.
+[oc-on] turn 0:100 292ms rss=823MB host=169MB
+[oc-off] probe 1:2 abstain -> wrong (66ms) Scripted answer 506: noted.
+[pi-on] probe 1:3 repo_fact -> wrong (62ms) Scripted answer 508: noted.
+[oc-off] probe 1:3 repo_fact -> wrong (56ms) Scripted answer 511: noted.
+[pi-on] probe 1:4 decision -> wrong (55ms) Scripted answer 513: noted.
+[oc-off] probe 1:4 decision -> wrong (65ms) Scripted answer 517: noted.
+[pi-on] probe 1:5 abstain -> wrong (55ms) Scripted answer 519: noted.
+[oc-off] probe 1:5 abstain -> wrong (53ms) Scripted answer 522: noted.
+[pi-on] probe 1:6 repo_fact -> wrong (56ms) Scripted answer 524: noted.
+[oc-off] probe 1:6 repo_fact -> wrong (63ms) Scripted answer 527: noted.
+[pi-on] probe 1:7 repo_fact -> wrong (55ms) Scripted answer 529: noted.
+[oc-off] probe 1:7 repo_fact -> wrong (62ms) Scripted answer 532: noted.
+[pi-on] probe 1:8 decision -> wrong (57ms) Scripted answer 534: noted.
+[oc-off] probe 1:8 decision -> wrong (52ms) Scripted answer 537: noted.
+[pi-on] probe 1:9 abstain -> wrong (54ms) Scripted answer 539: noted.
+[oc-off] probe 1:9 abstain -> wrong (60ms) Scripted answer 541: noted.
+[pi-on] session 1 closed disk={"harness":1198481,"eidnara":15932934,"closures":359571483}
+[pi-on] done
+[oc-off] session 1 closed disk={"harness":13521733,"eidnara":0,"closures":0}
+[oc-off] done
+[oc-on] turn 0:125 367ms rss=801MB host=179MB
+[oc-on] turn 0:150 313ms rss=886MB host=174MB
+[oc-on] probe 0:163 constraint -> wrong (206ms) Scripted answer 596: noted.
+[oc-on] probe 0:164 rationale -> wrong (180ms) Scripted answer 598: noted.
+[oc-on] probe 0:165 rationale -> wrong (163ms) Scripted answer 600: noted.
+[oc-on] probe 0:166 rationale -> wrong (197ms) Scripted answer 603: noted.
+[oc-on] probe 0:167 tool_detail -> wrong (177ms) Scripted answer 605: noted.
+[oc-on] probe 0:168 rationale -> wrong (163ms) Scripted answer 607: noted.
+[oc-on] probe 0:169 recent_control -> wrong (186ms) Scripted answer 609: noted.
+[oc-on] session 0 closed disk={"harness":12656058,"eidnara":15840588,"closures":359571483}
+[oc-on] session 1 open (ses_d432fa0e9ffecxC02J8l6gekV4)
+[oc-on] probe 1:0 decision -> wrong (1218ms) Scripted answer 612: noted.
+[oc-on] turn 1:0 1218ms rss=764MB host=179MB
+[oc-on] probe 1:1 decision -> wrong (335ms) Scripted answer 614: noted.
+[oc-on] probe 1:2 abstain -> wrong (79ms) Scripted answer 617: noted.
+[oc-on] probe 1:3 repo_fact -> wrong (94ms) Scripted answer 619: noted.
+[oc-on] probe 1:4 decision -> wrong (85ms) Scripted answer 621: noted.
+[oc-on] probe 1:5 abstain -> wrong (86ms) Scripted answer 623: noted.
+[oc-on] probe 1:6 repo_fact -> wrong (83ms) Scripted answer 625: noted.
+[oc-on] probe 1:7 repo_fact -> wrong (87ms) Scripted answer 627: noted.
+[oc-on] probe 1:8 decision -> wrong (96ms) Scripted answer 629: noted.
+[oc-on] probe 1:9 abstain -> wrong (88ms) Scripted answer 631: noted.
+[oc-on] session 1 closed disk={"harness":12877558,"eidnara":16026184,"closures":359571483}
+[oc-on] done
+pi-on: fulfilled
+pi-off: fulfilled
+oc-on: fulfilled
+oc-off: fulfilled
+out: /data/tsw/tmp/h191.jzgDE8/ab/c1
+{
+  "tier": "c",
+  "seed": 7,
+  "arms": [
+    "pi-on",
+    "pi-off",
+    "oc-on",
+    "oc-off"
+  ],
+  "out": "/data/tsw/tmp/h191.jzgDE8/ab/c1",
+  "linkLatest": false,
+  "paceMs": 0,
+  "sessionGapMs": 0,
+  "fixtureBin": "/data/tsw/checkout/target/debug/examples/direct_host_fixture",
+  "sandbox": false,
+  "stallAt": [],
+  "stallMs": 6000,
+  "enforceWindow": true,
+  "projectSize": "small",
+  "model": "amazon-bedrock/global.anthropic.claude-opus-5-6"
+}
+exit 0

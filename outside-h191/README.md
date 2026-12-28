@@ -28,7 +28,7 @@ programs and the evidence behind them.
 - One directory a run: `driver.log`, `turns.json`, `harness-totals*.json` (Pi's `get_session_stats`, OpenCode's
   messages), `status.json`, `session-status.json`, `capture-status.json`, `host.log`. `first-*` are the first four
   runs, before the second session and the store copies were added.
-- `ab-xs1/`: the repository's `eval:ab` (tier xs, seed 7) with the second meter where Bedrock would stand.
+- `ab-xs1/`, `ab-c1/`: the repository's `eval:ab` (tiers xs and c, seed 7) with the second meter where Bedrock would stand.
 - `requests-kept/`: the first request of each door and purpose, whole. `scores/`: the calls by task and what the
   scores print. `ab-gateway-probe.txt`: the probe's table.
 

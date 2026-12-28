@@ -1,0 +1,21 @@
+{
+  "tier": "c",
+  "seed": 7,
+  "arms": [
+    "pi-on",
+    "pi-off",
+    "oc-on",
+    "oc-off"
+  ],
+  "out": "/data/tsw/tmp/h191.jzgDE8/ab/c1",
+  "linkLatest": false,
+  "paceMs": 0,
+  "sessionGapMs": 0,
+  "fixtureBin": "/data/tsw/checkout/target/debug/examples/direct_host_fixture",
+  "sandbox": false,
+  "stallAt": [],
+  "stallMs": 6000,
+  "enforceWindow": true,
+  "projectSize": "small",
+  "model": "amazon-bedrock/global.anthropic.claude-opus-5-6"
+}
