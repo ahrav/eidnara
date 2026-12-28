@@ -1197,9 +1197,11 @@ describe("a rule marked stale", () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         const ended = { lifetime: "current_work", ended_by: { memory: id(1), session: "s2" } };
+        const change = { effect: "replaced", session: "s2", message: "m2", memory: id(1) };
         for (const [n, state, rationale] of [
             [2, "contested", { contested_by: { memory: id(1), stated_seq: 1 } }],
             [3, "ended", ended],
+            [4, `replaced by ${id(1)}`, { changed_by: change }],
         ] as const) {
             const rule = h.capture(n, `User stated: Rule ${n}.`, true, rationale);
             expect(await listedMemory(h.client, id(n))).toBe(
@@ -1207,7 +1209,7 @@ describe("a rule marked stale", () => {
             );
             rule.disposition = "stale";
         }
-        for (const n of [2, 3]) {
+        for (const n of [2, 3, 4]) {
             const line = `- ${id(n)}\n  stale, not in block: User stated: Rule ${n}.`;
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(n))).toBe(line);
