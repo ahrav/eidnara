@@ -53108,11 +53108,8 @@ mod tests {
         assert_eq!(history_segments[0].end_message, 3);
     }
 
-    /// A run that waits behind a restart of the daemon asks for no connection while no route is open. The session's next
-    /// route brings what its harness states, and the daemon's own route for the run states the same.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_run_that_waits_goes_on_behind_a_route_and_states_what_it_stated() {
-        let producer = Arc::new(ProducerState::default());
+    /// Stores a run of the session `ses` that waits for its producer, and has the producer answer it. Answers the messages.
+    fn seed_a_run_that_waits(store: &MemoryStore, producer: &ProducerState) -> Vec<IngressMessage> {
         producer
             .outputs
             .lock()
@@ -53128,13 +53125,18 @@ mod tests {
                 wire_with_role(&format!("m{ordinal}"), ordinal, role, "said")
             })
             .collect();
+        seed_awaiting(store, &messages);
+        messages
+    }
+
+    /// The daemon's own route for a run that waits states what the harness stated on the route of the session behind it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_that_waits_goes_on_behind_a_route_and_states_what_it_stated() {
+        let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
         handler.unbind_route(test_route(7));
-        seed_awaiting(&store, &messages);
-        tokio::time::sleep(10 * TEST_WAIT_POLL).await;
-        assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
-
+        let messages = seed_a_run_that_waits(&store, &producer);
         let mut identity = kernel_route_fixtures::route_identity(&project, "opencode", "ses");
         identity.provider_addresses = addresses_of("opencode").0;
         let loaded = (

@@ -91,11 +91,16 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
-/// The host refuses the send of a review for the session's key or address. No model has seen it, so it counts as no attempt.
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
 #[tokio::test(flavor = "current_thread")]
 async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
     use crate::history_summarizer_producer::host_terminal_for_test;
-    for (code, sent) in [("credential_unavailable", false), ("internal_error", true)] {
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    for (code, error, sent) in [
+        ("credential_unavailable", SendError::NotReady, false),
+        ("internal_error", SendError::Transport, true),
+    ] {
         let state = Arc::new(ProducerState::default());
         let refusal = Err(host_terminal_for_test(code));
         state.start_errors.lock().unwrap().push_back(refusal);
@@ -119,7 +124,7 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
                 &mut Default::default(),
             )
             .await;
-        assert_eq!(failed.unwrap_err().sent, sent, "{code}");
+        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
     }
 }
 
@@ -3290,6 +3295,43 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
         ..switch_config(ReviewApply::Contest)
     };
     assert_eq!(listed(&off), [None]);
+}
+
+/// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
+/// host refuses, for its key or for its address.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
+    use crate::config::SessionKeys;
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let mut named = switch_config(ReviewApply::Contest);
+    named.memory_reviewer.model = Some("openai/reviews".to_string());
+    let reviews = |differences: RouteDifferences| {
+        for bound in rig.handler.bindings.lock().unwrap().by_route.values_mut() {
+            bound.binding.config.session_keys = SessionKeys {
+                harness: "pi".to_string(),
+                differences: differences.clone(),
+                held: false,
+            };
+        }
+        let projects = module_projects(&rig.store, &rig.handler.bindings, Some(&named));
+        projects
+            .iter()
+            .filter(|route| route.review.is_some())
+            .count()
+    };
+    let addresses = |provider| RouteDifferences {
+        addresses: [(provider, AddressDifference::AbsentOnRoute)].into(),
+        ..RouteDifferences::default()
+    };
+    assert_eq!(reviews(RouteDifferences::default()), 1);
+    assert_eq!(reviews(addresses("anthropic")), 1);
+    assert_eq!(reviews(addresses("openai")), 0);
+    let credentials = RouteDifferences {
+        credentials: [("openai", CredentialDifference::Differs)].into(),
+        ..RouteDifferences::default()
+    };
+    assert_eq!(reviews(credentials), 0);
 }
 
 /// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.

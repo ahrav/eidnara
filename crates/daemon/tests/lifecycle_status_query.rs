@@ -1168,13 +1168,15 @@ async fn take_each_connection(root: &Path) -> Vec<host_runtime::Client> {
     clients
 }
 
+/// The sign-in of a route that was opened, with what it states of the provider's address.
+type Opened = (String, Option<String>);
+
 /// A host with the module that a run of the daemon calls. It counts the routes that stand and runs no model: each request
 /// fails, with the sign-in of its route as the code of the error. The client keeps that code and drops the message.
 struct RunHost {
     routes: Arc<AtomicUsize>,
     sign_ins: Mutex<HashMap<RouteHandle, String>>,
-    /// The sign-in of each route that was opened, with what it states of the provider's address.
-    stated: Arc<Mutex<Vec<(String, Option<String>)>>>,
+    stated: Arc<Mutex<Vec<Opened>>>,
 }
 
 impl HostHandler for RunHost {
@@ -1237,7 +1239,7 @@ impl HostHandler for RunHost {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients() {
     use daemon::history_summarizer_producer::{
-        HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection,
+        HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection, StatedAddresses,
     };
     let root = tempfile::tempdir().expect("root");
     let root = root.path();
@@ -1272,7 +1274,7 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     let run = |own: &OwnConnection, index: usize| {
         let config = HistorySummarizerProducerConfig {
             credential_fingerprints: [("anthropic".to_owned(), sign_in(index))].into(),
-            provider_addresses: [("anthropic".to_owned(), address(index))].into(),
+            provider_addresses: StatedAddresses([("anthropic".to_owned(), address(index))].into()),
             ..HistorySummarizerProducerConfig::new(root, "opencode")
         };
         HistorySummarizerProducer::connect_over(config, own.clone())

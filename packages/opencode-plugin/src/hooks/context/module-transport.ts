@@ -1,5 +1,4 @@
 import { realpathSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
@@ -924,6 +923,8 @@ interface OpeningRoute {
         closed: boolean;
     };
     promise: Promise<EnsuredRoute>;
+    /** Settles with the close of the route that this one replaces. */
+    replaced?: Promise<void>;
 }
 
 /** Whether `method` is a tool facade of the daemon, whose body names it by `name` and has `arguments`. */
@@ -1656,12 +1657,19 @@ export class HostModuleTransport {
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
             opening.state.closed = true;
+            replaced ??= opening.replaced;
             this.routeOpenings.delete(routeKey);
         }
         this.detachExpired(deadline, "before its route was opened");
 
         const state = { closed: false };
-        const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
+        const routeOpening = {
+            client,
+            generation,
+            credentialSourceVersion,
+            state,
+            replaced,
+        } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
             // A local close and a turnover can each come while the route opens. Neither is a failure of the connection.
             const assertWanted = (): void => {
@@ -1680,7 +1688,10 @@ export class HostModuleTransport {
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
             // With both routes bound the daemon would take the other one for another instance's, and no change of who folds.
             if (replaced) {
-                await Promise.race([replaced, sleep(REPLACED_ROUTE_WAIT_MS)]);
+                await new Promise<void>((resolve) => {
+                    setTimeout(resolve, REPLACED_ROUTE_WAIT_MS);
+                    void replaced.then(resolve);
+                });
                 assertWanted();
             }
             let checked = fence;

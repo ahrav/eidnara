@@ -16,11 +16,14 @@ export const OTHER_LIBRARY = "another client library";
 /** Stands for the address of a provider that neither the session nor the daemon has a credential for. */
 export const NO_KEY = "no key on either side";
 
-/** Stands for the address of a provider that the session states none of: the daemon cannot tell where its harness calls it. */
-export const UNSTATED_ADDRESS = "not stated";
+/**
+ * The daemon's words for what a session stated, which stand for the address in the texts. This one is for a provider that
+ * the session states none of: the daemon cannot tell where its harness calls it.
+ */
+export const UNSTATED_ADDRESS = "absent_on_route";
 
 /** Stands for the address of a provider that the first session of the harness at this daemon calls elsewhere. */
-export const OTHER_THAN_FIRST = "another than the first session's";
+export const OTHER_THAN_FIRST = "differs";
 
 /**
  * Stands for the address of a Pi's variable while the daemon has not told its own. The session claims the provider as

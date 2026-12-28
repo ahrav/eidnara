@@ -3406,8 +3406,8 @@ describe("a provider whose address the harness moved", () => {
     // `a_quiescent_bind_changes_authority_in_both_directions_through_the_reset` and
     // `a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind` in the Rust tests. With both routes bound it
     // tells the user of another instance.
-    test("opens the next route once the one that it replaces is closed, where the requests on that one end soon", async () => {
-        const listed: ("google" | "openai")[] = ["openai"];
+    test("opens the next route behind the close of the one that it replaces, where the requests on that one end soon", async () => {
+        const listed: ("anthropic" | "google" | "openai")[] = ["openai"];
         const { client, transport, closed } = claiming({
             current: () => ({}),
             listed: () => listed,
@@ -3426,10 +3426,10 @@ describe("a provider whose address the harness moved", () => {
             },
             request: async (route: RouteHandle, { method }: { method: string }) => {
                 events.push(`${method} on ${route.channel}`);
-                return method === "transform" ? { ok: true } : await next.promise;
+                return method === "memory.capture.next" ? await next.promise : { ok: true };
             },
         });
-        const call = (method: "transform" | "memory.capture.next") =>
+        const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
             transport.call({
                 sessionId: "s",
                 projectRoot: tmpdir(),
@@ -3439,18 +3439,18 @@ describe("a provider whose address the harness moved", () => {
         const waits = call("memory.capture.next");
         await waitUntil(() => events.length === 2);
         listed.push("google");
-        const first = call("transform");
+        const first = call("transform").catch((error: unknown) => error);
+        await Bun.sleep(20);
+        // The list grows once more meanwhile, and another lane asks. Its route waits for the same one.
+        listed.push("anthropic");
+        const second = call("memory.capture");
         await Bun.sleep(20);
         expect(closed).toEqual([]);
+        expect(events).toHaveLength(2);
         next.resolve({ ok: true });
-        await Promise.all([waits, first]);
-        expect(events).toEqual([
-            "open",
-            "memory.capture.next on 1",
-            "close 1",
-            "open",
-            "transform on 2",
-        ]);
+        await Promise.all([waits, first, second]);
+        expect(events.slice(0, 4)).toEqual(["open", "memory.capture.next on 1", "close 1", "open"]);
+        expect(events.slice(4).sort()).toEqual(["memory.capture on 2", "transform on 2"]);
     });
 
     test("closes a route that stated less behind the requests that are under way on it, and with its session at once", async () => {

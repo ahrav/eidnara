@@ -12113,7 +12113,7 @@ mod interleaved_loads {
             config.memory_reviewer.classifier = Some("typesafe/jev-latest".into());
         };
         // The last column says whether the text of a captured message goes to the provider as well.
-        let cases: [(DaemonConfig, &str, &str, bool, bool); 12] = [
+        let cases: [(DaemonConfig, &str, &str, bool, bool); 13] = [
             (with(&|_| {}), "pi", "anthropic", true, true),
             (with(&|_| {}), "pi", "google", true, true),
             // OpenCode has no provider of this name, so the daemon compares no credential for the models of that provider.
@@ -12154,7 +12154,18 @@ mod interleaved_loads {
                 true,
                 false,
             ),
-            // The reviewer's model is named where the chain has none.
+            // The reader's and the reviewer's models are named where the chain has none.
+            (
+                with(&|config| {
+                    config.model_chain.clear();
+                    reading(config);
+                    config.statement_reading.enabled = true;
+                }),
+                "pi",
+                "openai",
+                true,
+                true,
+            ),
             (
                 with(&|config| {
                     config.model_chain.clear();
@@ -12191,7 +12202,9 @@ mod interleaved_loads {
             }
             // No harness has each of the four providers, so one of which the session states nothing counts for a named
             // model alone.
-            let is_named = !config.model_chain.is_empty() || provider == "amazon-bedrock";
+            let is_named = !config.model_chain.is_empty()
+                || provider == "amazon-bedrock"
+                || config.statement_reading.enabled;
             for (difference, other) in [
                 (AddressDifference::Differs, true),
                 (AddressDifference::AbsentOnRoute, is_named),

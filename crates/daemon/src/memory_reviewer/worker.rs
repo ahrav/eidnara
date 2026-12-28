@@ -327,9 +327,12 @@ pub(crate) fn module_projects(
         let config = user_tier.unwrap_or(&binding.config);
         // A root whose own tier file the load refused is reviewed by no one, as it is folded by no one.
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;
+        // The user can name a model while the session is open. The host would refuse each call of it for the session's key or address, and each refusal costs a job an attempt.
+        let keys = &binding.config.session_keys;
+        let refused = config.asks_under_other_keys(&keys.harness, &keys.differences);
         let review = config
             .memory_reviewer_model()
-            .filter(|_| admitted && reviews)
+            .filter(|_| admitted && reviews && !refused)
             .zip(config.memory_reviewer_stage1_model())
             .map(|(model, stage1_model)| ReviewSwitch {
                 model_ref: model.to_string(),

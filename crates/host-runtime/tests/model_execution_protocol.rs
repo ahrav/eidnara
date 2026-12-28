@@ -1645,8 +1645,8 @@ async fn a_route_whose_address_allows_no_call_finds_the_run_that_was_made() {
         assert_eq!(again.json()["run_id"], run_id);
         let other = call(&mut client, channel, epoch, "session.send", send("b")).await;
         assert_eq!(other.error_code(), "idempotency_conflict");
-        let nothing = serde_json::json!({});
-        let corr = send_call(&mut client, channel, epoch, "session.subscribe", nothing).await;
+        let start = serde_json::json!({"from": "start"});
+        let corr = send_call(&mut client, channel, epoch, "session.subscribe", start).await;
         let (units, _) = drain_subscribe(&mut client, corr).await;
         assert!(!units.is_empty(), "the run is read");
         let run = serde_json::json!({"run_id": run_id});

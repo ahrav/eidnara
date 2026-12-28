@@ -558,9 +558,9 @@ What a fresh install does:
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
   model for them is written `openai/...` and not `openai-codex/...`. Where OpenCode has a key or a sign-in of its own
   stored for a provider, it calls the provider with that one, also beside a key in the environment, and the daemon makes
-  no call of that provider for the session, and nothing that you type in it becomes a memory by itself. To have the
-  daemon's calls for that provider, take the stored one out with `opencode auth logout` and set the key in the
-  environment. With `AWS_PROFILE` set, the daemon renews the
+  no call of that provider for the session. Where your configuration names that provider, nothing that you type in it
+  becomes a memory by itself either. To have the daemon's calls for that provider, take the stored one out with
+  `opencode auth logout` and set the key in the environment. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
   key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,

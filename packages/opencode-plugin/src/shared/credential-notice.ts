@@ -21,10 +21,8 @@ import {
     movedRemedy,
     NO_KEY,
     NOT_TOLD,
-    OTHER_THAN_FIRST,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
-    UNSTATED_ADDRESS,
     type UnservedAddresses,
     unservedAddresses,
 } from "./moved-address";
@@ -44,12 +42,6 @@ const RESTART_NAMED_DAEMON =
 type KeyDifference = CredentialDifference | "absent_on_both";
 /** The same, with the case that the credential is the daemon's and the address is not. */
 type Difference = KeyDifference | "address";
-
-/** What stands for an address in the texts, by the daemon's word for it. */
-const ADDRESS_WORDS: Readonly<Record<AddressDifference, string>> = {
-    absent_on_route: UNSTATED_ADDRESS,
-    differs: OTHER_THAN_FIRST,
-};
 
 const hostName = (): string => (getHarness() === "pi" ? "Pi" : "OpenCode");
 
@@ -217,8 +209,7 @@ export function unservedByAnswer(
     const unserved = { ...moved };
     for (const provider of MODEL_EXECUTION_PROVIDERS) {
         const word = answer.addressDifferences?.[provider];
-        if (word && differenceFor(provider, answer) === "address")
-            unserved[provider] = ADDRESS_WORDS[word];
+        if (word && differenceFor(provider, answer) === "address") unserved[provider] = word;
     }
     const isKeyless =
         isCompactionEnabled(config) &&
@@ -316,8 +307,7 @@ export function createRouteNotices(
                 const runs = harnessUnavailable === undefined;
                 const word = answer.addressDifferences?.[provider];
                 const lost = loss(config, provider, difference, word, runs);
-                const address =
-                    difference === "address" && word ? ADDRESS_WORDS[word] : addresses[provider];
+                const address = difference === "address" ? word : addresses[provider];
                 // The next call asks the daemon again, and only its answer says whether the user has anything to do.
                 if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);

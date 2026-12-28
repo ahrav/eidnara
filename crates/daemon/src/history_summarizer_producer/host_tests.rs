@@ -208,17 +208,18 @@ async fn a_run_of_the_daemons_factory_states_the_addresses_that_it_was_given() {
     ];
     let entries = entries.map(|(provider, entry)| (provider.to_owned(), entry.to_owned()));
     let stated = StatedAddresses(entries.into());
+    let claims = BTreeMap::new();
     let run = crate::HistorySummarizerProducerFactory::connect(
         &factory,
         host.root.path(),
         "opencode",
-        &BTreeMap::new(),
+        &claims,
         &stated,
     );
     let mut run = run.await.unwrap();
     run.bind_session("a session").await.unwrap();
     run.status("run").await.expect_err("the host runs no model");
-    assert_eq!(*host.stated.lock().unwrap(), [stated.clone()]);
+    assert_eq!(*host.stated.lock().unwrap(), std::slice::from_ref(&stated));
     assert_eq!(format!("{stated:?}"), "2");
     drop(run);
     host.standing(0).await;
