@@ -638,7 +638,7 @@ fn is_user_written(text: &str) -> bool {
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
-/// the parts joined by `" / "`, with alias marker characters escaped. A part is its text and, for
+/// the parts joined by `" / "`, each as `escape_native` leaves it. A part is its text and, for
 /// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and the
 /// count of bytes at its start that were typed: the whole text, or the typed line where an adapter
 /// marks the block, which is judged as if nothing stood behind it. A message with another role
@@ -654,7 +654,7 @@ pub(crate) fn user_text_ranges(
     let mut ranges = Vec::new();
     let mut start = 0;
     for (text, source) in parts {
-        let escaped = crate::history_summarizer_chunk::escape_markers(text);
+        let escaped = crate::history_summarizer_chunk::escape_native(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
         // Typed whole, the part's text is this block already cleaned and normalized.
         if let Some((native, typed_bytes)) = *source
@@ -741,7 +741,7 @@ mod tests {
         MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, injected_notice_ranges,
         is_user_written, merge_commit_hashes, normalize_text, user_text_ranges,
     };
-    use crate::history_summarizer_chunk::escape_markers;
+    use crate::history_summarizer_chunk::escape_native;
 
     /// The plugin's test of `removeInjectedBlocks` reads its own copy of the fixture.
     #[test]
@@ -830,7 +830,7 @@ mod tests {
     /// The presented text each range of a user message's second part holds, behind an attachment.
     fn user_words(native: &str) -> Vec<String> {
         let text = normalize_text(&clean_user_text(native));
-        let presented = escape_markers(&text).unwrap_or_else(|| text.clone());
+        let presented = escape_native(&text).unwrap_or_else(|| text.clone());
         let presented = format!("file / {presented}");
         let part = (text, Some((native, native.len())));
         user_text_ranges("user", "m", &[("file".into(), None), part])

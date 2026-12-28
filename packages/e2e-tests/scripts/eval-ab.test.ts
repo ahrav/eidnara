@@ -1,11 +1,28 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    appendFileSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readlinkSync,
+    renameSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
+import { Arm, armSpec, type PromptResult } from "../src/ab-eval/arms";
+import { appendRow, search } from "../src/ab-eval/keyed-log";
+import { readJsonl } from "../src/ab-eval/results";
 import { sandboxAvailable } from "../src/ab-eval/sandbox";
+import type { Turn, World } from "../src/ab-eval/world";
 import { pinnedNodeOnPath } from "../src/bedrock-peer/harness-runtime";
+import { parseArgs, runArm } from "./eval-ab";
 
 // A test here can wait for its spawned script up to the spawn's own 60 s timeout; under host load
 // the spawning tests took up to 7.3 s against 0.8 to 4.7 s, past bun's 5 s default. The file's
@@ -36,6 +53,296 @@ function run(
         timeout: 60_000,
     });
 }
+
+/** What `bash` puts out behind its first line: more than the log holds of one output. */
+const LONG = "x".repeat(17_000);
+
+/**
+ * A harness of the test: each prompt sends the request that a turn with a call of `bash` and one of each tool of the
+ * log ends on.
+ */
+class PlantedArm extends Arm {
+    offers = ["bash", "mcp__keyed__lookup", "mcp__keyed__search"];
+    /** What the results hold of the call log as each session closes. */
+    readonly copies: (string | null)[] = [];
+    /** What the harness does in its arm's root while a prompt runs, and as a session closes. */
+    atPrompt = () => {};
+    atClose = () => {};
+    async openSession(): Promise<void> {}
+    async prompt(user: string): Promise<PromptResult> {
+        this.atPrompt();
+        if (user === "refused") return { answer: "", ms: 1, error: "the harness took no prompt" };
+        if (user === "broken") throw new Error("the harness broke");
+        if (user === "lost") rmSync(join(this.keyedDir, "turns.jsonl"));
+        const input = { command: "cat invented.txt" };
+        const uses = [
+            { toolUse: { toolUseId: "t1", name: "bash", input } },
+            { toolUse: { toolUseId: "t2", name: "mcp__keyed__search", input: { query: user } } },
+            { toolUse: { toolUseId: "t3", name: "mcp__keyed__lookup", input: { id: "0:0" } } },
+        ];
+        const seen = [{ json: { seen: `by ${user}` } }, { text: LONG }];
+        const results = [
+            { toolResult: { toolUseId: "t1", content: seen } },
+            { toolResult: { toolUseId: "t2", content: [{ text: "a copy of a logged turn" }] } },
+            { toolResult: { toolUseId: "t3", content: [{ text: "a copy of the first turn" }] } },
+        ];
+        // A harness whose tool server did not start goes on with its own tools.
+        const offers = user === "bare" ? ["bash"] : this.offers;
+        const response = await fetch(`${this.main.http1Url}/model/x/converse-stream`, {
+            method: "POST",
+            body: JSON.stringify({
+                messages: [
+                    { role: "user", content: [{ text: user }] },
+                    { role: "assistant", content: uses },
+                    { role: "user", content: results },
+                ],
+                toolConfig: { tools: offers.map((offer) => ({ toolSpec: { name: offer } })) },
+            }),
+        });
+        expect(response.status).toBe(200);
+        // The last turn runs out of time behind its tool call.
+        const late = user === "delta" ? { error: "timeout" } : {};
+        return { answer: `answer to ${user}`, ms: 1, ...late };
+    }
+    async closeSession(): Promise<void> {
+        this.atClose();
+        const copy = join(this.ctx.resultsDir, "keyed-calls.jsonl");
+        this.copies.push(existsSync(copy) ? readFileSync(copy, "utf8") : null);
+        // The first session calls no tool, and each later one calls one.
+        if (this.spec.memory === "keyed" && this.copies.length > 1)
+            appendFileSync(join(this.keyedDir, "calls.jsonl"), `${this.copies.length}\n`);
+    }
+    harnessPid(): number | undefined {
+        return process.pid;
+    }
+    harnessDataDirs(): string[] {
+        return [];
+    }
+    sessionId(): string | null {
+        return null;
+    }
+}
+
+describe("the driver of an arm", () => {
+    it("selects the same four arms where none is named", () => {
+        expect(parseArgs(["--sandbox", "off"]).arms).toEqual([
+            "pi-on",
+            "pi-off",
+            "oc-on",
+            "oc-off",
+        ]);
+    });
+
+    const opts = parseArgs(["--pace-ms", "0", "--session-gap-ms", "0", "--sandbox", "off"]);
+
+    /** An arm of the test and an invented world with a session for each list of prompts. */
+    function planted(name: string, ...sessions: string[][]) {
+        const root = mkdtempSync(join(tmpdir(), "ab-eval-keyed-"));
+        const outDir = join(root, "results");
+        mkdirSync(outDir);
+        const world: World = {
+            seed: 0,
+            tier: "invented",
+            files: {},
+            facts: [],
+            sessions: sessions.map((prompts, index) => ({
+                index,
+                title: `session ${index}`,
+                turns: prompts.map((user, at): Turn => {
+                    return { index: at, kind: "filler", user, steps: [], factIds: [] };
+                }),
+            })),
+        };
+        const arm = new PlantedArm(armSpec(name), {
+            root,
+            resultsDir: outDir,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: true,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+            upstream: async () => {
+                throw new Error("a scripted turn forwards no call");
+            },
+        });
+        return { root, outDir, world, arm };
+    }
+
+    it.each([
+        "pi-keyed",
+        "pi-off",
+    ])("logs the turns of %s where it is a keyed arm alone", async (name) => {
+        // The harness takes no `refused`, so the arm did not live it.
+        const prompts = [["caf\u00e9", "refused", "beta"], ["gamma"], ["delta"]];
+        const { root, outDir, world, arm } = planted(name, ...prompts);
+        // An arm that keeps no log goes on without the two tools.
+        if (name === "pi-off") arm.offers = ["bash"];
+        // The log holds the first 16 KiB of an output: the result's first line, a line break and the rest in `x`.
+        const cut = (head: string) => `${head}\n${"x".repeat(16_383 - Buffer.byteLength(head))}`;
+        const lived = (id: string, session: number, index: number, user: string) => ({
+            id,
+            session,
+            turn: index,
+            user,
+            // What the arm's own search and lookup returned is not logged again.
+            tools: [
+                {
+                    name: "bash",
+                    input: { command: "cat invented.txt" },
+                    output: cut(`{"seen":"by ${user}"}`),
+                },
+            ],
+            answer: `answer to ${user}`,
+        });
+        const rows = [
+            lived("0:0", 0, 0, "caf\u00e9"),
+            lived("0:2", 0, 2, "beta"),
+            lived("1:0", 1, 0, "gamma"),
+            lived("2:0", 2, 0, "delta"),
+        ];
+        const bytes = (count: number) =>
+            Buffer.byteLength(
+                rows.slice(0, count).reduce((all, row) => `${all}${JSON.stringify(row)}\n`, ""),
+            );
+        // A directory made without its mode would be closed as well under a mask that closes it.
+        const mask = process.umask(0o022);
+        try {
+            await runArm(arm, world, opts, outDir);
+            const keyed = name === "pi-keyed";
+            expect(readJsonl<unknown>(join(root, "keyed/turns.jsonl"))).toEqual(keyed ? rows : []);
+            expect(existsSync(join(root, "keyed"))).toBe(keyed);
+            // The directory of the two logs is closed to group and other.
+            if (keyed) expect(statSync(join(root, "keyed")).mode & 0o777).toBe(0o700);
+            const sessions = readJsonl<{ disk: { keyedLog: number } }>(
+                join(outDir, "sessions.jsonl"),
+            );
+            expect(sessions.map((session) => session.disk.keyedLog)).toEqual(
+                keyed ? [bytes(2), bytes(3), bytes(4)] : [0, 0, 0],
+            );
+            // The results' own `calls.jsonl` is the gateway's, so the tool calls take another name.
+            const copy = join(outDir, "keyed-calls.jsonl");
+            expect(existsSync(copy) && readFileSync(copy, "utf8").startsWith("2\n3\n")).toBe(keyed);
+            // Each session's close leaves the calls up to it, none of them behind the first.
+            expect(arm.copies.slice(0, 3)).toEqual(keyed ? [null, "", "2\n"] : [null, null, null]);
+            // The refused turn stands in the results with its error.
+            expect(
+                readJsonl<{ error: string | null }>(join(outDir, "turns.jsonl")).map(
+                    (r) => r.error,
+                ),
+            ).toEqual([null, "the harness took no prompt", null, null, "timeout"]);
+            // A word that stands in a JSON result alone is found, also in the turn that ran out of time.
+            const found = keyed ? search(join(root, "keyed/turns.jsonl"), { query: "seen" }) : [];
+            expect(found.map((hit) => hit.id)).toEqual(keyed ? ["2:0", "1:0", "0:2", "0:0"] : []);
+        } finally {
+            process.umask(mask);
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("fails an arm whose log is lost between two turns, and makes none anew", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "lost", "beta"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow("ENOENT");
+            await arm.stop();
+            expect(existsSync(join(root, "keyed/turns.jsonl"))).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("ends a keyed arm at a turn that was offered no tool of its log, and logs no row of it", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "bare", "beta"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow(
+                "turn 0:1 offered no mcp__keyed__lookup, mcp__keyed__search",
+            );
+            const rows = readJsonl<{ id: string }>(join(root, "keyed/turns.jsonl"));
+            expect(rows.map((row) => row.id)).toEqual(["0:0"]);
+        } finally {
+            await arm.stop();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it.each([
+        ["its log", "turns.jsonl", "atPrompt"],
+        ["the directory of its log", "", "atPrompt"],
+        ["its call log", "calls.jsonl", "atClose"],
+        ["the directory of its call log", "", "atClose"],
+        // Behind the copy of the call log the driver reads the log's size.
+        ["its log as a session closes", "turns.jsonl", "atClose"],
+    ] as const)("ends a keyed arm whose harness put a link in the place of %s, and leaves the link's target as it was", async (_place, file, when) => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "beta"]);
+        // Files outside the arm's root, which a harness in its sandbox cannot write or read by itself.
+        const outside = mkdtempSync(join(tmpdir(), "ab-eval-outside-"));
+        const kept = ["turns.jsonl", "calls.jsonl"].map((name) => join(outside, name));
+        for (const path of kept) writeFileSync(path, "kept outside the arm\n");
+        const place = join(root, "keyed", file);
+        arm[when] = () => {
+            rmSync(place, { recursive: true });
+            symlinkSync(join(outside, file), place);
+        };
+        try {
+            // The driver's write, or its copy, names the place it refused.
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow(place);
+            // The link stood when the driver came to it.
+            expect(readlinkSync(place)).toBe(join(outside, file));
+            expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual([
+                "kept outside the arm\n",
+                "kept outside the arm\n",
+            ]);
+            // The results hold nothing of a file outside: no copy, or the copy of the arm's own empty call log.
+            const copy = join(outDir, "keyed-calls.jsonl");
+            expect(existsSync(copy) ? readFileSync(copy, "utf8") : "").toBe("");
+            expect(existsSync(join(outDir, "sessions.jsonl"))).toBe(false);
+        } finally {
+            // The gateways alone: a second close would have the test's own harness write through its link.
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+            rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    it("writes in the directory it opened, also where a link takes that directory's place behind the open", async () => {
+        const { root, arm } = planted("pi-keyed", []);
+        const outside = mkdtempSync(join(tmpdir(), "ab-eval-outside-"));
+        writeFileSync(join(outside, "turns.jsonl"), "kept outside the arm\n");
+        const row = { id: "0:0", session: 0, turn: 0, user: "alpha", tools: [], answer: "Noted." };
+        type Opened = { keyedFile: (name: string, use: (path: string) => void) => void };
+        try {
+            await arm.start();
+            // The harness moves the directory and puts a link to one outside in its place, between the driver's
+            // open of the directory and its open of the file.
+            (arm as unknown as Opened).keyedFile("turns.jsonl", (path) => {
+                renameSync(join(root, "keyed"), join(root, "moved"));
+                symlinkSync(outside, join(root, "keyed"));
+                appendRow(path, row);
+            });
+            expect(readFileSync(join(outside, "turns.jsonl"), "utf8")).toBe(
+                "kept outside the arm\n",
+            );
+            expect(readJsonl<unknown>(join(root, "moved/turns.jsonl"))).toEqual([row]);
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+            rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves the calls of a failed arm's last session in the results", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha"], ["broken"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow("the harness broke");
+            await arm.stop();
+            expect(readFileSync(join(outDir, "keyed-calls.jsonl"), "utf8")).toBe("2\n");
+            expect(existsSync(join(outDir, "done.json"))).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("eval-ab", () => {
     let root = "";

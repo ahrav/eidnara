@@ -187,6 +187,7 @@ export interface LazyManagedDemandStartOptions {
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
+let configuredPrincipal: string | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -673,6 +674,14 @@ export function createLazyManagedDemandStart(
 
 export function configureManagedDemandStart(demandStart: ManagedDemandStart | undefined): void {
     configuredManagedDemandStart = demandStart;
+}
+
+/**
+ * Names the person that the user configuration names, or nobody, for each route that this process opens from now on. A
+ * route that is open keeps the name it was opened with.
+ */
+export function configurePrincipal(principal: string | undefined): void {
+    configuredPrincipal = principal;
 }
 
 function errorChainSome(
@@ -1747,6 +1756,7 @@ export class HostModuleTransport {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
+                ...(configuredPrincipal === undefined ? {} : { principal: configuredPrincipal }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
