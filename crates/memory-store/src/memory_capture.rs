@@ -1416,7 +1416,11 @@ impl MemoryStore {
                 .query_map([project], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             for job in &jobs {
-                tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
+                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
+                // A row that an index misses, or that a trigger keeps, still waits with its text.
+                if changed != 1 {
+                    return Err(rusqlite::Error::StatementChangedRows(changed));
+                }
                 retire_capture_scans(tx, project, job)?;
             }
             Ok(WriteDisposition::Applied(!jobs.is_empty()))

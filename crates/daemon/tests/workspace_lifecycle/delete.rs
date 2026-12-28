@@ -551,8 +551,8 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!(daemon.call(status).await, counts(1));
 }
 
-/// An abandoning write that fails leaves the message, and the call says so though every row is taken; it clears no
-/// claim. A repeat takes the message.
+/// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though
+/// every row is taken; it clears no claim. A repeat takes the message.
 #[tokio::test]
 async fn a_message_that_could_not_be_abandoned_is_pending() {
     let daemon = KernelDaemon::start_with(StartOptions {
@@ -567,14 +567,18 @@ async fn a_message_that_could_not_be_abandoned_is_pending() {
     let said = "The waiting message names port 4321zq.";
     capture(&daemon, "m-1", said).await;
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
-    let refuse = "CREATE TRIGGER refuse BEFORE UPDATE OF abandoned_at_ms ON memory_capture_jobs
-                  BEGIN SELECT RAISE(ABORT,'refused'); END";
-    memory.execute_batch(refuse).unwrap();
-    let refused = write(&daemon, "delete", vec![delete()]).await;
-    assert_eq!(refused["erase"], pending("records"));
-    assert_eq!((left(root), live_evidence(root)), (0, 2));
-    assert_eq!(rows_holding(&memory, said).len(), 1);
-    memory.execute_batch("DROP TRIGGER refuse").unwrap();
+    for refusal in ["ABORT,'refused'", "IGNORE"] {
+        let refuse = format!(
+            "CREATE TRIGGER refuse BEFORE UPDATE OF abandoned_at_ms ON memory_capture_jobs
+             BEGIN SELECT RAISE({refusal}); END"
+        );
+        memory.execute_batch(&refuse).unwrap();
+        let refused = write(&daemon, "delete", vec![delete()]).await;
+        assert_eq!(refused["erase"], pending("records"), "{refusal}");
+        assert_eq!((left(root), live_evidence(root)), (0, 2));
+        assert_eq!(rows_holding(&memory, said).len(), 1);
+        memory.execute_batch("DROP TRIGGER refuse").unwrap();
+    }
     write(&daemon, "delete", vec![delete()]).await;
     materialize(&store);
     let answer = write(&daemon, "delete", vec![delete()]).await;
