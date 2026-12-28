@@ -358,19 +358,23 @@ it("a_cancelled_switch_leaves_the_entries_of_a_waiting_turn_to_the_next", async 
 });
 
 /** Each daemon call takes at most 32 messages, so the 33rd requires a second batch. */
-async function openPiWithTwoBatches() {
+async function openPiWithTwoBatches(isServing = false) {
     const pi = await openPi();
-    const checkpoints = heldCheckpoints(false);
+    const checkpoints = heldCheckpoints(isServing);
     const ids = Array.from({ length: 33 }, (_, index) => `message-${index}`);
     pi.branch.splice(0, 1, ...ids.map((id) => entry(id, "user", `Statement ${id}.`)));
-    await pi.emit("agent_end");
+    const ended = pi.emit("agent_end");
+    if (!isServing) await ended;
     await eventually(() => checkpoints.length === 1);
     expect(checkpoints[0]?.ids).toEqual(ids.slice(0, 32));
     return { pi, checkpoints };
 }
 
-it("a_switch_ends_the_running_checkpoint_behind_its_call", async () => {
-    const { pi, checkpoints } = await openPiWithTwoBatches();
+it.each([
+    false,
+    true,
+])("a_switch_ends_the_running_checkpoint_behind_its_call, a daemon serves: %p", async (isServing) => {
+    const { pi, checkpoints } = await openPiWithTwoBatches(isServing);
     await pi.emit("session_before_switch", { reason: "new" });
     checkpoints[0]?.end.resolve({ state: "accepted" });
     await Bun.sleep(20);
@@ -419,6 +423,12 @@ it("a_turn_behind_which_pi_goes_on_is_offered_as_it_ended", async () => {
     checkpoints[0]?.end.reject(new Error("no daemon runs"));
     await eventually(() => checkpoints.length === 2);
     expect(checkpoints[1]).toMatchObject({ ids: ["one"], root: outer });
+
+    // The next turn ends in the new project while that one waits. What it leaves is not sent there again.
+    await pi.emit("agent_end");
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]).toMatchObject({ ids: ["two"], root: pi.ctx.cwd });
 });
 
 it("a_turn_that_cannot_be_read_keeps_the_next_behind_the_checkpoint_that_runs", async () => {
@@ -494,13 +504,18 @@ it.each([
     const pi = await openPi();
     // The lanes are the real ones, and a call's time runs while it waits in one. The daemon stands below them.
     const requests: { leftMs: number; end: PromiseWithResolvers<unknown> }[] = [];
+    let isOver = false;
     const below = daemonBelowTransport((_body, { sendBy }) => {
         const end = Promise.withResolvers<unknown>();
         requests.push({ leftMs: sendBy.remainingMs(), end });
+        if (isOver) end.resolve({ state: "accepted" });
         return end.promise;
     });
     undo.push(() => below.mockRestore());
-    closing.push(() => requests.forEach(({ end }) => void end.resolve({ state: "accepted" })));
+    closing.push(() => {
+        isOver = true;
+        for (const { end } of requests) end.resolve({ state: "accepted" });
+    });
     await pi.emit("agent_end");
     await eventually(() => requests.length === 1);
 

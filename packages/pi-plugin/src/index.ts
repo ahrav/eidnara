@@ -920,8 +920,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const LATE_STAMP_MS = 1_000;
     const typingBySession = new Map<string, SessionTyping>();
     /**
-     * The early offers of `context` still in flight, by session: the run's end, a switch and the
-     * shutdown await them before they read the branch or close the session's routes.
+     * The early offers of `context` still in flight, by session: a run's end that Pi waits for, a
+     * switch and the shutdown await them before they read the branch or close the session's routes,
+     * and any other run's end before it sends.
      */
     const typedOffers = new Map<string, Promise<void>>();
     function typingOf(sessionId: string, reader: PiBranchReader): SessionTyping {
@@ -1998,16 +1999,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 checkpointedLeafBySession.get(scope.sessionId),
                 notBefore,
             );
-            const typed = typedFor(scope.sessionId);
-            const messages = [...piCaptureMessages(entries, { notBefore, typed })];
             // By then the user can have gone to another branch, or the folder to another project.
             if (turn?.isNext && !(await turn.isNext())) return undefined;
+            // The checkpoint ahead of this one can have stored its leaf, and in another project's root.
+            const stored = checkpointedLeafBySession.get(scope.sessionId);
+            const left = entries.slice(entries.findIndex(({ id }) => id === stored) + 1);
             const offer = { handed: false, maybeStored: false };
             const accepted = await captureCheckpoint({
                 ...scope,
                 offer,
                 stop: turn?.stop,
-                messages,
+                messages: piCaptureMessages(left, {
+                    notBefore,
+                    typed: typedFor(scope.sessionId),
+                }),
             });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
@@ -2059,9 +2064,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 return turnCheckpoints.get(sessionId) === settled;
             };
             try {
-                // The run's settle drops what was typed, so it pairs ahead of the waits. Both waits come
-                // ahead of the call, so that one which has yet to call can give way.
-                pairTypedSafely(sessionId, ctx.sessionManager);
+                // Both waits come ahead of the call, so that one which has yet to call can give way.
                 if (!isAwaited) await checkpointAndDrainMemory(ctx, { stop, isNext });
                 else if (await isNext()) await checkpointAndDrainMemory(ctx, { stop });
             } finally {
