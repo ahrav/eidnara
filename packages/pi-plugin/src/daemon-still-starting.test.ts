@@ -2,13 +2,15 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { BARE_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
+import { createFakePi, fakeContext, fakeKernelResolver } from "./__tests__/test-utils";
+import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import eidnaraPiExtension, { __test } from "./index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
@@ -471,4 +473,30 @@ it("a first status that the daemon answers inside the bound opens the dialog, wh
             .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-status");
         expect([opened, texts.length, times]).toEqual([1, 0, [2_000, undefined]]);
     });
+});
+
+it("a status asked over RPC in a start is answered by a notification, where Pi draws no entry", async () => {
+    const fake = createFakePi();
+    const appended: unknown[] = [];
+    const pi = {
+        ...fake.pi,
+        appendEntry: (...entry: unknown[]) => void appended.push(entry),
+    } as unknown as ExtensionAPI;
+    registerCtxStatusCommand(pi, {
+        moduleClient: {
+            call: async () => {
+                throw waitsForTheStart();
+            },
+            hasSessionRoute: () => false,
+        },
+        kernelClient: fakeKernelResolver().kernelClient,
+        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
+    });
+    const notified: unknown[] = [];
+    const ui = { notify: (...said: unknown[]) => void notified.push(said) };
+    const { handler } = fake.commands.get("eidnara-status") as {
+        handler: (args: string, ctx: unknown) => Promise<void>;
+    };
+    await handler("", { ...fakeContext("ses-rpc", root), mode: "rpc", ui });
+    expect([notified, appended]).toEqual([[[NOT_UP, "info"]], []]);
 });

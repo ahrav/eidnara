@@ -113,7 +113,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
                 if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                    sendCtxStatusMessage(pi, { title: "/eidnara-status", text: NOT_UP_STATUS });
+                    answer(ctx, NOT_UP_STATUS, "info");
                     return;
                 }
             }
