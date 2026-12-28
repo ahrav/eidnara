@@ -481,6 +481,8 @@ async fn a_settled_direct_response_holds_its_decode_charges_until_it_publishes()
     host.stop().await;
 }
 
+/// Words of the source, which hold no user's text.
+const PANIC_LITERAL: &str = "the words of a literal";
 const PANIC_CHILD_END: &str = "the last report of the child that panics";
 
 #[tokio::test(flavor = "current_thread")]
@@ -526,6 +528,10 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
         2,
         "one of the transform and one of the store's work: {stderr}"
     );
+    // The panics that no handler's guard is around.
+    assert_eq!(stderr.matches("(words left out)").count(), 2, "{stderr}");
+    assert_eq!(stderr.matches("joined: it panicked").count(), 2, "{stderr}");
+    assert!(stderr.contains(PANIC_LITERAL), "{stderr}");
     assert!(
         !stderr.contains(PANIC_CANARY),
         "panic payload escaped redaction"
@@ -540,6 +546,8 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
 #[ignore = "subprocess role launched by the panic-redaction parent test"]
 async fn transform_panic_child() {
     assert_eq!(std::env::var(PANIC_CHILD_ENV).as_deref(), Ok("1"));
+    // As the daemon does ahead of its host.
+    crate::panic_words::keep_words_out_of_the_log();
     let mut host = DaemonHost::start(Box::new(|| panic!("{PANIC_CANARY}"))).await;
     let (_, ingress_available) = host.probe.body.ingress_charge_for_test();
     let ingress_baseline = ingress_available();
@@ -572,6 +580,16 @@ async fn transform_panic_child() {
     // The store's work of a request that no route joins, such as a captured message's.
     let stopped = crate::kernel_routes::blocking::<()>(|| panic!("{PANIC_CANARY}")).await;
     assert!(stopped.is_err());
+    // A task and a thread of the daemon's own, whose end is reported by whoever waits for it.
+    let task: tokio::task::JoinHandle<()> = tokio::spawn(async { panic!("{PANIC_CANARY}") });
+    let work: tokio::task::JoinHandle<()> =
+        tokio::task::spawn_blocking(|| panic!("{PANIC_CANARY}"));
+    for ended in [task.await, work.await] {
+        let error = ended.unwrap_err();
+        reportln!("joined: {}", crate::panic_words::how_it_ended(&error));
+    }
+    let literal = std::panic::catch_unwind(|| std::panic::panic_any(PANIC_LITERAL));
+    assert!(literal.is_err());
     host.stop().await;
     // The process stays until its parent has read this report: an exit drops what the writer has still queued.
     reportln!("{PANIC_CHILD_END}");

@@ -1915,6 +1915,7 @@ fn prepare_running_generation(
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run() -> Result<(), &'static str> {
+    daemon::panic_words::keep_words_out_of_the_log();
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
     let envelope = read_envelope()

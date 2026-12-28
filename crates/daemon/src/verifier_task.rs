@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::panic_words::how_it_ended;
 use kernel::KernelStore;
 use kernel::applicability::EvalBudget;
 use tokio_util::sync::CancellationToken;
@@ -134,7 +135,9 @@ pub async fn run(
                             interval = IDLE_INTERVAL;
                         }
                     }
-                    Err(error) => reportln!("daemon: verifier pass failed: {error}"),
+                    Err(error) => {
+                        reportln!("daemon: verifier pass failed: {}", how_it_ended(&error));
+                    }
                 },
             }
         }

@@ -256,7 +256,10 @@ impl KernelOpenCoordinator {
             }
             // A worker panic must not end the sampler; the next tick retries.
             Err(error) => {
-                reportln!("daemon: kernel facts sampler worker failed: {error}");
+                reportln!(
+                    "daemon: kernel facts sampler worker failed: {}",
+                    crate::panic_words::how_it_ended(&error)
+                );
                 KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
         };
