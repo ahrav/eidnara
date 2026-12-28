@@ -33,6 +33,12 @@ function scriptBinary(dir: string, body: string): string {
     return file;
 }
 
+/** The line of a script that waits until the command `until` is true and asks each `pause` seconds. It gives up by
+ * itself behind 1,800 turns, so that no script runs on where its test has failed or was stopped. */
+function shellWait(until: string, pause = 0.05): string {
+    return `n=0; until ${until}; do n=$((n + 1)); [ $n -lt 1800 ] || exit 1; sleep ${pause}; done`;
+}
+
 function probeResultJson(ok: boolean): string {
     // The fixture omits `readiness` because the native binary's result does not include it.
     return JSON.stringify({
@@ -310,17 +316,14 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         "a late start goes on when the terminal of its harness is closed",
         async () => {
             const at = (name: string) => path.join(dir, `hangup-${name}`);
-            // No program of this test runs on where the test has failed: each gives up behind the time of the test.
-            const wait = (until: string) =>
-                `n=0; until ${until}; do n=$((n + 1)); [ $n -lt 1800 ] || exit 1; sleep 0.05; done`;
             const start = scriptBinary(
                 dir,
-                `trap '' USR1\ntouch ${at("copies")}\n${wait(`[ -e ${at("closed")} ]`)}\nsleep 0.2\ntouch ${at("copied")}`,
+                `trap '' USR1\ntouch ${at("copies")}\n${shellWait(`[ -e ${at("closed")} ]`)}\nsleep 0.2\ntouch ${at("copied")}`,
             );
             // It stands beside the start in the terminal, and shows that the end of that was heard there.
             const beside = scriptBinary(
                 dir,
-                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\n${wait("false")}`,
+                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\n${shellWait("false")}`,
             );
             const harness = path.join(dir, "hangup-harness.ts");
             writeFileSync(
@@ -347,12 +350,14 @@ describe("native launcher output handling (U3 scenario 17)", () => {
             );
             try {
                 await until("copies", "listens", "answered");
-            } finally {
                 terminal.kill("SIGKILL");
                 await terminal.exited;
+                await until("heard");
+            } finally {
+                terminal.kill("SIGKILL");
+                // Behind a wait that failed as well, or the start would stand until it gives up.
+                writeFileSync(at("closed"), "");
             }
-            await until("heard");
-            writeFileSync(at("closed"), "");
             await until("copied");
         },
         90_000,
@@ -387,7 +392,7 @@ describe("native launcher output handling (U3 scenario 17)", () => {
             rmSync(marker, { force: true });
             const binary = scriptBinary(
                 dir,
-                `${onTold}\ntouch ${marker}\nwhile :; do sleep 0.01; done`,
+                `${onTold}\ntouch ${marker}\n${shellWait("false", 0.01)}`,
             );
             const answered = runNativeLifecycle(
                 { kind: "test-binary", path: binary },

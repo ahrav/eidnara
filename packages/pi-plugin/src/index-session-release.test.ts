@@ -24,6 +24,8 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
+import * as lifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -6473,6 +6475,40 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(setStatus).not.toHaveBeenCalled();
         } finally {
             call.mockRestore();
+        }
+    });
+
+    // The transport is the real one here, with its pause of a second behind a start that failed.
+    it("asks for the daemon once more at a quit behind a failed start, and waits for no start that takes longer", async () => {
+        const asked: (AbortSignal | undefined)[] = [];
+        const refused = { ok: false, reason: "startup_timeout", state: "stopped", checks: [] };
+        const policy = spyOn(lifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: false,
+            obstacle: () => undefined,
+            demandStart: ({ signal }: { signal?: AbortSignal }) => {
+                asked.push(signal);
+                if (asked.length === 1) return Promise.resolve({ result: refused, storage: null });
+                // As the policy has it, a caller leaves with its signal, and the start hears nothing of that.
+                return new Promise((_resolve, reject) =>
+                    signal?.addEventListener("abort", () =>
+                        reject(new WaiterDetachedError("aborted")),
+                    ),
+                );
+            },
+        } as never);
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("typed", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            expect(asked).toHaveLength(1);
+            __test.endWait.forMs = 61;
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            expect(asked.map((signal) => signal?.aborted)).toEqual([true, true]);
+        } finally {
+            __test.endWait.forMs = forMs;
+            policy.mockRestore();
         }
     });
 

@@ -6077,9 +6077,9 @@ fn first_find(
     handle: &str,
     query: &str,
 ) -> (String, Value) {
-    let mut waited = Vec::new();
-    while waited.len() < 3 {
-        let request_id = format!("{request_id}-{}", waited.len() + 1);
+    let mut late = Vec::new();
+    while late.len() < 3 {
+        let request_id = format!("{request_id}-{}", late.len() + 1);
         let asked = Instant::now();
         let answer = session.exchange(&support::gateway_process::find(&request_id, handle, query));
         let took = asked.elapsed();
@@ -6090,9 +6090,9 @@ fn first_find(
             eprintln!("a Find was answered after {took:?}: {answer}");
             return (request_id, answer);
         }
-        waited.push(took);
+        late.push((took, answer));
     }
-    panic!("each Find ran into its deadline: {waited:?}");
+    panic!("each Find took as long as its deadline: {late:?}");
 }
 
 /// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
