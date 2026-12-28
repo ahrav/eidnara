@@ -195,8 +195,8 @@ sessions, and a long session keeps working inside its context window.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
-  using its own paths for sessions and sign-in. A daemon reads the user configuration selected by the environment
-  that started it. If you use different `XDG_CONFIG_HOME` directories, give each its own `XDG_DATA_HOME` and daemon.
+  using its own paths for sessions and sign-in. A daemon reads one user file, that of the environment that started it.
+  [Configuration](#configuration) says how to keep two of them apart.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
@@ -412,8 +412,9 @@ send your model what was said while capture was off. Releases up to `eidnara-202
 that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
 `/eidnara-memory-mark drop-waiting all`. Such a release reads no `memory.auto_capture` of a project and, in OpenCode, no
 file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
-directory you start in, or in your own. Where `host.connection_file` names a daemon that reads another user file, set
-all of these in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
+directory you start in, or in your own. Where the daemon, shared or named by `host.connection_file`, reads
+[another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
+the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
 you use the newer release again.
 
@@ -1088,9 +1089,9 @@ session file holds the summaries.
 
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
-2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
-   `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
-   `$HOME/.config` otherwise. A file that does not parse is no way to turn memory off: it loads with `enabled` on, no
+2. Set `"enabled": false` in [the user file](#configuration) of each harness, which is one for OpenCode and Pi as a
+   rule, and in the daemon's where that is another one. A file that does not parse is no way to turn memory off: it
+   loads with `enabled` on, no
    new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
    the file, but where it did, that version stands in with its own switches, so a new session can still be given what is
    stored. In both cases nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
@@ -1158,8 +1159,8 @@ for one project.
   cut off left there.
 
 Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
-the fourth are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
-`$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
+the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
+and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
 Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again.
@@ -1222,8 +1223,21 @@ rejected the erased one.
 
 ## Configuration
 
-The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
-[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
+Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc` is there, under
+`$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where neither variable is an
+absolute path there is none, and the defaults hold.
+
+Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which you
+start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
+another configuration directory changes nothing there: its own file says what the plugin does, and the daemon's file
+what the daemon takes in, keeps and sends to a model. So with two files, set a switch on memory, capture, summaries or
+reviews in both. OpenCode's `/eidnara-status` names the daemon's file beside its own where it knows of two directories,
+and `eidnara doctor` looks at its own file. To keep two configurations apart, give each an `XDG_DATA_HOME` of its own as
+well, and so a daemon of its own. A file with `host.connection_file` goes by the daemon that is named there, whatever
+the data home: name another daemon in it.
+
+The schema of the file is [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link,
+as a tool that keeps your
 settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
 either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. A project's `.eidnara` directory can
 itself be a symbolic link and is followed; a link in the place of the file inside it is still refused. A link whose
@@ -1298,7 +1312,8 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 
-To turn it off everywhere, write the same into your own file. If the file has a `memory` already, put
+To turn it off for every project, write the same into your own file, and into [the daemon's](#configuration) where that
+is another one. If the file has a `memory` already, put
 `"auto_capture": false` inside of it, since of two only the last one counts. This stops the reading of messages in open
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
@@ -1469,7 +1484,8 @@ None of these sessions was long enough for a summary, so the figure says nothing
 
 `memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
 summarizer configured ([the CLI's README](packages/cli/README.md#setup) lists when else it does not ask); Enter means
-no, and your answer is written into your user file. A yes can also keep blocks of
+no, and your answer is written into the user file that setup finds. The daemon goes by [its own](#configuration), so a
+yes or a no belongs there where that is another one. A yes can also keep blocks of
 messages that you sent already and that Eidnara has not finished with. With the key set to true there, a
 summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message

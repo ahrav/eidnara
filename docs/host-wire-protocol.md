@@ -1945,7 +1945,7 @@ the key is on at the time its extraction answer is submitted. The two
 moments are samples: a commit already under way when the file changes is not
 undone, and turning the key off erases nothing. A plan the Kernel already
 committed stays as committed, and a stored pasted block stays stored. The
-value is read from the user tier alone (the user's `eidnara.jsonc`): no user
+value is read from the daemon's user tier alone (below, at `memory.capture.status`): no user
 file gives the default; a user file the daemon cannot read or parse, or one
 it rejects, gives off, and not the value of the last file it admitted. The
 daemon memoizes the tier by the identity of its file, so asking costs file
@@ -2249,7 +2249,11 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 counts, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, which count as neither. Completed sources may contain zero facts. `memory.auto_capture`
-defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. A project
+defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
+process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
+is there, under an absolute `XDG_CONFIG_HOME`, else under `.config` of an absolute `HOME`, else there is none and the
+defaults hold. The daemon goes by the environment in which it was started, so a route that joins it leaves its user tier
+as it is, and what this document calls the user's own file is that one wherever the daemon asks. A project
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
