@@ -103,6 +103,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** Whether the file as it is written gave no object, where `config` was read behind the replacement of its tokens. */
+    unread?: boolean;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -142,6 +144,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             path,
             writtenText: rawText,
             tokensSubstituted: scope === "user",
+            unread: screen.unread,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(

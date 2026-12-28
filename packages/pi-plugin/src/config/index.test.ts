@@ -1778,20 +1778,31 @@ describe("what a file turns off stays off in both loaders", () => {
                 auto_search: { enabled: true },
             },
         });
+        // The last text parses in the user's file behind the replacement alone, and the daemon replaces no token.
+        const texts = [
+            "[]",
+            `${on} /* "memory": { "enabled": false }`,
+            '{ "memory": { "enabled": {file:./on} } }',
+        ];
+        const cases = texts.flatMap((text) =>
+            [["project"], ["user", "project"]].map((broken) => ({ text, broken })),
+        );
         for (const [loader, load] of Object.entries(loaders)) {
-            for (const broken of [["project"], ["user", "project"]]) {
+            for (const { text, broken } of cases) {
                 const cwd = makeTempRoot("eidnara-pi-cwd-");
                 const home = makeTempRoot("eidnara-pi-home-");
                 withHome(home);
                 const paths = new Map([
-                    ["user", writeUserConfig(home, broken.includes("user") ? "[]" : on)],
-                    ["project", writeProjectConfig(cwd, broken.includes("project") ? "[]" : on)],
+                    ["user", writeUserConfig(home, broken.includes("user") ? text : on)],
+                    ["project", writeProjectConfig(cwd, text)],
                 ]);
+                writeConfig(join(home, ".config", "eidnara", "on"), "true");
 
                 const { config, warnings } = load(cwd);
 
-                expect({ loader, broken, memory: config.memory }).toEqual({
+                expect({ loader, text, broken, memory: config.memory }).toEqual({
                     loader,
+                    text,
                     broken,
                     memory: MEMORY_OFF,
                 });
