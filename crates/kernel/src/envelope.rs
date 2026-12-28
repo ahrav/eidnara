@@ -19,6 +19,7 @@ use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
+use crate::ProjectScope;
 use crate::current_time_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -310,6 +311,9 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 ];
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
+
+/// The decisions one call of [`Envelope::remediate_project`] takes at most.
+const MAX_REMEDIATED_DECISIONS: i64 = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -631,6 +635,94 @@ impl Envelope<'_> {
             audit: Some(audit),
         });
         Ok(())
+    }
+
+    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions that stand under a
+    /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
+    /// caller repeats it, a commit each, until it takes none.
+    /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
+    /// leaves memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remediate_text`] and [`Self::retire_decision`] of each decision.
+    pub fn remediate_project(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        let rows = self.project_decisions(project, false, MAX_REMEDIATED_DECISIONS)?;
+        for row in &rows {
+            let target = RemediationTarget::DecisionPayload {
+                object_id: row.object_id.clone(),
+            };
+            self.remediate_text(target, operator_id, remediated_at)?;
+        }
+        for row in rows
+            .iter()
+            .filter(|row| row.invalidated_commit_seq.is_none())
+        {
+            self.retire_decision(&row.object_id)?;
+        }
+        Ok(rows.len())
+    }
+
+    /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
+    /// those of every principal among them.
+    pub fn remediated_decisions(
+        &self,
+        project: &ProjectScope,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        self.project_decisions(project, true, i64::MAX)
+    }
+
+    fn project_decisions(
+        &self,
+        project: &ProjectScope,
+        remediated: bool,
+        limit: i64,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT {OBJECT_ROW_COLUMNS} FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN (SELECT scope_id FROM scope_term
+                                      WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+                   AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT ?4"
+            )
+        });
+        // As the rewrite of a decision's payload stores it.
+        let marker = serde_json::to_vec(&super::DecisionPayload {
+            summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+            rationale: String::new(),
+        })
+        .map_err(|_| KernelError::InvalidInput)?;
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        statement
+            .query_map(
+                params![project.digest(), marker, remediated, limit],
+                object_row_from,
+            )
+            .map_err(map_sqlite)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(map_sqlite)
+    }
+
+    /// The newest commit of `producer` whose operation key begins with `prefix`, which is not empty.
+    pub fn newest_commit_under(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Option<i64>, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT MAX(commit_seq) FROM commit_log
+                 WHERE producer=?1 AND operation_key>=?2 AND operation_key<?3",
+                params![producer, prefix, prefix_upper_bound(prefix)],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
