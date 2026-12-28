@@ -78,7 +78,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
 }
 
 /// The supervisor a host-routed run leaves idle: the host's own model execution runs the request.
-struct IdleBackend;
+pub(super) struct IdleBackend;
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend {
     fn execute(
@@ -526,7 +526,10 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
             Arc::clone(&rig.store),
             bindings,
             move |_, xdg_config_home, home| {
-                let named = (xdg_config_home.map(str::to_owned), home.map(str::to_owned));
+                let named = (
+                    xdg_config_home.map(std::ffi::OsStr::to_owned),
+                    home.map(std::ffi::OsStr::to_owned),
+                );
                 assert_eq!(named, config_home());
                 begun.fetch_add(1, Ordering::SeqCst);
                 let _ = let_go.lock().unwrap().recv();

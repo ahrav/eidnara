@@ -25,6 +25,7 @@ use crate::claim_sources::{
 use crate::coverage::ProjectionCoverage;
 use crate::embedding_dispatch::{DispatchBounds, InputEnvelope, LaneIdentity};
 use crate::embedding_supervisor::{DrainReport, Maintained, SliceBounds, Unresolved};
+use crate::panic_words::how_it_ended;
 use crate::projection_admission::{
     AdmissionInputs, Closed, InputRefusal, ProjectionAdmission, Refresh, SelectedProjection,
 };
@@ -2512,7 +2513,10 @@ pub async fn run_slices(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     if let Err(join) =
         tokio::task::spawn_blocking(move || releasing.release_claim_sources(crate::now_ms())).await
     {
-        reportln!("daemon: claim source release ended abnormally: {join}");
+        reportln!(
+            "daemon: claim source release ended abnormally: {}",
+            how_it_ended(&join)
+        );
     }
 }
 
@@ -2586,7 +2590,11 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 (report.advanced(), detail, blocked)
             }
             Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
-            Err(join) => (false, Some(format!("slice ended abnormally: {join}")), None),
+            Err(join) => (
+                false,
+                Some(format!("slice ended abnormally: {}", how_it_ended(&join))),
+                None,
+            ),
         };
         if let Some(page) = page {
             claim_blocked[page] = blocked;
@@ -2633,7 +2641,10 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             }
             Ok(outcome) => outcome,
             Err(join) => {
-                reportln!("daemon: search lifecycle slice ended abnormally: {join}");
+                reportln!(
+                    "daemon: search lifecycle slice ended abnormally: {}",
+                    how_it_ended(&join)
+                );
                 owner.admission().close();
                 return;
             }
@@ -2786,7 +2797,10 @@ async fn record_if_admitted(
             None
         }
         Err(join) => {
-            reportln!("daemon: search registration ended abnormally: {join}");
+            reportln!(
+                "daemon: search registration ended abnormally: {}",
+                how_it_ended(&join)
+            );
             None
         }
     }

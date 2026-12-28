@@ -9,7 +9,7 @@ import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
     checkNesting,
@@ -35,7 +35,7 @@ import {
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
-import { pruneConfigLeaves } from "./prune-config-leaf";
+import { dropFailedEntries, ENTRY_DROPPED, pruneConfigLeaves } from "./prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
@@ -407,6 +407,8 @@ function pluginConfigFromParse(
                 key === "context_researcher" &&
                 pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
             patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
+            // A field that is missing leaves nothing to prune; the parse below says what goes for it.
+            if (prunedLeaves.length === 0) continue;
             const reason = customMessagesByKey.get(key);
             warnings.push(
                 `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off: its disable counts as true." : ""}${reason ? ` ${reason}` : ""}`,
@@ -428,7 +430,12 @@ function pluginConfigFromParse(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return {
             ...retryParsed.data,
@@ -592,6 +599,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
+    const fault = userPath === undefined ? homeFault("read") : undefined;
+    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),

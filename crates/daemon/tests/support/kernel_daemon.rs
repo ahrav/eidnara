@@ -223,6 +223,7 @@ impl KernelDaemon {
             project_root: project.clone(),
             harness: options.harness,
             session: SESSION.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: options.consumer_capabilities,

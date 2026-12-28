@@ -102,3 +102,82 @@ async fn a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_s
     a_failed_dispatch_is_offered_again(0).await;
     a_failed_dispatch_is_offered_again(HOUR_MS).await;
 }
+
+/// Three extractions of one message end with no answer while the daemon has answered for no other, so the message rests
+/// for half an hour, and the next answer for another message ends that rest. Here the clock stands six hours ahead at
+/// the third end and is set right behind it. A claim sets the end of the rest to six hours from its own clock, and the
+/// message still rests. The answer for the other message ends the rest all the same.
+#[tokio::test]
+async fn an_answer_ends_a_rest_whose_end_a_claim_has_set() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_REST_CHILD";
+    const PAST_THE_BACKOFF_MS: i64 = 129_000;
+    const RESTS: &str = "The service listens on port 8080.";
+    const BESIDE: &str = "Always run the linter before a commit.";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(an_answer_ends_a_rest_whose_end_a_claim_has_set),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let queue = async |id: &str, text: &str| {
+        let messages = json!([{"id": id, "role": "user", "text": text}]);
+        let queued = daemon
+            .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+            .await;
+        assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
+    };
+    let next = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+        daemon.call(next).await
+    };
+    // The one message that `work` asks the model for.
+    let asked = |work: &serde_json::Value| {
+        let prompt: serde_json::Value =
+            serde_json::from_str(work["prompt"].as_str().expect("the claim issues work")).unwrap();
+        assert_eq!(prompt["messages"].as_array().map(Vec::len), Some(1));
+        prompt["messages"][0].clone()
+    };
+
+    queue("rests", RESTS).await;
+    for ahead_ms in [0, 0, 6 * HOUR_MS] {
+        let work = next().await;
+        assert_eq!(asked(&work)["text"], RESTS);
+        kernel::test_clock::step(ahead_ms);
+        let ended = json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "error": "provider_unavailable"});
+        assert_eq!(daemon.call(ended).await["state"], "pending");
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS - ahead_ms);
+    }
+    let pause_ends_at = || -> i64 {
+        let store = daemon.memory_store().unwrap();
+        store
+            .with_conn_for_test(|conn| {
+                let sql =
+                    "SELECT paused_until_ms FROM memory_capture_jobs WHERE message_id='rests'";
+                conn.query_row(sql, [], |row| row.get(0))
+            })
+            .unwrap()
+    };
+    let stored = pause_ends_at();
+    assert_eq!(next().await["state"], "pending", "the message rests");
+    assert!(pause_ends_at() < stored, "the claim has set the rest's end");
+
+    queue("beside", BESIDE).await;
+    let work = next().await;
+    let beside = asked(&work);
+    assert_eq!(beside["text"], BESIDE);
+    let output = json!({"version": 1, "decisions": [{"message_id": beside["id"], "memories": []}]});
+    let answered = json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+        "model": work["model"], "output": output.to_string()});
+    assert_eq!(daemon.call(answered).await["state"], "processed");
+    assert_eq!(asked(&next().await)["text"], RESTS);
+    daemon.shutdown().await;
+}

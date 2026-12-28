@@ -1,10 +1,10 @@
 import { createTextNode as _$createTextNode } from "opentui:runtime-module:%40opentui%2Fsolid";
-import { effect as _$effect } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { insertNode as _$insertNode } from "opentui:runtime-module:%40opentui%2Fsolid";
-import { insert as _$insert } from "opentui:runtime-module:%40opentui%2Fsolid";
-import { setProp as _$setProp } from "opentui:runtime-module:%40opentui%2Fsolid";
-import { createElement as _$createElement } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { memo as _$memo } from "opentui:runtime-module:%40opentui%2Fsolid";
+import { setProp as _$setProp } from "opentui:runtime-module:%40opentui%2Fsolid";
+import { effect as _$effect } from "opentui:runtime-module:%40opentui%2Fsolid";
+import { insert as _$insert } from "opentui:runtime-module:%40opentui%2Fsolid";
+import { createElement as _$createElement } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { createComponent as _$createComponent } from "opentui:runtime-module:%40opentui%2Fsolid";
 /** @jsxImportSource @opentui/solid */
 
@@ -103,15 +103,45 @@ function conflictMode(loaded) {
   };
 }
 
+/**
+ * An answer sooner than this behind the dialog's coming is one to something else: whoever opens a session again can type
+ * yes to the agent's last question at once, and nobody has read the findings by then.
+ */
+const CONFLICT_UNREAD_MS = 2_000;
+/** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
+const CONFLICT_QUESTION = "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " + "named below. Enter alone changes nothing.";
+
 /** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(api, directory, result, files) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
   const stillWord = disabled ? "Disabled" : "Warning";
-  api.ui.dialog.replace(() => _$createComponent(api.ui.DialogConfirm, {
+  const leave = () => {
+    showToast(api, {
+      message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
+      variant: "warning"
+    });
+  };
+  // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
+  // one that was meant for the prompt, so the yes is a word that nobody types by accident.
+  const openedAt = performance.now();
+  api.ui.dialog.replace(() => _$createComponent(api.ui.DialogPrompt, {
     title: disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
-    message: `${findings}\n\nFix these, and any other conflict found when you confirm, automatically?`,
-    onConfirm: () => {
+    description: () => (() => {
+      var _el$ = _$createElement("text");
+      _$insert(_el$, `${CONFLICT_QUESTION}\n\n${findings}`);
+      _$effect(_$p => _$setProp(_el$, "fg", api.theme.current.textMuted, _$p));
+      return _el$;
+    })(),
+    placeholder: "yes",
+    onConfirm: answer => {
+      // DialogPrompt leaves its dialog open.
+      api.ui.dialog.clear();
+      const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
+      if (isUnread || answer.trim().toLowerCase() !== "yes") {
+        leave();
+        return;
+      }
       // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
       // an empty action list and a thrown error mean the conflict stands.
       let actions = [];
@@ -164,7 +194,7 @@ function showConflictDialog(api, directory, result, files) {
       }
       const written = actions.length > 0 || failure !== null;
       if (written) current = look().standing;
-      // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
+      // Behind the end of this dialog, whichever of the two ends it.
       setTimeout(() => {
         if (!written && current.length === 0) {
           showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
@@ -204,12 +234,7 @@ function showConflictDialog(api, directory, result, files) {
         }));
       }, 50);
     },
-    onCancel: () => {
-      showToast(api, {
-        message: disabled ? "Eidnara remains disabled. Run: eidnara doctor" : "The configuration warning remains. Run: eidnara doctor",
-        variant: "warning"
-      });
-    }
+    onCancel: leave
   }));
 }
 function fmt(n) {
@@ -229,29 +254,29 @@ function getSessionId(api) {
   return null;
 }
 const R = props => (() => {
-  var _el$ = _$createElement("box"),
-    _el$2 = _$createElement("text"),
-    _el$3 = _$createElement("text");
-  _$insertNode(_el$, _el$2);
-  _$insertNode(_el$, _el$3);
-  _$setProp(_el$, "width", "100%");
-  _$setProp(_el$, "flexDirection", "row");
-  _$setProp(_el$, "justifyContent", "space-between");
-  _$setProp(_el$, "gap", 1);
-  _$setProp(_el$2, "flexShrink", 0);
-  _$insert(_el$2, () => props.l);
-  _$insert(_el$3, () => props.v);
+  var _el$2 = _$createElement("box"),
+    _el$3 = _$createElement("text"),
+    _el$4 = _$createElement("text");
+  _$insertNode(_el$2, _el$3);
+  _$insertNode(_el$2, _el$4);
+  _$setProp(_el$2, "width", "100%");
+  _$setProp(_el$2, "flexDirection", "row");
+  _$setProp(_el$2, "justifyContent", "space-between");
+  _$setProp(_el$2, "gap", 1);
+  _$setProp(_el$3, "flexShrink", 0);
+  _$insert(_el$3, () => props.l);
+  _$insert(_el$4, () => props.v);
   _$effect(_p$ => {
     var _v$ = props.t.textMuted,
       _v$2 = props.fg ?? props.t.text;
-    _v$ !== _p$.e && (_p$.e = _$setProp(_el$2, "fg", _v$, _p$.e));
-    _v$2 !== _p$.t && (_p$.t = _$setProp(_el$3, "fg", _v$2, _p$.t));
+    _v$ !== _p$.e && (_p$.e = _$setProp(_el$3, "fg", _v$, _p$.e));
+    _v$2 !== _p$.t && (_p$.t = _$setProp(_el$4, "fg", _v$2, _p$.t));
     return _p$;
   }, {
     e: undefined,
     t: undefined
   });
-  return _el$;
+  return _el$2;
 })();
 
 /** From this width on OpenCode gives a dialog its full 60 columns, and two sections fit beside each other. */
@@ -376,132 +401,132 @@ export const StatusDialog = props => {
     },
     get children() {
       return [_$memo(() => _$memo(() => attention().length > 0)() && (() => {
-        var _el$18 = _$createElement("box");
-        _$setProp(_el$18, "marginBottom", 1);
-        _$setProp(_el$18, "width", "100%");
-        _$setProp(_el$18, "flexDirection", "column");
-        _$insert(_el$18, () => attention().map(({
+        var _el$19 = _$createElement("box");
+        _$setProp(_el$19, "marginBottom", 1);
+        _$setProp(_el$19, "width", "100%");
+        _$setProp(_el$19, "flexDirection", "column");
+        _$insert(_el$19, () => attention().map(({
           text,
           fg
         }) => (() => {
-          var _el$19 = _$createElement("text");
-          _$setProp(_el$19, "fg", fg);
-          _$insert(_el$19, text);
-          return _el$19;
+          var _el$20 = _$createElement("text");
+          _$setProp(_el$20, "fg", fg);
+          _$insert(_el$20, text);
+          return _el$20;
         })()));
-        return _el$18;
+        return _el$19;
       })()), (() => {
-        var _el$4 = _$createElement("box"),
-          _el$5 = _$createElement("text"),
-          _el$6 = _$createTextNode(` / `),
-          _el$7 = _$createTextNode(` tokens`);
-        _$insertNode(_el$4, _el$5);
-        _$setProp(_el$4, "flexDirection", "row");
-        _$setProp(_el$4, "justifyContent", "space-between");
-        _$setProp(_el$4, "width", "100%");
-        _$insert(_el$4, (() => {
+        var _el$5 = _$createElement("box"),
+          _el$6 = _$createElement("text"),
+          _el$7 = _$createTextNode(` / `),
+          _el$8 = _$createTextNode(` tokens`);
+        _$insertNode(_el$5, _el$6);
+        _$setProp(_el$5, "flexDirection", "row");
+        _$setProp(_el$5, "justifyContent", "space-between");
+        _$setProp(_el$5, "width", "100%");
+        _$insert(_el$5, (() => {
           var _c$ = _$memo(() => !!compactionOff());
           return () => _c$() ? (() => {
-            var _el$20 = _$createElement("text"),
-              _el$21 = _$createElement("b");
-            _$insertNode(_el$20, _el$21);
-            _$insert(_el$21, () => nativeCompactionContextLabel(s()));
-            _$effect(_$p => _$setProp(_el$20, "fg", t().accent, _$p));
-            return _el$20;
+            var _el$21 = _$createElement("text"),
+              _el$22 = _$createElement("b");
+            _$insertNode(_el$21, _el$22);
+            _$insert(_el$22, () => nativeCompactionContextLabel(s()));
+            _$effect(_$p => _$setProp(_el$21, "fg", t().accent, _$p));
+            return _el$21;
           })() : (() => {
-            var _el$22 = _$createElement("text"),
-              _el$23 = _$createElement("b"),
-              _el$24 = _$createTextNode(`%`),
-              _el$25 = _$createTextNode(` / `),
-              _el$27 = _$createTextNode(`%`);
-            _$insertNode(_el$22, _el$23);
-            _$insertNode(_el$22, _el$25);
-            _$insertNode(_el$22, _el$27);
+            var _el$23 = _$createElement("text"),
+              _el$24 = _$createElement("b"),
+              _el$25 = _$createTextNode(`%`),
+              _el$26 = _$createTextNode(` / `),
+              _el$28 = _$createTextNode(`%`);
             _$insertNode(_el$23, _el$24);
-            _$insert(_el$23, () => s().usagePercentage.toFixed(1), _el$24);
-            _$insert(_el$22, () => formatThresholdPercent(s().executeThreshold), _el$27);
-            _$insert(_el$22, () => s().executeThresholdClamped ? "*" : "", null);
-            _$effect(_$p => _$setProp(_el$22, "fg", s().usagePercentage >= 80 ? t().error : s().usagePercentage >= 65 ? t().warning : t().accent, _$p));
-            return _el$22;
+            _$insertNode(_el$23, _el$26);
+            _$insertNode(_el$23, _el$28);
+            _$insertNode(_el$24, _el$25);
+            _$insert(_el$24, () => s().usagePercentage.toFixed(1), _el$25);
+            _$insert(_el$23, () => formatThresholdPercent(s().executeThreshold), _el$28);
+            _$insert(_el$23, () => s().executeThresholdClamped ? "*" : "", null);
+            _$effect(_$p => _$setProp(_el$23, "fg", s().usagePercentage >= 80 ? t().error : s().usagePercentage >= 65 ? t().warning : t().accent, _$p));
+            return _el$23;
           })();
-        })(), _el$5);
-        _$insertNode(_el$5, _el$6);
-        _$insertNode(_el$5, _el$7);
-        _$insert(_el$5, () => fmt(s().inputTokens), _el$6);
-        _$insert(_el$5, (() => {
+        })(), _el$6);
+        _$insertNode(_el$6, _el$7);
+        _$insertNode(_el$6, _el$8);
+        _$insert(_el$6, () => fmt(s().inputTokens), _el$7);
+        _$insert(_el$6, (() => {
           var _c$2 = _$memo(() => contextLimit() > 0);
           return () => _c$2() ? fmt(contextLimit()) : "?";
-        })(), _el$7);
-        _$effect(_$p => _$setProp(_el$5, "fg", compactionOff() ? t().accent : s().usagePercentage >= 80 ? t().error : s().usagePercentage >= 65 ? t().warning : t().accent, _$p));
-        return _el$4;
+        })(), _el$8);
+        _$effect(_$p => _$setProp(_el$6, "fg", compactionOff() ? t().accent : s().usagePercentage >= 80 ? t().error : s().usagePercentage >= 65 ? t().warning : t().accent, _$p));
+        return _el$5;
       })(), _$memo(() => _$memo(() => !!s().windowGeometry)() && (() => {
-        var _el$28 = _$createElement("text");
-        _$insert(_el$28, () => formatWindowDerivationLine(s().inputTokens, s().windowGeometry));
-        _$effect(_$p => _$setProp(_el$28, "fg", t().textMuted, _$p));
-        return _el$28;
+        var _el$29 = _$createElement("text");
+        _$insert(_el$29, () => formatWindowDerivationLine(s().inputTokens, s().windowGeometry));
+        _$effect(_$p => _$setProp(_el$29, "fg", t().textMuted, _$p));
+        return _el$29;
       })()), (() => {
-        var _el$8 = _$createElement("box");
-        _$setProp(_el$8, "width", "100%");
-        _$setProp(_el$8, "flexDirection", "row");
-        _$setProp(_el$8, "height", 1);
-        _$insert(_el$8, () => barSegments().map(seg => (() => {
-          var _el$29 = _$createElement("box");
-          _$setProp(_el$29, "flexBasis", 0);
-          _$setProp(_el$29, "height", 1);
+        var _el$9 = _$createElement("box");
+        _$setProp(_el$9, "width", "100%");
+        _$setProp(_el$9, "flexDirection", "row");
+        _$setProp(_el$9, "height", 1);
+        _$insert(_el$9, () => barSegments().map(seg => (() => {
+          var _el$30 = _$createElement("box");
+          _$setProp(_el$30, "flexBasis", 0);
+          _$setProp(_el$30, "height", 1);
           _$effect(_p$ => {
             var _v$5 = Math.max(1, seg.tokens),
               _v$6 = seg.color;
-            _v$5 !== _p$.e && (_p$.e = _$setProp(_el$29, "flexGrow", _v$5, _p$.e));
-            _v$6 !== _p$.t && (_p$.t = _$setProp(_el$29, "backgroundColor", _v$6, _p$.t));
+            _v$5 !== _p$.e && (_p$.e = _$setProp(_el$30, "flexGrow", _v$5, _p$.e));
+            _v$6 !== _p$.t && (_p$.t = _$setProp(_el$30, "backgroundColor", _v$6, _p$.t));
             return _p$;
           }, {
             e: undefined,
             t: undefined
           });
-          return _el$29;
+          return _el$30;
         })()));
-        return _el$8;
+        return _el$9;
       })(), (() => {
-        var _el$9 = _$createElement("box"),
-          _el$0 = _$createElement("text");
-        _$insertNode(_el$9, _el$0);
-        _$setProp(_el$9, "flexDirection", "column");
-        _$insert(_el$9, () => breakdownSegments().segs.map(seg => {
+        var _el$0 = _$createElement("box"),
+          _el$1 = _$createElement("text");
+        _$insertNode(_el$0, _el$1);
+        _$setProp(_el$0, "flexDirection", "column");
+        _$insert(_el$0, () => breakdownSegments().segs.map(seg => {
           const pct = (seg.tokens / breakdownSegments().total * 100).toFixed(1);
           return (() => {
-            var _el$30 = _$createElement("box"),
-              _el$31 = _$createElement("text"),
-              _el$32 = _$createTextNode(` `),
-              _el$33 = _$createElement("text"),
-              _el$34 = _$createTextNode(` (`),
-              _el$35 = _$createTextNode(`%)`);
-            _$insertNode(_el$30, _el$31);
-            _$insertNode(_el$30, _el$33);
-            _$setProp(_el$30, "width", "100%");
-            _$setProp(_el$30, "flexDirection", "row");
-            _$setProp(_el$30, "justifyContent", "space-between");
+            var _el$31 = _$createElement("box"),
+              _el$32 = _$createElement("text"),
+              _el$33 = _$createTextNode(` `),
+              _el$34 = _$createElement("text"),
+              _el$35 = _$createTextNode(` (`),
+              _el$36 = _$createTextNode(`%)`);
             _$insertNode(_el$31, _el$32);
-            _$insert(_el$31, () => seg.label, _el$32);
-            _$insert(_el$31, () => seg.detail ?? "", null);
-            _$insertNode(_el$33, _el$34);
-            _$insertNode(_el$33, _el$35);
-            _$insert(_el$33, () => fmt(seg.tokens), _el$34);
-            _$insert(_el$33, pct, _el$35);
+            _$insertNode(_el$31, _el$34);
+            _$setProp(_el$31, "width", "100%");
+            _$setProp(_el$31, "flexDirection", "row");
+            _$setProp(_el$31, "justifyContent", "space-between");
+            _$insertNode(_el$32, _el$33);
+            _$insert(_el$32, () => seg.label, _el$33);
+            _$insert(_el$32, () => seg.detail ?? "", null);
+            _$insertNode(_el$34, _el$35);
+            _$insertNode(_el$34, _el$36);
+            _$insert(_el$34, () => fmt(seg.tokens), _el$35);
+            _$insert(_el$34, pct, _el$36);
             _$effect(_p$ => {
               var _v$7 = seg.color,
                 _v$8 = t().textMuted;
-              _v$7 !== _p$.e && (_p$.e = _$setProp(_el$31, "fg", _v$7, _p$.e));
-              _v$8 !== _p$.t && (_p$.t = _$setProp(_el$33, "fg", _v$8, _p$.t));
+              _v$7 !== _p$.e && (_p$.e = _$setProp(_el$32, "fg", _v$7, _p$.e));
+              _v$8 !== _p$.t && (_p$.t = _$setProp(_el$34, "fg", _v$8, _p$.t));
               return _p$;
             }, {
               e: undefined,
               t: undefined
             });
-            return _el$30;
+            return _el$31;
           })();
-        }), _el$0);
-        _$insert(_el$0, EVERYTHING_ELSE_NOTE);
-        _$insert(_el$9, (() => {
+        }), _el$1);
+        _$insert(_el$1, EVERYTHING_ELSE_NOTE);
+        _$insert(_el$0, (() => {
           var _c$3 = _$memo(() => s().tailHygiene !== undefined);
           return () => _c$3() && _$createComponent(R, {
             get t() {
@@ -516,7 +541,7 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
-        _$insert(_el$9, (() => {
+        _$insert(_el$0, (() => {
           var _c$4 = _$memo(() => !!!compactionOff());
           return () => _c$4() && _$createComponent(R, {
             get t() {
@@ -531,24 +556,24 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
-        _$effect(_$p => _$setProp(_el$0, "fg", t().textMuted, _$p));
-        return _el$9;
+        _$effect(_$p => _$setProp(_el$1, "fg", t().textMuted, _$p));
+        return _el$0;
       })(), (() => {
-        var _el$1 = _$createElement("box");
-        _$setProp(_el$1, "width", "100%");
-        _$setProp(_el$1, "marginTop", 1);
-        _$insert(_el$1, (() => {
+        var _el$10 = _$createElement("box");
+        _$setProp(_el$10, "width", "100%");
+        _$setProp(_el$10, "marginTop", 1);
+        _$insert(_el$10, (() => {
           var _c$5 = _$memo(() => !!compactionOff());
           return () => _c$5() ? (() => {
-            var _el$36 = _$createElement("box"),
-              _el$37 = _$createElement("text"),
-              _el$38 = _$createElement("b");
-            _$insertNode(_el$36, _el$37);
-            _$setProp(_el$36, "flexDirection", "column");
-            _$setProp(_el$36, "flexGrow", 1);
+            var _el$37 = _$createElement("box"),
+              _el$38 = _$createElement("text"),
+              _el$39 = _$createElement("b");
             _$insertNode(_el$37, _el$38);
-            _$insertNode(_el$38, _$createTextNode(`Knowledge`));
-            _$insert(_el$36, _$createComponent(R, {
+            _$setProp(_el$37, "flexDirection", "column");
+            _$setProp(_el$37, "flexGrow", 1);
+            _$insertNode(_el$38, _el$39);
+            _$insertNode(_el$39, _$createTextNode(`Knowledge`));
+            _$insert(_el$37, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -560,40 +585,40 @@ export const StatusDialog = props => {
                 return t().accent;
               }
             }), null);
-            _$insert(_el$36, rootRows, null);
+            _$insert(_el$37, rootRows, null);
             _$effect(_p$ => {
               var _v$9 = sectionBasis(),
                 _v$0 = t().text;
-              _v$9 !== _p$.e && (_p$.e = _$setProp(_el$36, "flexBasis", _v$9, _p$.e));
-              _v$0 !== _p$.t && (_p$.t = _$setProp(_el$37, "fg", _v$0, _p$.t));
+              _v$9 !== _p$.e && (_p$.e = _$setProp(_el$37, "flexBasis", _v$9, _p$.e));
+              _v$0 !== _p$.t && (_p$.t = _$setProp(_el$38, "fg", _v$0, _p$.t));
               return _p$;
             }, {
               e: undefined,
               t: undefined
             });
-            return _el$36;
+            return _el$37;
           })() : [(() => {
-            var _el$40 = _$createElement("box"),
-              _el$41 = _$createElement("text"),
-              _el$42 = _$createElement("b"),
-              _el$44 = _$createElement("box"),
-              _el$45 = _$createElement("text"),
-              _el$46 = _$createElement("b"),
-              _el$48 = _$createElement("box"),
-              _el$49 = _$createElement("text"),
-              _el$50 = _$createElement("b"),
-              _el$52 = _$createElement("box"),
-              _el$53 = _$createElement("text"),
-              _el$54 = _$createElement("b");
-            _$insertNode(_el$40, _el$41);
-            _$insertNode(_el$40, _el$44);
-            _$insertNode(_el$40, _el$48);
-            _$insertNode(_el$40, _el$52);
-            _$setProp(_el$40, "flexDirection", "column");
-            _$setProp(_el$40, "flexGrow", 1);
+            var _el$41 = _$createElement("box"),
+              _el$42 = _$createElement("text"),
+              _el$43 = _$createElement("b"),
+              _el$45 = _$createElement("box"),
+              _el$46 = _$createElement("text"),
+              _el$47 = _$createElement("b"),
+              _el$49 = _$createElement("box"),
+              _el$50 = _$createElement("text"),
+              _el$51 = _$createElement("b"),
+              _el$53 = _$createElement("box"),
+              _el$54 = _$createElement("text"),
+              _el$55 = _$createElement("b");
             _$insertNode(_el$41, _el$42);
-            _$insertNode(_el$42, _$createTextNode(`Tags`));
-            _$insert(_el$40, _$createComponent(R, {
+            _$insertNode(_el$41, _el$45);
+            _$insertNode(_el$41, _el$49);
+            _$insertNode(_el$41, _el$53);
+            _$setProp(_el$41, "flexDirection", "column");
+            _$setProp(_el$41, "flexGrow", 1);
+            _$insertNode(_el$42, _el$43);
+            _$insertNode(_el$43, _$createTextNode(`Tags`));
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -604,12 +629,12 @@ export const StatusDialog = props => {
               get fg() {
                 return t().textMuted;
               }
-            }), _el$44);
-            _$insertNode(_el$44, _el$45);
-            _$setProp(_el$44, "marginTop", 1);
+            }), _el$45);
             _$insertNode(_el$45, _el$46);
-            _$insertNode(_el$46, _$createTextNode(`Pending Queue`));
-            _$insert(_el$40, _$createComponent(R, {
+            _$setProp(_el$45, "marginTop", 1);
+            _$insertNode(_el$46, _el$47);
+            _$insertNode(_el$47, _$createTextNode(`Pending Queue`));
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -620,12 +645,12 @@ export const StatusDialog = props => {
               get fg() {
                 return _$memo(() => s().pendingOpsCount > 0)() ? t().warning : t().textMuted;
               }
-            }), _el$48);
-            _$insertNode(_el$48, _el$49);
-            _$setProp(_el$48, "marginTop", 1);
+            }), _el$49);
             _$insertNode(_el$49, _el$50);
-            _$insertNode(_el$50, _$createTextNode(`Cache TTL`));
-            _$insert(_el$40, _$createComponent(R, {
+            _$setProp(_el$49, "marginTop", 1);
+            _$insertNode(_el$50, _el$51);
+            _$insertNode(_el$51, _$createTextNode(`Cache TTL`));
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -633,8 +658,8 @@ export const StatusDialog = props => {
               get v() {
                 return s().cacheTtl;
               }
-            }), _el$52);
-            _$insert(_el$40, _$createComponent(R, {
+            }), _el$53);
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -642,8 +667,8 @@ export const StatusDialog = props => {
               get v() {
                 return _$memo(() => s().lastResponseTime > 0)() ? `${Math.round(elapsed() / 1000)}s ago` : "never";
               }
-            }), _el$52);
-            _$insert(_el$40, _$createComponent(R, {
+            }), _el$53);
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -654,8 +679,8 @@ export const StatusDialog = props => {
               get fg() {
                 return _$memo(() => !!s().cacheExpired)() ? t().warning : t().textMuted;
               }
-            }), _el$52);
-            _$insert(_el$40, _$createComponent(R, {
+            }), _el$53);
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -666,12 +691,12 @@ export const StatusDialog = props => {
               get fg() {
                 return t().textMuted;
               }
-            }), _el$52);
-            _$insertNode(_el$52, _el$53);
-            _$setProp(_el$52, "marginTop", 1);
+            }), _el$53);
             _$insertNode(_el$53, _el$54);
-            _$insertNode(_el$54, _$createTextNode(`Memory`));
-            _$insert(_el$40, _$createComponent(R, {
+            _$setProp(_el$53, "marginTop", 1);
+            _$insertNode(_el$54, _el$55);
+            _$insertNode(_el$55, _$createTextNode(`Memory`));
+            _$insert(_el$41, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -683,18 +708,18 @@ export const StatusDialog = props => {
                 return _$memo(() => s().memoryState === "available")() ? t().accent : t().warning;
               }
             }), null);
-            _$insert(_el$40, rootRows, null);
+            _$insert(_el$41, rootRows, null);
             _$effect(_p$ => {
               var _v$1 = sectionBasis(),
                 _v$10 = t().text,
                 _v$11 = t().text,
                 _v$12 = t().text,
                 _v$13 = t().text;
-              _v$1 !== _p$.e && (_p$.e = _$setProp(_el$40, "flexBasis", _v$1, _p$.e));
-              _v$10 !== _p$.t && (_p$.t = _$setProp(_el$41, "fg", _v$10, _p$.t));
-              _v$11 !== _p$.a && (_p$.a = _$setProp(_el$45, "fg", _v$11, _p$.a));
-              _v$12 !== _p$.o && (_p$.o = _$setProp(_el$49, "fg", _v$12, _p$.o));
-              _v$13 !== _p$.i && (_p$.i = _$setProp(_el$53, "fg", _v$13, _p$.i));
+              _v$1 !== _p$.e && (_p$.e = _$setProp(_el$41, "flexBasis", _v$1, _p$.e));
+              _v$10 !== _p$.t && (_p$.t = _$setProp(_el$42, "fg", _v$10, _p$.t));
+              _v$11 !== _p$.a && (_p$.a = _$setProp(_el$46, "fg", _v$11, _p$.a));
+              _v$12 !== _p$.o && (_p$.o = _$setProp(_el$50, "fg", _v$12, _p$.o));
+              _v$13 !== _p$.i && (_p$.i = _$setProp(_el$54, "fg", _v$13, _p$.i));
               return _p$;
             }, {
               e: undefined,
@@ -703,25 +728,25 @@ export const StatusDialog = props => {
               o: undefined,
               i: undefined
             });
-            return _el$40;
+            return _el$41;
           })(), (() => {
-            var _el$56 = _$createElement("box"),
-              _el$57 = _$createElement("text"),
-              _el$58 = _$createElement("b"),
-              _el$60 = _$createElement("box"),
-              _el$61 = _$createElement("text"),
-              _el$62 = _$createElement("b"),
-              _el$64 = _$createElement("box"),
-              _el$65 = _$createElement("text"),
-              _el$66 = _$createElement("b");
-            _$insertNode(_el$56, _el$57);
-            _$insertNode(_el$56, _el$60);
-            _$insertNode(_el$56, _el$64);
-            _$setProp(_el$56, "flexDirection", "column");
-            _$setProp(_el$56, "flexGrow", 1);
+            var _el$57 = _$createElement("box"),
+              _el$58 = _$createElement("text"),
+              _el$59 = _$createElement("b"),
+              _el$61 = _$createElement("box"),
+              _el$62 = _$createElement("text"),
+              _el$63 = _$createElement("b"),
+              _el$65 = _$createElement("box"),
+              _el$66 = _$createElement("text"),
+              _el$67 = _$createElement("b");
             _$insertNode(_el$57, _el$58);
-            _$insertNode(_el$58, _$createTextNode(`Reductions`));
-            _$insert(_el$56, _$createComponent(R, {
+            _$insertNode(_el$57, _el$61);
+            _$insertNode(_el$57, _el$65);
+            _$setProp(_el$57, "flexDirection", "column");
+            _$setProp(_el$57, "flexGrow", 1);
+            _$insertNode(_el$58, _el$59);
+            _$insertNode(_el$59, _$createTextNode(`Reductions`));
+            _$insert(_el$57, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -729,12 +754,12 @@ export const StatusDialog = props => {
               get v() {
                 return `${formatThresholdPercent(s().executeThreshold)}%${s().executeThresholdClamped ? "*" : ""}`;
               }
-            }), _el$60);
-            _$insertNode(_el$60, _el$61);
-            _$setProp(_el$60, "marginTop", 1);
+            }), _el$61);
             _$insertNode(_el$61, _el$62);
-            _$insertNode(_el$62, _$createTextNode(`Context Details`));
-            _$insert(_el$56, _$createComponent(R, {
+            _$setProp(_el$61, "marginTop", 1);
+            _$insertNode(_el$62, _el$63);
+            _$insertNode(_el$63, _$createTextNode(`Context Details`));
+            _$insert(_el$57, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -745,8 +770,8 @@ export const StatusDialog = props => {
               get fg() {
                 return t().textMuted;
               }
-            }), _el$64);
-            _$insert(_el$56, _$createComponent(R, {
+            }), _el$65);
+            _$insert(_el$57, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -757,12 +782,12 @@ export const StatusDialog = props => {
               get fg() {
                 return t().textMuted;
               }
-            }), _el$64);
-            _$insertNode(_el$64, _el$65);
-            _$setProp(_el$64, "marginTop", 1);
+            }), _el$65);
             _$insertNode(_el$65, _el$66);
-            _$insertNode(_el$66, _$createTextNode(`History Compression`));
-            _$insert(_el$56, (() => {
+            _$setProp(_el$65, "marginTop", 1);
+            _$insertNode(_el$66, _el$67);
+            _$insertNode(_el$67, _$createTextNode(`History Compression`));
+            _$insert(_el$57, (() => {
               var _c$9 = _$memo(() => typeof s().boundaryPresent === "boolean");
               return () => _c$9() && _$createComponent(R, {
                 get t() {
@@ -774,7 +799,7 @@ export const StatusDialog = props => {
                 }
               });
             })(), null);
-            _$insert(_el$56, (() => {
+            _$insert(_el$57, (() => {
               var _c$0 = _$memo(() => s().coverageOrdinal !== undefined);
               return () => _c$0() && _$createComponent(R, {
                 get t() {
@@ -786,7 +811,7 @@ export const StatusDialog = props => {
                 }
               });
             })(), null);
-            _$insert(_el$56, (() => {
+            _$insert(_el$57, (() => {
               var _c$1 = _$memo(() => typeof s().boundaryPresent === "boolean");
               return () => _c$1() && _$createComponent(R, {
                 get t() {
@@ -798,7 +823,7 @@ export const StatusDialog = props => {
                 }
               });
             })(), null);
-            _$insert(_el$56, _$createComponent(R, {
+            _$insert(_el$57, _$createComponent(R, {
               get t() {
                 return t();
               },
@@ -807,7 +832,7 @@ export const StatusDialog = props => {
                 return `~${fmt(s().historyBlockTokens)} tok`;
               }
             }), null);
-            _$insert(_el$56, (() => {
+            _$insert(_el$57, (() => {
               var _c$10 = _$memo(() => s().compressionBudget != null);
               return () => _c$10() && _$createComponent(R, {
                 get t() {
@@ -824,10 +849,10 @@ export const StatusDialog = props => {
                 _v$15 = t().text,
                 _v$16 = t().text,
                 _v$17 = t().text;
-              _v$14 !== _p$.e && (_p$.e = _$setProp(_el$56, "flexBasis", _v$14, _p$.e));
-              _v$15 !== _p$.t && (_p$.t = _$setProp(_el$57, "fg", _v$15, _p$.t));
-              _v$16 !== _p$.a && (_p$.a = _$setProp(_el$61, "fg", _v$16, _p$.a));
-              _v$17 !== _p$.o && (_p$.o = _$setProp(_el$65, "fg", _v$17, _p$.o));
+              _v$14 !== _p$.e && (_p$.e = _$setProp(_el$57, "flexBasis", _v$14, _p$.e));
+              _v$15 !== _p$.t && (_p$.t = _$setProp(_el$58, "fg", _v$15, _p$.t));
+              _v$16 !== _p$.a && (_p$.a = _$setProp(_el$62, "fg", _v$16, _p$.a));
+              _v$17 !== _p$.o && (_p$.o = _$setProp(_el$66, "fg", _v$17, _p$.o));
               return _p$;
             }, {
               e: undefined,
@@ -835,66 +860,75 @@ export const StatusDialog = props => {
               a: undefined,
               o: undefined
             });
-            return _el$56;
+            return _el$57;
           })()];
         })());
         _$effect(_p$ => {
           var _v$3 = stacked() ? "column" : "row",
             _v$4 = stacked() ? 1 : 4;
-          _v$3 !== _p$.e && (_p$.e = _$setProp(_el$1, "flexDirection", _v$3, _p$.e));
-          _v$4 !== _p$.t && (_p$.t = _$setProp(_el$1, "gap", _v$4, _p$.t));
+          _v$3 !== _p$.e && (_p$.e = _$setProp(_el$10, "flexDirection", _v$3, _p$.e));
+          _v$4 !== _p$.t && (_p$.t = _$setProp(_el$10, "gap", _v$4, _p$.t));
           return _p$;
         }, {
           e: undefined,
           t: undefined
         });
-        return _el$1;
-      })(), _$memo(() => _$memo(() => (s().compactionTiming?.length ?? 0) > 0)() && (() => {
-        var _el$68 = _$createElement("box"),
-          _el$69 = _$createElement("text"),
-          _el$70 = _$createElement("b");
-        _$insertNode(_el$68, _el$69);
-        _$setProp(_el$68, "marginTop", 1);
-        _$setProp(_el$68, "width", "100%");
-        _$setProp(_el$68, "flexDirection", "column");
+        return _el$10;
+      })(), _$memo(() => _$memo(() => !!s().checkoutNotice)() && (() => {
+        var _el$69 = _$createElement("box"),
+          _el$70 = _$createElement("text");
         _$insertNode(_el$69, _el$70);
-        _$insertNode(_el$70, _$createTextNode(`Compaction Timing`));
-        _$insert(_el$68, () => s().compactionTiming?.slice(1).map(line => (() => {
-          var _el$72 = _$createElement("text");
-          _$insert(_el$72, () => line.replace(/^- /, ""));
-          _$effect(_$p => _$setProp(_el$72, "fg", t().textMuted, _$p));
-          return _el$72;
+        _$setProp(_el$69, "marginTop", 1);
+        _$setProp(_el$69, "width", "100%");
+        _$insert(_el$70, () => s().checkoutNotice);
+        _$effect(_$p => _$setProp(_el$70, "fg", t().textMuted, _$p));
+        return _el$69;
+      })()), _$memo(() => _$memo(() => (s().compactionTiming?.length ?? 0) > 0)() && (() => {
+        var _el$71 = _$createElement("box"),
+          _el$72 = _$createElement("text"),
+          _el$73 = _$createElement("b");
+        _$insertNode(_el$71, _el$72);
+        _$setProp(_el$71, "marginTop", 1);
+        _$setProp(_el$71, "width", "100%");
+        _$setProp(_el$71, "flexDirection", "column");
+        _$insertNode(_el$72, _el$73);
+        _$insertNode(_el$73, _$createTextNode(`Compaction Timing`));
+        _$insert(_el$71, () => s().compactionTiming?.slice(1).map(line => (() => {
+          var _el$75 = _$createElement("text");
+          _$insert(_el$75, () => line.replace(/^- /, ""));
+          _$effect(_$p => _$setProp(_el$75, "fg", t().textMuted, _$p));
+          return _el$75;
         })()), null);
-        _$effect(_$p => _$setProp(_el$69, "fg", t().text, _$p));
-        return _el$68;
+        _$effect(_$p => _$setProp(_el$72, "fg", t().text, _$p));
+        return _el$71;
       })()), _$memo(() => _$memo(() => authorityLines().length > 0)() && (() => {
-        var _el$73 = _$createElement("box"),
-          _el$74 = _$createElement("text"),
-          _el$75 = _$createElement("b");
-        _$insertNode(_el$73, _el$74);
-        _$setProp(_el$73, "marginTop", 1);
-        _$setProp(_el$73, "width", "100%");
-        _$setProp(_el$73, "flexDirection", "column");
-        _$insertNode(_el$74, _el$75);
-        _$insertNode(_el$75, _$createTextNode(`Fold Authority`));
-        _$insert(_el$73, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
-          var _el$77 = _$createElement("text");
-          _$insert(_el$77, () => line.replace(/^- /, ""));
-          _$effect(_$p => _$setProp(_el$77, "fg", t().textMuted, _$p));
-          return _el$77;
+        var _el$76 = _$createElement("box"),
+          _el$77 = _$createElement("text"),
+          _el$78 = _$createElement("b");
+        _$insertNode(_el$76, _el$77);
+        _$setProp(_el$76, "marginTop", 1);
+        _$setProp(_el$76, "width", "100%");
+        _$setProp(_el$76, "flexDirection", "column");
+        _$insertNode(_el$77, _el$78);
+        _$insertNode(_el$78, _$createTextNode(`Fold Authority`));
+        _$insert(_el$76, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
+          var _el$80 = _$createElement("text");
+          _$insert(_el$80, () => line.replace(/^- /, ""));
+          _$effect(_$p => _$setProp(_el$80, "fg", t().textMuted, _$p));
+          return _el$80;
         })()), null);
-        _$effect(_$p => _$setProp(_el$74, "fg", t().text, _$p));
-        return _el$73;
+        _$effect(_$p => _$setProp(_el$77, "fg", t().text, _$p));
+        return _el$76;
       })()), (() => {
-        var _el$10 = _$createElement("box"),
-          _el$11 = _$createElement("text"),
-          _el$12 = _$createElement("b");
-        _$insertNode(_el$10, _el$11);
-        _$setProp(_el$10, "marginTop", 1);
-        _$setProp(_el$10, "width", "100%");
+        var _el$11 = _$createElement("box"),
+          _el$12 = _$createElement("text"),
+          _el$13 = _$createElement("b");
         _$insertNode(_el$11, _el$12);
-        _$insertNode(_el$12, _$createTextNode(`Model Execution`));
-        _$insert(_el$10, _$createComponent(R, {
+        _$setProp(_el$11, "marginTop", 1);
+        _$setProp(_el$11, "width", "100%");
+        _$insertNode(_el$12, _el$13);
+        _$insertNode(_el$13, _$createTextNode(`Model Execution`));
+        _$insert(_el$11, _$createComponent(R, {
           get t() {
             return t();
           },
@@ -906,7 +940,7 @@ export const StatusDialog = props => {
             return t().textMuted;
           }
         }), null);
-        _$insert(_el$10, (() => {
+        _$insert(_el$11, (() => {
           var _c$6 = _$memo(() => !!s().searchAdmission);
           return () => _c$6() && _$createComponent(R, {
             get t() {
@@ -921,18 +955,18 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
-        _$effect(_$p => _$setProp(_el$11, "fg", t().text, _$p));
-        return _el$10;
+        _$effect(_$p => _$setProp(_el$12, "fg", t().text, _$p));
+        return _el$11;
       })(), (() => {
-        var _el$14 = _$createElement("box"),
-          _el$15 = _$createElement("text"),
-          _el$16 = _$createElement("b");
-        _$insertNode(_el$14, _el$15);
-        _$setProp(_el$14, "marginTop", 1);
-        _$setProp(_el$14, "width", "100%");
+        var _el$15 = _$createElement("box"),
+          _el$16 = _$createElement("text"),
+          _el$17 = _$createElement("b");
         _$insertNode(_el$15, _el$16);
-        _$insertNode(_el$16, _$createTextNode(`Logger`));
-        _$insert(_el$14, _$createComponent(R, {
+        _$setProp(_el$15, "marginTop", 1);
+        _$setProp(_el$15, "width", "100%");
+        _$insertNode(_el$16, _el$17);
+        _$insertNode(_el$17, _$createTextNode(`Logger`));
+        _$insert(_el$15, _$createComponent(R, {
           get t() {
             return t();
           },
@@ -944,7 +978,7 @@ export const StatusDialog = props => {
             return _$memo(() => (s().loggerDiagnostics?.swallowedWriteCount ?? 0) > 0)() ? t().error : t().textMuted;
           }
         }), null);
-        _$insert(_el$14, (() => {
+        _$insert(_el$15, (() => {
           var _c$7 = _$memo(() => !!s().loggerDiagnostics?.lastErrorMessage);
           return () => _c$7() && _$createComponent(R, {
             get t() {
@@ -959,7 +993,7 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
-        _$insert(_el$14, (() => {
+        _$insert(_el$15, (() => {
           var _c$8 = _$memo(() => !!s().loggerDiagnostics?.lastErrorTime);
           return () => _c$8() && _$createComponent(R, {
             get t() {
@@ -974,8 +1008,8 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
-        _$effect(_$p => _$setProp(_el$15, "fg", t().text, _$p));
-        return _el$14;
+        _$effect(_$p => _$setProp(_el$16, "fg", t().text, _$p));
+        return _el$15;
       })()];
     }
   });
@@ -1084,11 +1118,11 @@ function renderTuiProbeCustomArm(api, result) {
     api.ui.dialog.replace(() => {
       try {
         return (() => {
-          var _el$78 = _$createElement("box"),
-            _el$79 = _$createElement("text");
-          _$insertNode(_el$78, _el$79);
-          _$insertNode(_el$79, _$createTextNode(`probe`));
-          return _el$78;
+          var _el$81 = _$createElement("box"),
+            _el$82 = _$createElement("text");
+          _$insertNode(_el$81, _el$82);
+          _$insertNode(_el$82, _$createTextNode(`probe`));
+          return _el$81;
         })();
       } catch (error) {
         result.customThrew = probeErrorMessage(error);
@@ -1162,11 +1196,11 @@ function reportTuiProbe(api, result) {
   if (result.customThrew === null) {
     try {
       api.ui.dialog.replace(() => (() => {
-        var _el$81 = _$createElement("box"),
-          _el$82 = _$createElement("text");
-        _$insertNode(_el$81, _el$82);
-        _$insert(_el$82, summary);
-        return _el$81;
+        var _el$84 = _$createElement("box"),
+          _el$85 = _$createElement("text");
+        _$insertNode(_el$84, _el$85);
+        _$insert(_el$85, summary);
+        return _el$84;
       })());
       return;
     } catch (error) {
