@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
-use super::{Daemon, served};
+use super::{ALPHA_ROOT, Daemon, label, served};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -53,6 +53,19 @@ fn find_call(id: u64, query: &str) -> String {
 fn read_call(id: u64, key: &Value, revision: u64) -> String {
     let arguments = json!({"source": "memory", "key": key, "revision": revision});
     call(id, "memory_read", &arguments.to_string())
+}
+
+/// The call that asks what the request line `asked` asks a plain gateway.
+fn called(id: u64, asked: &Value) -> String {
+    let (operation, body) = asked
+        .as_object()
+        .and_then(|asked| asked.iter().next())
+        .expect("an operation");
+    let mut arguments = body.clone();
+    for own in ["request_id", "handle", "deadline_ms"] {
+        arguments.as_object_mut().expect("a body").remove(own);
+    }
+    call(id, &format!("memory_{operation}"), &arguments.to_string())
 }
 
 /// Sends `line` and returns the reply's result.
@@ -847,15 +860,40 @@ fn action(word: &str) -> &'static str {
         .expect("the third column")
 }
 
-/// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach`, written
-/// by hand here and held to the row's words.
+/// The last block of an answer that carries `label` alone.
+fn asks(label: &str) -> String {
+    format!("{label}: {}", action(label))
+}
+
+/// The sentence of `content` beside the label `outdated`, whose row would call a retired record current: written by hand
+/// here and held to the row's first and last words.
+fn sentence_of_a_retired_record() -> &'static str {
+    let kept = "Use the content as the label's line below says; it is the record at the revision asked for.";
+    for text in [kept, action("content")] {
+        assert!(text.starts_with("Use the content"), "{text}");
+        assert!(text.ends_with("the revision asked for."), "{text}");
+    }
+    assert!(!kept.contains("current"));
+    kept
+}
+
+/// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `changed` the row with
+/// the client rule's bound in the place of the rule's name; of `denied` and `unavailable` the row less what a host does,
+/// and of `malformed_request` the row less what it says of a `reach`, written by hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
         "complete" => {
             let (first, second) = row.split_once(". Each ").expect("two sentences");
             format!("{first}; each {second}")
+        }
+        "changed" => {
+            let opening = "Read again with the key and revision it names,";
+            let bound = "at most three times for one Read";
+            assert!(row.starts_with(opening), "{row}");
+            let rule = format!("\n- It follows `changed` {bound} ");
+            assert!(CONTRACT.contains(&rule), "the client rule");
+            format!("{opening} {bound}.")
         }
         "denied" => {
             let kept = "Do not resend; the binding does not allow the request.";
@@ -887,8 +925,8 @@ fn sentence(word: &str) -> String {
 }
 
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
-/// id, the answer of a plain gateway to the same request; the second block is the word's sentence; and `isError` stands
-/// for `malformed_request` alone. The word of a Find is its `memory` report's, also where another source's report stands
+/// id, the answer of a plain gateway to the same request; the second block is the word's sentence; a third stands where
+/// that answer carries a label; and `isError` stands for `malformed_request` alone. The word of a Find is its `memory` report's, also where another source's report stands
 /// first, and `denied` where it asks no `memory`. The last two stand behind the daemon's end: an idle server stays up,
 /// also behind a Find with no term, which asks the daemon nothing, and the call that finds the daemon lost answers
 /// `unavailable` and ends it with status 1.
@@ -956,21 +994,16 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
             body["request_id"] = json!(format!("r-{id}"));
         }
         let mut plainly = plain.exchange(&asked);
-        let (operation, mut arguments) = asked
-            .as_object()
-            .expect("a request")
-            .iter()
-            .next()
-            .map(|(operation, body)| (operation.clone(), body.clone()))
-            .expect("an operation");
-        for own in ["request_id", "handle", "deadline_ms"] {
-            arguments.as_object_mut().expect("a body").remove(own);
-        }
-        let called = call(id, &format!("memory_{operation}"), &arguments.to_string());
-        let result = result(&mut server, &called);
+        let result = result(&mut server, &called(id, &asked));
         let mut answer = result["structuredContent"].clone();
         let blocks = result["content"].as_array().expect("the blocks");
-        assert_eq!(blocks.len(), 2, "{result}");
+        let labels = ["/provenance/label", "/results/0/label"];
+        let label = labels.iter().find_map(|label| plainly.pointer(label));
+        assert_eq!(
+            blocks.len(),
+            if label.is_some() { 3 } else { 2 },
+            "{result}"
+        );
         assert!(
             blocks.iter().all(|block| block["type"] == "text"),
             "{result}"
@@ -997,6 +1030,138 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(notes(&log).last().expect("a line")["event"], "daemon_lost");
     assert_eq!(plain.finish().0, 1);
+}
+
+/// The text of each block of `result`.
+fn texts(result: &Value) -> Vec<&str> {
+    let blocks = result["content"].as_array().expect("the blocks");
+    blocks
+        .iter()
+        .map(|block| block["text"].as_str().expect("a text"))
+        .collect()
+}
+
+/// O1.5 and O1.3: a Read and a Find that carry a label hold a last block with the label and its row of the contract,
+/// also where the sentence of the answer's word says otherwise: beside `outdated` no block calls the content current. A
+/// Find of every label holds one line for each in the table's order, though its results stand in another and hold two
+/// labels twice, and none for the result without one. A text that drifts from the contract's row, a Find that says what
+/// its first result's label asks alone, and a mode that keeps the row of `content` beside a retired record each fail.
+#[tokio::test]
+async fn an_answer_that_carries_a_label_carries_the_labels_row() {
+    let daemon = Daemon::start().await;
+    let stale = Some(("mark_stale", "stale"));
+    let disputed = Some(("mark_disputed", "disputed"));
+    let mut kept = Vec::new();
+    for (name, label, event) in [
+        ("cedar", "outdated", stale),
+        ("birch", "inferred", None),
+        ("maple", "disputed", disputed),
+        ("aspen", "inferred", None),
+        ("hazel", "outdated", stale),
+    ] {
+        let written = label::put(&daemon, "ws-alpha", name, &format!("a {name} lantern")).await;
+        if let Some((event, disposition)) = event {
+            let root = Path::new(ALPHA_ROOT);
+            daemon
+                .dispose(root, &written.object_id, event, disposition)
+                .await;
+        }
+        kept.push((name, label, written));
+    }
+    let verified = format!("mem_{}", "0b".repeat(16));
+    daemon.verified(&kept[0].2.object_id, &verified, "a rowan lantern");
+
+    let mut server = server(&daemon, "ws-alpha").await;
+    let labels = |found: &Value| -> Vec<Value> {
+        let results = &found["structuredContent"]["results"];
+        let results = results.as_array().expect("results");
+        results.iter().map(|it| it["label"].clone()).collect()
+    };
+    for (name, label, written) in &kept {
+        let read = read_call(1, &json!(written.object_id), written.revision);
+        let read = result(&mut server, &read);
+        let provenance = &read["structuredContent"]["provenance"];
+        assert_eq!(provenance["label"], *label, "{read}");
+        let next = match *label {
+            "outdated" => sentence_of_a_retired_record().to_owned(),
+            _ => sentence("content"),
+        };
+        assert_eq!(texts(&read)[1..], [next, asks(label)], "{name}: {read}");
+
+        let found = result(&mut server, &find_call(2, name));
+        assert_eq!(labels(&found), [*label], "{found}");
+        let expected = [sentence("complete"), asks(label)];
+        assert_eq!(texts(&found)[1..], expected, "{name}");
+    }
+    let found = result(&mut server, &find_call(3, "lantern"));
+    let newest_first = json!([
+        null, "outdated", "inferred", "disputed", "inferred", "outdated"
+    ]);
+    assert_eq!(json!(labels(&found)), newest_first, "{found}");
+    let lines = ["inferred", "outdated", "disputed"].map(asks).join("\n");
+    assert_eq!(texts(&found)[1..], [sentence("complete"), lines]);
+    assert_eq!(server.finish().0, 0);
+}
+
+/// O1.3: an answer that carries no label holds two blocks and no other, the line a plain gateway answers to the same
+/// request, byte for byte, and its word's sentence: each word that has no result, and a Read and a Find of a memory
+/// served with no caution. A mode that reads an absent label as an unknown one, or that writes the answer anew, fails.
+#[tokio::test]
+async fn an_answer_without_a_label_is_as_today() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let workspace = "ws-plain";
+    let kept = seeded(&daemon, &put(workspace, "one", "a lantern stands")).await;
+    let correct = json!({"workspace": workspace, "write": {"correct": {"predecessor": kept,
+        "memory": text("a lantern stands lit")}}});
+    seeded(&daemon, &correct.to_string()).await;
+    let kept = kept["object_id"].as_str().expect("a key");
+    let verified = format!("mem_{}", "0b".repeat(16));
+    daemon.verified(kept, &verified, "a rowan stands");
+
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", workspace)), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch(workspace)]);
+    let mut other = read("r", &handle, "k", 1);
+    other["read"]["source"] = json!("other");
+    let mut nowhere = find("r", &handle, "rowan");
+    nowhere["find"]["sources"] = json!([]);
+    let asks = [
+        ("changed", read("r", &handle, kept, 1)),
+        ("missing", read("r", &handle, "k", 1)),
+        ("denied", other),
+        ("malformed_request", nowhere),
+        ("complete", find("r", &handle, "harbor")),
+        ("content", read("r", &handle, &verified, 1)),
+        ("complete", find("r", &handle, "rowan")),
+        ("unavailable", read("r", &handle, &verified, 1)),
+    ];
+    let mut lines = Vec::new();
+    for (id, (word, mut asked)) in (1..).zip(asks) {
+        if word == "unavailable" {
+            daemon.fixture.kill();
+        }
+        for body in asked.as_object_mut().expect("a request").values_mut() {
+            body["request_id"] = json!(format!("call-{id}"));
+        }
+        plain.send(asked.to_string().as_bytes());
+        let line = plain.answer_line();
+        let line = line.trim_end_matches('\n');
+        assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
+        assert!(!line.contains(r#""label""#), "{word}: {line}");
+        let answer: Value = serde_json::from_str(line).expect("an answer");
+        let mut expected = json!({
+            "content": [{"type": "text", "text": line}, {"type": "text", "text": sentence(word)}],
+            "structuredContent": answer,
+        });
+        if word == "malformed_request" {
+            expected["isError"] = json!(true);
+        }
+        assert_eq!(result(&mut server, &called(id, &asked)), expected, "{word}");
+        lines.push(line.to_owned());
+    }
+    assert!(lines[4].contains(r#""results":[]"#), "{}", lines[4]);
+    assert!(lines[6].contains(&verified), "{}", lines[6]);
 }
 
 /// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
