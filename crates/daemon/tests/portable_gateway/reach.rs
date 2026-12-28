@@ -211,14 +211,21 @@ impl Seam for Workspaces {
     }
 
     async fn close_beside(&self, route: &Opened) -> bool {
-        let at_close = self.store().at_close.take();
+        let at_close = {
+            let mut store = self.store();
+            // As the client does it: the route goes ahead of the wait, and a second close of it sends nothing.
+            match store.open.iter().position(|open| open == route) {
+                Some(position) => {
+                    store.open.remove(position);
+                    store.closed.push(route.root.clone());
+                }
+                None => assert!(store.closed.contains(&route.root), "{route:?} was opened"),
+            }
+            store.at_close.take()
+        };
         if at_close == Some(AtClose::Pend) {
             std::future::pending::<()>().await;
         }
-        let mut store = self.store();
-        let position = store.open.iter().position(|open| open == route);
-        store.open.remove(position.expect("the route stands"));
-        store.closed.push(route.root.clone());
         at_close.is_none()
     }
 
@@ -1195,13 +1202,14 @@ async fn a_reach_through_a_seam_with_no_further_routes_panics() {
 }
 
 /// A `reach` that its caller drops, at an open that does not end or at a close of its rollback, maps nothing, and the
-/// next one closes what it left ahead of its first open: Bind's route and the three that are mapped then stand alone.
+/// next one closes what it left ahead of its first open: Bind's route and the three that are mapped then stand alone. The
+/// close that was dropped had taken its route.
 #[tokio::test]
 async fn a_dropped_reach_leaves_its_routes_to_the_next_one() {
     let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c")];
-    for (at_open, at_close) in [
-        (AtOpen::Pend, None),
-        (AtOpen::Fail(Cause::RouteNotOpened), Some(AtClose::Pend)),
+    for (at_open, at_close, left) in [
+        (AtOpen::Pend, None, 3),
+        (AtOpen::Fail(Cause::RouteNotOpened), Some(AtClose::Pend), 2),
     ] {
         let double = Workspaces::default();
         let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "c"])).await;
@@ -1209,7 +1217,7 @@ async fn a_dropped_reach_leaves_its_routes_to_the_next_one() {
         double.store().at_close = at_close;
         let dropped = tokio::time::timeout(Duration::ZERO, bound.reach(&entries)).await;
         assert!(dropped.is_err());
-        assert_eq!(double.store().open.len(), 3);
+        assert_eq!(double.store().open.len(), left);
         assert_eq!(bound.reach(&entries).await, json!({"outcome": "reached"}));
         assert_eq!(double.store().open.len(), 4);
     }

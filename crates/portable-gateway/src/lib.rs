@@ -802,8 +802,9 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the
-    /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes it did not
-    /// close wait for the next call.
+    /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes whose
+    /// close had not begun wait for the next call. The one whose close had begun is not awaited again: the client keeps its
+    /// frame queued, and that call does not tell whether it was sent.
     ///
     /// # Panics
     ///
