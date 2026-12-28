@@ -7271,11 +7271,7 @@ impl HandlerCore {
                 project_root: binding.project_root.clone(),
                 harness: binding.harness.clone(),
                 project_slug,
-                usage_scope: self.history_summarizer_usage_scope(
-                    binding,
-                    &parsed.session_id,
-                    &firing,
-                ),
+                usage_scope: self.history_summarizer_usage_scope(binding, &firing),
                 firing,
                 live_guard,
                 connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7474,7 +7470,7 @@ impl HandlerCore {
             project_root: binding.project_root.clone(),
             harness: binding.harness.clone(),
             project_slug,
-            usage_scope: self.history_summarizer_usage_scope(binding, &parsed.session_id, &firing),
+            usage_scope: self.history_summarizer_usage_scope(binding, &firing),
             firing,
             live_guard,
             connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7531,16 +7527,9 @@ impl HandlerCore {
     fn history_summarizer_usage_scope(
         &self,
         binding: &SessionBinding,
-        session_id: &str,
         firing: &AssembledHistorySummarizerFiring,
     ) -> Option<model_usage::PendingCall> {
         if firing.placeholder_output.is_some() {
-            return None;
-        }
-        // Register under the same fence that forgets usage. If a deletion holds it, let the
-        // firing go on without accounting rather than waiting for a statistic.
-        let gate = self.capture_commit_gate.try_lock().ok()?;
-        if gate.contains(session_id) || gate.contains(&binding.session) {
             return None;
         }
         self.model_usage.prepare_summary(binding)
@@ -8500,13 +8489,13 @@ impl HandlerCore {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     capture.forget_session(&session_id);
-                    core.model_usage.forget_session(
-                        &usage_project,
-                        Some(binding.kernel_project.digest()),
-                        &binding.harness,
-                        &binding.session,
-                    );
                 }
+                core.model_usage.forget_session(
+                    &usage_project,
+                    Some(binding.kernel_project.digest()),
+                    &binding.harness,
+                    &binding.session,
+                );
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
@@ -8915,8 +8904,9 @@ impl HandlerCore {
         if let Some(usage) = self.model_usage.status(&binding) {
             response["model_usage"] = json!(usage);
         }
-        if self.memory_reviewer_status.recorded_state()
-            == memory_reviewer::lifecycle::ActivationState::Open
+        if self
+            .memory_reviewer_status
+            .recorded_reviews_excluded_from_usage()
         {
             response["recorded_review_usage_excluded"] = json!(true);
         }
@@ -27010,7 +27000,6 @@ mod tests {
         connects: AtomicUsize,
         starts: AtomicUsize,
         start_errors: Mutex<VecDeque<Result<RunHandle, HistorySummarizerProducerError>>>,
-        usage_receipts: Mutex<BTreeMap<String, host_runtime::model_execution::usage::UsageReceipt>>,
         binds: AtomicUsize,
         statuses: AtomicUsize,
         await_outputs: AtomicUsize,
@@ -27126,13 +27115,6 @@ mod tests {
 
     #[async_trait]
     impl HistorySummarizerProducerDriver for TestProducer {
-        fn claim_usage_receipt(
-            &self,
-            run_id: &str,
-        ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
-            self.state.usage_receipts.lock().unwrap().remove(run_id)
-        }
-
         async fn bind_session(
             &mut self,
             session_id: &str,
@@ -49586,6 +49568,82 @@ mod tests {
 
     fn cache_wrapup_messages(handler: &Handler, messages: Vec<IngressMessage>) {
         cache_wrapup_messages_for_session(handler, "ses", messages);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_wrapup_summary_counts_at_status_while_the_capture_gate_is_held() {
+        use crate::history_summarizer_producer::host_tests::TestHost;
+
+        let host = TestHost::answering(
+            &json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2}),
+            |request| {
+                assert_eq!(request.model, "model");
+                history_summarizer_output_for_prompt(&request.prompt)
+            },
+        )
+        .await;
+        let (handler, store, _dir, project) = handler_with_factory(
+            host.producer_factory(),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+            "opencode",
+        );
+        let route = test_route(7);
+        handler.bind_route(
+            route,
+            SessionBinding {
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(project.to_str().unwrap(), "opencode", "ses")
+            },
+        );
+        cache_wrapup_messages(&handler, wrapup_messages(20, 40));
+        let status = async || {
+            tool_body(
+                handler
+                    .dispatch_value(
+                        route,
+                        json!({"method": "session.status", "session_id": "ses"}),
+                    )
+                    .await,
+            )
+        };
+        assert!(status().await.get("model_usage").is_none());
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let (holding, held) = tokio::sync::oneshot::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let writer = tokio::task::spawn_blocking(move || {
+            let _held = gate.lock().unwrap();
+            holding.send(()).unwrap();
+            released.recv_timeout(Duration::from_secs(40)).unwrap();
+        });
+        held.await.unwrap();
+        let wrapup = tokio::time::timeout(
+            Duration::from_secs(30),
+            handler.dispatch_value(
+                route,
+                json!({"method": "session.wrapup", "session_id": "ses", "keep": 5}),
+            ),
+        )
+        .await;
+        release.send(()).unwrap();
+        writer.await.unwrap();
+        let wrapup =
+            tool_body(wrapup.expect("the wrapup settles while another writer holds the gate"));
+        assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
+        assert_eq!(wrapup["rounds"], 1, "{wrapup}");
+        assert!(!store.load_history_segments("ses").unwrap().is_empty());
+        let shown = status().await;
+        assert_eq!(
+            shown["model_usage"]["session"],
+            json!([{
+                "kind": "summary", "calls": 1, "unreported": 0, "refused": 0,
+                "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
+            }])
+        );
+        assert!(shown["model_usage"].get("project").is_none());
+        assert_eq!(status().await["model_usage"], shown["model_usage"]);
+        host.end().await;
     }
 
     fn cache_wrapup_messages_with_limit(

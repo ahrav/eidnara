@@ -12,7 +12,7 @@ const SUMMARIES = {
     cache_write: 0,
 };
 const none = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
-const linesOf = (usage: unknown) => modelUsageLines({ model_usage: usage }).slice(1, -1);
+const linesOf = (usage: unknown) => modelUsageLines({ model_usage: usage }, true).slice(1, -1);
 
 describe("the model calls of Eidnara's daemon", () => {
     it("stand by kind, with what was refused and what nobody counted", () => {
@@ -25,21 +25,20 @@ describe("the model calls of Eidnara's daemon", () => {
                 project: [sorting, { ...review, input: 60_990, cache_write: 10, output: 2_300 }],
             }),
         ).toEqual([
-            "- Summaries of this session: 14 calls, 212,000 tokens read (180,000 of them from the cache), 9,100 written.",
+            "- Summaries of this session: 14 calls, 212,000 tokens read (180,000 of them from the cache), 9,100 output tokens, with the model's reasoning.",
             "  - Answers among them that Eidnara could not use: 3.",
             "- Sorting of memories, for the whole project: 1 call, usage not reported.",
-            "- Review of memories, for the whole project: 22 calls, 61,000 tokens read, 2,300 written. 2 of them reported no usage.",
+            "- Review of memories, for the whole project: 22 calls, 61,000 tokens read, 2,300 output tokens, with the model's reasoning. 2 of them reported no usage.",
         ]);
     });
 
     it("begin with the daemon's start and end with what is not counted", () => {
-        const lines = modelUsageLines({
-            model_usage: { since_ms: 1_766_880_000_000, session: [SUMMARIES] },
-        });
+        const model_usage = { since_ms: 1_766_880_000_000, session: [SUMMARIES] };
+        const lines = modelUsageLines({ model_usage }, true);
         expect(lines[0]).toMatch(/^### Model calls of Eidnara's daemon since it started, .*20\d\d/);
         expect(lines.at(-1)).toContain("to read your messages for memory and for /eidnara-aug");
         expect(lines.at(-1)).toContain("this is no bill");
-        expect(modelUsageLines({ model_usage: { session: [SUMMARIES] } })[0]).toBe(
+        expect(modelUsageLines({ model_usage: { session: [SUMMARIES] } }, true)[0]).toBe(
             "### Model calls of Eidnara's daemon since it started",
         );
     });
@@ -57,7 +56,7 @@ describe("the model calls of Eidnara's daemon", () => {
 
     it("are not spoken of where the daemon gives none or has made no call", () => {
         for (const status of [undefined, null, {}, { model_usage: null }, { model_usage: [] }])
-            expect(modelUsageLines(status)).toEqual([]);
+            expect(modelUsageLines(status, true)).toEqual([]);
         for (const session of [
             undefined,
             "x",
@@ -66,7 +65,7 @@ describe("the model calls of Eidnara's daemon", () => {
             [{ kind: "summary", calls: 0 }],
             [{ calls: 3 }],
         ])
-            expect(modelUsageLines({ model_usage: { since_ms: 1, session } })).toEqual([]);
+            expect(modelUsageLines({ model_usage: { since_ms: 1, session } }, true)).toEqual([]);
     });
 
     // Rejects "usage not reported" of calls of which some told theirs, where the daemon could not add them up exactly.
@@ -82,21 +81,47 @@ describe("the model calls of Eidnara's daemon", () => {
         ]);
     });
 
+    // Rejects "0 tokens read" where a harness had no count of the prompt, and an answer without a token.
+    it("take a count of zero on one side for no report", () => {
+        const row = { ...SUMMARIES, calls: 2, unreported: 1, refused: 0 };
+        for (const filled of [none, { ...none, output: 7 }, { ...none, input: 12, cache_read: 4 }])
+            expect(linesOf({ session: [{ ...row, ...filled }] })).toEqual([
+                "- Summaries of this session: 2 calls, usage not reported.",
+            ]);
+        // The cache alone can have the whole prompt.
+        expect(linesOf({ session: [{ ...row, ...none, cache_write: 5, output: 1 }] })).toEqual([
+            "- Summaries of this session: 2 calls, 5 tokens read, 1 output token, with the model's reasoning. 1 of them reported no usage.",
+        ]);
+    });
+
+    it("leave the project's rows out where its folder is not known to be the session's", () => {
+        const project = [{ ...SUMMARIES, kind: "sorting" }];
+        const said = (session: unknown[], isProjectKnown: boolean) =>
+            modelUsageLines({ model_usage: { session, project } }, isProjectKnown).join("\n");
+        expect(said([SUMMARIES], true)).toContain("- Sorting of memories, for the whole project: ");
+        expect(said([SUMMARIES], false)).toContain("- Summaries of this session: ");
+        expect(said([SUMMARIES], false)).not.toContain("project");
+        expect(said([], false)).toBe("");
+    });
+
     // Rejects a row or a zero for a review that nobody has seen, and silence of what the numbers leave out.
     it("say that a review under the recorded approval is not counted, with rows and without", () => {
         const word = "- Reviews under the recorded approval are not counted.";
         const recorded_review_usage_excluded = true;
-        expect(modelUsageLines({ recorded_review_usage_excluded })).toEqual([
+        expect(modelUsageLines({ recorded_review_usage_excluded }, false)).toEqual([
             "### Model calls of Eidnara's daemon",
             word,
         ]);
         const model_usage = { since_ms: 1, project: [{ ...SUMMARIES, kind: "review" }] };
-        const lines = modelUsageLines({ model_usage, recorded_review_usage_excluded });
+        const lines = modelUsageLines({ model_usage, recorded_review_usage_excluded }, true);
         expect(lines.filter((line) => line === word)).toHaveLength(1);
         expect(lines).toHaveLength(5);
         for (const other of [false, undefined, "true", 1])
             expect(
-                modelUsageLines({ model_usage, recorded_review_usage_excluded: other }).join(),
+                modelUsageLines(
+                    { model_usage, recorded_review_usage_excluded: other },
+                    true,
+                ).join(),
             ).not.toContain("recorded approval");
     });
 
@@ -107,8 +132,6 @@ describe("the model calls of Eidnara's daemon", () => {
             { ...SUMMARIES, output: -4 },
             { ...SUMMARIES, cache_read: 1.5 },
             { ...SUMMARIES, input: Number.MAX_SAFE_INTEGER },
-            { ...SUMMARIES, ...none },
-            { ...SUMMARIES, input: 12, output: 0, cache_read: 4 },
             lacksOne,
         ])
             expect(linesOf({ session: [{ ...odd, calls: 1, refused: 9 }] })).toEqual([

@@ -761,7 +761,8 @@ export function buildStatusDetail(
         summarizeCompactionTiming(sessionId, directory, moduleStatus),
     );
     if (compactionTiming.length > 0) detail.compactionTiming = compactionTiming;
-    const modelUsage = modelUsageLines(moduleStatus);
+    const isRootKnown = memory !== undefined && !memory.blockRootUnknown;
+    const modelUsage = modelUsageLines(moduleStatus, isRootKnown);
     if (modelUsage.length > 0) detail.modelUsage = modelUsage;
     if (ownership.foldAuthority) {
         detail.foldAuthorityLines = formatFoldAuthorityLines(ownership.foldAuthority);

@@ -677,7 +677,7 @@ export function buildPiStatusDetail(
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
-        modelUsage: modelUsageLines(daemonStatus),
+        modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

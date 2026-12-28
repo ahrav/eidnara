@@ -303,14 +303,38 @@ pub enum SinkStatus {
     Closed,
 }
 
+/// Runs one nonblocking release step and records its success under the run's first-terminal lock.
+pub(super) type ChildRelease = Arc<dyn Fn(&mut dyn FnMut() -> bool) -> bool + Send + Sync>;
+
 #[derive(Clone)]
 pub struct EventSink {
     deliver: Arc<dyn Fn(BackendEvent) -> SinkStatus + Send + Sync>,
+    child_release: Option<ChildRelease>,
 }
 
 impl EventSink {
     pub fn new(deliver: Arc<dyn Fn(BackendEvent) -> SinkStatus + Send + Sync>) -> Self {
-        Self { deliver }
+        Self {
+            deliver,
+            child_release: None,
+        }
+    }
+
+    pub(super) fn with_child_release(mut self, release: ChildRelease) -> Self {
+        self.child_release = Some(release);
+        self
+    }
+
+    pub(super) fn child_release(&self) -> Option<ChildRelease> {
+        self.child_release.clone()
+    }
+
+    /// Marks the dispatch boundary for an in-process backend. If false, the run has ended;
+    /// the backend must not dispatch the model work.
+    pub fn mark_dispatched(&self) -> bool {
+        self.child_release
+            .as_ref()
+            .is_none_or(|release| release(&mut || true))
     }
 
     pub fn emit(&self, event: BackendEvent) -> SinkStatus {
@@ -328,6 +352,7 @@ pub type BackendFuture = Pin<Box<dyn Future<Output = BackendTerminal> + Send + '
 
 ///
 /// Backends emit zero or more events through `events` and observe `cancel`.
+/// An in-process backend marks its dispatch with `EventSink::mark_dispatched`, not a wire event.
 /// After cancellation, control operations wait for this future to resolve.
 /// The supervisor discards terminals returned after cancellation.
 /// first-terminal-wins arbitration.

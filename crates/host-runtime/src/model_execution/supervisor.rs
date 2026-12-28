@@ -20,8 +20,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::backend::{
-    BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ErrorClass,
-    EventSink, Harness, LlmExecutionBackend, PI_NO_MODEL_MESSAGE, SinkStatus,
+    BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ChildRelease,
+    ErrorClass, EventSink, Harness, LlmExecutionBackend, PI_NO_MODEL_MESSAGE, SinkStatus,
 };
 use super::config::{
     KEY_META_OVERHEAD_BYTES, ModelExecutionLimits, SESSION_IDENTITY_COPIES, TERMINAL_HEADROOM_BYTES,
@@ -230,9 +230,11 @@ pub const USAGE_META_HEADROOM_BYTES: usize = 192;
 const _: () = assert!(
     std::mem::size_of::<ObservationSlot>()
         + std::mem::size_of::<Option<TokenUsage>>()
-        + std::mem::size_of::<bool>()
+        + 2 * std::mem::size_of::<bool>()
         + std::mem::size_of::<std::sync::OnceLock<RunObservation>>()
-        + 2 * std::mem::size_of::<usize>()
+        + std::mem::size_of::<ChildRelease>()
+        + std::mem::size_of::<std::sync::Weak<Run>>()
+        + 4 * std::mem::size_of::<usize>()
         <= USAGE_META_HEADROOM_BYTES
 );
 
@@ -246,7 +248,8 @@ struct RunState {
     started_appended: bool,
     terminal_appended: bool,
     usage: Option<TokenUsage>,
-    attempt_replaced: bool,
+    child_released: bool,
+    earlier_child_released: bool,
     observation: ObservationSlot,
     subscriber_count: usize,
     /// The run task has fully stopped (backend returned or never started).
@@ -638,7 +641,8 @@ impl Supervisor {
                 started_appended: false,
                 terminal_appended: false,
                 usage: None,
-                attempt_replaced: false,
+                child_released: false,
+                earlier_child_released: false,
                 observation: ObservationSlot::Open,
                 subscriber_count: 0,
                 work_done: false,
@@ -1083,9 +1087,25 @@ impl Supervisor {
             };
             let sink_inner = Arc::clone(&inner);
             let sink_run = Arc::clone(&run);
+            let dispatch_run = Arc::downgrade(&run);
             let sink = EventSink::new(Arc::new(move |event| {
                 append_event(&sink_inner, &sink_run, event)
-            }));
+            }))
+            .with_child_release(Arc::new(
+                move |release: &mut dyn FnMut() -> bool| {
+                    let Some(run) = dispatch_run.upgrade() else {
+                        return false;
+                    };
+                    let mut state = lock_run(&run);
+                    if state.terminal_appended || state.purged || run.cancel.is_cancelled() {
+                        return false;
+                    }
+                    // Finish cannot settle as unsent between releasing the barrier and seeing its mark.
+                    let released = release();
+                    state.child_released |= released;
+                    released
+                },
+            ));
             // The host runs the launch in a tracked task so panics become join errors.
             // Without join-error handling, a backend panic could leave the run `running` and retain its active-run slot.
             let backend_cancel = run.cancel.clone();
@@ -1323,7 +1343,10 @@ fn note_usage(run: &Arc<Run>, tally: Option<TokenUsage>) -> SinkStatus {
     }
     state.usage = tally;
     // None denotes a replacement attempt's boundary, not an unreported answer.
-    state.attempt_replaced |= tally.is_none();
+    if tally.is_none() && state.child_released {
+        state.earlier_child_released = true;
+        state.child_released = false;
+    }
     SinkStatus::Accepted
 }
 
@@ -1437,10 +1460,9 @@ fn finish(inner: &Arc<Inner>, run: &Arc<Run>, outcome: TerminalOutcome) {
         let pi_refused_model = matches!(&run.key, RunKey::Public(key) if key.harness == Harness::Pi)
             && matches!(&outcome, TerminalOutcome::Backend(BackendTerminal::Failed(error))
                 if error.message.starts_with(PI_NO_MODEL_MESSAGE));
-        // The deciding attempt's pre-dispatch error cannot prove what a replaced attempt did.
-        // The synthetic run_started below is not evidence that a child ran.
-        let unsent = !state.started_appended
-            || (!state.attempt_replaced && (source_failed || pi_refused_model));
+        // A terminal proving the deciding attempt unsent does not undo an earlier child release.
+        let unsent = !state.earlier_child_released
+            && (!state.child_released || source_failed || pi_refused_model);
         let usage = state.usage.take().filter(|_| !unsent && !source_failed);
         // Cancellation while queued prevents `run_started` from being appended.
         // Replay stays well-formed by prepending `run_started` from reserved headroom.

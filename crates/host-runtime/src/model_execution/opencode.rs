@@ -382,7 +382,15 @@ async fn run_opencode(
         );
     }
     // The OpenCode CLI closes its streams and exits when the run finishes, so EOF and the drain grace bound the tail without a terminal probe.
-    let result = match subprocess::run(spec, &limits, &cancel, StdoutFilter::default()).await {
+    let result = match subprocess::run_with_child_release(
+        spec,
+        &limits,
+        &cancel,
+        StdoutFilter::default(),
+        events.child_release(),
+    )
+    .await
+    {
         Ok(result) => result,
         Err(err) => {
             return subprocess::merge_cleanup(

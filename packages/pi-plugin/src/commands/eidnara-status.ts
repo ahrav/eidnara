@@ -209,7 +209,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const spent = modelUsageLines(daemonStatus);
+                const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 answer(ctx, lines.join("\n"), "info", { sessionId, daemonStatus });

@@ -350,7 +350,7 @@ describe("Pi /eidnara-status", () => {
             registerCtxStatusCommand(pi, statusDeps(module.client));
             const [entry] = await run("eidnara-status");
             const says =
-                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 written.\n";
+                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
             expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
             expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
                 model_usage !== undefined,

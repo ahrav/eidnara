@@ -123,6 +123,7 @@ async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
             let outcome = outcome.clone();
             Box::pin(async move {
                 if let RunObservation::Observed(Some(reported)) = observation {
+                    assert!(events.mark_dispatched());
                     events.emit(BackendEvent::ReportedUsage(reported));
                 }
                 outcome
@@ -158,8 +159,10 @@ async fn the_replacement_attempt_does_not_inherit_a_report() {
     for winner in [None, Some(tally(3))] {
         let backend = ScriptedBackend::with_behavior(move |_, events, _| {
             Box::pin(async move {
+                assert!(events.mark_dispatched());
                 events.emit(BackendEvent::ReportedUsage(tally(99)));
                 events.emit(BackendEvent::AttemptReplaced);
+                assert!(events.mark_dispatched());
                 if let Some(winner) = winner {
                     events.emit(BackendEvent::ReportedUsage(winner));
                 }
@@ -200,6 +203,7 @@ async fn both_replay_limits_keep_the_tally_but_not_the_rejected_text() {
     ] {
         let backend = ScriptedBackend::with_behavior(move |_, events, _| {
             Box::pin(async move {
+                assert!(events.mark_dispatched());
                 assert_eq!(
                     events.emit(BackendEvent::ReportedUsage(tally)),
                     SinkStatus::Accepted
@@ -254,6 +258,7 @@ async fn a_held_report_survives_deletion_without_a_late_answer() {
         move |_, events, cancel| {
             let emitted = Arc::clone(&emitted);
             Box::pin(async move {
+                assert!(events.mark_dispatched());
                 assert_eq!(
                     events.emit(BackendEvent::ReportedUsage(reported)),
                     SinkStatus::Accepted

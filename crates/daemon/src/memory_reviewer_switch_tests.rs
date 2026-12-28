@@ -164,7 +164,13 @@ impl Rig {
             );
         }
         let status = Arc::new(MemoryReviewerStatus::default());
-        let worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         Self {
             config,
             handler,
@@ -342,7 +348,7 @@ impl Rig {
     fn restarted(&self) -> Arc<Worker> {
         new_worker(
             &self.handler,
-            &self.state,
+            Arc::clone(&self.handler.producer_factory),
             &self.store,
             self._dir.path(),
             &self.status,
@@ -636,7 +642,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
 
 fn new_worker(
     handler: &Handler,
-    state: &Arc<ProducerState>,
+    producers: Arc<dyn HistorySummarizerProducerFactory>,
     store: &Arc<MemoryStore>,
     home: &Path,
     status: &Arc<MemoryReviewerStatus>,
@@ -662,16 +668,15 @@ fn new_worker(
         providers: Providers::production(None),
         rejection: Default::default(),
         switched: SwitchedReview::through(
-            Arc::new(TestProducerFactory {
-                state: Arc::clone(state),
-            }),
+            producers,
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
             memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
-        ),
+        )
+        .with_model_usage(Arc::clone(&handler.model_usage)),
     })
 }
 
@@ -685,48 +690,36 @@ const RETIRE_CITING_MEMORY: &str = r#"{"v":1,"step":{"kind":"propose","action":"
 const RETIRE_UNSURE: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"medium"}}"#;
 const REVISE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Cut release branches from main every Tuesday.","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
 
-/// The hosted adapter takes a real supervisor receipt, then status reads the bound project's
-/// review row. An open recorded-review gate is a caveat, not a zero row or a switched-review flag.
+/// The worker's hosted review calls count in the bound project's status, not in the session.
+/// The recorded-review caveat stands independently, even once its gate closes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
-    use crate::memory_reviewer::host_execution::HostExecution;
-    use crate::memory_reviewer::model_request::ResponseAccounting;
-    use host_runtime::model_execution::backend::{
-        BackendEvent, BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason,
-        Harness, LlmExecutionBackend,
-    };
-    use host_runtime::model_execution::protocol::SendRequest;
-    use host_runtime::model_execution::supervisor::SessionKey;
-    use host_runtime::model_execution::usage::TokenUsage;
-    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+    use crate::history_summarizer_producer::host_tests::TestHost;
 
-    struct Reported;
-    impl LlmExecutionBackend for Reported {
-        fn execute(
-            &self,
-            _: BackendRequest,
-            events: EventSink,
-            _: CancellationToken,
-        ) -> BackendFuture {
-            Box::pin(async move {
-                let usage = TokenUsage::from_wire(&json!({
-                    "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
-                }))
-                .unwrap();
-                events.emit(BackendEvent::ReportedUsage(usage));
-                events.emit(BackendEvent::AssistantText {
-                    text: "review answer".to_owned(),
-                    finish_reason: None,
-                });
-                BackendTerminal::Completed {
-                    finish_reason: FinishReason::Completed,
-                }
-            })
-        }
-    }
-
+    let host = TestHost::answering(
+        &json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0}),
+        |request| match request.model.as_str() {
+            ANSWERING_SMALL => FLAG.to_owned(),
+            ANSWERING_MODEL => RETIRE_CITING_LATER.to_owned(),
+            other => panic!("unexpected review model: {other}"),
+        },
+    )
+    .await;
     let rig = Rig::open(ReviewApply::Propose).await;
+    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+        rig.handler.bind_route(
+            test_route(channel),
+            SessionBinding {
+                config: rig.config.clone(),
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+            },
+        );
+    }
     rig.state_rules(&[THURSDAY]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
     let review = &rig.handler.memory_reviewer_status;
     let status = async || {
         tool_body(
@@ -747,80 +740,27 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
     assert_eq!(recorded["recorded_review_usage_excluded"], true);
     assert!(recorded.get("model_usage").is_none());
 
-    let child = "owned-review-test";
-    let key = SessionKey {
-        project_root: rig.project.clone(),
-        harness: Harness::Pi,
-        session: child.to_owned(),
-    };
-    let supervisor = Supervisor::new(Arc::new(Reported));
-    let run_id = supervisor
-        .send(
-            &key,
-            SendRequest {
-                prompt: "review this".to_owned(),
-                system: None,
-                provider: "test".to_owned(),
-                model: ANSWERING_MODEL.to_owned(),
-                max_output_tokens: 20,
-            },
-            b"review fixture",
-        )
-        .unwrap();
-    let receipt = supervisor.claim_usage(&key, &run_id).unwrap();
-    let mut replay = supervisor.subscribe(&key).unwrap();
-    while replay.next().await.is_some() {}
-    rig.state
-        .start_errors
-        .lock()
-        .unwrap()
-        .push_back(Ok(RunHandle {
-            run_id: run_id.clone(),
-        }));
-    rig.state
-        .usage_receipts
-        .lock()
-        .unwrap()
-        .insert(run_id, receipt);
-    rig.state
-        .await_results
-        .lock()
-        .unwrap()
-        .push_back(Ok(ProducerOutput {
-            text: "review answer".to_owned(),
-            length_capped: false,
-            model: Some(ANSWERING_MODEL.to_owned()),
-        }));
-    let project = kernel_routes::ProjectBinding::new(&rig.project);
-    let host = HostExecution::new(
-        Arc::new(TestProducerFactory {
-            state: Arc::clone(&rig.state),
-        }),
-        rig.project.clone(),
-        "pi".to_owned(),
-        BTreeMap::new(),
-        Default::default(),
-        MODEL.to_owned(),
-    )
-    .unwrap()
-    .with_model_usage(Some(&rig.handler.model_usage), project.digest());
-    host.complete(
-        child,
-        ("", "review this"),
-        20,
-        tokio::time::Instant::now() + Duration::from_secs(10),
-        ResponseAllowance::FULL,
-        &mut ResponseAccounting::default(),
+    let worker = new_worker(
+        &rig.handler,
+        host.producer_factory(),
+        &rig.store,
+        rig._dir.path(),
+        &rig.status,
+    );
+    let settled = tokio::time::timeout(
+        Duration::from_secs(30),
+        worker.drain(&CancellationToken::new()),
     )
     .await
-    .unwrap();
+    .expect("the switched review settles");
+    assert_eq!(settled, 1);
 
     let counted = status().await;
     assert_eq!(
         counted["model_usage"]["project"],
         json!([{
-            "kind": "review", "calls": 1, "unreported": 0, "refused": 0,
-            "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+            "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
+            "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
         }])
     );
     assert!(counted["model_usage"].get("session").is_none());
@@ -830,9 +770,14 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
     assert!(rig.handler.model_usage.status(&unrelated).is_none());
     review.expire_for_test();
     let stale = status().await;
-    assert!(stale.get("recorded_review_usage_excluded").is_none());
+    assert_eq!(stale["recorded_review_usage_excluded"], true);
     assert_eq!(stale["model_usage"], counted["model_usage"]);
-    supervisor.delete(&key).await.unwrap();
+    review.set_activation(ActivationState::Closed("absent"));
+    review.set_switched_review(false);
+    let closed = status().await;
+    assert_eq!(closed["recorded_review_usage_excluded"], true);
+    assert_eq!(closed["model_usage"], counted["model_usage"]);
+    host.end().await;
 }
 
 /// States two rules, then has the user replace the first in a later session, and runs the review to its end with the model retiring the replaced rule. The other rule has no later evidence and is left unreviewed.

@@ -778,11 +778,25 @@ describe("createEidnaraCommandHandler", () => {
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
             const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
             const row = { kind: "summary", calls: 2, ...tokens };
-            const model_usage = { since_ms: 1, session: [row] };
-            const { run } = setup(() => ({ ...STATUS_RESPONSE, model_usage }));
-            expect(await answerOf(run("eidnara-status", "ses-status-usage"))).toContain(
-                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 written.\n",
-            );
+            const project = [{ ...row, kind: "sorting" }];
+            const model_usage = { since_ms: 1, session: [row], project };
+            const lines = (scope: string) =>
+                `\n- ${scope}: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n`;
+            const ofProject = lines("Sorting of memories, for the whole project");
+            // The project's own row stands only where OpenCode named the folder that the daemon was asked for.
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, model_usage }), {
+                    resolveProjectRoot: () => "/launch",
+                    namedProjectRoot: async () => named,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-status-usage-${named}`));
+                expect(text).toContain(lines("Summaries of this session"));
+                expect(text.includes(ofProject)).toBe(isShown);
+            }
             const older = setup(() => STATUS_RESPONSE);
             expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
                 "Model calls of",

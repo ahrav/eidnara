@@ -927,7 +927,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const usage = modelUsageLines(rustStatus);
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const usage = modelUsageLines(rustStatus, named === projectRoot);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

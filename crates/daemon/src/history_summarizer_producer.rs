@@ -1849,7 +1849,7 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 }
 
 #[cfg(test)]
-mod host_tests;
+pub(crate) mod host_tests;
 
 #[cfg(test)]
 mod tests {

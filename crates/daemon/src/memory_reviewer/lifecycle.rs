@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
@@ -133,6 +134,8 @@ pub struct MemoryReviewerStatus {
     snapshot: ArcSwap<Published>,
     /// The owner's activation record as the worker last evaluated it; `None` until the first evaluation, which nothing can age.
     activation: ArcSwap<Option<GateEvaluation>>,
+    /// A recorded approval opened during these process-local usage counts. Its direct reviews were not counted.
+    recorded_usage_excluded: AtomicBool,
     /// When the worker's latest pass over projects under the review switch stops being current; `None` while no such project is under review.
     switched: ArcSwap<Option<Instant>>,
 }
@@ -145,6 +148,7 @@ impl Default for MemoryReviewerStatus {
                 stale_at: Instant::now() + SAMPLE_STALE_AFTER,
             }),
             activation: ArcSwap::from_pointee(None),
+            recorded_usage_excluded: AtomicBool::new(false),
             switched: ArcSwap::from_pointee(None),
         }
     }
@@ -199,11 +203,19 @@ impl MemoryReviewerStatus {
     }
 
     pub fn set_activation(&self, state: ActivationState) {
+        if state == ActivationState::Open {
+            self.recorded_usage_excluded.store(true, Ordering::Release);
+        }
         self.activation.store(Arc::new(Some(GateEvaluation {
             state,
             reason: None,
             stale_at: Instant::now() + SAMPLE_STALE_AFTER,
         })));
+    }
+
+    /// Whether direct reviews were excluded at any point during this daemon's usage counts.
+    pub(crate) fn recorded_reviews_excluded_from_usage(&self) -> bool {
+        self.recorded_usage_excluded.load(Ordering::Acquire)
     }
 
     /// Records a closed gate with its reason and returns whether the reason differs from the one recorded before, so a caller can report each distinct reason once rather than on every pass.

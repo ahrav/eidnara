@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
-const MAX_DELETED_SESSIONS: usize = 4096;
+pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
 /// The ids of a full set, each as long as a route's session can be, and the queue's slots.
 pub(super) const RETAINED_BYTES_BOUND: u64 =
     (MAX_DELETED_SESSIONS * (MAX_ROUTE_SESSION_BYTES + size_of::<(String, u64)>())) as u64;

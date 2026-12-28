@@ -309,6 +309,10 @@ fn main() {
             parsed_usage_survives_each_replay_limit,
         ),
         (
+            "only_a_child_that_was_let_go_makes_a_run_a_call",
+            only_a_child_that_was_let_go_makes_a_run_a_call,
+        ),
+        (
             "supervisor_delete_reaps_group",
             supervisor_delete_reaps_group,
         ),
@@ -4771,6 +4775,72 @@ fn parsed_usage_survives_each_replay_limit() {
                     Some(observation),
                     "{harness:?}, {bound:?}"
                 );
+            });
+        }
+    }
+}
+
+/// A run that the adapter refuses ahead of its fork let no child go, so its receipt is unsent though the run had
+/// started. A child that was let go and answered without a report is a call without one.
+fn only_a_child_that_was_let_go_makes_a_run_a_call() {
+    let runtime = rt();
+    for harness in [Harness::OpenCode, Harness::Pi] {
+        for (run_timeout, observation) in [
+            (Duration::MAX, RunObservation::Unsent),
+            (quick_limits().run_timeout, RunObservation::Observed(None)),
+        ] {
+            let setup = RunSetup::new();
+            let lines = match harness {
+                Harness::OpenCode => opencode_success_lines("ok"),
+                Harness::Pi => pi_success_lines("ok", "stop"),
+            };
+            let file = write_transcript(setup.scratch.path(), "plain.ndjson", &lines);
+            let path = file.to_string_lossy();
+            let extra = [(TRANSCRIPT_FILE_ENV, path.as_ref())];
+            let limits = SubprocessLimits {
+                run_timeout,
+                ..quick_limits()
+            };
+            let backend: Arc<dyn LlmExecutionBackend> = match harness {
+                Harness::OpenCode => Arc::new(opencode_backend_with_limits(&setup, &extra, limits)),
+                Harness::Pi => Arc::new(pi_backend_with_limits(
+                    &setup,
+                    &extra,
+                    Vec::new(),
+                    None,
+                    limits,
+                )),
+            };
+            let key = SessionKey {
+                project_root: setup.project.path().to_path_buf(),
+                harness,
+                session: "let-go".to_owned(),
+            };
+            let supervisor = Supervisor::new(backend);
+            runtime.block_on(async {
+                let (send, body) = model_execution_send_request();
+                let run = supervisor.send(&key, send, &body).unwrap();
+                let mut stream = supervisor.subscribe(&key).unwrap();
+                let mut replay = Vec::new();
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while let Some(frame) = stream.next().await {
+                        replay.push(serde_json::from_slice::<serde_json::Value>(&frame).unwrap());
+                    }
+                })
+                .await
+                .expect("the replay closes after the terminal");
+                let sent = observation != RunObservation::Unsent;
+                assert_eq!(replay[0]["unit"]["type"], "run_started", "{harness:?}");
+                let terminal = &replay.last().unwrap()["unit"];
+                assert_eq!(terminal["run_id"], run, "{harness:?}, {sent}");
+                let kind = if sent { "run_finished" } else { "error" };
+                assert_eq!(terminal["type"], kind, "{harness:?}");
+                assert!(terminal.get("usage").is_none(), "{harness:?}, {sent}");
+                let executed = setup.out.path().join("argv.json").exists();
+                assert_eq!(executed, sent, "{harness:?}");
+                let receipt = supervisor.claim_usage(&key, &run).unwrap();
+                assert_eq!(receipt.observation(), Some(observation), "{harness:?}");
+                supervisor.delete(&key).await.unwrap();
             });
         }
     }

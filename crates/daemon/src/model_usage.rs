@@ -1,13 +1,16 @@
 //! Bounded, process-local accounting for daemon-owned model runs.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use host_runtime::model_execution::usage::{
     MAX_TOKEN_COUNT, RunObservation, TokenUsage, UsageReceipt,
 };
 use serde::Serialize;
 
 use crate::SessionBinding;
+use crate::memory_capture::MAX_DELETED_SESSIONS;
 
 const LIMITS: Limits = Limits {
     sessions: 256,
@@ -15,9 +18,10 @@ const LIMITS: Limits = Limits {
     pending: 128,
 };
 const SCOPE_BYTES: usize = 512;
-/// Bounded keys, rows, pending registrations, and backing allocations. No request text is retained.
-pub(crate) const RETAINED_BYTES_BOUND: u64 =
-    2048 * (LIMITS.sessions + LIMITS.projects + LIMITS.pending) as u64;
+/// Bounded keys, rows, pending registrations, and recent deleted session ids. No request text is retained.
+pub(crate) const RETAINED_BYTES_BOUND: u64 = 2048
+    * (LIMITS.sessions + LIMITS.projects + LIMITS.pending) as u64
+    + (MAX_DELETED_SESSIONS * (MAX_ROUTE_SESSION_BYTES + size_of::<Box<str>>())) as u64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -160,6 +164,8 @@ struct Limits {
 struct State {
     limits: Limits,
     pending: Vec<Registration>,
+    /// The newest deletions, shared by registration and forgetting without the capture writer's gate.
+    forgotten: VecDeque<Box<str>>,
     /// Oldest observed account first. A status read or an unsent run does not touch it.
     accounts: Vec<Account>,
     partial_sessions: bool,
@@ -256,6 +262,7 @@ impl ModelUsage {
             state: Arc::new(Mutex::new(State {
                 limits,
                 pending: Vec::new(),
+                forgotten: VecDeque::new(),
                 accounts: Vec::new(),
                 partial_sessions: false,
                 partial_projects: false,
@@ -273,11 +280,12 @@ impl ModelUsage {
     }
 
     fn prepare_session(&self, project: &str, harness: &str, session: &str) -> Option<PendingCall> {
-        if project
-            .len()
-            .saturating_add(harness.len())
-            .saturating_add(session.len())
-            > SCOPE_BYTES
+        if session.len() > MAX_ROUTE_SESSION_BYTES
+            || project
+                .len()
+                .saturating_add(harness.len())
+                .saturating_add(session.len())
+                > SCOPE_BYTES
         {
             return None;
         }
@@ -305,8 +313,17 @@ impl ModelUsage {
         if !state.registration_room() {
             return None;
         }
+        let scope = scope();
+        if let Scope::Session { session, .. } = &scope
+            && state
+                .forgotten
+                .iter()
+                .any(|id| id.as_ref() == session.as_str())
+        {
+            return None;
+        }
         Some(PendingCall {
-            identity: state.register(scope(), kind),
+            identity: state.register(scope, kind),
             state: Arc::downgrade(&self.state),
         })
     }
@@ -325,6 +342,13 @@ impl ModelUsage {
                 || named.is_some_and(|named| scope.matches_session(named, harness, session))
         };
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if session.len() <= MAX_ROUTE_SESSION_BYTES {
+            state.forgotten.retain(|id| id.as_ref() != session);
+            if state.forgotten.len() == MAX_DELETED_SESSIONS {
+                state.forgotten.pop_front();
+            }
+            state.forgotten.push_back(session.into());
+        }
         state.pending.retain(|run| !belongs(&run.scope));
         let before = state.accounts.len();
         state.accounts.retain(|account| !belongs(&account.scope));
@@ -561,19 +585,40 @@ mod tests {
         );
         assert!(pending.observe(Some(tally(12))).is_none());
         assert!(firing_scope.fork().is_none());
+        assert!(usage.prepare_session("linked", "pi", "s").is_none());
+        assert!(usage.prepare_session("named", "pi", "s").is_none());
         assert!(
             usage
-                .prepare_session("linked", "pi", "s")
+                .prepare_session("linked", "pi", "new")
                 .unwrap()
                 .observe_at(None, 7)
                 .is_some()
         );
         original.refuse();
         assert_eq!(
-            json!(usage.read("linked", "pi", "s").unwrap())["session"],
+            json!(usage.read("linked", "pi", "new").unwrap())["session"],
             json!([
                 { "kind": "summary", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 7 }
             ])
+        );
+    }
+
+    #[test]
+    fn a_poisoned_usage_lock_still_reserves_and_counts_a_call() {
+        let usage = ModelUsage::new(1, LIMITS);
+        let held = std::panic::catch_unwind(|| {
+            let _guard = usage.state.lock().unwrap();
+            panic!("poison the usage mutex");
+        });
+        assert!(held.is_err() && usage.state.is_poisoned());
+        usage
+            .prepare_session("root", "pi", "s")
+            .unwrap()
+            .observe(None)
+            .unwrap();
+        assert_eq!(
+            json!(usage.read("root", "pi", "s").unwrap())["session"],
+            json!([{ "kind": "summary", "calls": 1, "unreported": 1, "refused": 0 }])
         );
     }
 

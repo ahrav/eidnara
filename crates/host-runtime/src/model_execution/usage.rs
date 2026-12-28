@@ -38,8 +38,9 @@ impl TokenUsage {
         )
     }
 
-    /// The tally of a deciding Pi message with a completed or length stop. An error message can
-    /// carry opening stream counts instead. Pi's reasoning count, when present, is part of output.
+    /// The tally of a deciding Pi message: a completed or length stop, or the provider's own
+    /// content-filter stop. Another error message can carry opening stream counts instead. Pi's
+    /// reasoning count, when present, is part of output.
     pub(super) fn from_pi(value: &Value) -> Option<Self> {
         let output = value.get("output")?.as_u64()?;
         let reasoning = match value.get("reasoning") {
@@ -73,9 +74,11 @@ impl TokenUsage {
         )
     }
 
+    /// A report that reads nothing, counting cache reads and writes, or that has no output is no
+    /// report: the run is then a call without one.
     fn reported(input: u64, output: u64, cache_read: u64, cache_write: u64) -> Option<Self> {
         let read = input.checked_add(cache_read)?.checked_add(cache_write)?;
-        if output == 0 || output > MAX_TOKEN_COUNT || read > MAX_TOKEN_COUNT {
+        if !(1..=MAX_TOKEN_COUNT).contains(&read) || !(1..=MAX_TOKEN_COUNT).contains(&output) {
             return None;
         }
         Some(Self {
@@ -100,10 +103,10 @@ impl TokenUsage {
 /// What the host knew at its first terminal. An observed run is not proof of a provider charge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunObservation {
-    /// The host can prove that no model request was sent.
+    /// No harness child was let go, or the terminal proves that the one let go sent no request.
     Unsent,
-    /// An acknowledged run for which the host cannot prove non-dispatch. The tally belongs to
-    /// the deciding attempt and can be absent.
+    /// A run whose harness child was let go past the spawn handshake. The host does not know
+    /// whether the child sent a request. The tally belongs to the deciding attempt and can be absent.
     Observed(Option<TokenUsage>),
 }
 
@@ -155,6 +158,24 @@ mod tests {
             });
             assert_eq!(TokenUsage::from_opencode(&opencode), None);
             assert_eq!(TokenUsage::from_pi(&pi), None);
+        }
+    }
+
+    #[test]
+    fn zero_combined_read_is_unreported_but_cached_only_reads_are_valid() {
+        for (cache_read, cache_write) in [(0, 0), (4, 0), (0, 4)] {
+            let expected = (cache_read + cache_write > 0).then_some(TokenUsage {
+                input: 0,
+                output: 7,
+                cache_read,
+                cache_write,
+            });
+            let wire = json!({"input": 0, "output": 7, "cache_read": cache_read, "cache_write": cache_write});
+            let pi = json!({"input": 0, "output": 7, "reasoning": 2, "cacheRead": cache_read, "cacheWrite": cache_write});
+            let opencode = json!({"input": 0, "output": 5, "reasoning": 2, "cache": {"read": cache_read, "write": cache_write}});
+            assert_eq!(TokenUsage::from_wire(&wire), expected);
+            assert_eq!(TokenUsage::from_pi(&pi), expected);
+            assert_eq!(TokenUsage::from_opencode(&opencode), expected);
         }
     }
 
