@@ -36,6 +36,14 @@ interface Session {
 }
 
 const told: string[] = [];
+const footer = new Set<string>();
+/** Pi's footer as it stands: the last text of each status key, and every distinct text a key has shown. */
+const footerNow = new Map<string, string>();
+const footerSeen = new Map<string, Set<string>>();
+const footerState = (): Record<string, unknown> => ({
+    now: Object.fromEntries(footerNow),
+    seen: Object.fromEntries([...footerSeen].map(([key, texts]) => [key, [...texts]])),
+});
 const started = Date.now();
 const product = await startBedrockProduct();
 const peer = product.peers.live;
@@ -102,6 +110,25 @@ async function piSession(): Promise<Session> {
                 const { method, message, title, text } = event as Record<string, unknown>;
                 if (method === "notify" || method === "confirm" || method === "select")
                     told.push(`pi ${String(method)}: ${String(message ?? title ?? text ?? "")}`);
+                // The footer and the widgets, each distinct text once: H205_FOOTER=1 records them as well.
+                else if (process.env.H205_FOOTER) {
+                    const { statusKey, statusText } = event as Record<string, unknown>;
+                    if (method === "setStatus") {
+                        const text = statusText === undefined ? "(cleared)" : String(statusText);
+                        footerNow.set(String(statusKey), text);
+                        const seen = footerSeen.get(String(statusKey)) ?? new Set<string>();
+                        seen.add(text);
+                        footerSeen.set(String(statusKey), seen);
+                    }
+                    const line =
+                        method === "setStatus"
+                            ? `pi setStatus: ${String(statusKey)} = ${statusText === undefined ? "(cleared)" : String(statusText)}`
+                            : `pi ${String(method)}: ${JSON.stringify(event).slice(0, 300)}`;
+                    if (!footer.has(line)) {
+                        footer.add(line);
+                        told.push(line);
+                    }
+                }
             });
             await rpc.start();
             const { data } = await rpc.sendCommand<{ sessionId?: string }>("get_state");
@@ -321,6 +348,7 @@ try {
     result.capturePromptsAtSettle = peer.requests.filter((r) => r.caller === "memory_capture").length;
     result.rows = (await stored(identity)).filter((r) => r.domain === "memory");
     result.toldFirstSession = [...told];
+    result.footerFirstSession = footerState();
     told.length = 0;
 
     const later = await live.open();
@@ -332,6 +360,7 @@ try {
     result.rowsLater = (await stored(live.identity(later))).filter((r) => r.domain === "memory").length;
     await Bun.sleep(1_500);
     result.toldLaterSession = [...told];
+    result.footerLaterSession = footerState();
     };
     // A script of steps from the file H205_SCRIPT: {say, way} types a statement (by its id, or any text) under a way,
     // {settle} waits for the queue, {later} opens a new session and reads its first request, {watch} records the queue.
@@ -380,6 +409,7 @@ try {
                 }
                 reads[`${n}-watch`] = timeline;
             } else if (step.later !== undefined) {
+                const footerBefore = footerState();
                 sid = await live.open();
                 const question = `What is left to do here? (${step.later})`;
                 await live.prompt(question);
@@ -390,6 +420,8 @@ try {
                     rows: (await stored(live.identity(sid))).filter((r) => r.domain === "memory"),
                     status: await status(live.identity(sid)),
                     told: [...told],
+                    footerBefore,
+                    footerAfter: footerState(),
                 };
                 told.length = 0;
             }

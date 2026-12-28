@@ -17,7 +17,8 @@ new session's first request.
   under `$TMPDIR`; `H205_FIXTURE` names a built `direct_host_fixture` (default: this checkout's release example).
 - `table.ts`: the tables of way by kind from a directory of results. `overlap.ts`, `exempt.ts`: counts of shared content
   words over the corpus.
-- `scripts/`: the scripted runs (`had-back`, `list-after-wrong`, `third-attempt`, `watch-*`, `eventual-*`).
+- `scripts/`: the scripted runs (`had-back`, `list-after-wrong`, `third-attempt`, `two-in-one`, `shapes`, `watch-*`,
+  `eventual-*`). `H205_FOOTER=1` records the status lines of Pi's footer as well.
 - `results/`: the tables as they were printed, and the raw result files of the seat's runs in one archive.
 
 To run it again, from `packages/e2e-tests`, with Bun 1.3.14, Node 24 first on the PATH, the pinned OpenCode on the PATH,
