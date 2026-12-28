@@ -54,7 +54,8 @@ days later.
 Between the Kernel step and the memory delete; between two pages; between a
 page's commit and the hand-over behind the last page, where a stop of the daemon
 leaves the artifacts to the collector's own run, behind the later of its grace
-of 14 days and the capture's retention deadline.
+of 14 days, from the retirement and from the end of a pin, and the capture's
+retention deadline.
 
 ## What a test must construct
 
