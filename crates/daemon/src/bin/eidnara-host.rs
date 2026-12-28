@@ -571,8 +571,12 @@ fn parse_delete_memory(args: &[&str]) -> Result<portable_gateway::MemoryDelete, 
     while let Some(arg) = rest.next() {
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
+        // `--key` is a name of the other act: in a value's place it too is a value left out.
         let value = (rest.next())
-            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .filter(|value| {
+                let named = names.contains(value) || **value == "--key";
+                !value.is_empty() && !asks_help(value) && !named
+            })
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));

@@ -1013,6 +1013,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             "--workspace requires a value",
         ),
         (
+            vec!["--workspace", "zebrine", "--operator", "--key"],
+            "--operator requires a value",
+        ),
+        (
             given(&["--directory", "zebrine"]),
             "--directory requires an absolute path of at most 4096 bytes",
         ),
