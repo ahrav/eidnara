@@ -27,7 +27,7 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
   prototype's build with the rule off, on and strict (114 rows each: the 68 cells, 42 rows of the reach probe, 2 of
   the to-do probe and 2 of the probe under the plugins' own serializer profiles); the unit probe's lines with the
   rule off and on; the registry set's summary at the tip; the library suites of `daemon` and `memory-store` with the
-  rule and with the strict rule; and the proxy's log.
+  rule and with the strict rule; the 4 rows of the probe of whose route is handed a typed rule; and the proxy's log.
 
 ## To repeat a run
 

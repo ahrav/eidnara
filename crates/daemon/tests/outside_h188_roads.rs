@@ -1745,3 +1745,43 @@ async fn h188_two_projects_one_session_id_under_the_plugins_own_profiles() {
         globex.close().await;
     }
 }
+
+/// Case 1 on the capture queue: two people's sessions of one project, each under a session id of its own, with no
+/// principal named and with the two principals named. Alice types a rule; bob's route asks for capture work.
+#[tokio::test]
+async fn h188_case1_whose_route_is_handed_a_typed_rule() {
+    let site = Site::start().await;
+    name_a_model(&site);
+    let project = site.project("acme-app");
+    for harness in PLUGINS {
+        for (named, hers, his) in [
+            ("no principal named", None, None),
+            ("the principals named", Some("alice"), Some("bob")),
+        ] {
+            let tag = if hers.is_some() { "p" } else { "n" };
+            let alice = Session::open(
+                &site.client,
+                &project,
+                harness,
+                &format!("alice-{tag}-{harness}"),
+                hers,
+            )
+            .await;
+            let bob = Session::open(
+                &site.client,
+                &project,
+                harness,
+                &format!("bob-{tag}-{harness}"),
+                his,
+            )
+            .await;
+            let (cell, detail) = shared_capture(&alice, &bob, "typed-1").await;
+            let probe = format!(
+                "alice types a rule in her session; bob's session of the project asks for capture work ({named})"
+            );
+            row(CASE1, &probe, &plugin_road(harness), cell, &detail);
+            alice.close().await;
+            bob.close().await;
+        }
+    }
+}
