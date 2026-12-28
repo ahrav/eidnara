@@ -387,7 +387,7 @@ impl Rig {
         )
     }
 
-    /// The first page of `review.list`, as `eidnara review list` asks for it.
+    /// The first page of `review.list`, asked on the route of session `s1`.
     async fn review_list(&self) -> Value {
         let root = self.project.to_str().unwrap();
         let request = json!({"method": "review.list", "session_id": "s1", "project_root": root});
