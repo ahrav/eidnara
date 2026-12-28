@@ -3,6 +3,9 @@
 //! workflow at one project age, as a head line and then a line a task. The readers take a file's
 //! text, and a refusal names the row and the member and repeats no value.
 
+use std::collections::BTreeSet;
+use std::mem::discriminant;
+
 use context_core::canonical_json::is_lower_hex;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -168,9 +171,7 @@ pub struct ComparisonRow {
     pub task: String,
     #[serde(deserialize_with = "lower_hex_digest")]
     pub prompt_digest: String,
-    #[serde(deserialize_with = "stated_or_null")]
     pub answer: Option<String>,
-    #[serde(deserialize_with = "stated_or_null")]
     pub censored: Option<CensorReason>,
     /// For a censored task its deadline.
     pub elapsed_ms: u64,
@@ -229,8 +230,10 @@ pub enum StageText {
     Unseen(String),
 }
 
-/// What a means costs to keep, read after a task. `bytes`, `store` and `processor_ms` are
-/// readings of a running total; `product_calls` counts the task's own.
+/// What a means costs to keep, read after a task. `bytes` and `store` are the size at that
+/// moment and `processor_ms` is a running total; `product_calls` counts the task's own, and in a
+/// score those of every row. A record holds one kind, so `none` is the harness alone and never a
+/// reading that failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Upkeep {
@@ -291,7 +294,8 @@ pub enum ComparisonFault {
     NotJson,
     UnknownMember,
     MissingMember,
-    /// The member holds a value the form does not allow there.
+    /// The member is not as the form writes it: a value of another type or outside its set, a
+    /// name that stands twice or that no variant has, or a null that is left out.
     Value,
 }
 
@@ -313,14 +317,6 @@ fn lower_hex_digest<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
         .ok_or_else(|| D::Error::custom("not a lower-hex SHA-256 digest"))
 }
 
-/// `serde` reads an absent `Option` as `None`; with a function of its own the member must stand,
-/// so a row that lost its `censored` is not read as a completed one.
-fn stated_or_null<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    Option::deserialize(deserializer)
-}
-
 pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, ComparisonRefused> {
     parse_row(0, text)
 }
@@ -333,6 +329,13 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let row: ComparisonRow = parse_row(index + 1, line)?;
         if rows.iter().any(|earlier| earlier.task == row.task) {
             return Err(refused(index + 1, Some("task"), ComparisonFault::Value));
+        }
+        let kind = discriminant(&row.upkeep);
+        if rows
+            .first()
+            .is_some_and(|first| discriminant(&first.upkeep) != kind)
+        {
+            return Err(refused(index + 1, Some("upkeep"), ComparisonFault::Value));
         }
         rows.push(row);
     }
@@ -350,16 +353,18 @@ fn refused(row: usize, member: Option<&str>, fault: ComparisonFault) -> Comparis
     }
 }
 
-fn parse_row<T: DeserializeOwned>(row: usize, text: &str) -> Result<T, ComparisonRefused> {
+fn parse_row<T: DeserializeOwned + Serialize>(
+    row: usize,
+    text: &str,
+) -> Result<T, ComparisonRefused> {
     if text.len() > MAX_COMPARISON_LINE_BYTES {
         return Err(refused(row, None, ComparisonFault::LineOverBound));
     }
-    serde_json::from_str(text).map_err(|error| {
-        if !error.is_data() {
-            return refused(row, None, ComparisonFault::NotJson);
-        }
-        // Two of `serde`'s messages open with a member's name. Every other one can repeat a
-        // value, so its text is dropped and the member is found from where the parser stopped.
+    let given: Value =
+        serde_json::from_str(text).map_err(|_| refused(row, None, ComparisonFault::NotJson))?;
+    let parsed: T = serde_json::from_str(text).map_err(|error| {
+        // The messages for an unknown and a missing member open with its name. Another can repeat
+        // a value, so its text is dropped and the member is found from where the parser stopped.
         let message = error.to_string();
         let fault = match message.split(" field `").next() {
             Some("unknown") => ComparisonFault::UnknownMember,
@@ -367,11 +372,23 @@ fn parse_row<T: DeserializeOwned>(row: usize, text: &str) -> Result<T, Compariso
             _ => return refused(row, member_at(text, &error), ComparisonFault::Value),
         };
         refused(row, message.split('`').nth(1), fault)
-    })
+    })?;
+    // `serde` takes more spellings than the form has: an absent `answer` or `censored` for a
+    // null, an array for an object. A row that does not write back as it was read is refused.
+    let written = serde_json::to_value(&parsed).unwrap_or_default();
+    if given != written {
+        let members = [&given, &written].into_iter().filter_map(Value::as_object);
+        let mut names = members.flat_map(|members| members.keys());
+        let differs = names.find(|name| given.get(name) != written.get(name));
+        let member = differs.map(String::as_str);
+        return Err(refused(row, member, ComparisonFault::Value));
+    }
+    Ok(parsed)
 }
 
 /// The innermost member of the JSON `text` whose value the parser was in, or had just read, when
-/// it stopped with `error`.
+/// it stopped with `error`. An error raised after a value was read has the position behind the
+/// bracket that closed its object, so the last bracket closes nothing here.
 fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
     let lines = text.split_inclusive('\n').take(error.line() - 1);
     let end = lines.map(str::len).sum::<usize>() + error.column();
@@ -393,13 +410,18 @@ fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
                 }
             }
             (b'{' | b'[', None) => names.push(None),
-            (b'}' | b']', None) => {
+            (b'}' | b']', None) if at + 1 < end => {
                 names.pop();
             }
             _ => {}
         }
     }
     names.into_iter().rev().flatten().next()
+}
+
+fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
+    let rows = record.rows.iter();
+    rows.map(|row| (&*row.task, &*row.prompt_digest)).collect()
 }
 
 /// Whether the records of one cell (a harness, a workflow and an age) can be compared: they hold
@@ -410,36 +432,23 @@ pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreeme
     let Some((first, others)) = records.split_first() else {
         return Ok(());
     };
-    let asks = |record: &ComparisonRecord, row: &ComparisonRow| {
-        let same = |other: &ComparisonRow| {
-            other.task == row.task && other.prompt_digest == row.prompt_digest
-        };
-        record.rows.iter().any(same)
-    };
     for other in others {
-        let (a, b) = (&first.head, &other.head);
+        let (a, b) = (&first.head.fixed, &other.head.fixed);
         let members = [
-            ("harness", a.harness == b.harness),
-            ("workflow", a.workflow == b.workflow),
-            ("age", a.age == b.age),
-            ("time", a.fixed.time.digest == b.fixed.time.digest),
-            (
-                "permissions",
-                a.fixed.permissions.digest == b.fixed.permissions.digest,
-            ),
-            (
-                "evidence",
-                a.fixed.evidence.digest == b.fixed.evidence.digest,
-            ),
-            ("model", a.fixed.model.digest == b.fixed.model.digest),
-            ("budget", a.fixed.budget == b.fixed.budget),
+            ("harness", first.head.harness == other.head.harness),
+            ("workflow", first.head.workflow == other.head.workflow),
+            ("age", first.head.age == other.head.age),
+            ("time", a.time.digest == b.time.digest),
+            ("permissions", a.permissions.digest == b.permissions.digest),
+            ("evidence", a.evidence.digest == b.evidence.digest),
+            ("model", a.model.digest == b.model.digest),
+            ("budget", a.budget == b.budget),
         ];
         if let Some((member, _)) = members.into_iter().find(|(_, same)| !same) {
             return Err(CellDisagreement::Head { member });
         }
-        let differs = first.rows.iter().find(|row| !asks(other, row));
-        if let Some(row) = differs.or_else(|| other.rows.iter().find(|row| !asks(first, row))) {
-            let task = row.task.clone();
+        if let Some((task, _)) = prompts(first).symmetric_difference(&prompts(other)).next() {
+            let task = task.to_string();
             return Err(CellDisagreement::Prompt { task });
         }
     }
@@ -502,8 +511,8 @@ pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
 }
 
 /// What the means cost to keep over `rows`, in the order they were lived: the last row's
-/// readings, which already hold the earlier ones, and the sum of the product's calls. `None`
-/// where there is no row to read.
+/// readings, each of which stands for the rows before it too, and the sum of the product's
+/// calls. `None` where there is no row to read.
 pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
     let mut last = rows.last()?.upkeep.clone();
     if let Upkeep::Index { product_calls, .. } = &mut last {

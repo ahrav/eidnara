@@ -102,102 +102,94 @@ fn a_censored_attempt_stays_in_the_latency_count() {
     );
 }
 
-/// Rejects a count of every call row, which would give 5 model calls.
+/// The fixture's four rows, whose figures the score tests add up by hand.
+fn fixture_rows() -> Vec<ComparisonRow> {
+    parse_comparison_record(RECORD).unwrap().rows
+}
+
+/// Rejects a count of every call row, which would give 5 model calls, and one of distinct keys or
+/// of rows with a tool call, which would give 1.
 #[test]
 fn the_products_own_calls_are_not_the_harnesss() {
-    let tool = |name: &str| ComparedToolCall {
-        name: name.to_string(),
+    let read = ComparedToolCall {
+        name: "read".to_string(),
         key: "0".repeat(64),
     };
+    let calls = |owners: &[CallOwner]| owners.iter().copied().map(model_call).collect();
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
     let rows = [
         ComparisonRow {
-            model_calls: vec![
-                model_call(CallOwner::Harness),
-                model_call(CallOwner::Product),
-                model_call(CallOwner::Harness),
-            ],
-            tool_calls: vec![tool("read")],
+            model_calls: calls(&[harness, product, harness]),
+            tool_calls: vec![read.clone(), read],
             ..row()
         },
         ComparisonRow {
-            model_calls: vec![
-                model_call(CallOwner::Harness),
-                model_call(CallOwner::Product),
-            ],
-            tool_calls: vec![tool("read")],
+            model_calls: calls(&[harness, product]),
             ..row()
         },
     ];
-    assert_eq!(
-        calls_cost(&rows),
-        CallsCost {
-            model_calls: 3,
-            tool_calls: 2,
-        }
-    );
-    assert_eq!(
-        calls_cost(&[row()]),
-        CallsCost {
-            model_calls: 0,
-            tool_calls: 0,
-        }
-    );
+    let cost = |model_calls, tool_calls| CallsCost {
+        model_calls,
+        tool_calls,
+    };
+    assert_eq!(calls_cost(&rows), cost(3, 2));
+    assert_eq!(calls_cost(&[row()]), cost(0, 0));
 }
 
 /// Rejects a count of the input alone (1,000), one that leaves out either cache figure (1,500 or
-/// 10,000), and one that adds the product's call beside it (21,000 and 400).
+/// 10,000), one that adds the product's call beside it (21,000 and 400), and one that reads a
+/// single call or row of the four.
 #[test]
 fn cached_tokens_are_tokens_in() {
-    let rows = [ComparisonRow {
-        model_calls: vec![
-            model_call(CallOwner::Harness),
-            model_call(CallOwner::Product),
-        ],
-        ..row()
-    }];
+    let used = |model_calls| {
+        tokens_cost(&[ComparisonRow {
+            model_calls,
+            ..row()
+        }])
+    };
+    let cost = |tokens_in, tokens_out| TokensCost {
+        tokens_in,
+        tokens_out,
+    };
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
     // 1,000 + 9,000 + 500 = 10,500.
     assert_eq!(
-        tokens_cost(&rows),
-        TokensCost {
-            tokens_in: 10_500,
-            tokens_out: 200,
-        }
+        used(vec![model_call(harness), model_call(product)]),
+        cost(10_500, 200)
     );
+    assert_eq!(used(Vec::new()), cost(0, 0));
+    // In: (400 + 600) + (100 + 1,000 + 50) + (80 + 1,150 + 40) + (90 + 1,270) + (95 + 1,270 + 30)
+    // = 1,000 + 1,150 + 1,270 + 1,360 + 1,395 = 6,175. Out: 20 + 15 + 25 + 0 + 5 = 65.
+    assert_eq!(tokens_cost(&fixture_rows()), cost(6_175, 65));
+    let mut unbounded = model_call(harness);
+    unbounded.tokens_in = u64::MAX;
     assert_eq!(
-        tokens_cost(&[row()]),
-        TokensCost {
-            tokens_in: 0,
-            tokens_out: 0,
-        }
+        used(vec![unbounded, model_call(harness)]),
+        cost(u64::MAX, 400)
     );
 }
 
-/// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, and a count of the last
-/// row's product call alone.
+/// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
+/// product call alone, and the largest reading in place of the last.
 #[test]
 fn upkeep_is_the_last_reading_and_the_sum_of_the_products_calls() {
-    let lived = |readings: Vec<Upkeep>| -> Vec<ComparisonRow> {
-        readings
-            .into_iter()
-            .map(|upkeep| ComparisonRow { upkeep, ..row() })
-            .collect()
+    let lived = |readings: Vec<Upkeep>| {
+        let row = |upkeep| ComparisonRow { upkeep, ..row() };
+        upkeep_cost(&readings.into_iter().map(row).collect::<Vec<_>>())
     };
     assert_eq!(
-        upkeep_cost(&lived(vec![index(5_120, 120, 1), index(8_192, 200, 1)])),
+        lived(vec![index(5_120, 120, 1), index(8_192, 200, 1)]),
         Some(index(8_192, 200, 2))
     );
     assert_eq!(
-        upkeep_cost(&lived(vec![
-            Upkeep::Log { bytes: 700 },
-            Upkeep::Log { bytes: 900 },
-        ])),
+        lived(vec![Upkeep::Log { bytes: 700 }, Upkeep::Log { bytes: 900 }]),
         Some(Upkeep::Log { bytes: 900 })
     );
-    assert_eq!(
-        upkeep_cost(&lived(vec![Upkeep::None, Upkeep::None])),
-        Some(Upkeep::None)
-    );
-    assert_eq!(upkeep_cost(&[]), None);
+    assert_eq!(lived(vec![Upkeep::None, Upkeep::None]), Some(Upkeep::None));
+    assert_eq!(lived(Vec::new()), None);
+    // The fixture's write-ahead log shrinks from 2,048 bytes to 0 at the last task, and its rows
+    // hold 1, 0, 0 and 1 calls of the product.
+    assert_eq!(upkeep_cost(&fixture_rows()), Some(index(8_192, 21, 2)));
 }
 
 /// `text` with the first `from` on line `line` replaced.
@@ -208,6 +200,14 @@ fn planted(text: &str, line: usize, from: &str, to: &str) -> String {
     lines.concat()
 }
 
+fn refusal(row: usize, member: &str, fault: ComparisonFault) -> ComparisonRefused {
+    ComparisonRefused {
+        row,
+        member: Some(member.to_string()),
+        fault,
+    }
+}
+
 /// The fixture as another means of the same cell left it, with one planted difference.
 fn other_means(line: usize, from: &str, to: &str) -> ComparisonRecord {
     let mut record = parse_comparison_record(&planted(RECORD, line, from, to)).unwrap();
@@ -215,47 +215,37 @@ fn other_means(line: usize, from: &str, to: &str) -> ComparisonRecord {
     record
 }
 
-/// Rejects a comparison that reads fewer than the five inputs, one that names another input, and
-/// one that compares the first task's prompt alone.
+/// Rejects a comparison that reads fewer than the five inputs, one that names another input, one
+/// that compares the first task's prompt or the first and last record alone, and a head that
+/// leaves an input out.
 #[test]
 fn records_of_one_cell_that_differ_in_a_fixed_input_are_refused_by_its_name() {
     let fixture = parse_comparison_record(RECORD).unwrap();
     let agreement = |other: ComparisonRecord| cell_agreement(&[fixture.clone(), other]);
     let differs = |member| Err(CellDisagreement::Head { member });
     for (input, from, to) in [
-        ("time", "\"digest\":\"a1", "\"digest\":\"ff"),
-        ("permissions", "\"digest\":\"b2", "\"digest\":\"ff"),
-        ("evidence", "\"digest\":\"c3", "\"digest\":\"ff"),
-        ("model", "\"digest\":\"d4", "\"digest\":\"ff"),
-        ("budget", "\"max_tool_calls\":8", "\"max_tool_calls\":9"),
+        ("time", r#""digest":"a1"#, r#""digest":"ff"#),
+        ("permissions", r#""digest":"b2"#, r#""digest":"ff"#),
+        ("evidence", r#""digest":"c3"#, r#""digest":"ff"#),
+        ("model", r#""digest":"d4"#, r#""digest":"ff"#),
+        ("budget", r#""max_tool_calls":8"#, r#""max_tool_calls":9"#),
+        ("budget", r#"_tokens":32000"#, r#"_tokens":32001"#),
     ] {
         assert_eq!(agreement(other_means(0, from, to)), differs(input));
-        let nameless = planted(
-            RECORD,
-            0,
-            &format!("\"{input}\":{{"),
-            &format!("\"{input}_was\":{{"),
-        );
-        assert!(
-            parse_comparison_record(&nameless).is_err(),
-            "a head without {input}"
+        let head = RECORD.lines().next().unwrap();
+        let mut head: serde_json::Value = serde_json::from_str(head).unwrap();
+        head["fixed"].as_object_mut().unwrap().remove(input);
+        assert_eq!(
+            parse_comparison_record(&head.to_string()),
+            Err(refusal(0, input, ComparisonFault::MissingMember))
         );
     }
-    assert_eq!(
-        agreement(other_means(
-            0,
-            "\"context_window_tokens\":32000",
-            "\"context_window_tokens\":32001"
-        )),
-        differs("budget")
-    );
 
     let prompt = |task: &str| {
-        Err(CellDisagreement::Prompt {
-            task: task.to_string(),
-        })
+        let task = task.to_string();
+        Err(CellDisagreement::Prompt { task })
     };
-    let other_words = other_means(3, "\"prompt_digest\":\"03", "\"prompt_digest\":\"ff");
+    let other_words = other_means(3, r#""prompt_digest":"03"#, r#""prompt_digest":"ff"#);
     assert_eq!(agreement(other_words), prompt("task-3"));
     let mut one_task_short = fixture.clone();
     one_task_short.rows.pop();
@@ -265,131 +255,177 @@ fn records_of_one_cell_that_differ_in_a_fixed_input_are_refused_by_its_name() {
         prompt("task-4")
     );
 
-    // The controls: the same inputs under another means agree, and so does a digest whose value
-    // one record leaves out; a record of another cell is refused.
-    let same = || other_means(0, "eidnara", "keyed");
-    assert_eq!(agreement(same()), Ok(()));
-    let without_value = other_means(0, ",\"value\":\"invented-model\"", "");
-    assert_eq!(agreement(without_value.clone()), Ok(()));
-    let aged = other_means(0, "\"age\":\"fresh\"", "\"age\":\"aged\"");
-    assert_eq!(
-        cell_agreement(&[fixture.clone(), same(), without_value, aged]),
-        differs("age")
-    );
-}
-
-fn refusal(row: usize, member: &str, fault: ComparisonFault) -> ComparisonRefused {
-    ComparisonRefused {
-        row,
-        member: Some(member.to_string()),
-        fault,
+    // The controls: the same inputs under another means agree, in another order of the tasks and
+    // with another value stated under one digest. A record of another cell is refused.
+    let mut reordered = other_means(0, "invented-model", "invented-model-restated");
+    reordered.rows.reverse();
+    assert_eq!(agreement(reordered.clone()), Ok(()));
+    assert_eq!(cell_agreement(&[]), Ok(()));
+    for (member, from, to) in [
+        ("harness", "invented-harness", "another-harness"),
+        ("workflow", "invented-workflow", "another-workflow"),
+        ("age", "fresh", "aged"),
+    ] {
+        let other_cell = other_means(0, from, to);
+        assert_eq!(
+            cell_agreement(&[fixture.clone(), other_cell, reordered.clone()]),
+            differs(member)
+        );
     }
 }
 
-/// Rejects a reader that skips a member it does not know, one that reads an absent `censored` as
-/// a completed task, one that names the wrong member, and one that repeats what it refused.
+/// Rejects a writer or reader that changes a byte, and one that makes an optional member required
+/// or writes an absent one as null.
 #[test]
-fn the_form_round_trips_and_a_refusal_names_the_row_and_member_and_no_value() {
-    let manifest = parse_comparison_manifest(MANIFEST).unwrap();
-    assert_eq!(
-        serde_json::to_string_pretty(&manifest).unwrap() + "\n",
-        MANIFEST
-    );
-    assert_eq!(manifest.kind, None);
+fn the_form_writes_back_byte_for_byte() {
+    let revision = "  \"host_revision\": \"invented\",\n";
+    for text in [MANIFEST, &MANIFEST.replace(revision, "")] {
+        let manifest = parse_comparison_manifest(text).unwrap();
+        assert_eq!(manifest.kind, None);
+        let written = serde_json::to_string_pretty(&manifest).unwrap();
+        assert_eq!(written + "\n", text);
+    }
     let record = parse_comparison_record(RECORD).unwrap();
     let mut written = serde_json::to_string(&record.head).unwrap() + "\n";
     for row in &record.rows {
         written += &(serde_json::to_string(row).unwrap() + "\n");
     }
     assert_eq!(written, RECORD);
+    // The two kinds of upkeep that the fixture's one record cannot hold beside its own.
+    let others = r#"["none",{"log":{"bytes":900}}]"#;
+    let read: Vec<Upkeep> = serde_json::from_str(others).unwrap();
+    assert_eq!(read, [Upkeep::None, Upkeep::Log { bytes: 900 }]);
+    assert_eq!(serde_json::to_string(&read).unwrap(), others);
+}
 
-    use ComparisonFault::{MissingMember, UnknownMember, Value};
-    let refuse_manifest = |from: &str, to: &str, member: &str, fault| {
-        let line = MANIFEST.lines().position(|line| line.contains(from));
-        let text = planted(MANIFEST, line.unwrap(), from, to);
-        let refused = parse_comparison_manifest(&text).unwrap_err();
-        assert!(!format!("{refused}").contains("PLANTED"), "{refused}");
-        assert_eq!(refused, refusal(0, member, fault));
+/// Rejects a type of the form that is open to a member it does not know.
+#[test]
+fn an_unknown_member_is_refused_by_its_row_and_name_and_not_its_value() {
+    let note = r#""note":"PLANTED","#;
+    let refused = |outcome: ComparisonRefused, row| {
+        assert!(!format!("{outcome}").contains("PLANTED"), "{outcome}");
+        assert_eq!(
+            outcome,
+            refusal(row, "note", ComparisonFault::UnknownMember)
+        );
     };
-    let extra = "\"note\": \"PLANTED\", ";
-    refuse_manifest(
-        "\"host_revision\"",
-        &format!("{extra}\"host_revision\""),
-        "note",
-        UnknownMember,
-    );
-    refuse_manifest("whole_word", "PLANTED", "rule", Value);
-    refuse_manifest(
-        "\"an invented run has no build\"",
-        "[\"PLANTED\"]",
-        "build",
-        Value,
-    );
+    // Each names the first member of an object of the form.
+    for first in [
+        r#""schema""#,
+        r#""kind""#,
+        r#""time""#,
+        r#""digest""#,
+        r#""task_budgets""#,
+        r#""name""#,
+        r#""id""#,
+        r#""rule""#,
+        r#""harness""#,
+    ] {
+        let text = MANIFEST.replacen(first, &format!("{note}{first}"), 1);
+        refused(parse_comparison_manifest(&text).unwrap_err(), 0);
+    }
+    for (row, first) in [
+        (0, r#""schema""#),
+        (1, r#""task""#),
+        (2, r#""owner""#),
+        (2, r#""name""#),
+        (3, r#""capture""#),
+        (4, r#""store""#),
+        (4, r#""file""#),
+    ] {
+        let text = planted(RECORD, row, first, &format!("{note}{first}"));
+        refused(parse_comparison_record(&text).unwrap_err(), row);
+    }
+}
 
-    let call = "\"owner\":\"product\"";
-    let with_extra = format!("{extra}{call}");
-    for (row, from, to, member, fault) in [
+/// Rejects a reader that takes a row without its `censored` for a completed task, one that names
+/// another member, one that repeats what it refused, and one that calls JSON of the wrong shape no
+/// JSON.
+#[test]
+fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
+    let refused = |outcome: ComparisonRefused, row, member| {
+        assert!(!format!("{outcome}").contains("PLANTED"), "{outcome}");
+        assert_eq!(outcome, refusal(row, member, ComparisonFault::Value));
+    };
+    for (from, to, member) in [
+        ("eval-compare-manifest/v1", "PLANTED", "schema"),
+        ("whole_word", "PLANTED", "rule"),
         (
-            0,
-            "\"harness\":",
-            "\"note\":\"PLANTED\",\"harness\":",
-            "note",
-            UnknownMember,
+            r#""an invented run has no build""#,
+            r#"["PLANTED"]"#,
+            "reason",
         ),
-        (0, "eval-compare-record/v1", "PLANTED", "schema", Value),
-        (0, "\"tasks\":4", "\"tasks\":5", "tasks", Value),
-        (
-            2,
-            "\"answer\":",
-            "\"note\":\"PLANTED\",\"answer\":",
-            "note",
-            UnknownMember,
-        ),
-        (1, call, &with_extra, "note", UnknownMember),
-        (
-            3,
-            "\"censored\":\"hard_deadline_ms\",",
-            "",
-            "censored",
-            MissingMember,
-        ),
-        (3, "\"hard_deadline_ms\"", "\"PLANTED\"", "censored", Value),
-        (
-            2,
-            "\"elapsed_ms\":240",
-            "\"elapsed_ms\":\"PLANTED\"",
-            "elapsed_ms",
-            Value,
-        ),
+        (r#""invented""#, "null", "host_revision"),
+    ] {
+        let text = MANIFEST.replacen(from, to, 1);
+        refused(parse_comparison_manifest(&text).unwrap_err(), 0, member);
+    }
+    for (row, from, to, member) in [
+        (0, "eval-compare-record/v1", "PLANTED", "schema"),
+        (0, r#""digest":"b2"#, r#""digest":"B2"#, "digest"),
+        (0, r#""tasks":4"#, r#""tasks":3"#, "tasks"),
+        (0, r#""tasks":4"#, r#""tasks":5"#, "tasks"),
         (
             4,
-            "\"prompt_digest\":\"04",
-            "\"prompt_digest\":\"PLANTED",
+            r#""prompt_digest":"04"#,
+            r#""prompt_digest":"PLANTED"#,
             "prompt_digest",
-            Value,
         ),
-        // The members around these hold quotes, braces and nested members of other names.
+        (2, r#""key":"e5"#, r#""key":"E5"#, "key"),
+        (4, r#""answer":"unknown","#, "", "answer"),
+        (3, r#""censored":"hard_deadline_ms","#, "", "censored"),
+        (3, r#""hard_deadline_ms""#, r#""PLANTED""#, "censored"),
+        (3, r#""hard_deadline_ms""#, "5", "censored"),
         (
             2,
-            "\"processor_ms\":15",
-            "\"processor_ms\":\"PLANTED\"",
-            "processor_ms",
-            Value,
+            r#""capture":{"text":""}"#,
+            r#""capture":null"#,
+            "capture",
         ),
         (
             2,
-            "}],\"tool_calls\"",
-            "},\"PLANTED\"],\"tool_calls\"",
+            r#"{"text":""}"#,
+            r#"{"text":"","note":"PLANTED"}"#,
+            "text",
+        ),
+        (2, r#""unseen""#, r#""seen""#, "seen"),
+        (3, "task-3", "task-1", "task"),
+        // These stand behind an answer that holds a lone quote and a lone brace.
+        (
+            2,
+            r#""elapsed_ms":240"#,
+            r#""elapsed_ms":"PLANTED""#,
+            "elapsed_ms",
+        ),
+        (
+            2,
+            r#"}],"tool_calls""#,
+            r#"},"PLANTED"],"tool_calls""#,
             "model_calls",
-            Value,
         ),
-        (3, "task-3", "task-2", "task", Value),
+        (
+            2,
+            r#""processor_ms":15"#,
+            r#""processor_ms":"PLANTED""#,
+            "processor_ms",
+        ),
     ] {
-        let refused = parse_comparison_record(&planted(RECORD, row, from, to)).unwrap_err();
-        assert!(!format!("{refused}").contains("PLANTED"), "{refused}");
-        assert_eq!(refused, refusal(row, member, fault));
+        let text = planted(RECORD, row, from, to);
+        refused(parse_comparison_record(&text).unwrap_err(), row, member);
     }
+    // The upkeep of the last row: another kind than the record's, a kind with nothing in it, and
+    // two spellings that the form does not have.
+    let last = RECORD.lines().nth(4).unwrap();
+    let upkeep = &last[last.find(r#"{"index""#).unwrap()..last.len() - 1];
+    for to in [r#""none""#, r#""log""#, "null", r#"{"none":null}"#] {
+        let text = planted(RECORD, 4, upkeep, to);
+        refused(parse_comparison_record(&text).unwrap_err(), 4, "upkeep");
+    }
+}
 
+/// Rejects a reader that takes a file cut short, and one that parses a line before it measures it.
+#[test]
+fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
     let nameless = |row, fault| {
         Err(ComparisonRefused {
             row,
@@ -397,36 +433,36 @@ fn the_form_round_trips_and_a_refusal_names_the_row_and_member_and_no_value() {
             fault,
         })
     };
-    let three_rows: String = RECORD.split_inclusive('\n').take(4).collect();
+    let cut_at_a_row = &RECORD[..RECORD.trim_end().rfind('\n').unwrap()];
     assert_eq!(
-        parse_comparison_record(&three_rows),
-        Err(refusal(0, "tasks", Value))
+        parse_comparison_record(cut_at_a_row),
+        Err(refusal(0, "tasks", ComparisonFault::Value))
     );
-    let cut = &RECORD[..RECORD.len() - 10];
-    assert_eq!(
-        parse_comparison_record(cut),
-        nameless(4, ComparisonFault::NotJson)
-    );
-    assert_eq!(
-        parse_comparison_record(""),
-        nameless(0, ComparisonFault::NotJson)
-    );
+    let cut_in_a_row = &RECORD[..RECORD.len() - 10];
+    let not_json = ComparisonFault::NotJson;
+    assert_eq!(parse_comparison_record(cut_in_a_row), nameless(4, not_json));
+    assert_eq!(parse_comparison_record(""), nameless(0, not_json));
 
     // 4 MiB is 4,194,304 bytes; a line of that length is read and one byte more is refused.
-    let answer = "\"answer\":\"";
+    let answer = r#""answer":""#;
     let padded = |length: usize| {
         let padding = "x".repeat(length - RECORD.lines().nth(2).unwrap().len());
         planted(RECORD, 2, answer, &(answer.to_string() + &padding))
     };
     assert!(parse_comparison_record(&padded(4_194_304)).is_ok());
+    let over = ComparisonFault::LineOverBound;
     assert_eq!(
         parse_comparison_record(&padded(4_194_305)),
-        nameless(2, ComparisonFault::LineOverBound)
+        nameless(2, over)
+    );
+    assert_eq!(
+        parse_comparison_record(&"x".repeat(4_194_305)),
+        nameless(0, over)
     );
 }
 
-/// Rejects a list in another order and a later stage read as a second source: either moves the
-/// loss of a value that capture and retrieval held and selection dropped.
+/// The list of stages and kinds rejects another order and a later stage read as a second source;
+/// the verdict shows that the list folds through the standing ledger.
 #[test]
 fn the_five_stages_place_a_value_lost_at_selection() {
     use ComparisonStage::{Capture, FinalAction, ModelInput, Retrieval, Selection};

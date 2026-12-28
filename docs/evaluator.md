@@ -4682,7 +4682,10 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 
 `compare.rs` holds the form of what a run leaves in its directory and four scores
 of cost. It reads text and names no file. Every type is closed: a reader refuses
-a member that the form does not name.
+a member that the form does not name. No driver writes a run's directory yet and
+no shell reads one; the invented run under
+`crates/eval-core/testdata/compare/run-invented/` holds the form until they do
+(#2027).
 
 `manifest.json` states what the run was asked to do:
 
@@ -4690,7 +4693,7 @@ a member that the form does not name.
 | --- | --- |
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
-| `build` | The build that ran, a `BinaryDigest`. |
+| `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
 | `host_revision` | Optional: the revision of the host. |
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
@@ -4703,7 +4706,10 @@ tools offered), `evidence` (the workflow and the project), and `model` (the
 identifier and settings of every model called) are each a lower-hex SHA-256
 `digest` with an optional `value` for a person to read; no reader checks one
 against the other. `budget` holds the `task_budgets` and the
-`context_window_tokens`.
+`context_window_tokens`. The manifest states what the run was asked to hold; a
+record's head states its own cell's inputs, and those are the ones that records
+are compared by. No reader compares the manifest's with a head's, since a fresh
+and an aged project can differ in `time` and in `evidence`.
 
 A `*.jsonl` file beside the manifest is the record of one harness, means,
 workflow, and age. Its first line is the head: `schema`
@@ -4713,29 +4719,32 @@ Each later line is one task, named once:
 
 | Member | Holds |
 | --- | --- |
-| `task`, `prompt_digest` | The task's id and the digest of its prompt. |
+| `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
 | `elapsed_ms` | The time taken; for a censored task, its deadline. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. |
-| `tool_calls` | For each call its `name` and its `key`, the digest of the name and the canonical arguments. |
+| `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | `none`, `log` with its `bytes`, or `index` with the `store` bytes, the daemon's `processor_ms`, and the `product_calls`. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind. |
 
-A null `answer` or `censored` is written out; a row that lacks the member is
-refused. The members stand in a file in the order given here, and the members of
+A null `answer` or `censored` is written out, and an optional member that has no
+value is left out: a line whose members and values are not those that it writes
+back is refused. A writer puts the members in the order given here, and those of
 a fixed input's `value` in the order of their names. The process that makes a run
 reads no label, so a row holds none: no right answer, no sighting of one, and no
 stage at which one was meant to enter. `ComparisonStage` lists the five stages
 for the [stage ledger](#stage-ledger), with `capture` as the one source.
 
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
-and the member, and repeats no value. A line over 4 MiB
-(`MAX_COMPARISON_LINE_BYTES`) is refused before it is parsed.
+and the member, and repeats no value. A line that is not JSON has no member to
+name. A record's line, or a manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
+refused before it is parsed.
 
 `cell_agreement` takes the records of one cell. It refuses two whose heads differ
-in a fixed input, by the input's name, and two whose prompts for one task differ,
-or of which one lacks the task, by the task.
+in a fixed input, or in the harness, the workflow, or the age, by that member's
+name, and two whose prompts for one task differ, or of which one lacks the task,
+by the task.
 
 The four scores of cost are functions of a record's rows:
 
@@ -4746,6 +4755,6 @@ The four scores of cost are functions of a record's rows:
 - **Tokens** (`tokens_cost`): over the harness's calls, `tokens_in` is input plus
   cache read plus cache write, and `tokens_out` is output.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
-  time, or the last row's log bytes, because each reading holds the ones before
-  it; and the sum of the rows' `product_calls`. The harness alone reads `none`,
-  which is not a zero.
+  time, or the last row's log bytes, because the sizes are of that moment and the
+  time is a running total; and the sum of the rows' `product_calls`. The harness
+  alone reads `none`, which is not a zero.
