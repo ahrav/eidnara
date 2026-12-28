@@ -1,10 +1,12 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import { getLocation, type JSONPath } from "jsonc-parser";
 
 import { stripJsoncComments } from "../shared/jsonc-parser";
+import { readRegularFileSync } from "../shared/regular-file";
+import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 
 /**
  * The environment's home takes precedence over the account database, so a harness or test can point every home-relative path at a scratch directory; Bun's `os.homedir()` does not re-read `HOME` after startup.
@@ -113,6 +115,9 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
  *   - `{file:~/path}` → contents of `~/path`, JSON-escaped for safe inlining
  * `{file:./rel}` and `{file:rel}` resolve against `dirname(configPath)`, or `cwd` when `configPath` is undefined.
  *   - `{file:/abs}` → resolved as absolute
+ *
+ * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`. One that cannot be read as such a file reads as an
+ * empty string, also outside a string of the tier. A missing file or variable leaves nothing in its token's place.
  *
  * Missing values produce warnings instead of errors.
  *
@@ -237,19 +242,23 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
 
             let contents: string;
             try {
-                contents = readFileSync(filePath, "utf-8").trim();
+                contents = readRegularFileSync(filePath, MAX_CONFIG_TIER_BYTES).trim();
             } catch (error) {
-                // Node embeds the path in `error.message`; an expanded token keeps only `error.code`.
-                const code = (error as NodeJS.ErrnoException | undefined)?.code;
-                const message = nestedEnvExpanded
-                    ? (code ?? "read error")
-                    : error instanceof Error
-                      ? error.message
-                      : String(error);
+                const { code, message } = error as NodeJS.ErrnoException;
+                // The reader ends its own messages with the path. Node embeds the path in `message`; an expanded token keeps only `code` of such an error.
+                const own = `: ${filePath}`;
+                const reason = message.endsWith(own)
+                    ? message.slice(0, -own.length)
+                    : nestedEnvExpanded
+                      ? (code ?? "read error")
+                      : message;
                 fail(
-                    `Failed to read file for ${token} (${shownPath}): ${message}; using empty string`,
+                    `Failed to read file for ${token} (${shownPath}): ${reason}; using empty string`,
                 );
-                return "";
+                // Outside a string nothing would stand in the token's place, and the whole tier would be refused as no JSONC. A
+                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one. The
+                // parser cannot tell: the braces of a token before it can close the tier's object for it.
+                return prefix.replace(/\\./g, "").split('"').length % 2 === 0 ? "" : '""';
             }
 
             if (contents === "") {

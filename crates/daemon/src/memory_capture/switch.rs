@@ -21,7 +21,7 @@
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
@@ -32,6 +32,9 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::{now_ms, respond};
+
+/// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
+pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
 
 /// How long a session that was opened with capture off has no look made behind one that found a no.
 const LOOKS_AGAIN_AFTER_MS: i64 = 60 * 1_000;

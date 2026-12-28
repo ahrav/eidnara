@@ -4036,8 +4036,39 @@ fn config_home() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
     )
 }
 
+/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each pass. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
+fn reviewed_projects(
+    store: Arc<MemoryStore>,
+    bindings: Arc<Mutex<RouteBindings>>,
+    look: impl Fn(
+        &mut ConfigCache,
+        Option<&std::ffi::OsStr>,
+        Option<&std::ffi::OsStr>,
+    ) -> Arc<DaemonConfig>
+    + Send
+    + Sync
+    + 'static,
+) -> impl Fn() -> Vec<memory_reviewer::worker::ProjectRoute> + Send + Sync {
+    let asked = memory_capture::UserConsent::of_user_tier(
+        config_home,
+        move |held, xdg_config_home, home| Some(look(held, xdg_config_home, home)),
+    );
+    move || match asked.word() {
+        Some(user_tier) => {
+            memory_reviewer::worker::module_projects(&store, &bindings, Some(&user_tier))
+        }
+        None => {
+            reportln!(
+                "daemon: memory_reviewer skipped a pass: the user's configuration did not load within {}s",
+                memory_capture::switch::LOOK_ANSWERS_WITHIN.as_secs()
+            );
+            Vec::new()
+        }
+    }
+}
+
 impl HandlerCore {
-    /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
+    /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so the reviews that the last session caused have ended before the next begins, but for those that [`memory_reviewer::worker::Worker::drain`] leaves waiting.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub async fn drain_memory_reviewer(&self) -> Option<usize> {
         let worker = self.memory_reviewer_worker.get().cloned()?;
@@ -4622,7 +4653,6 @@ impl HandlerCore {
                             let claims_source = Arc::clone(&kernel);
                             let claims_published: Arc<dyn Fn() -> bool + Send + Sync> =
                                 Arc::new(move || claims_source.claims_feed_search());
-                            let review_config = Mutex::new(config::ConfigCache::default());
                             let worker = Arc::new(memory_reviewer::worker::Worker {
                                 host,
                                 home,
@@ -4630,19 +4660,11 @@ impl HandlerCore {
                                 kernel: Arc::new(move || {
                                     memory_reviewer::worker::ready_kernel(&kernel_source)
                                 }),
-                                projects: Arc::new(move || {
-                                    // The switch and its models are the user tier's, read on every pass, so a change there takes effect at the next pass, also for a root whose routes have closed.
-                                    let (xdg_config_home, home) = config_home();
-                                    let user_tier = review_config
-                                        .lock()
-                                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                        .user_tier(xdg_config_home.as_deref(), home.as_deref());
-                                    memory_reviewer::worker::module_projects(
-                                        &project_store,
-                                        &project_bindings,
-                                        Some(&user_tier),
-                                    )
-                                }),
+                                projects: Arc::new(reviewed_projects(
+                                    project_store,
+                                    project_bindings,
+                                    ConfigCache::user_tier,
+                                )),
                                 status: Arc::clone(&memory_reviewer_status),
                                 permits: memory_reviewer_permits,
                                 providers,
@@ -9638,33 +9660,6 @@ impl HandlerCore {
             }
             Err(error) => PreparedOutcome::Error {
                 code: "authority_drain_failed".to_string(),
-                message: error.to_string(),
-            },
-        }
-    }
-
-    fn handle_mirror_pull_value(&self, request: &Value) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some(domain) = request.get("domain").and_then(Value::as_str) else {
-            return invalid_params_error("mirror.pull requires domain");
-        };
-        let cursor = request.get("cursor").and_then(Value::as_i64).unwrap_or(0);
-        let limit = request.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
-        if request.get("live_only").is_some() {
-            return invalid_params_error("mirror.pull live snapshots are not supported");
-        }
-        let page = store.pull_changefeed(domain, cursor, limit);
-        match page {
-            Ok(mut page) => {
-                for row in &mut page.rows {
-                    serve_feed_snapshot(&mut row.full_row_snapshot);
-                }
-                respond(json!({ "ok": true, "page": page }))
-            }
-            Err(error) => PreparedOutcome::Error {
-                code: "mirror_pull_failed".to_string(),
                 message: error.to_string(),
             },
         }
@@ -16053,7 +16048,6 @@ impl HandlerCore {
                 | "authority.drain_verify"
                 | "authority.drain_flip"
                 | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
-                "mirror.pull" => self.handle_mirror_pull_value(&request),
                 "guidance.get" => self.handle_guidance_value(channel, &request),
                 "manifest.get" => self.handle_prompt_surface_manifest_value(channel, &request),
                 "memory.capture.next" => self.handle_native_capture_next(channel, &request).await,
@@ -18435,35 +18429,6 @@ pub(crate) fn serve_history_segment(segment: &mut StoredHistorySegment) {
             .into_iter()
             .chain(present.into_iter().flatten()),
     );
-}
-
-/// Puts the texts of a row of `mirror.pull` as this build gives them out in the place of the stored ones. The
-/// `check_hash` of a note was made from its stored condition, check, manifest and time plan. Where one of these is
-/// masked, no reader could verify the hash, so it is null, and with it the check, the manifest and the time plan.
-fn serve_feed_snapshot(row: &mut Value) {
-    let is_masked = |name: &str| {
-        let text = row[name].as_str();
-        text.is_some_and(|text| matches!(served_text::served(text), std::borrow::Cow::Owned(_)))
-    };
-    let has_masked_input = [
-        "surface_condition",
-        "compiled_check",
-        "manifest_json",
-        "check_cron",
-    ]
-    .into_iter()
-    .any(is_masked);
-    served_text::serve_json(row);
-    if has_masked_input {
-        for name in [
-            "compiled_check",
-            "manifest_json",
-            "check_cron",
-            "check_hash",
-        ] {
-            row[name] = Value::Null;
-        }
-    }
 }
 
 /// The condition of `note` as a claim hands it out. The evaluator hashes what it was given, so the completion is judged
@@ -36978,57 +36943,6 @@ mod tests {
         assert_eq!(note_snapshot(&note)["check_hash"], json!("as stored"));
     }
 
-    #[test]
-    fn a_note_in_the_feed_has_no_check_where_what_its_hash_was_made_from_is_masked() {
-        use served_text::tests::older;
-
-        let note = json!({
-            "id": 1,
-            "content": "a note",
-            "surface_condition": "a condition",
-            "compiled_check": "return 1",
-            "manifest_json": "{}",
-            "check_cron": "0 * * * *",
-            "check_hash": "hash",
-            "check_status": "compiled",
-        });
-        let given = |mut row: Value| {
-            serve_feed_snapshot(&mut row);
-            row
-        };
-        assert_eq!(given(note.clone()), note);
-        let with = |name: &str, text: String| {
-            let mut row = note.clone();
-            row[name] = json!(text);
-            row
-        };
-        let (stored, shown) = older("a text");
-        assert_eq!(
-            given(with("content", stored.clone())),
-            with("content", shown.clone()),
-            "no hash is made from the content"
-        );
-        for input in [
-            "surface_condition",
-            "compiled_check",
-            "manifest_json",
-            "check_cron",
-        ] {
-            let mut expected = with(input, shown.clone());
-            for name in [
-                "compiled_check",
-                "manifest_json",
-                "check_cron",
-                "check_hash",
-            ] {
-                expected[name] = Value::Null;
-            }
-            assert_eq!(given(with(input, stored.clone())), expected, "{input}");
-        }
-        let other = json!({"id": 1, "text": stored});
-        assert_eq!(given(other), json!({"id": 1, "text": shown}));
-    }
-
     #[tokio::test(flavor = "current_thread")]
     async fn ready_note_read_round_trips_the_condition_not_the_reason() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
@@ -39735,12 +39649,6 @@ mod tests {
             &tool_text(ready),
             &["the note", "the smart note", "the reason"],
         );
-        let feed = tool_body(handler.handle_mirror_pull_value(&json!({"domain": "notes"})));
-        gives(
-            "the feed",
-            &feed.to_string(),
-            &["the note", "the smart note", "the condition", "the reason"],
-        );
         let claimed = store
             .get_note_by_id("/repo", "session", conditional.id)
             .unwrap()
@@ -41301,6 +41209,58 @@ mod tests {
                 "{action}: {body}"
             );
         }
+    }
+
+    /// The changefeed holds the notes of every project. `mirror.pull` gave its rows to any route, and the dispatch no
+    /// longer knows that name.
+    #[tokio::test(flavor = "current_thread")]
+    async fn mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note() {
+        const NOTE: &str = "Check the zorblaquin rollout before the release.";
+        let resolver = FakeSessionResolver::with(&[
+            ("token-a", FakeResolve::Hit("session-a".to_string())),
+            ("token-b", FakeResolve::Hit("session-b".to_string())),
+        ]);
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        handler.bind_route(test_route(7), binding("/a", "token-a"));
+        handler.bind_route(test_route(8), binding("/b", "token-b"));
+        let write = json!({"action": "write", "content": NOTE});
+        let written = tool_body(call_facade(&handler, "eidnara_note", write).await);
+        assert_eq!(written["isError"], json!(false), "{written}");
+        let stored = || {
+            let feed = store.pull_changefeed("notes", 0, 100).unwrap();
+            let notes = store.read_project_notes("/a", Some("session-a"), &["active"], 100, 0);
+            (notes.unwrap(), feed)
+        };
+        let (notes, feed) = stored();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].content, NOTE);
+        assert_eq!(feed.rows[0].full_row_snapshot["content"], json!(NOTE));
+
+        // Route 8 is bound at the other root under the session `token-b`, and route 7 at the note's own root.
+        let flat = json!({"method": "mirror.pull", "domain": "notes"});
+        let bound = json!({"method": "mirror.pull", "domain": "notes", "session_id": "token-b"});
+        let kind = json!({"kind": "mirror.pull", "domain": "notes", "session_id": "token-b"});
+        for (route, pull) in [(8, &flat), (8, &bound), (8, &kind), (7, &flat)] {
+            let answer = handler.dispatch_value(test_route(route), pull.clone());
+            let (code, message) = error_frame(answer.await);
+            assert_eq!(code, "unrecognized_request_shape", "route {route}: {pull}");
+            // The message lists the names of the request's members and none of their values.
+            let (_, listed) = message.rsplit_once('[').expect(&message);
+            let mut listed: Vec<_> = listed.trim_end_matches(']').split(", ").collect();
+            let mut names: Vec<_> = pull.as_object().unwrap().keys().collect();
+            listed.sort_unstable();
+            names.sort_unstable();
+            assert_eq!(listed, names, "{message}");
+            for value in ["mirror.pull", "notes", "token-b", "zorblaquin"] {
+                assert!(!message.contains(value), "{value}: {message}");
+            }
+        }
+        // A request that is refused changes no note, however often it is sent.
+        assert_eq!(stored(), (notes, feed));
     }
 
     /// No production source in this crate names a retired memory-plane

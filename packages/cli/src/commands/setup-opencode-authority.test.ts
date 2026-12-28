@@ -23,7 +23,7 @@ import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
-import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
+import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
@@ -182,6 +182,54 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.messages.at(-1)).toBe(
             'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
         );
+    });
+
+    // Rejects a setup that adds to the person's own directory, and one that registers the plugin a second time.
+    it("writes its own entries to the directory that OPENCODE_CONFIG_DIR names, and none to the person's own", async () => {
+        const named = join(root, "named");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const entry = pathToFileURL(
+            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+        ).href;
+        const variables = join(named, "opencode.jsonc");
+        for (const [own, plugin] of [
+            ['{ "theme": "mine" }', [entry]],
+            [JSON.stringify({ plugin: [entry] }), undefined],
+        ] as const) {
+            writeFileSync(opencodeConfig, own);
+            rmSync(named, { recursive: true, force: true });
+            const prompts = new EnterPrompts();
+            const elsewhere: string[] = [];
+            const info = spyOn(log, "info").mockImplementation((message: string) => {
+                elsewhere.push(message);
+            });
+            try {
+                expect(await runSetup(false, { io: prompts })).toBe(0);
+            } finally {
+                info.mockRestore();
+            }
+            expect(prompts.messages).toContain(`success:OpenCode config is in place: ${variables}`);
+            expect(elsewhere).toEqual(
+                plugin === undefined
+                    ? [
+                          `Eidnara is already registered in another OpenCode config file; not adding it to ${variables}.`,
+                      ]
+                    : [],
+            );
+
+            expect(readFileSync(opencodeConfig, "utf-8")).toBe(own);
+            expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+            expect(readJson(variables)).toEqual({
+                ...(plugin === undefined ? {} : { plugin }),
+                compaction: { auto: true },
+            } as never);
+            expect(readJson(join(named, "tui.jsonc")).plugin).toEqual([entry]);
+        }
+
+        // The repair that the user says yes to is no entry of setup's: it goes to each file that holds the conflict.
+        writeFileSync(opencodeConfig, '{ "plugin": ["@tarquinen/opencode-dcp", "mine"] }');
+        expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+        expect(readJson(opencodeConfig) as unknown).toEqual({ plugin: ["mine"] });
     });
 
     it("a fresh setup without a summarizer turns OpenCode's compaction on and says why", async () => {

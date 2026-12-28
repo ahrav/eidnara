@@ -29,8 +29,11 @@ export type StatusProjectSettings = Omit<
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
-        /** Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project. */
-        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings;
+        /**
+         * Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project.
+         * A text is why Eidnara is off in that project, and the whole answer.
+         */
+        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings | string;
     };
 
 export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStatusDeps): void {
@@ -46,12 +49,26 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 });
                 return;
             }
+            const settings = deps.resolveProjectSettings(ctx);
+            if (typeof settings === "string") {
+                sendCtxStatusMessage(pi, {
+                    title: "/eidnara-status",
+                    text: `## Eidnara Status\n\n${settings}`,
+                    level: "error",
+                });
+                return;
+            }
             const dialogDeps: StatusDialogDeps = {
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
-                ...deps.resolveProjectSettings(ctx),
-                projectSettings: () => deps.resolveProjectSettings(ctx),
+                ...settings,
+                // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
+                projectSettings: () => {
+                    const now = deps.resolveProjectSettings(ctx);
+                    if (typeof now === "string") throw new Error(now);
+                    return now;
+                },
             };
             const root = resolveProjectRootDirectory(ctx.cwd);
 

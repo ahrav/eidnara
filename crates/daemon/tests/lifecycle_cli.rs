@@ -5602,7 +5602,8 @@ fn a_start_stages_a_damaged_payload_anew() {
     )
     .expect("the record's lock");
     refused("start", "stopped");
-    drop(control);
+    // Closing the file alone leaves the lock with any copy in a child that another test forked, so it is ended by name.
+    rustix::fs::flock(&control, rustix::fs::FlockOperation::Unlock).expect("the lock ends");
 
     start_and_stop(&mut janitor, &start);
     assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
