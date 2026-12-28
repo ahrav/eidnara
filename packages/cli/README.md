@@ -161,7 +161,9 @@ the directory itself. No project is named where a session has none.
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
-  `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
+  `eidnara.jsonc`, which names no setting, but none under a configuration
+  home that nobody reads (the main README's section Configuration). It does
+  not set a summarizer. Run
   `eidnara setup --harness pi` before the first session and choose a summarizer
   model there, or that session stores no memory.
 

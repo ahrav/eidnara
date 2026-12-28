@@ -1746,7 +1746,7 @@ pub struct CaptureConsent {
 }
 
 impl CaptureConsent {
-    /// No file is a yes, by the defaults, but where the configuration home has a [`home_fault`]: there no file is looked at
+    /// No file is a yes, by the defaults, but where the configuration home has a [`home_fault`]: there no file is read
     /// and the answer is a no. A file that gives no object is a no, and so is one that holds `enabled`,
     /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
     /// wrong with it. A file whose top, `memory` or `history_summarizer` holds a key that Eidnara does not know can be a
@@ -1800,8 +1800,8 @@ impl CaptureConsent {
         }
     }
 
-    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes. A key that Eidnara
-    /// does not know can be a no by another name here as it can for capture.
+    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes, but under a home with a
+    /// [`home_fault`]. A key that Eidnara does not know can be a no by another name here as it can for capture.
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
@@ -9562,15 +9562,16 @@ mod memory_switch {
         }
     }
 
-    /// The directory from which the home goes up is removed and made again while the daemon runs. Rejects a daemon that serves the missing file that it holds, for which it asks the status of the path alone, and one that drops the document it accepted.
+    /// The directory from which the home goes up is removed and made again while the daemon runs. Rejects a daemon that serves the missing file that it holds, for which it asks the status of the path alone, one that drops the document it accepted, one that looks at the first `..` of the path in place of the last, and one that takes U+FFFD in a project's path for the sign.
     #[test]
     fn a_home_that_comes_to_lead_nowhere_turns_memory_off_until_it_leads_on() {
         let dir = tempfile::tempdir().unwrap();
-        let [project, up] = ["project", "up"].map(|name| dir.path().join(name));
-        for path in [&project, &up] {
+        let [project, real, up] =
+            ["project-\u{fffd}", "real", "up"].map(|name| dir.path().join(name));
+        for path in [&project, &real, &up] {
             std::fs::create_dir(path).unwrap();
         }
-        let home = dir.path().join("up/../cfg");
+        let home = dir.path().join("real/../up/../cfg");
         let load = |cache: &mut ConfigCache| cache.effective_for_env(home.to_str(), None, &project);
         let mut found_none = ConfigCache::default();
         let (config, warnings) = load(&mut found_none);

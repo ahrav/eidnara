@@ -815,8 +815,8 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
 }
 
 /// A daemon started under a configuration home that its starter could not decode, so that U+FFFD stands in the name,
-/// answers a bound route with memory off, although a file under that very name turns memory on. The same file under a
-/// name in UTF-8 is read. Rejects a daemon that reads the first file or takes it for missing.
+/// answers a bound route with memory off, although a file under that very name turns memory on. Under a name in UTF-8 the
+/// same file leaves it on. Rejects a daemon that reads the first file or takes it for missing.
 #[tokio::test]
 async fn a_daemon_under_a_home_that_was_not_decoded_serves_no_memory() {
     for (home, expected) in [
