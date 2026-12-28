@@ -493,6 +493,20 @@ async fn the_ranked_search_returns_no_record_of_one_principal() {
     for (with, without) in ask(&fixture).iter().zip(&before) {
         assert!(with.len() > without.len(), "{with:?}");
     }
+    // The record that the search gained is the workspace's, and hers is in no answer.
+    let (_token, budget) = request_budget(10_000);
+    let answer = fixture.run_with_scope(&fixture.project, budget.shared());
+    let entries = answer.unwrap().body["entries"].take();
+    let of = |entry: &Value| {
+        entry["canonical"]["decision_object_id"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let records: Vec<String> = entries.as_array().unwrap().iter().filter_map(of).collect();
+    assert!(
+        records.contains(&"ours".to_owned()) && !records.contains(&"hers".to_owned()),
+        "{records:?}"
+    );
     fixture.daemon.shutdown().await;
 }
 

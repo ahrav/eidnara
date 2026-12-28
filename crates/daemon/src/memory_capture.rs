@@ -7453,17 +7453,19 @@ fn write_captured_memories(
     let recorded_at = now_ms();
     let mut written = 0;
     let mut pending = Vec::new();
-    // The rows that no contest and no repeat of this commit rewrites: those it
-    // replaces, retires, or settles, and those the route's capture may not change.
-    let mut passed_over: HashSet<String> = HashSet::new();
+    // The rows that the route's capture may not change, by the state each link's target has in this commit.
+    let mut fixed: HashSet<String> = HashSet::new();
     // Each link is judged ahead of any other answer about its target.
     let mut filter = kernel_routes::project::ScopeFilter::new(project);
     for target in output.memories.iter().flat_map(link_targets) {
         let (_, state) = judged_capture_target(envelope, &mut filter, output, target)?;
         if !project.may_change(state.scope_id.as_deref()) {
-            passed_over.insert(target.clone());
+            fixed.insert(target.clone());
         }
     }
+    // The rows that no contest and no repeat of this commit rewrites: those it
+    // replaces, retires, or settles, and those the route's capture may not change.
+    let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the contested statements the user states again.
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
@@ -7549,8 +7551,7 @@ fn write_captured_memories(
             // contests what the message contradicts.
             // A row that the route's capture may not change does not answer for
             // the user's own statement, which is written beside it.
-            let answers = (earlier.get(target))
-                .is_none_or(|held| project.may_change(held.scope_id.as_deref()));
+            let answers = !fixed.contains(target);
             if (!stated && !keeps_user_words)
                 || (answers && (repeats_stored_words || approved(envelope, target)?))
             {
@@ -15922,6 +15923,17 @@ mod tests {
             }
         }
         assert_eq!(objects(), before);
+
+        // A link to a listed row of her own gets past the scope test: the listing's commit is wrong, and the
+        // answer is the one that such a listing draws.
+        let stale = ExistingCaptureMemory {
+            created_commit_seq: hers.created_commit_seq + 1,
+            ..hers.clone()
+        };
+        for link in ["replaces", "duplicate_of", "beside"] {
+            let answer = refusal(&hers.id, &stale, link, Lifetime::Lasting);
+            assert_eq!(answer, kernel::KernelError::Conflict, "{link}");
+        }
     }
 
     /// A correction on a named route retires no row of the workspace, also where

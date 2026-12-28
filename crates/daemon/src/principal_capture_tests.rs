@@ -3,9 +3,7 @@
 
 use super::*;
 use kernel::DecisionAttribution;
-use memory_store::memory_capture::{
-    CAPTURE_UNPREPARED_MAX_AGE_MS, CaptureEnqueue, CaptureSource, MAX_PENDING_CAPTURE_PER_PROJECT,
-};
+use memory_store::memory_capture::{CAPTURE_UNPREPARED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
@@ -146,10 +144,14 @@ impl Rig {
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
 
-    /// Lets each queued source be issued again at once.
-    fn end_backoff(&self) {
-        let sql = "UPDATE memory_capture_jobs SET retry_at_ms=0";
-        self.store.execute_tag_sql_for_test(sql).unwrap();
+    /// The rationale of each live decision of the store.
+    fn rationales(&self) -> Vec<String> {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let ids = kernel.known_as_of(tip).unwrap().objects.into_iter();
+        let ids: Vec<_> = ids.map(|object| object.object_id).collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        rows.into_iter().map(|row| row.payload.rationale).collect()
     }
 
     /// Of each live row that capture wrote with `text` in it: its domain, its scope and what it says of its writer
@@ -222,6 +224,17 @@ async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_a
         }
         held.push((route, text, work));
     }
+    // A lease is its queue's: a route of the same session under another name, or under none, submits it in vain.
+    let (_, session, _) = ALICE_LATER;
+    for (at, principal) in [Some("bob"), None].into_iter().enumerate() {
+        let other = (44 + at as u16, session, principal);
+        rig.open(other);
+        let (lease, model) = (&held[1].2["lease"], &held[1].2["model"]);
+        let output = json!({"version": 1, "decisions": []}).to_string();
+        let submission = json!({"method": "memory.capture.submit", "session_id": session, "lease": lease, "model": model, "output": output});
+        let answer = (rig.handler).handle_native_capture_submit(test_route(other.0), &submission);
+        assert_eq!(body(answer.await)["state"], "stale", "{other:?}");
+    }
     for ((channel, session, _), text, work) in held {
         let memory = json!({
             "category": "PROJECT_RULES", "content": "A fact.", "quote": text, "speaker": "user",
@@ -257,6 +270,15 @@ async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_a
     unnamed.sort_by(|a, b| a.0.cmp(&b.0));
     let scope = rig.reader(NOBODY).scope_id();
     assert_eq!(unnamed, laid(scope, DecisionAttribution::default()));
+
+    // What a later extraction is offered: the workspace's statement on each route, and her rule on hers alone.
+    const LATER: &str = "Keep the hand-off notes of this repository short.";
+    for (route, lists_hers) in [(ALICE, true), (BOB, false), (NOBODY, false)] {
+        assert_eq!(rig.offer(route, "m2", LATER).await["state"], "accepted");
+        let sent = rig.next(route).await.to_string();
+        assert!(sent.contains(&stated(THURSDAY)), "{route:?}: {sent}");
+        assert_eq!(sent.contains(RULE), lists_hers, "{route:?}: {sent}");
+    }
 }
 
 /// The page that the search tool reads for a question of more than 16 words serves a named statement on a route of its
@@ -474,6 +496,9 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
             ..classed(THURSDAY, "lasting")
         })
         .await;
+        // The statement names the note that it was recorded beside, whoever stated it.
+        let names_the_note = |said: &String| said.contains(r#""restates":"mem-agent""#);
+        assert!(rig.rationales().iter().any(names_the_note), "{first:?}");
         rig.state(second, ("m2", "user", TUESDAY), |existing| {
             replacing(
                 TUESDAY,
@@ -610,6 +635,9 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             .map(|(id, (role, text))| (*id, *role, &**text))
             .collect();
         enqueue(&rig.handler, channel, session, &messages).await;
+        // Each row with a quotation in it counts, whatever it says of its writer.
+        let rows = || quotes.iter().map(|quote| rig.rows_of(quote).len());
+        let before: Vec<usize> = rows().collect();
         let reads = |text: &str| {
             let read = read.into_iter();
             read.filter(|quote| text.contains(quote)).collect()
@@ -642,15 +670,8 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             },
         )
         .await;
-        let hers = |text: &str| {
-            let rows = rig.rows_of(text).into_iter();
-            rows.filter(|(.., said)| *said == by("alice")).count()
-        };
-        assert_eq!(
-            quotes.iter().map(|quote| hers(quote)).max(),
-            Some(kept),
-            "{case}"
-        );
+        let added = rows().zip(before).map(|(now, before)| now - before);
+        assert_eq!(added.max(), Some(kept), "{case}");
         let status = rig.status(ALICE);
         assert_eq!(
             (&status["pending"], &status["failed"]),
@@ -725,6 +746,7 @@ async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_
             .await;
         }
         let messages = [("m1", "user", said), ("m2", "user", newer)];
+        let before = rig.rows_of(said);
         // With no link a proposal of the extractor calls her words lasting; with none at all a reading does.
         rig.open_reading(ALICE, linked.is_none());
         let (channel, session, _) = ALICE;
@@ -752,7 +774,7 @@ async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_
             let rows = rig.rows_of(text).into_iter();
             rows.filter(|(.., said)| *said == by("alice")).count()
         };
-        assert_eq!(mine(said) == 0, linked == Some(true), "{said}");
+        assert_eq!(rig.rows_of(said) == before, linked == Some(true), "{said}");
         // Her rule is stored with its record: a memory and the statement record that approves it.
         let stored = if linked == Some(true) { 0 } else { 2 };
         assert_eq!(mine(said), stored, "{said}: {linked:?}");
@@ -834,6 +856,7 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             &messages,
             read,
             |_, rows| {
+                assert_eq!(rows.is_empty(), failures == 2, "{rows:?}");
                 vec![Extracted {
                     duplicate_of: (!rows.is_empty()).then(|| theirs(rows, THURSDAY)),
                     ..classed(THURSDAY, "request")
@@ -854,13 +877,11 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             "{reads} behind {failures}"
         );
         // Her statement names no row of the workspace as its copy, also where a reading judged it.
-        let kernel = rig.handler.kernel.kernel_store().unwrap();
-        let tip = kernel.tip().unwrap();
-        let ids = kernel.known_as_of(tip).unwrap().objects.into_iter();
-        let ids: Vec<_> = ids.map(|object| object.object_id).collect();
-        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
-        let names_a_copy = |row: &kernel::DecisionRow| row.payload.rationale.contains("restates");
-        assert!(!rows.iter().any(names_a_copy), "{reads} behind {failures}");
+        let names_a_copy = |said: &String| said.contains("restates");
+        assert!(
+            !rig.rationales().iter().any(names_a_copy),
+            "{reads} behind {failures}"
+        );
     }
 }
 
@@ -900,11 +921,10 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
         for (at, principal) in others.into_iter().enumerate() {
             let resumed = (41 + at as u16, first.1, principal);
             rig.open(resumed);
-            assert_eq!(
-                rig.offer(resumed, "m2", PNPM).await,
-                mismatch,
-                "{resumed:?}"
-            );
+            for (id, text) in [("m1", RULE), ("m2", PNPM)] {
+                let answer = rig.offer(resumed, id, text).await;
+                assert_eq!(answer, mismatch, "{resumed:?}: {id}");
+            }
         }
         assert_eq!(rig.offer(first, "m2", PNPM).await["state"], "accepted");
     }
@@ -919,7 +939,7 @@ async fn a_gone_routes_lease_is_taken_by_a_claim_of_its_own_queue_alone() {
     assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
     let left = rig.next(ALICE).await;
     assert_eq!(left["state"], "work", "{left}");
-    rig.end_backoff();
+    end_backoffs(&rig.store);
     rig.handler.unbind_route(test_route(ALICE.0));
     for other in [BOB, NOBODY] {
         assert_eq!(rig.next(other).await["state"], "ready", "{other:?}");
@@ -929,12 +949,13 @@ async fn a_gone_routes_lease_is_taken_by_a_claim_of_its_own_queue_alone() {
     assert_ne!(taken["lease"], left["lease"]);
 }
 
-/// The bound of 1,024 pending sources counts each queue of a project apart.
+/// The bound of 1,024 pending sources counts the sources of each principal of a project apart, and those of the routes
+/// that name nobody.
 #[tokio::test]
 async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project() {
     let rig = Rig::new().await;
     let project = rig.reader(ALICE).reader_key();
-    for index in 0..MAX_PENDING_CAPTURE_PER_PROJECT {
+    for index in 0..1_024 {
         let source = CaptureSource {
             project: &project,
             harness: "pi",
@@ -982,7 +1003,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
             .begin_memory_capture_attempt(frozen.row(), due)
             .unwrap()
     );
-    let plan = json!({"version": 3, "model": "test/model", "memories": []}).to_string();
+    let plan = statement_plan(RULE);
     let kept = rig.store.prepare_memory_capture(frozen.row(), &plan);
     assert!(kept.unwrap().is_some());
 
@@ -1014,11 +1035,19 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     for other in [BOB, NOBODY] {
         rig.next(other).await;
         assert_eq!(counts(), (1, 1, 1, 0), "{other:?}");
+        assert_eq!(rig.rows_of(RULE), [], "{other:?}");
     }
     if comes_back {
         rig.open(ALICE_LATER);
         rig.next(ALICE_LATER).await;
         assert_eq!(counts(), (0, 0, 1, 1));
+        // The plan's statement stands under her scope with her name, and under no other.
+        let hers = rig.reader(ALICE).reader_id();
+        let rows = rig.rows_of(RULE);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        for (_, scope, said) in rows {
+            assert_eq!((scope, said), (hers.clone(), by("alice")));
+        }
         return;
     }
     let deleting = (43, ALICE.1, None);
@@ -1030,6 +1059,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         .await;
     assert_eq!(body(deleted)["ok"], true);
     assert_eq!(counts(), (0, 0, 0, 0));
+    assert_eq!(rig.rows_of(RULE), []);
 }
 
 /// `docs/host-wire-protocol.md` gives a capture work item 90 seconds.

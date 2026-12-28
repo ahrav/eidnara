@@ -222,7 +222,8 @@ impl CapturePrune {
 
 /// One native completed text message, scoped by the host's route.
 pub struct CaptureSource<'a> {
-    /// The key of a queue of the project, as the host makes it; the store reads nothing out of it.
+    /// The key of a project and its principal, as the host makes it, which the pending bound and the status count by
+    /// across harnesses; it names a queue together with `harness`. The store reads nothing out of it.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,

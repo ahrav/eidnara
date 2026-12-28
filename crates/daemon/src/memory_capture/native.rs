@@ -907,11 +907,14 @@ fn keeps_contests(prose: &super::Prose<'_>, states_whole: bool, memory: &Capture
 
 /// Takes the rows of `shared` ([`contradicted_rows`]) out of what answers for a
 /// named person's own statements, once a source's links are settled. A statement
-/// that names such a row as its copy loses the link and is looked up among the
-/// person's own records. One that repeats a row whose words are an old value
+/// that names such a row, an approved statement, as its copy loses the link and is
+/// looked up among the person's own records; a note that is not approved keeps the
+/// link, which says beside what the statement was recorded. One that repeats a row whose words are an old value
 /// (`is_old`) is dropped, as [`settle_links`] drops the repeat of a replaced row.
 /// A repeat that no link names is one in the row's words, lead and delivery class.
-/// A run that contests the row beside the repeat holds the correction and stays.
+/// Two repeats of an old value stay: a run that replaces a row, and one that contests
+/// a row which is none of `shared`. A run that contests the row beside the repeat
+/// holds the correction and is no repeat of it.
 fn part_from_shared_rows(
     memories: &mut Vec<CapturedMemory>,
     shared: &[&ExistingCaptureMemory],
@@ -919,7 +922,7 @@ fn part_from_shared_rows(
     is_old: impl Fn(&str) -> bool,
 ) {
     memories.retain_mut(|memory| {
-        if !stated(memory) {
+        if shared.is_empty() || !stated(memory) {
             return true;
         }
         // The words as capture stores them: the comparison takes off capture's label alone, and none that she typed.
@@ -936,10 +939,16 @@ fn part_from_shared_rows(
             !memory.contests.contains(&row.id)
                 && (linked || (matches_delivery_class(work, row.current_work) && same()))
         };
-        let old = shared.iter().filter(repeats).any(|row| is_old(&row.id));
+        // Both are read ahead of the link's removal: the settlement marks an old clause by its link alone.
+        let old = shared
+            .iter()
+            .filter(|row| is_old(&row.id))
+            .any(|row| repeats(&row));
         let is_shared = |id: &String| shared.iter().any(|row| row.id == *id);
-        memory.duplicate_of.take_if(|id| is_shared(id));
-        !old || memory.replaces.is_some() || !memory.contests.iter().all(is_shared)
+        let corrects = memory.replaces.is_some() || !memory.contests.iter().all(is_shared);
+        let approved = |id: &String| shared.iter().any(|row| row.automatic && row.id == *id);
+        memory.duplicate_of.take_if(|id| approved(id));
+        !old || corrects
     });
 }
 
@@ -1934,7 +1943,7 @@ impl CaptureWork {
             // sentence and contests nothing.
             if user_source {
                 for memory in &mut memories {
-                    if !keeps_contests(prose, states_whole, memory) {
+                    if !memory.contests.is_empty() && !keeps_contests(prose, states_whole, memory) {
                         memory.contests.clear();
                     }
                 }
