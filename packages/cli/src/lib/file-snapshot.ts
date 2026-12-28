@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { readJsoncBytes } from "@eidnara/opencode/shared/jsonc-parser";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -128,12 +128,14 @@ export class WrittenFiles {
 }
 
 /**
- * A file that two paths name is tracked once. Throws when an existing target cannot be read, since nothing could put it back: the caller
- * stops before any write instead.
+ * An existing file that two paths name is tracked once. Throws when a path cannot be looked at, or when an existing target
+ * cannot be read, since nothing could put it back: the caller stops before any write instead.
  */
 export function trackFiles(paths: Iterable<string>): WrittenFiles {
     const files: TrackedFile[] = [];
     for (const path of paths) {
+        // `resolveLinkTarget` passes over a path that cannot be looked at, and this throws.
+        lstatSync(path, { throwIfNoEntry: false });
         // Resolving the link preserves a dangling link: `undo` removes its target, not the link. A writer resolves it the
         // same way, so that a file has one record.
         const target = resolveLinkTarget(path);

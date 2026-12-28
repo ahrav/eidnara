@@ -405,9 +405,9 @@ describe("setup-opencode config safety", () => {
                 `{ "plugin": ["other"] } // mine\n`,
             ],
             [
-                "that is not UTF-8, over the text",
-                `{ "plugin": ["other"] }\n`,
-                Buffer.from([0x7b, 0xff, 0x7d]),
+                "that is not UTF-8, over a text that a lenient reader takes it for",
+                `{ "plugin": ["\uFFFD"] }\n`,
+                Buffer.from(`{ "plugin": ["\xFF"] }\n`, "latin1"),
             ],
             ["that is not UTF-8, where there was no file", null, Buffer.from([0x7b, 0xff, 0x7d])],
         ])(`a_save_between_a_writers_read_and_its_write_stays: ${name}, a save %s`, (_what, before, saved) => {

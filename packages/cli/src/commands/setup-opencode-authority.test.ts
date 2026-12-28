@@ -1566,6 +1566,18 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
     });
 
+    it("a layer that cannot be looked at stops setup before any write", async () => {
+        writeFileSync(join(root, "file"), "");
+        process.env.OPENCODE_CONFIG = join(root, "file", "opencode.json");
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.messages.at(-1)).toStartWith("outro:Setup stopped before writing");
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+    });
+
     it("a failure between the two writes reports the read-back of both files", async () => {
         writeFileSync(
             opencodeConfig,
