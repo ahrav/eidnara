@@ -1224,11 +1224,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const isBack = outcome?.kind === "applied" && outcome.hasProjectMemory;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
-            const isOwed = deps.projectIdentity && enabled && auto_inject.enabled;
+            const lacksMemory =
+                declined?.isNotUp && deps.projectIdentity && enabled && auto_inject.enabled;
             for (const [isDue, noticed, notice] of [
-                [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
-                [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
-                [isOwed && declined?.isNotUp, notUpNoticed, NOT_UP_NOTICE],
+                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
@@ -1799,10 +1800,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const captureByProject = new Map<string, ProjectCapture>();
     /** Set as this runtime begins to end. From then on nothing claims model work for it. */
     let isEnding = false;
-    /** Project roots whose latest checkpoint failed, each with what its last failure said; a drain finding no pending
+    /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
-    const failedCheckpoints = new Map<string, string>();
-    /** What the status line says of a checkpoint or a drain that failed with `error`. */
+    const unconfirmedCheckpoints = new Set<string>();
+    /** What the status line says of a checkpoint or a drain that failed with `error`. Once a drain has its answer, the
+     * daemon is up, and what is left of either is that nothing is confirmed. */
     function captureFailure(sessionId: string | undefined, error: unknown): string {
         return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
             ? "daemon still starting"
@@ -1832,8 +1834,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
         if (projectRoot && refused?.projectRoot === projectRoot)
             return "Memory capture: refused, session of another folder";
-        const failure = projectRoot && failedCheckpoints.get(projectRoot);
-        return failure ? `Memory capture: ${failure}` : undefined;
+        return projectRoot && unconfirmedCheckpoints.has(projectRoot)
+            ? "Memory capture: unconfirmed"
+            : undefined;
     }
     activeMemoryCaptureDrains = () =>
         [...captureByProject.values()].map((capture) => capture.drain);
@@ -1876,13 +1879,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     )
                         ctx.ui.notify(text, "warning");
                 },
-                onFailed: ({ sessionId, projectRoot }, error) => {
+                onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
-                    const failure = captureFailure(sessionId, error);
-                    if (failedCheckpoints.has(projectRoot))
-                        failedCheckpoints.set(projectRoot, failure);
-                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? failure}`);
+                    const failure = obstacle ?? captureFailure(sessionId, error);
+                    setCaptureStatus(latest.ctx, `Memory capture: ${failure}`);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
@@ -2022,7 +2023,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // refused earlier checkpoint stays unconfirmed.
             if (accepted === "accepted") {
                 if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
-                failedCheckpoints.delete(scope.projectRoot);
+                unconfirmedCheckpoints.delete(scope.projectRoot);
                 // A checkpoint that had nothing to send asked no daemon whose session it is.
                 const refused = foreignSessions.get(scope.sessionId);
                 if (offer.maybeStored && refused?.projectRoot === scope.projectRoot)
@@ -2035,9 +2036,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 tellForeignSession(ctx, scope);
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
-                const failure = captureFailure(sessionId, error);
-                if (scope) failedCheckpoints.set(scope.projectRoot, failure);
-                setCaptureStatus(ctx, `Memory capture: ${failure}`);
+                if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
+                setCaptureStatus(ctx, `Memory capture: ${captureFailure(sessionId, error)}`);
             }
         }
         return scope;

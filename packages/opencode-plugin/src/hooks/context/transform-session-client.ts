@@ -1104,7 +1104,7 @@ export type TransformPassOutcome =
            * known to have a summary, and nothing else was said of it.
            */
           readonly isBareAgain?: true;
-          /** The harness's own messages were left as they are, since the daemon is not up yet. It takes the place of `isBareAgain`. */
+          /** The harness's own messages were left as they are, since the daemon is not up yet, and no wait has told of it. */
           readonly isNotUp?: true;
       };
 
@@ -2899,8 +2899,8 @@ export function createTransformSessionClient(
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const refusedModels = reportedRefusedModels(response);
-                const memory = response.project_memory;
-                const hasProjectMemory = isRecord(memory) && memory.kind === "canonical";
+                // The daemon puts the block at the end, and none for a project without memories.
+                const hasProjectMemory = m0.endsWith("\n</project-memory>");
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
@@ -3065,10 +3065,10 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                const isDown = isWhole && isNotUp(options.moduleClient, sessionId, later);
-                if (isDown) deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
+                // A request that was waited for has had its word, which in OpenCode a second notice would cover.
+                if (isWhole && !hasTold && isNotUp(options.moduleClient, sessionId, later))
+                    deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
-                    !isDown &&
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
                     !deliveries.outcome.sessionStateUnsupported &&

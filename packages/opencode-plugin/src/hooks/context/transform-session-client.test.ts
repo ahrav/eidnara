@@ -2480,7 +2480,7 @@ describe("a request that the daemon does not answer", () => {
         return host;
     }
 
-    function lone(host: PlainHost & { values: Row[] }, wait = NOW) {
+    function lone(host: PlainHost & { values: Row[] }, wait = NOW, isServed?: boolean) {
         const looks: Reply[] = [];
         const passes: Reply[] = [];
         const times: (number | undefined)[] = [];
@@ -2499,6 +2499,7 @@ describe("a request that the daemon does not answer", () => {
                 endBackoff() {
                     backoffs += 1;
                 },
+                ...(isServed === undefined ? {} : { hasSessionRoute: () => isServed }),
             },
             summaryWait: wait,
         });
@@ -2808,6 +2809,22 @@ describe("a request that the daemon does not answer", () => {
         absent();
         await send();
         expect(told).toEqual(["absent", "unanswered", "absent", "unanswered"]);
+    });
+
+    it("says of a daemon that is not up by the wait or by the outcome, and never by both", async () => {
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        for (const isServed of [false, true]) {
+            const host = longHost(11);
+            const wait = { forMs: 40, everyMs: 5, lastMs: 0 };
+            const { send, told, looks } = lone(host, wait, isServed);
+            looks.push(...Array.from({ length: 100 }, () => lost));
+            expect(await send()).toEqual(bare);
+            expect(told).toEqual(["absent", "unanswered"]);
+            // The next request waits no more, and the harness's own summary is no request of the session.
+            expect(await send()).toEqual(isServed ? bare : { ...bare, isNotUp: true });
+            expect(await send({ summarizes: true })).toEqual(bare);
+            expect(told).toHaveLength(2);
+        }
     });
 
     it("ends a try that gets no answer when the time is over", async () => {

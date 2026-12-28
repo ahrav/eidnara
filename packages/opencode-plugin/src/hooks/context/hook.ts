@@ -1215,7 +1215,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // With memory or its block off by the user's own setting, no request lacks it.
         const { enabled, auto_inject } = deps.config.memory ?? {};
         if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
-            noticeOnce(notUpNoticed, sessionId, NOT_UP_NOTICE);
+            return noticeOnce(notUpNoticed, sessionId, NOT_UP_NOTICE);
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
         if (outcome.sessionStateUnsupported)

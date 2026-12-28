@@ -1445,13 +1445,6 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
     );
 }
 
-/** The daemon's own answer to a batch that it did not take. The call itself did not fail. */
-export class CheckpointRefusedError extends Error {
-    constructor(readonly code: string) {
-        super(`Memory capture checkpoint not accepted (${code})`);
-    }
-}
-
 /** Whether `error` refuses a session whose earlier sources the store keeps for another project.
  * Every later checkpoint of that session meets the same answer while the store keeps them. */
 export function refusesForeignSession(error: unknown): boolean {
@@ -1546,7 +1539,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     state === "project_mismatch"
                         ? state
                         : "invalid_response";
-                throw new CheckpointRefusedError(code);
+                const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
+                throw Object.assign(refusal, { code });
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);

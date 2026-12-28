@@ -842,8 +842,8 @@ export function answersLater(error: unknown): Later | undefined {
 }
 
 /**
- * Whether a failed call of the session, by what {@link answersLater} says of it, met a daemon that is not up yet. A
- * daemon that serves the session is up, whatever kept one call from it. A client that cannot tell of routes says nothing.
+ * Whether a failed call of the session, by what {@link answersLater} says of it, met a daemon that is not up yet. Where
+ * a route of the session stands, only the word of a start says so. A client that cannot tell of routes says nothing.
  */
 export function isNotUp(
     client: { hasSessionRoute?(sessionId: string): boolean },

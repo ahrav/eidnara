@@ -917,7 +917,6 @@ describe("eidnara hook", () => {
             const INCOMPLETE =
                 "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.";
             const waits = () => Promise.reject(new WaiterDetachedError("deadline"));
-            const refuses = (state: string) => () => ({ state });
             const cases: [string, boolean | undefined, () => unknown, string][] = [
                 ["a call that waited for the start", false, waits, STARTING],
                 [
@@ -935,8 +934,16 @@ describe("eidnara hook", () => {
                 ],
                 ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
                 // The transport's reader takes this word for a daemon that is not there.
-                ["the daemon's full queue", false, refuses("queue_full"), INCOMPLETE],
-                ["the daemon's failed store", false, refuses("store_failed"), INCOMPLETE],
+                ["the daemon's full queue", false, () => ({ state: "queue_full" }), INCOMPLETE],
+                [
+                    "a start that failed for good",
+                    false,
+                    () =>
+                        Promise.reject(
+                            Object.assign(new Error("demand"), { code: "native_payload_missing" }),
+                        ),
+                    INCOMPLETE,
+                ],
             ];
             for (const failsFirst of ["a command's line", "the checkpoint", "the drain"]) {
                 const failing =
@@ -963,6 +970,18 @@ describe("eidnara hook", () => {
                     expect([failsFirst, name, messages]).toEqual([failsFirst, name, [said]]);
                 }
             }
+            // One outage is told once, also where its failures differ.
+            useTempDataHome("capture-still-starting-");
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture" ? waits() : { state: "store_failed" },
+            );
+            fake.client.hasSessionRoute = () => false;
+            const { client, submit, idle } = subtaskHook({ rustModeModuleClient: fake.client });
+            await submit("native-one", "", [body()]);
+            await idle();
+            expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
+                [{ body: { message: STARTING } }],
+            ]);
         });
 
         it("stops a line that waits behind an offer while its session is deleted", async () => {
@@ -4312,10 +4331,15 @@ describe("eidnara hook", () => {
             | "not up"
             | "no store"
             | "store opens"
+            | "no memories"
             | "fails"
             | "served"
             | "served with a summary";
-        const cases: [string, [Answer, string[]][], { isChild?: true; memory?: object }][] = [
+        const cases: [
+            string,
+            [Answer, string[]][],
+            { isChild?: true; isServed?: true; memory?: object },
+        ][] = [
             [
                 "a first start",
                 [
@@ -4323,6 +4347,7 @@ describe("eidnara hook", () => {
                     ["not up", []],
                     ["store opens", []],
                     ["no store", []],
+                    ["no memories", []],
                     ["served", [AGAIN]],
                     ["served", []],
                     // The last output of the daemon goes out in its place, with the block in it.
@@ -4347,8 +4372,21 @@ describe("eidnara hook", () => {
                     ["not up", []],
                     ["not up", []],
                     ["served with a summary", [AGAIN]],
+                    // A second outage of the session is not told.
+                    ["not up", []],
+                    ["served with a summary", []],
                 ],
                 {},
+            ],
+            [
+                "a daemon that serves the session and does not answer",
+                [
+                    ["served with a summary", []],
+                    ["not up", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                { isServed: true },
             ],
             [
                 "another failure in a session that has a summary",
@@ -4370,10 +4408,12 @@ describe("eidnara hook", () => {
                 { isChild: true },
             ],
             [
-                "memory that the user has turned off",
+                "memory that the user has turned off in a session that has a summary",
                 [
+                    ["served with a summary", []],
                     ["not up", []],
-                    ["served", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
                 ],
                 { memory: { enabled: false } },
             ],
@@ -4386,15 +4426,14 @@ describe("eidnara hook", () => {
                 { memory: { auto_inject: { enabled: false } } },
             ],
         ];
-        for (const [name, requests, { isChild, memory }] of cases) {
+        for (const [name, requests, { isChild, isServed = false, memory }] of cases) {
             useTempDataHome("hook-not-up-");
             const client = createClientMock();
             const liveSessionState = createLiveSessionState();
-            const sessionId = "ses-not-up";
-            if (isChild) liveSessionState.subagentSessions.add(sessionId);
+            const sessions = ["ses-one", "ses-two"];
+            if (isChild) for (const id of sessions) liveSessionState.subagentSessions.add(id);
             let answer: Answer = "served";
-            const fake = createFakeModuleClient(({ body }) => {
-                if (answer === "not up") throw new WaiterDetachedError("deadline", "while queued");
+            const fake = createFakeModuleClient(({ sessionId, body }) => {
                 if (answer === "fails") throw new Error("the store is locked");
                 const { native_messages: window } = body as { native_messages: MessageLike[] };
                 if (answer === "no store" || answer === "store opens")
@@ -4404,13 +4443,21 @@ describe("eidnara hook", () => {
                             state: `unavailable:${answer === "no store" ? "store_unavailable" : "store_starting"}`,
                         },
                     });
-                const output = [memoryBlock(sessionId), ...window];
                 const project_memory = { kind: "canonical" };
+                if (answer === "no memories")
+                    return recipeResponse(body, window, { project_memory });
+                const output = [memoryBlock(sessionId), ...window];
                 if (answer === "served") return recipeResponse(body, output, { project_memory });
                 const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
                 return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
             });
-            fake.client.hasSessionRoute = () => false;
+            fake.client.hasSessionRoute = () => isServed;
+            // The first call of a pass meets the start, and a session that is served meets no start.
+            const { call } = fake.client;
+            fake.client.call = async (args) => {
+                if (answer !== "not up") return await call(args);
+                throw new WaiterDetachedError("deadline", isServed ? "while queued" : undefined);
+            };
             const { config } = createDeps();
             const hook = requireHook(
                 createEidnaraHook(
@@ -4425,20 +4472,24 @@ describe("eidnara hook", () => {
                     }),
                 ),
             );
-            const messages = installOneRawMessage(sessionId);
-            for (const [index, [next, told]] of requests.entries()) {
-                answer = next;
-                client.tui.showToast.mockClear();
-                messages.push({
-                    info: { id: `m-${index + 2}`, role: "user", sessionID: sessionId },
-                    parts: [{ type: "text", text: "go on" }],
-                });
-                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
-                await Bun.sleep(0);
-                const said = client.tui.showToast.mock.calls
-                    .map(([toast]) => (toast as { body: { message: string } }).body.message)
-                    .filter((message) => [WITHOUT, AGAIN, BARE_NOTICE].includes(message));
-                expect([name, index, next, said]).toEqual([name, index, next, told]);
+            for (const sessionId of sessions) {
+                const messages = installOneRawMessage(sessionId);
+                for (const [index, [next, told]] of requests.entries()) {
+                    answer = next;
+                    client.tui.showToast.mockClear();
+                    messages.push({
+                        info: { id: `m-${index + 2}`, role: "user", sessionID: sessionId },
+                        parts: [{ type: "text", text: "go on" }],
+                    });
+                    const output = { messages: [...messages] };
+                    await hook["experimental.chat.messages.transform"]({}, output);
+                    await Bun.sleep(0);
+                    const said = client.tui.showToast.mock.calls
+                        .map(([toast]) => (toast as { body: { message: string } }).body.message)
+                        .filter((message) => [WITHOUT, AGAIN, BARE_NOTICE].includes(message));
+                    const at = [name, sessionId, index, next];
+                    expect([...at, said]).toEqual([...at, told]);
+                }
             }
         }
     });

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { BARE_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
@@ -50,6 +51,7 @@ async function endSession(): Promise<void> {
 
 afterEach(async () => {
     await endSession();
+    __setProjectIdentityTestHooks({});
     for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -59,6 +61,7 @@ afterEach(async () => {
 
 const waitsForTheStart = () => new WaiterDetachedError("deadline");
 const isRefused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
+const hasFailed = () => Object.assign(new Error("demand"), { code: "native_payload_missing" });
 const isBusy = () => new HostCallError("terminal", "busy", "server_busy");
 
 /** A daemon in the place of the transport, which gives the session a route or none. */
@@ -113,7 +116,7 @@ it("the_footer_says_that_the_daemon_is_still_starting", async () => {
         ["a busy daemon that serves the session", true, isBusy(), UNCONFIRMED],
         // The transport's reader takes this word for a daemon that is not there.
         ["the daemon's full queue", false, queueFull, UNCONFIRMED],
-        ["the daemon's failed store", false, { state: "store_failed" }, UNCONFIRMED],
+        ["a start that failed for good", false, hasFailed(), UNCONFIRMED],
     ];
     for (const [name, isServed, failure, said] of cases) {
         let failing = "memory.capture";
@@ -128,8 +131,12 @@ it("the_footer_says_that_the_daemon_is_still_starting", async () => {
                     await __test.settleMemoryCapture();
                     return footer;
                 };
-                // The drain behind the failed checkpoint ends with nothing to do, and repeats it.
-                expect([name, ...(await turn("first")).slice(-2)]).toEqual([name, said, said]);
+                // The drain behind the failed checkpoint has the daemon's answer, so no start is under way any more.
+                expect([name, ...(await turn("first")).slice(-2)]).toEqual([
+                    name,
+                    said,
+                    UNCONFIRMED,
+                ]);
                 failing = "none";
                 expect([name, (await turn("second")).at(-1)]).toEqual([name, undefined]);
                 failing = "memory.capture.next";
@@ -139,41 +146,35 @@ it("the_footer_says_that_the_daemon_is_still_starting", async () => {
     }
 });
 
-it("the footer repeats the last failure of a checkpoint that nothing has made good", async () => {
-    // What each drain meets, behind a checkpoint that waited for the start.
-    for (const [drained, said] of [
+it("the footer keeps the word of a drain that failed until one is answered", async () => {
+    // What the drain meets, behind a checkpoint that waited for the start.
+    for (const [failure, said] of [
         [{ state: "store_failed" }, UNCONFIRMED],
         [waitsForTheStart(), STARTING],
     ] as const) {
-        let next: unknown = drained;
+        let drained: unknown = failure;
         await withDaemon(
             false,
             (input) => {
                 if (input.method === "memory.capture") return waitsForTheStart();
-                return input.method === "memory.capture.next" ? next : passes(input);
+                return input.method === "memory.capture.next" ? drained : passes(input);
             },
             async () => {
                 const { session } = await openSession();
                 await session.prompt("first");
                 await __test.settleMemoryCapture();
                 expect(footer.at(-1)).toBe(said);
-                // A drain by itself, as before a prompt, has nothing to do and tells of no other checkpoint.
-                next = { state: "ready" };
-                footer.length = 0;
-                await session.extensionRunner?.emit({
-                    type: "before_agent_start",
-                    prompt: "",
-                    systemPromptOptions: { cwd: root },
-                } as never);
+                drained = { state: "ready" };
+                await session.prompt("second");
                 await __test.settleMemoryCapture();
-                expect(footer.at(-1)).toBe(said);
+                expect(footer.slice(-2)).toEqual([STARTING, UNCONFIRMED]);
             },
         );
     }
 });
 
 it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
-    type Answer = "not up" | "store opens" | "served" | "served with a summary";
+    type Answer = "not up" | "store opens" | "no memories" | "served" | "served with a summary";
     const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
     // Pi has no case of a last output that goes out in the place of a pass: it serves none.
     const cases: [string, Json, [Answer, string[]][]][] = [
@@ -184,9 +185,12 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                 ["not up", [WITHOUT]],
                 ["not up", []],
                 ["store opens", []],
+                ["no memories", []],
                 ["served", [AGAIN]],
                 ["served", []],
+                // A second outage of the session is not told.
                 ["not up", []],
+                ["served", []],
             ],
         ],
         [
@@ -201,8 +205,18 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
             ],
         ],
         [
-            "memory that the user has turned off",
-            { memory: { enabled: false } },
+            "memory that the user has turned off in a session that has a summary",
+            { ...FOLDS, memory: { enabled: false } },
+            [
+                ["served with a summary", []],
+                ["not up", []],
+                ["not up", [BARE_NOTICE]],
+                ["served with a summary", []],
+            ],
+        ],
+        [
+            "a session in the user's home, which is no project",
+            FOLDS,
             [
                 ["not up", []],
                 ["served", []],
@@ -222,8 +236,9 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
         await withDaemon(
             false,
             (input) => {
+                // The first call of a pass meets the start.
+                if (answer === "not up") return waitsForTheStart();
                 if (input.method !== "transform") return passes(input);
-                if (answer === "not up") return new WaiterDetachedError("deadline", "while queued");
                 const body = input.body as Json;
                 const rows = body.native_messages as { id: string }[];
                 const text = "<project-memory>\nmem-1: Deliver it.\n</project-memory>";
@@ -242,9 +257,9 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                     base_revision: body.base_revision,
                     output_revision: `out-${String(body.base_revision)}`,
                     operations: [
-                        { op: "insert", values: answer === "store opens" ? [] : [m0] },
+                        { op: "insert", values: [m0] },
                         { op: "keep", source: "input", start: 0, count: rows.length },
-                    ].slice(answer === "store opens" ? 1 : 0),
+                    ].slice(answer === "store opens" || answer === "no memories" ? 1 : 0),
                     project_memory:
                         answer === "store opens"
                             ? { kind: "withheld", state: "unavailable:store_starting" }
@@ -252,6 +267,8 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                 };
             },
             async () => {
+                const isHome = name === "a session in the user's home, which is no project";
+                __setProjectIdentityTestHooks(isHome ? { homeDirectory: () => root } : {});
                 const { session } = await openSession(config);
                 for (const [index, [next, told]] of requests.entries()) {
                     answer = next;

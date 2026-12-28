@@ -70,6 +70,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         session_id: sessionId,
                         ...(looks ? { looks } : {}),
                     },
+                    // The bound is of the command's own call. The open dialog asks a daemon that has answered.
                     looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
                 )) as RustSessionStatus;
 

@@ -1,5 +1,4 @@
 import { caughtField } from "../../shared/guarded-read";
-import { CheckpointRefusedError } from "../../shared/memory-capture";
 import { answersLater, isNotUp } from "./module-transport";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -9,8 +8,8 @@ export function isCaptureNotUp(
     sessionId: string,
     error: unknown,
 ): boolean {
-    // The daemon's own refusal of a batch can read as a daemon that is not there.
-    if (error instanceof CheckpointRefusedError) return false;
+    // The daemon's own answer to a batch, which `answersLater` takes for a daemon that is not there.
+    if (caughtField(error, "code") === "queue_full") return false;
     try {
         return isNotUp(client, sessionId, answersLater(error));
     } catch {
@@ -45,8 +44,8 @@ export function isStatusNotUp(
     error: unknown,
 ): boolean {
     const later = answersLater(error);
-    // A daemon that is up and slow outlasts the time as well, so without a word of the start that says nothing.
     const code = caughtField(error, "code");
-    const isTimeOver = code === "ETIMEDOUT" || code === "deadline_expired";
-    return !(later === "absent" && isTimeOver) && isNotUp(client, sessionId, later);
+    // A daemon that is up and slow outlasts the time as well, so without a word of the start that says nothing.
+    if (later === "absent" && (code === "ETIMEDOUT" || code === "deadline_expired")) return false;
+    return isNotUp(client, sessionId, later);
 }
