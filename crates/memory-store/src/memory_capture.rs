@@ -3548,8 +3548,9 @@ mod tests {
     }
 
     /// The bound of a frozen plan counts the plans the store took for a source and their refused publications alone. Ten
-    /// dispatches that nobody reports, or that end with no answer of a model, and one that is taken back bring a source no
-    /// nearer to it: the ninth plan that meets a conflict abandons the source, or the eighth refusal of its one plan, as
+    /// dispatches that nobody reports, or that end with no answer of a model, and one that is taken back ahead of each
+    /// answered one bring a source no nearer to it, and no further from it: the ninth plan that meets a conflict abandons
+    /// the source, or the eighth refusal of its one plan, as
     /// with none ahead. A plan that is offered again while one is frozen counts for nothing, as do a write failure that
     /// keeps the plan and a late answer about the freeze before it.
     #[test]
@@ -3571,10 +3572,10 @@ mod tests {
                     store.fail_memory_capture(row, code, 0, false, 50).unwrap();
                 }
             }
-            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
-            store.withdraw_memory_capture_attempt(row).unwrap();
             for nth in 1..=last {
                 if conflicts || nth == 1 {
+                    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                    store.withdraw_memory_capture_attempt(row).unwrap();
                     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
                 }
                 for _ in 0..2 {
@@ -3869,6 +3870,45 @@ mod tests {
         assert_eq!(*store.plan_counts(), HashMap::from([(row.rowid, 2)]));
     }
 
+    /// A plan and a refusal are committed by a caller that has the counts, which it lets go behind the count: inside
+    /// the commit of each, nobody else can take them. Inside the commit of a write that counts nothing they are free.
+    /// So no caller finds the counts in a state that leaves out a plan or a refusal that is committed.
+    #[test]
+    fn a_plan_and_a_refusal_are_committed_with_the_counts_in_hand() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(MemoryStore::open_for_test(dir.path(), "capture"));
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        let in_hand = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&in_hand);
+        let committing = std::sync::Arc::clone(&store);
+        let hook = move || {
+            let counts = committing.memory_capture_plan_counts.try_lock();
+            let is_in_hand = matches!(counts, Err(TryLockError::WouldBlock));
+            seen.lock().unwrap().push(is_in_hand);
+        };
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(Some(hook));
+                Ok(())
+            })
+            .unwrap();
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        let refusal =
+            store.refuse_memory_capture_commit(row, ("[]", 1), "kernel_write_refused", 0, 60);
+        assert_eq!(refusal.unwrap(), CaptureRefusal::Retried);
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(None::<fn()>);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(*in_hand.lock().unwrap(), [false, true, true]);
+        assert_eq!(*store.plan_counts(), HashMap::from([(row.rowid, 2)]));
+    }
+
     /// A sweep that cannot read the queue ends the write that asked for it, and every source keeps its count.
     #[test]
     fn a_sweep_that_cannot_read_the_queue_costs_no_source_its_count() {
@@ -3910,7 +3950,8 @@ mod tests {
 
     /// Whoever sees a plan finds it counted: while another caller has the counts, a plan that waits to be counted is not
     /// committed, and a second caller that settles the ninth plan as soon as it can ends the source and its count. A caller
-    /// that has the store's connection and calls in again is told so ahead of any wait for the counts.
+    /// that has the store's connection and calls in again is told so ahead of any wait for the counts, whichever of the
+    /// writes that take them it calls.
     #[test]
     fn no_plan_is_seen_that_is_not_counted() {
         let settles: [fn(&MemoryStore, CaptureRow<'_>) -> bool; 2] = [
@@ -3944,15 +3985,22 @@ mod tests {
                 let freeze = ("[]", 9);
                 let answers = nested.with_conn_for_test(|_| {
                     Ok([
-                        nested.retry_memory_capture_reconciliation(row, freeze, 0, 60),
-                        nested.refuse_memory_capture_commit(row, freeze, "refused", 0, 60),
-                    ]
-                    .map(|answer| answer.is_err()))
+                        nested
+                            .retry_memory_capture_reconciliation(row, freeze, 0, 60)
+                            .is_err(),
+                        nested
+                            .refuse_memory_capture_commit(row, freeze, "refused", 0, 60)
+                            .is_err(),
+                        nested.complete_memory_capture(row, 7).is_err(),
+                        nested
+                            .fail_memory_capture(row, "model_failed", 0, true, 60)
+                            .is_err(),
+                    ])
                 });
                 tell.send(answers.unwrap()).unwrap();
             });
             let answers = told.recv_timeout(std::time::Duration::from_secs(30));
-            assert_eq!(answers.expect("neither call waits"), [true, true]);
+            assert_eq!(answers.expect("no call waits"), [true; 4]);
 
             let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
             std::thread::scope(|scope| {
@@ -3981,7 +4029,9 @@ mod tests {
 
     /// A source leaves the plan counts as it is completed or abandoned; one that the user's drop took stays. A new source
     /// that finds the counts at their bound sweeps out each one that waits no more, and one that waits keeps its count.
+    /// One that finds them a row below their bound sweeps nothing.
     /// The table stays within the bytes the daemon declares through four fills and sweeps, which bring it to half of them.
+    /// The other half is for the one time that it grows where the places of removed rows have filled it.
     #[test]
     fn the_plan_counts_hold_no_more_sources_than_can_wait() {
         let dir = tempfile::tempdir().unwrap();
@@ -4038,29 +4088,41 @@ mod tests {
         let waits = store.capture_row_for_test("/project", &waits);
         assert_eq!(conflict(&store, waits, 1), CaptureRefusal::Retried);
         let mut waiting = HashMap::from([other, (waits.rowid, 1)]);
+        let bytes = |capacity: usize| {
+            let buckets = (capacity * 8).div_ceil(7).next_power_of_two();
+            buckets * (size_of::<(i64, u32)>() + 1) + 16
+        };
         for round in 1..=4 {
-            // The rows of sources that have left the queue take every place.
-            let places = 8_192 - store.plan_counts().len();
+            // The rows of sources that have left the queue take every place but one, which a new source takes.
+            let places = 8_191 - store.plan_counts().len();
             let left = (i64::from(round) * 1_000_000..).take(places);
             store.plan_counts().extend(left.map(|rowid| (rowid, 1)));
+            let last = queued(3 + 2 * round as usize);
+            let last = store.capture_row_for_test("/project", &last);
+            assert_eq!(conflict(&store, last, 1), CaptureRefusal::Retried);
             assert_eq!(conflict(&store, waits, round + 1), CaptureRefusal::Retried);
             assert_eq!(
                 store.plan_counts().len(),
                 8_192,
-                "a source that has its place"
+                "a source below the bound, and one that has its place"
             );
 
-            let new = queued(4 + round as usize);
+            let new = queued(4 + 2 * round as usize);
             let new = store.capture_row_for_test("/project", &new);
             assert_eq!(conflict(&store, new, 1), CaptureRefusal::Retried);
-            waiting.extend([(waits.rowid, round + 1), (new.rowid, 1)]);
+            waiting.extend([(waits.rowid, round + 1), (last.rowid, 1), (new.rowid, 1)]);
             assert_eq!(counts(), waiting, "round {round}");
-            let buckets = (store.plan_counts().capacity() * 8)
-                .div_ceil(7)
-                .next_power_of_two();
-            let table = buckets * (size_of::<(i64, u32)>() + 1) + 16;
+            let table = bytes(store.plan_counts().capacity());
             assert!(table <= PLAN_COUNTS_RETAINED_BYTES_BOUND, "{table} bytes");
         }
+        // A row that finds the table full of rows and of the places of removed ones makes it grow, as a map does that is
+        // to hold one row more than it can. It does so once: the rows then fill less than half of the table, where the
+        // map clears those places and grows no more.
+        let full = HashMap::<i64, u32>::with_capacity(8_193).capacity();
+        let grown = HashMap::<i64, u32>::with_capacity(full + 1).capacity();
+        assert!(8_193 <= grown / 2, "{grown} rows");
+        let table = bytes(grown);
+        assert!(table <= PLAN_COUNTS_RETAINED_BYTES_BOUND, "{table} bytes");
     }
 
     /// A conflict releases the plan and waits for its retry deadline. The
