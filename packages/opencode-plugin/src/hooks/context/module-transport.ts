@@ -2338,6 +2338,8 @@ export function createHostModuleClient(
 
 /** The daemon client plus the teardown its owner calls when the runtime that created it is disposed. A disposed runtime that only closed its sessions would leave the transport's socket, channel poller, and ring mappings cached for the process lifetime, and a reload with a different connection file would then hold one live transport per reload. */
 export interface HostModuleClient extends RustModeModuleClient {
+    deleteSession(sessionId: string, projectRoot: string): Promise<void>;
+    closeSession(sessionId: string): void;
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;
