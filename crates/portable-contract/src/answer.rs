@@ -885,7 +885,8 @@ pub enum EndBody {
 pub enum EndOutcome {
     /// The binding does not reach the source, whatever stood under its name, or, for an `end` without one, is ended.
     Ended,
-    /// Nothing is ended.
+    /// Nothing is ended: the gateway knows no binding under the handle, the binding is of version 1, or its Bind listed no
+    /// `end`, and the answer does not say which. Where the binding still stands, the host ends its gateway.
     Denied,
     /// Decoded from an outcome word this crate does not know: the host drops what it holds under the source or the
     /// handle and ends the gateway. It is never encoded.
