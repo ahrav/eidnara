@@ -179,6 +179,6 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
         deletedSessions: new Set<string>(),
         modelLimits: createModelLimits(directory),
-        standingNotices: new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS),
+        standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };
 }

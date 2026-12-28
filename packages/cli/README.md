@@ -259,7 +259,9 @@ on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status
 reads `starting`, and another `start` can answer `lifecycle_busy`.
 
 A `start` goes on where you close its terminal or type Ctrl+C, and so does one
-that a harness made. `eidnara daemon stop` ends the daemon that it brings.
+that a harness made. `eidnara daemon stop` ends the daemon that it brought and
+not a start that is still at work: it can answer `lifecycle_busy` then. Run it
+again when the start is over.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.

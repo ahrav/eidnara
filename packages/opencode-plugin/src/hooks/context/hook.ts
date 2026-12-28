@@ -303,7 +303,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const modelLimits = deps.liveSessionState?.modelLimits ?? createModelLimits(deps.directory);
     const standingNotices =
         deps.liveSessionState?.standingNotices ??
-        new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
+        new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,

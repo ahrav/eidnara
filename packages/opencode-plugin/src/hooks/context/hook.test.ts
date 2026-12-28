@@ -4837,8 +4837,15 @@ describe("eidnara hook", () => {
         const client = createClientMock();
         const liveSessionState = createLiveSessionState();
         let failure: Error | undefined;
-        const fake = createFakeModuleClient(({ body }) => {
+        let stops: string | undefined;
+        const fake = createFakeModuleClient(async ({ body }) => {
             if (failure) throw failure;
+            if (stops) {
+                const properties = { sessionID: stops };
+                // What the hook does behind a turn waits for this pass.
+                void hook.event({ event: { type: "session.idle", properties } });
+                stops = undefined;
+            }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
             return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
@@ -4873,6 +4880,12 @@ describe("eidnara hook", () => {
                 });
             }
             await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
+            // What stands is held for as many sessions as a notice on the state of one, which comes once in all of them.
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.set(`ses-other-${index}`, "stands");
+            expect(liveSessionState.standingNotices.get("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.delete(`ses-other-${index}`);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: {
                     title: "Eidnara memory",
@@ -4923,11 +4936,13 @@ describe("eidnara hook", () => {
             await declines("ses-over-limit-held", 0);
             expect(await first.leave()).toEqual([0, 1]);
             // A request that goes out with all of it, ahead of the notice's turn, leaves nothing to say. So does one that is
-            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing.
+            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing, and
+            // neither does one that the user stopped.
             for (const [then, times] of [
                 ["whole", 0],
                 ["lost", 0],
                 ["not begun", 1],
+                ["stopped", 1],
             ] as const) {
                 const held = screenHeld(client);
                 const sessionId = `ses-over-limit-${then}`;
@@ -4939,6 +4954,7 @@ describe("eidnara hook", () => {
                 limit.mockReturnValue(200_000);
                 const admit = spyOn(defaultTransformCaptureAdmission, "admit");
                 if (then === "not begun") admit.mockReturnValue({ declined: "pass_count" });
+                if (then === "stopped") stops = sessionId;
                 const messages = installOneRawMessage(sessionId);
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 admit.mockRestore();
