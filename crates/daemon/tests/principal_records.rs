@@ -224,7 +224,9 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 /// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
 /// two other spellings and a route that names no principal are answered by each reader, and by a pass, byte for byte as
 /// on a store that holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in
-/// both sessions.
+/// both sessions. A pass's answer is compared less the sequence that it read the project's memory at: the daemon
+/// records what a pass served in a commit of its own behind the pass's answer, so the next pass reads at a sequence
+/// that says whether that record has landed, which the two stores need not agree in.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -236,6 +238,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     lay_down(&with, &alice).await;
     lay_down(&without, &away).await;
     assert_eq!(with.tip(), without.tip());
+    let laid = with.tip();
 
     let mut others = Vec::new();
     for (channel, session, principal) in [
@@ -290,7 +293,13 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     // Delivery: the block that a pass composes.
     let hers = "harbor lantern fact";
     for (here, there) in &others {
-        let ((told, answer), (_, expected)) = (here.pass().await, there.pass().await);
+        let ((told, mut answer), (_, mut expected)) = (here.pass().await, there.pass().await);
+        // Neither pass read its store behind the rows that both were laid down with, nor ahead of its store.
+        for (answer, daemon) in [(&mut answer, &with), (&mut expected, &without)] {
+            let read_at = answer["project_memory"]["known_as_of"].take();
+            let read_at = read_at.as_i64().unwrap();
+            assert!((laid..=daemon.tip()).contains(&read_at), "{read_at}");
+        }
         let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
         assert_eq!(answer, expected, "{}", here.session);
         assert!(
