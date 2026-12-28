@@ -24,6 +24,9 @@ mod aging;
 mod anchor;
 #[cfg(unix)]
 mod campaign;
+/// The comparison shell scores a run's records against a labels file.
+#[cfg(unix)]
+mod compare;
 /// The fault shell is shared with the daemon's fault test the same way.
 #[cfg(unix)]
 #[allow(dead_code)]
@@ -664,6 +667,8 @@ fn main() {
         #[cfg(unix)]
         Some("shrink-child") => run_shrink_child(),
         #[cfg(unix)]
+        Some("compare-score") => compare::score(args).map(|line| println!("{line}")),
+        #[cfg(unix)]
         Some("suite-d") => run_suite_d(args),
         #[cfg(unix)]
         Some("suite-d-canary") => match suite_d::CanaryArgs::from_env() {
@@ -686,7 +691,7 @@ fn main() {
 #[cfg(unix)]
 fn campaign_usage() -> String {
     format!(
-        "{} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {}",
+        "{} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {}",
         campaign::USAGE,
         stale::WORLD_USAGE,
         stale::ARMS_USAGE,
@@ -698,13 +703,14 @@ fn campaign_usage() -> String {
         scale::SEED_USAGE,
         scale::REPORT_USAGE,
         shrink::USAGE,
-        suite_d::USAGE
+        suite_d::USAGE,
+        compare::USAGE
     )
 }
 
 #[cfg(not(unix))]
 fn campaign_usage() -> String {
-    "campaign | stale-world | stale-arms | stale-merge | aging | fault | growth | qualification | scale-seed | scale-report | shrink | suite-d (unix only)"
+    "campaign | stale-world | stale-arms | stale-merge | aging | fault | growth | qualification | scale-seed | scale-report | shrink | suite-d | compare-score (unix only)"
         .to_string()
 }
 
