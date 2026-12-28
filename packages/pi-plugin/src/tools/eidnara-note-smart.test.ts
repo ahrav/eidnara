@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import {
     __wakePlaneTest,
     WAKE_PLANE_CAPABILITY,
@@ -70,6 +71,27 @@ describe("Pi eidnara_note", () => {
             noteId: undefined,
             signal,
         });
+    });
+
+    it("takes four actions and no fifth, and reads dismissed notes by its filter", async () => {
+        const { requests, note } = recordingNote();
+        const rustToolBackends = { note };
+        const checked = (params: Record<string, unknown>) =>
+            validateToolArguments(createEidnaraNoteTool({ rustToolBackends }), {
+                type: "toolCall",
+                id: "call-1",
+                name: "eidnara_note",
+                arguments: params as never,
+            });
+        for (const action of ["write", "read", "dismiss", "update"])
+            expect(checked({ action })).toMatchObject({ action });
+        for (const action of ["delete", "erase"]) expect(() => checked({ action })).toThrow();
+        for (const filter of ["dismissed", "all"])
+            await callNote({ rustToolBackends, params: checked({ action: "read", filter }) });
+        expect(requests.map(({ action, filter }) => [action, filter])).toEqual([
+            ["read", "dismissed"],
+            ["read", "all"],
+        ]);
     });
 
     it("forwards conditioned writes uncompiled so Rust owns refusal and no-write semantics", async () => {

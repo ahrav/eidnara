@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use memory_store::{MemoryStore, StoredHistorySegment};
+use memory_store::{MemoryStore, NoteInput, StoredHistorySegment};
 
 /// Stands in each line of the deleted session's text and nowhere else.
 const DELETED: &str = "zebra-quartz-7731";
@@ -227,4 +227,53 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     let (kept, log, shared_memory) = family_counts(dir.path(), DELETED);
     println!("the database file keeps {kept} of {written} occurrences");
     assert_eq!((log, shared_memory), (0, 0));
+}
+
+/// A deleted session's note is read by nobody, and its text stays: the change feed keeps the row that wrote the note
+/// and gains one for its deletion, each with the whole note. It fails a delete that takes the text out of every table.
+#[test]
+fn a_deleted_sessions_note_is_read_by_nobody_and_its_text_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "deleted-note");
+    let content = format!("{DELETED}: look at the lamp again");
+    store
+        .insert_note(NoteInput {
+            project_path: "/project",
+            route_project_root: None,
+            session_id: "deleted",
+            content: &content,
+            surface_condition: None,
+            anchor_block_id: None,
+            now_ms: 1,
+        })
+        .unwrap();
+    let read = || {
+        let every_status = [
+            "active",
+            "pending",
+            "ready",
+            "surfacing",
+            "surfaced",
+            "dismissed",
+        ];
+        store
+            .read_visible_notes("/project", "deleted", &every_status, 10, 0)
+            .unwrap()
+    };
+    assert_eq!(read().len(), 1);
+
+    assert!(store.delete_session("deleted", "/project").unwrap() > 0);
+    store.truncate_write_ahead_log().unwrap();
+    assert_eq!(read(), []);
+    let feed = store.pull_changefeed("notes", 0, 10).unwrap().rows;
+    let feed: Vec<_> = feed
+        .iter()
+        .map(|row| {
+            let content = row.full_row_snapshot["content"].as_str().unwrap();
+            (row.op.as_str(), content)
+        })
+        .collect();
+    assert_eq!(feed, [("insert", &*content), ("tombstone", &*content)]);
+    let (database, ..) = family_counts(dir.path(), DELETED);
+    assert!(database >= 1, "the text stands in the database file");
 }

@@ -28111,6 +28111,150 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
     }
 
+    type HarnessWindow = (SerializerProfile, Vec<IngressMessage>);
+
+    /// One session as OpenCode and as Pi send it, decoded, with the texts of it that a folding pass stores: what the user
+    /// typed, and for each step what the model says and the output of its tool, a file's body and JSON among them. The
+    /// reasoning and the input of each tool are in the window and not in the texts.
+    fn a_session_with_tools() -> (Vec<(&'static str, &'static str)>, [HarnessWindow; 2]) {
+        let typed = "Look at the walnut-harbor list.";
+        let thought = "The birch-anvil can be there.";
+        // What the model says, the tool it calls with its input, and the output.
+        let steps = [
+            (
+                "I look at the directory.",
+                "bash",
+                json!({ "command": "ls amber-ferry" }),
+                "total 2\n-rw-r--r-- quartz-meadow.txt\n",
+            ),
+            (
+                "I read the file.",
+                "read",
+                json!({ "filePath": "willow-gate.txt" }),
+                "1: the copper-lantern stands here\n2:\ttabs and  spaces stay\n",
+            ),
+            (
+                "I read the list.",
+                "bash",
+                json!({ "command": "cat list.json" }),
+                r#"{"item": "cedar-prism"}"#,
+            ),
+        ];
+        let mut sent = vec![("message", typed)];
+        let mut opencode = vec![json!({
+            "info": { "id": "ask", "sessionID": "kept", "role": "user" },
+            "parts": [{ "id": "p-ask", "type": "text", "text": typed }],
+        })];
+        let mut pi = vec![Arc::new(json!({
+            "id": "ask",
+            "message": { "role": "user", "content": typed, "timestamp": 1 },
+        }))];
+        for (at, (said, tool, input, output)) in steps.iter().enumerate() {
+            sent.extend([("message", *said), ("tool_result", *output)]);
+            let call = format!("call-{at}");
+            opencode.push(json!({
+                "info": { "id": format!("work-{at}"), "sessionID": "kept", "role": "assistant" },
+                "parts": [
+                    { "id": format!("p-{at}-0"), "type": "reasoning", "text": thought },
+                    { "id": format!("p-{at}-1"), "type": "text", "text": said },
+                    { "id": format!("p-{at}-2"), "type": "tool", "callID": call, "tool": tool,
+                      "state": { "status": "completed", "input": input, "output": output } },
+                ],
+            }));
+            pi.push(Arc::new(json!({ "id": format!("work-{at}"), "message": {
+                "role": "assistant", "usage": {}, "stopReason": "toolUse", "timestamp": 2,
+                "content": [
+                    { "type": "thinking", "thinking": thought },
+                    { "type": "text", "text": said },
+                    { "type": "toolCall", "id": call, "name": tool, "arguments": input },
+                ],
+            } })));
+            pi.push(Arc::new(json!({ "id": format!("result-{at}"), "message": {
+                "role": "toolResult", "toolCallId": call, "toolName": tool, "isError": false,
+                "content": [{ "type": "text", "text": output }], "timestamp": 3,
+            } })));
+        }
+        let opencode = crate::codec::decode_opencode(&opencode).messages;
+        let pi = crate::codec::pi::decode_pi_rows(&pi).unwrap().messages;
+        let windows = [
+            (SerializerProfile::OpencodeAiSdk, opencode),
+            (SerializerProfile::Pi, pi),
+        ];
+        (sent, windows)
+    }
+
+    /// What a pass stores of a window. Where Eidnara folds and the session is offered the reduce tool, or asks for terse
+    /// text: each text as it was sent. Where neither is asked for: no row. Where no model is named or compaction is off,
+    /// no row either, whatever the request asks for. It fails a store that keeps another text than the one sent, and one
+    /// that keeps a row where the harness has its window.
+    #[test]
+    fn a_folding_session_with_the_reduce_tool_stores_its_messages_and_tool_results_as_sent() {
+        let (sent, windows) = a_session_with_tools();
+        for (profile, window) in windows {
+            for (has_model, is_compacting, has_tool, is_terse, is_stored) in [
+                (true, true, true, false, true),
+                (true, true, false, true, true),
+                (true, true, false, false, false),
+                (false, true, true, true, false),
+                (true, false, true, true, false),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let config = crate::config::DaemonConfig {
+                    model_chain: has_model
+                        .then(|| "fixture/m".to_owned())
+                        .into_iter()
+                        .collect(),
+                    compaction_enabled: is_compacting,
+                    ..Default::default()
+                };
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.fold_authority.eidnara_folds = config.eidnara_folds();
+                let mut request = profile_req(profile, "kept", "cfg0", window.clone());
+                request.tool_present = has_tool;
+                request.terse_text_compression_enabled = is_terse;
+                assert!(transform(&s, &request, &ctx).unwrap().committed);
+                let rows = s.load_tags_for_session("kept").unwrap();
+                let texts: Vec<_> = rows
+                    .iter()
+                    .map(|row| (&*row.kind, std::str::from_utf8(&row.source_bytes).unwrap()))
+                    .collect();
+                let stored = if is_stored { &sent[..] } else { &[] };
+                assert_eq!(
+                    texts, stored,
+                    "{profile:?}: model {has_model}, compaction {is_compacting}, tool {has_tool}, terse {is_terse}"
+                );
+            }
+        }
+    }
+
+    /// The agent drops each tool result: the next request is without it, and its row is as it was. It fails a drop that
+    /// clears the row.
+    #[test]
+    fn a_dropped_tool_result_leaves_the_request_and_not_the_store() {
+        for (profile, window) in a_session_with_tools().1 {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let mut request = profile_req(profile, "kept", "cfg0", window);
+            request.tool_present = true;
+            request.protected_tags = 0;
+            let served_outputs = |request: &TransformRequest| {
+                let served = run(&s, request, &spine());
+                let served = serde_json::to_string(served.messages()).unwrap();
+                ["quartz-meadow", "copper-lantern", "cedar-prism"].map(|word| served.contains(word))
+            };
+            assert_eq!(served_outputs(&request), [true; 3], "{profile:?}");
+            let rows = s.load_tags_for_session("kept").unwrap();
+            let results = rows.iter().filter(|row| row.kind == "tool_result");
+            let results: Vec<_> = results.map(|row| row.block_id.clone()).collect();
+
+            s.append_pending_agent_drops("kept", &results, 1).unwrap();
+            request.render_config = "cfg1".to_owned();
+            assert_eq!(served_outputs(&request), [false; 3], "{profile:?}");
+            assert_eq!(s.load_tags_for_session("kept").unwrap(), rows);
+        }
+    }
+
     /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
     #[test]
     fn a_text_past_the_bound_of_the_store_refuses_no_pass() {

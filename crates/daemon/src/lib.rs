@@ -40974,6 +40974,32 @@ mod tests {
         assert!(!page.contains("ready note 104"));
     }
 
+    /// A dismissed note stays for the agent, which reads it with a filter that names it and not by default. It fails a
+    /// default that lists it, and a filter that reads another state.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dismissed_note_is_read_with_the_dismissed_or_the_all_filter_alone() {
+        const NOTE: &str = "Look at the lamp again.";
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, _store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let call = async |args: Value| tool_text(call_facade(&handler, "eidnara_note", args).await);
+        call(json!({"action": "write", "content": NOTE})).await;
+        assert!(call(json!({"action": "read"})).await.contains(NOTE));
+        call(json!({"action": "dismiss", "note_id": 1})).await;
+        for (filter, is_read) in [
+            (Value::Null, false),
+            (json!("active"), false),
+            (json!("dismissed"), true),
+            (json!("all"), true),
+        ] {
+            let read = call(json!({"action": "read", "filter": filter})).await;
+            assert_eq!(read.contains(NOTE), is_read, "{filter}: {read}");
+        }
+    }
+
     /// The store masks what it takes in, so each text here is written past it, as a build stored it whose scanner did
     /// not know the name. Each road gives the words around the secret, and none the secret.
     #[tokio::test(flavor = "current_thread")]
@@ -50175,6 +50201,10 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+        // The drop is from the request. The stored rows of the three hold their texts as before.
+        let rows = store.load_tags_for_session("ses").unwrap();
+        let texts = rows[..3].iter().map(|row| row.source_bytes.as_slice());
+        assert!(texts.eq([&b"output 1"[..], b"output 2", b"output 3"]));
     }
 
     #[tokio::test(flavor = "current_thread")]

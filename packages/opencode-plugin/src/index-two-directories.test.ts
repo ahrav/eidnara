@@ -150,6 +150,27 @@ describe("two directories of one process", () => {
         }
     });
 
+    test.each([
+        ["Eidnara folds", {}, true],
+        ["no summarizer model is named", { history_summarizer: {} }, false],
+        ["compaction.enabled is false", { compaction: { enabled: false } }, false],
+    ])("a pass names the reduce tool only where Eidnara folds: %s", async (_state, change, folds) => {
+        writeFileSync(
+            join(root, "config/eidnara/eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "fixture/deterministic" },
+                ...change,
+            }),
+        );
+        const hooks = await start(await freshPluginServer(), "first", []);
+        try {
+            await pass(hooks, "first");
+            expect(told.first?.transform).toBe(folds);
+        } finally {
+            await (hooks.dispose as () => Promise<void>)();
+        }
+    });
+
     test("each instance says where OpenCode sends the calls of its directory, until it ends", async () => {
         const moved = "https://gateway.example";
         const chain = { model: "anthropic/m", fallback_models: ["fixture/deterministic"] };

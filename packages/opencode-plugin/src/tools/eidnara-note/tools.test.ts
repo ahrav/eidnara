@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import { tool as sdkTool } from "@opencode-ai/plugin";
 
 import {
     __wakePlaneTest,
@@ -45,6 +46,26 @@ describe("createEidnaraNoteTools", () => {
         ]);
         expect(requests[0]?.commandId).toBe("call-ses-note");
         expect(requests[1]).not.toHaveProperty("projectRoot");
+    });
+
+    it("takes four actions and no fifth, and reads dismissed notes by its filter", async () => {
+        const { requests, note } = recordingNote();
+        const { args, execute } = createEidnaraNoteTools({
+            rustToolBackends: { note },
+        }).eidnara_note;
+        const takes = sdkTool.schema.object(args);
+        const taken = ["write", "read", "dismiss", "update", "delete", "erase"].filter(
+            (action) => takes.safeParse({ action }).success,
+        );
+        expect(taken).toEqual(["write", "read", "dismiss", "update"]);
+        for (const filter of ["dismissed", "all"] as const) {
+            const read = takes.parse({ action: "read", filter });
+            await execute(read, toolContext());
+        }
+        expect(requests.map(({ action, filter }) => [action, filter])).toEqual([
+            ["read", "dismissed"],
+            ["read", "all"],
+        ]);
     });
 
     it("forwards conditioned writes uncompiled so Rust owns refusal and no-write semantics", async () => {
