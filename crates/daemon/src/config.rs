@@ -9626,6 +9626,31 @@ mod tier_cache_consent {
         assert_eq!(cache.project.path, Path::new(""), "the sweep's key");
     }
 
+    /// A load of the user's tier alone admits the user's document as a route's load does, so behind an edit that leaves no
+    /// object the merge answers by the last whole file. Rejects a load that skips the admission: it holds no document and
+    /// answers such a file by the defaults, which turns the verifier off. The cache that never read the whole file is the
+    /// control: it holds no document either, and the verifier is off there.
+    #[test]
+    fn a_user_only_load_keeps_the_last_whole_file_behind_one_that_is_no_object() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let whole = r#"{ "memory": { "enabled": false }, "verifier": { "enabled": true } }"#;
+        std::fs::write(&file, whole).unwrap();
+        let base = home.path().to_str();
+
+        let mut cache = ConfigCache::default();
+        assert!(cache.verifier_enabled(base, None));
+        std::fs::write(&file, "{").unwrap();
+        assert!(cache.verifier_enabled(base, None));
+        let behind = cache.user_tier(base, None);
+        assert_ne!(behind.admission, ConfigAdmission::Admitted);
+        assert!(!behind.memory_enabled);
+
+        let mut unread = ConfigCache::default();
+        assert!(!unread.verifier_enabled(base, None));
+    }
+
     /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
     /// the length and the mtime: the ctime alone tells the cache the bytes changed.
     #[test]

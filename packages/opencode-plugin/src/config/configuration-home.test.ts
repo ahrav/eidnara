@@ -206,6 +206,17 @@ test("a {file:} is found however the home spells its `..`", () => {
     );
 });
 
+// The operating system takes `..cfg` and `...` for names. Rejects a cut at every `/..`, which takes each for a parent and
+// looks for the file one directory up.
+test("a directory whose name begins with `..` is no `..`", () => {
+    for (const home of ["..cfg", "...", "plain/..cfg"]) {
+        const file = place(join(dir, home, "eidnara"), OFF);
+        process.env.XDG_CONFIG_HOME = `${dir}/${home}`;
+        expect({ home, path: resolveEidnaraUserConfigPath() }).toEqual({ home, path: file });
+        expect(load().memory).toBe(false);
+    }
+});
+
 // The credential directory is the one of `HOME`. Rejects a path that is looked at in another directory than it is read from.
 test("a sensitive file that a {file:} reaches through such a home is named as one", () => {
     mkdirSync(join(dir, "real", "deep"), { recursive: true });
