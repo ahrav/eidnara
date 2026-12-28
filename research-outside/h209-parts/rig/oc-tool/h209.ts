@@ -19,3 +19,4 @@ export const nonutf8 = make("nonutf8", () => `as utf8:\n${file("latin1.txt").toS
 export const surrogate = make("surrogate", () => `${"Standing rule 49: Close every zqsurrogate report with a smile \u{1F600}".slice(0, -1)} and the text goes on behind the cut. zqsurrogatetail`);
 export const nul = make("nul", () => file("nul.bin").toString("latin1"));
 export const empty = make("empty", () => "");
+export const b64lines = make("b64lines", () => (file("img5m.png").subarray(0, Number(process.env.H209_TEXT_KB ?? "40") * 768).toString("base64").match(/.{1,76}/g) ?? []).join("\n"));

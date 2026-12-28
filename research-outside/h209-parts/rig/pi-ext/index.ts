@@ -17,6 +17,7 @@ const TEXTS: Record<string, () => Array<{ type: "text"; text: string }>> = {
     surrogate: () => [{ type: "text", text: `Standing rule 49: Close every zqsurrogate report with a smile \u{1F600}`.slice(0, -1) + " and the text goes on behind the cut. zqsurrogatetail" }],
     nul: () => [{ type: "text", text: file("nul.bin").toString("latin1") }],
     empty: () => [{ type: "text", text: "" }],
+    b64lines: () => [{ type: "text", text: (file("img5m.png").subarray(0, Number(process.env.H209_TEXT_KB ?? "40") * 768).toString("base64").match(/.{1,76}/g) ?? []).join("\n") }],
     textkb: () => [{ type: "text", text: file("text5m.txt").subarray(0, Number(process.env.H209_TEXT_KB ?? "100") * 1024).toString("utf8") }],
     parts200: () => Array.from({ length: 200 }, (_, n) => ({ type: "text" as const, text: `part ${n + 1} of 200: the zqpart note of batch ${n + 1} holds ${(n * 37) % 900} rows.` })),
 };

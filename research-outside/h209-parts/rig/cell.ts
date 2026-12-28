@@ -214,7 +214,7 @@ if (harness === "pi") {
         bedrock: { baseURL: DOOR.mainH1, region: CREDENTIALS.region, model: MODEL, anthropicSentinelURL: DOOR.sentinel },
         eidnaraConfig: arm === "none" ? {} : { ...eidnaraConfig, protected_tags: 1 },
         openCodeConfigExtra: arm === "none" ? { plugin: [] } : {},
-        extraEnv: { ...AWS_ENV, H209_CONTENT: join(workdir, "h209"), EIDNARA_LOG_PATH: join(out, "plugin.log") },
+        extraEnv: { ...AWS_ENV, H209_CONTENT: join(workdir, "h209"), H209_TEXT_KB: arg("text-kb", "100"), EIDNARA_LOG_PATH: join(out, "plugin.log") },
     });
     const { createOpencodeClient } = await import("../../../packages/e2e-tests/node_modules/@opencode-ai/sdk/dist/index.js");
     // biome-ignore lint/suspicious/noExplicitAny: the SDK's types are not needed for a handful of calls.
@@ -295,6 +295,7 @@ const KINDS: Record<string, { marker: string; pi: Lay; opencode: Lay }> = {
     },
     toolpdf: { marker: "zqpdf", pi: { tool: readTool("doc.pdf") }, opencode: { tool: readTool("doc.pdf") } },
     text5m: { marker: "zqtextmarker", pi: { tool: fetchTool("text5m") }, opencode: { tool: fetchTool("text5m") } },
+    b64lines: { marker: "zqtyped", pi: { tool: fetchTool("b64lines") }, opencode: { tool: fetchTool("b64lines") } },
     textkb: { marker: "zqtextmarker", pi: { tool: fetchTool("textkb") }, opencode: { tool: fetchTool("text5m") } },
     b64json: { marker: "zqblobmarker", pi: { tool: fetchTool("b64json") }, opencode: { tool: fetchTool("b64json") } },
     diff: { marker: "zqdiffmarker", pi: { tool: fetchTool("diff") }, opencode: { tool: fetchTool("diff") } },

@@ -1,0 +1,4 @@
+261 pi b64lines src b64 --text-kb 40 --fixture $H209_SCRATCH/fixture-tip
+262 pi b64lines none b64 --text-kb 40 --fixture $H209_SCRATCH/fixture-tip
+263 opencode b64lines src b64 --text-kb 40 --fixture $H209_SCRATCH/fixture-tip
+264 opencode b64lines none b64 --text-kb 40 --fixture $H209_SCRATCH/fixture-tip

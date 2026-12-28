@@ -52,6 +52,7 @@ One directory a batch, one a cell (`<harness>-<kind>-<arm>`): `meter.jsonl.gz` (
   (`--pi-compaction on`; the driver then waits until Pi neither streams nor compacts), `compaction2-cells.txt`.
 - `two-tip`, `two-proto`: two tool calls in one answer of the model (a picture of 52 KB from `read` and a tool's
   text of 300 KB in Pi), with the refusing model, at the tip and on the prototype's build.
+- `b64`: a tool's base64 of 41 KB in lines of 76 characters, with source capture on and for the harness alone.
 - `time1`, `time2`, `time3`: eight cells of `main` again, one at a time on the idle host, for the spread of a pass's
   time (`run-time.sh`).
 - `tests/`: the prototype's test at the tip's rule (fails) and on the branch, the daemon's `cargo nextest run
