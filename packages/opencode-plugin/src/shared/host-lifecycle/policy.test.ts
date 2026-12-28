@@ -3552,6 +3552,16 @@ describe("an update behind this process", () => {
         }
     });
 
+    test("ten processes that start at once on a new root and are refused for the build tell of no update", async () => {
+        const found = await saidAfter(async (install) => {
+            install.refuse("stopped", "native_payload_invalid");
+            const starts = Array.from({ length: 10 }, () => install.policy().demandStart(demand));
+            const reasons = (await Promise.all(starts)).map(({ result }) => result.reason);
+            expect(reasons).toEqual(Array(10).fill("native_payload_invalid"));
+        });
+        expect(found).toBeUndefined();
+    });
+
     test("only a start that is refused for the build looks at the manifest, and an update that is taken back counts no more", async () => {
         const found = await saidAfter(async (install) => {
             const policy = install.policy();
