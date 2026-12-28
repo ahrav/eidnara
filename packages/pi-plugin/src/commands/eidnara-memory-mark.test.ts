@@ -355,7 +355,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(asked).toContain("- mem_rule\n  block: User stated: Always run clippy.");
             expect(h.kernel.receipts.size).toBe(0);
             expect(await printed("mark_stale mem_rule --yes")).toStartWith(
-                "## Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_rule\n",
+                "## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block",
             );
             h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
             expect(await printed("explicit_reject mem_rule --yes")).toStartWith(

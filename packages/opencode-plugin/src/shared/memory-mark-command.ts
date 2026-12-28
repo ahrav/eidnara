@@ -64,7 +64,7 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
 export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
-    ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
+    ...DISPOSITION_EVENTS.map(markLine),
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
@@ -539,18 +539,25 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed
     ].join("\n");
 }
 
+/** The usage's line for a mark, which the answer to an applied one prints too. */
+function markLine(event: DispositionEvent): string {
+    return `${event}: ${MARK_MEANINGS[event]}`;
+}
+
 /**
- * The kept text and the way back for a memory that its user has taken out. Every read hides one that is rejected or
+ * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is rejected or
  * quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in a reply
  * has a line to itself, since a comma copied with an id would be read as part of it.
  */
 function takeBack(disposition: string, objectId: string): string[] {
+    const again = "state the rule again. A rule stored again has a new id.";
+    if (disposition === "stale") return [`To have it back, ${again}`];
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
     return [
         `The memory's text stays in the store and is hidden from every read while the memory is ${disposition}.`,
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
-        "Once that is applied, state the rule again. A rule stored again has a new id.",
+        `Once that is applied, ${again}`,
         "The command is refused when this memory has no valid approval.",
         "Another copy of the same words that you took out can still hold them back.",
     ];
@@ -612,6 +619,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
+                markLine(event),
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,

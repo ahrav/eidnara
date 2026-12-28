@@ -627,7 +627,7 @@ describe("runMemoryMarkCommand", () => {
         expect(reply.split("\n")[0]).toBe("## Eidnara Memory: Applied");
         // The Kernel's admission word for a stale memory is `deny`; under "Applied" a user reads it as the verdict on the command just confirmed.
         expect(reply).not.toMatch(/\bdeny\b/i);
-        expect(reply).toContain("active -> stale, by mark_stale on mem_verified\nReceipt #");
+        expect(reply).toContain("by mark_stale on mem_verified\nTo have it back, ");
     });
 
     test.each([
@@ -658,7 +658,7 @@ describe("runMemoryMarkCommand", () => {
                     args: args("mark_stale", objectId),
                 });
                 // The admission word, here `outcome`, is no part of the answer.
-                expect(reply.split("\n")[2]).toBe(
+                expect(reply.split("\n")[3]).toBe(
                     `Disposition active -> ${disposition}, by ${event} on ${markableId(objectId)}`,
                 );
                 expect(reply).toContain(
@@ -1996,4 +1996,51 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "unchanged" });
         expect(h.kernel.receipts.size).toBe(1);
     });
+});
+
+test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () => {
+    const h = harness();
+    const stale = args("mark_stale", "mem_verified", true);
+    const became = [
+        "",
+        "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.",
+        "Disposition active -> stale, by mark_stale on mem_verified",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+    ];
+    const applied = await run(h, stale);
+    expect(formatMemoryMarkOutcome(applied, stale).split("\n")).toEqual([
+        "## Eidnara Memory: Applied",
+        ...became,
+        "Receipt #3.",
+    ]);
+    expect(formatMemoryMarkOutcome(await run(h, stale), stale).split("\n")).toEqual([
+        "## Eidnara Memory: Recorded Before",
+        ...became,
+        "Receipt #3. It was recorded before this answer, so the memory may have changed since.",
+    ]);
+    const again = await runMemoryMarkCommand({
+        client: h.client,
+        operationId: memoryMarkOperationId(SESSION, stale),
+        repeats: true,
+        actor: "user:test",
+        args: stale,
+    });
+    expect(formatMemoryMarkOutcome(again, stale).split("\n")).toEqual([
+        "## Eidnara Memory: Unchanged",
+        "",
+        "mem_verified is stale already, so mark_stale changes nothing. Nothing was written.",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+    ]);
+    expect(h.kernel.receipts.size).toBe(1);
+});
+
+test("the answer to any applied mark says what that mark did, in the usage's own line", async () => {
+    for (const event of ["mark_disputed", "explicit_reject", "contradict", "quarantine"] as const) {
+        const mark = args(event, "mem_labeled", true);
+        const reply = formatMemoryMarkOutcome(await run(harness(), mark), mark);
+        const [title, , meaning = ""] = reply.split("\n");
+        expect(title).toBe("## Eidnara Memory: Applied");
+        expect(meaning).toStartWith(`${event}: `);
+        expect(MEMORY_MARK_USAGE.split("\n")).toContain(meaning);
+    }
 });
