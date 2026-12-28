@@ -296,13 +296,14 @@ describe("Pi /eidnara-status", () => {
 
     it("counts the stored memories for who has not chosen a model, as the dialog does", async () => {
         const fake = fakeKernelResolver();
-        for (const n of [1, 2, 3])
+        for (const n of [1, 2, 3, 4])
             fake.kernel.seedDecision({
                 object_id: `mem_${String(n).repeat(32)}`,
                 decision_kind: "NAMING",
                 summary: `Memory ${n}.`,
                 projectRoot: CWD_ROOT,
                 labeled: n === 3,
+                disposition: n === 4 ? "stale" : "active",
             });
         const answers = [{ result: DAEMON_STATUS }, { result: DAEMON_STATUS }];
         const module = fakeModuleClient(() => {
@@ -321,12 +322,12 @@ describe("Pi /eidnara-status", () => {
             return entry?.text ?? "";
         };
         expect(await textOf("proj")).toContain(
-            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 3, 1 by search alone`,
+            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 4, 1 by search alone (1 marked stale)`,
         );
         // Without a project nothing is counted, and without the daemon nobody can.
         expect(await textOf("")).not.toContain("Memories:");
         expect(await textOf("proj")).not.toContain("Memories:");
-        expect(fake.transport.calls).toHaveLength(1);
+        expect(fake.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("says in the text how many messages wait for a model", async () => {

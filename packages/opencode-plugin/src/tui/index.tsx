@@ -597,7 +597,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             </box>
                             <R
                                 t={t()}
-                                l="Active"
+                                l="Memories"
                                 v={formatMemoryStatus(s())}
                                 fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
