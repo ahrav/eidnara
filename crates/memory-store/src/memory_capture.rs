@@ -803,7 +803,8 @@ impl MemoryStore {
     /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
     /// session where a session of its harness gets no source of another one, and its own was not seen to ask so. That
     /// says nothing of whether the user opened it: one that shows no key of its own is not seen here. A source of
-    /// another queue counts as that alone.
+    /// another queue counts as that alone. The opening is the bound for [`OBSERVATIONAL_CAPTURE_HARNESS`] too, as the wire
+    /// states the number, though its sessions get no later source of another one either.
     fn count_expired_captures(&self, expired: &[ExpiredSource]) {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
         let mut given_up = self
@@ -4873,51 +4874,44 @@ mod tests {
     }
 
     /// A session of a contract host gets none of another one's sources, also of those that came since the store was opened,
-    /// from each read that names it. A session of a plugin that keeps to its own gets what came since.
+    /// from each read that names it. A frozen plan is of any session.
     #[test]
     fn a_contract_hosts_session_gets_its_own_sources_alone() {
-        for (harness, since) in [
-            (OBSERVATIONAL_CAPTURE_HARNESS, &[][..]),
-            ("pi", &["other"][..]),
-        ] {
-            let dir = tempfile::tempdir().unwrap();
-            let store = MemoryStore::open_for_test(dir.path(), "capture");
-            let offer = |session_id: &str| {
-                let source = CaptureSource {
-                    harness,
-                    session_id,
-                    ..source("An unread project fact.")
-                };
-                accepted(store.enqueue_memory_capture(source, 1).unwrap());
+        let harness = OBSERVATIONAL_CAPTURE_HARNESS;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |session_id: &str| {
+            let source = CaptureSource {
+                harness,
+                session_id,
+                ..source("An unread project fact.")
             };
-            let gets = || {
-                let window = store.pending_memory_captures_for("/project", harness, 1, Some("own"));
-                let sessions: Vec<_> =
-                    (window.unwrap().into_iter().map(|job| job.session_id)).collect();
-                let behind = store.ripe_memory_capture_sources_behind(
-                    "/project",
-                    harness,
-                    1,
-                    Some("own"),
-                    0,
-                );
-                assert_eq!(behind.unwrap().len(), sessions.len(), "{harness}");
-                let waits = store.memory_capture_waits_for("/project", harness, Some("own"));
-                assert_eq!(waits.unwrap(), !sessions.is_empty(), "{harness}");
-                let (count, _, kept) =
-                    (store.unprepared_for("/project", harness, Some("own"))).unwrap();
-                assert_eq!(
-                    usize::try_from(count - kept),
-                    Ok(sessions.len()),
-                    "{harness}"
-                );
-                sessions
-            };
-            offer("other");
-            assert_eq!(gets(), since, "{harness}");
-            offer("own");
-            assert_eq!(gets(), [since, &["own"]].concat(), "{harness}");
-        }
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        };
+        let assert_gets = |sessions: &[&str], is_waited_for: bool| {
+            let own = Some("own");
+            let window = store.pending_memory_captures_for("/project", harness, 1, own);
+            let window = window.unwrap();
+            let read: Vec<_> = window.iter().map(|job| job.session_id.as_str()).collect();
+            assert_eq!(read, sessions);
+            let ripe = store.ripe_memory_capture_sources_behind("/project", harness, 1, own, 0);
+            let unread = window.iter().filter(|job| job.prepared.is_none()).count();
+            assert_eq!(ripe.unwrap().len(), unread);
+            let waits = store.memory_capture_waits_for("/project", harness, own);
+            assert_eq!(waits.unwrap(), is_waited_for);
+        };
+        let other = offer("other");
+        assert_gets(&[], false);
+        let of_others = store.unprepared_for("/project", harness, Some("own"));
+        assert_eq!(of_others.unwrap(), (1, Some(1), 1));
+        offer("own");
+        assert_gets(&["own"], true);
+        let of_others = store.unprepared_for("/project", harness, Some("own"));
+        assert_eq!(of_others.unwrap(), (2, Some(1), 1));
+        let row = store.capture_row_for_test("/project", &other);
+        store.begin_memory_capture_attempt(row, 0).unwrap();
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_gets(&["other", "own"], true);
     }
 
     #[test]

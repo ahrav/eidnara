@@ -3064,6 +3064,7 @@ impl UserConsent {
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
     version: u32,
+    /// The model that the work named, and the empty string where it named none.
     model: String,
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,

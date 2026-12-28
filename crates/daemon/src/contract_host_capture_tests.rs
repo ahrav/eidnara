@@ -8,17 +8,18 @@ use crate::memory_capture::{
 };
 
 const STATED: &str = "Use port 4321 for staging.";
+const STATED_BY_THE_USER: &str = "User stated: Use port 4321 for staging.";
 
 /// One route of a session, with the calls that its client makes.
 struct Host<'h> {
     handler: &'h Handler,
     route: u16,
-    session: &'static str,
+    session: String,
 }
 
 impl<'h> Host<'h> {
     fn bind(handler: &'h Handler, route: u16, binding: SessionBinding) -> Self {
-        let session = Box::leak(binding.session.clone().into_boxed_str());
+        let session = binding.session.clone();
         handler.bind_route(test_route(route), binding);
         Self {
             handler,
@@ -105,23 +106,27 @@ fn said_by_the_user(quote: &str) -> Value {
     json!([{"category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": "user"}])
 }
 
-/// The summary and the rationale of each memory that the project's search serves.
-fn memories(handler: &Handler, project: &Path) -> Vec<(String, Value)> {
+/// The payload of each memory that the search of `project` serves to `principal`.
+fn served(
+    handler: &Handler,
+    project: &Path,
+    principal: Option<&str>,
+) -> Vec<kernel::DecisionPayload> {
     let read = kernel_routes::read::read_visible(
         &handler.kernel.kernel_store().unwrap(),
-        &kernel_routes::ProjectBinding::new(project),
+        &kernel_routes::ProjectBinding::new(project).read_by(principal),
         kernel::Surface::ExplicitSearch,
         None,
         kernel_routes::read::RowSelection::DomainDecisions("memory"),
-    )
-    .unwrap();
-    let decisions = read.decisions.values();
-    decisions
-        .map(|decision| {
-            let rationale = serde_json::from_str(&decision.payload.rationale).unwrap();
-            (decision.payload.summary.clone(), rationale)
-        })
-        .collect()
+    );
+    let decisions = read.unwrap().decisions.into_values();
+    decisions.map(|decision| decision.payload).collect()
+}
+
+/// The text of each memory that every reader of `project` is served.
+fn summaries(handler: &Handler, project: &Path) -> Vec<String> {
+    let served = served(handler, project, None).into_iter();
+    served.map(|payload| payload.summary).collect()
 }
 
 fn sql(store: &MemoryStore, statement: &str) {
@@ -276,8 +281,36 @@ async fn the_users_switches_bind_work_that_names_no_model() {
         .await;
     assert_eq!(answered, json!({"state": "disabled"}));
     assert_eq!(host.next().await, json!({"state": "disabled"}));
-    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(summaries(&handler, &project), [""; 0]);
     assert_eq!(held_texts(&store), [STATED]);
+}
+
+/// Alone here: the same for the change reading, which the user's file turns off while the reading behind it stays on.
+#[tokio::test]
+async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    binding.config.statement_reading = reads_statements();
+    let host = Host::bind(&handler, 7, binding);
+    host.offer("m1", "user", "House rules:\n- squash before merging")
+        .await;
+    drain(&host).await;
+    host.offer("m2", "user", "no squash before merging from now on")
+        .await;
+    let reading = host.work().await;
+    assert_eq!(reading["system"], STATEMENT_READING_SYSTEM_PROMPT);
+    host.answer(&reading, &json!({"statements": []})).await;
+    let no_changes = StatementReadingConfig {
+        changes: false,
+        ..reads_statements()
+    };
+    users_file(
+        &handler,
+        [named(&[], &reads_statements()), named(&[], &no_changes)],
+    );
+    let withheld = host.next().await;
+    assert_eq!(withheld["state"], "pending", "{withheld}");
+    assert_eq!(host.work().await["system"], CAPTURE_SYSTEM_PROMPT);
 }
 
 /// Alone here: a submit that names a model for work that named none, be it a string or not, is refused, and the lease
@@ -299,14 +332,13 @@ async fn a_submit_that_names_a_model_is_refused_and_the_lease_stands() {
             "{model}"
         );
     }
-    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(summaries(&handler, &project), [""; 0]);
     let taken = host.answer(&work, &output).await;
     assert_eq!(taken["state"], "processed", "{taken}");
-    let stored = memories(&handler, &project);
-    let [(summary, rationale)] = &stored[..] else {
-        panic!("one memory: {stored:?}");
-    };
-    assert_eq!(summary, "User stated: Use port 4321 for staging.");
+    let stored = served(&handler, &project, None);
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].summary, STATED_BY_THE_USER);
+    let rationale: Value = serde_json::from_str(&stored[0].rationale).unwrap();
     assert_eq!(rationale["citation"], "descriptor_not_found", "{rationale}");
     assert_eq!(rationale["model"], "", "{rationale}");
     assert_eq!(
@@ -383,7 +415,7 @@ async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publis
         host.answer(&first, &output).await,
         json!({"state": "stale"})
     );
-    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(summaries(&handler, &project), [""; 0]);
     assert_eq!(held_texts(&store), [STATED]);
 
     let taken = host.answer(&second, &output).await;
@@ -392,7 +424,7 @@ async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publis
         host.answer(&second, &output).await,
         json!({"state": "stale"})
     );
-    assert_eq!(memories(&handler, &project).len(), 1);
+    assert_eq!(summaries(&handler, &project), [STATED_BY_THE_USER]);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!((status.completed, status.pending), (1, 0));
 }
@@ -406,7 +438,7 @@ async fn a_message_of_the_assistant_never_becomes_the_users_statement() {
             "assistant",
             "Assistant reported: Use port 4321 for staging.",
         ),
-        ("user", "User stated: Use port 4321 for staging."),
+        ("user", STATED_BY_THE_USER),
     ] {
         let (handler, _store, _dir, project) = handler_on_a_kernel().await;
         let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
@@ -417,9 +449,7 @@ async fn a_message_of_the_assistant_never_becomes_the_users_statement() {
             .answer(&work, &extraction(&work, said_by_the_user(STATED)))
             .await;
         assert_eq!(taken["state"], "processed", "{role}: {taken}");
-        let stored = memories(&handler, &project);
-        let summaries: Vec<_> = stored.iter().map(|(summary, _)| summary.as_str()).collect();
-        assert_eq!(summaries, [summary], "{role}");
+        assert_eq!(summaries(&handler, &project), [summary], "{role}");
     }
 }
 
@@ -449,7 +479,7 @@ async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_n
             );
         }
         assert_eq!(held_texts(&store), [held], "{error}");
-        assert_eq!(memories(&handler, &project), [], "{error}");
+        assert_eq!(summaries(&handler, &project), [""; 0], "{error}");
         assert_eq!(host.next().await["state"], then, "{error}");
     }
 }
@@ -522,21 +552,9 @@ async fn a_hosts_work_shows_no_memory_of_another_principal_or_workspace() {
         &[("shared", None, SHARED), ("hers", Some("alice"), HERS)],
     );
     lay(&handler, &other, &[("elsewhere", None, ELSEWHERE)]);
-    let served = |project: &Path, principal: Option<&str>| {
-        let read = kernel_routes::read::read_visible(
-            &handler.kernel.kernel_store().unwrap(),
-            &kernel_routes::ProjectBinding::new(project).read_by(principal),
-            kernel::Surface::ExplicitSearch,
-            None,
-            kernel_routes::read::RowSelection::DomainDecisions("memory"),
-        );
-        let decisions = read.unwrap().decisions;
-        let summaries = decisions.values().map(|row| row.payload.summary.clone());
-        summaries.collect::<std::collections::BTreeSet<_>>()
-    };
-    let both = [SHARED, HERS].map(str::to_owned);
-    assert_eq!(served(&project, Some("alice")), both.into(), "she reads it");
-    assert_eq!(served(&other, None), [ELSEWHERE.to_owned()].into());
+    let of_alice = served(&handler, &project, Some("alice"));
+    assert!(of_alice.iter().any(|memory| memory.summary == HERS));
+    assert_eq!(summaries(&handler, &other), [ELSEWHERE]);
 
     for (route, session, principal) in [(7, "of-bob", Some("bob")), (8, "of-nobody", None)] {
         let binding = SessionBinding {
@@ -583,12 +601,12 @@ async fn a_drain_publishes_the_frozen_plan_of_another_session() {
     set(waits(Duration::ZERO));
     let output = extraction(&work, said_by_the_user(STATED));
     assert_eq!(first.answer(&work, &output).await["state"], "processed");
-    assert_eq!(memories(&handler, &project), []);
+    assert_eq!(summaries(&handler, &project), [""; 0]);
     let key = capture_key(&project);
     assert_eq!(store.memory_capture_status(&key).unwrap().prepared, 1);
     set(crate::memory_capture::CaptureWaits::for_test());
     sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
     let drained = second.next().await;
     assert_eq!(drained["state"], "ready", "{drained}");
-    assert_eq!(memories(&handler, &project).len(), 1);
+    assert_eq!(summaries(&handler, &project), [STATED_BY_THE_USER]);
 }

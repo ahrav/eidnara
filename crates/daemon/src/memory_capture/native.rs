@@ -1316,7 +1316,8 @@ impl CaptureWork {
                     let mut answer = json!({"state":if is_done { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed});
                     // Without a chain no plugin's session reads what waits, and the store drops it by its age. A session
-                    // whose models the user has taken out leaves it to the next one, and is no such case.
+                    // whose models the user has taken out leaves it to the next one, and is no such case. The wire asks
+                    // for the date by the chain alone, so an observational route, whose host reads without one, has it too.
                     if self.binding.config.model_chain.is_empty() {
                         self.date_what_waits(&mut answer);
                     }
