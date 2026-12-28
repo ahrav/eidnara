@@ -955,10 +955,13 @@ debug_display!(ScoreRefused);
 
 impl MeansScores {
     /// The one figure of `score` that a bound is on, and whether it is a point or a lower bound.
-    /// `None` where there is none: a tally over no task, the upkeep of the harness alone, or a
-    /// count past the integers that a `Ratio` holds.
+    /// `None` where there is none: a tally over no task, an upkeep of `none`, or a count past the
+    /// integers that a `Ratio` holds.
     fn figure(&self, score: ComparisonScore) -> Option<(Ratio, PercentileBound)> {
         let mut bound = PercentileBound::Point;
+        if score == ComparisonScore::Tokens && self.tokens.lower_bound {
+            bound = PercentileBound::Lower;
+        }
         let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {

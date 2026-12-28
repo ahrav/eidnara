@@ -133,30 +133,32 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let from = |name| fs::read_to_string(format!("{TESTDATA}run-invented/{name}")).unwrap();
         let (manifest, record) = (from("manifest.json"), from("records.jsonl"));
-        let keyed = record.replacen(r#""means":"eidnara""#, r#""means":"keyed""#, 1);
-        let other_evidence = keyed.replacen(r#""digest":"c3"#, r#""digest":"ff"#, 1);
+        // Two means of the aged cell, of which the second may have any kind of upkeep.
+        let record = record.replacen(r#""age":"fresh""#, r#""age":"aged""#, 1);
+        let off = record.replacen(r#""means":"eidnara""#, r#""means":"eidnara_off""#, 1);
+        let other_evidence = off.replacen(r#""digest":"c3"#, r#""digest":"ff"#, 1);
         fs::write(dir.path().join("manifest.json"), manifest).unwrap();
         fs::write(dir.path().join("eidnara.jsonl"), &record).unwrap();
         let out = dir.path().join("scores.json");
-        fs::write(dir.path().join("keyed.jsonl"), &other_evidence).unwrap();
+        fs::write(dir.path().join("off.jsonl"), &other_evidence).unwrap();
         let refused = score_into(dir.path(), &out).unwrap_err().to_string();
         assert!(refused.contains(r#"member: "evidence""#), "{refused}");
         assert!(!out.exists());
         // The control: the same two records with the input equal are both scored.
-        fs::write(dir.path().join("keyed.jsonl"), &keyed).unwrap();
+        fs::write(dir.path().join("off.jsonl"), &off).unwrap();
         score_into(dir.path(), &out).unwrap();
         let scores: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
         let means = |place: usize| scores["scores"][place]["means"].clone();
-        assert_eq!([means(0), means(1)], ["eidnara", "keyed"]);
+        assert_eq!([means(0), means(1)], ["eidnara", "eidnara_off"]);
         // A refused record is named by its file and its member.
         fs::write(
-            dir.path().join("keyed.jsonl"),
-            keyed.replace("answer", "PLANTED"),
+            dir.path().join("off.jsonl"),
+            off.replace("answer", "PLANTED"),
         )
         .unwrap();
         let out = dir.path().join("again.json");
         let refused = score_into(dir.path(), &out).unwrap_err().to_string();
-        assert!(refused.contains("keyed.jsonl"), "{refused}");
+        assert!(refused.contains("off.jsonl"), "{refused}");
         assert!(refused.contains(r#"Some("PLANTED")"#), "{refused}");
         assert!(!out.exists());
     }

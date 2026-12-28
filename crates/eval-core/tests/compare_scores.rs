@@ -467,10 +467,17 @@ fn labels() -> ComparisonLabels {
     parse_comparison_labels(LABELS).unwrap()
 }
 
-/// The fixture's record as `means` left it.
+/// The fixture's record as `means` left it, with the kind of upkeep that the means has.
 fn record(means: MemoryMeans) -> ComparisonRecord {
     let mut record = parse_comparison_record(RECORD).unwrap();
     record.head.means = means;
+    for row in &mut record.rows {
+        match means {
+            MemoryMeans::Eidnara => {}
+            MemoryMeans::Keyed => row.upkeep = Upkeep::Log { bytes: 900 },
+            MemoryMeans::None | MemoryMeans::EidnaraOff => row.upkeep = Upkeep::None,
+        }
+    }
     record
 }
 
@@ -514,7 +521,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
                 {"p": 95, "value": 300, "n": 4, "censored": 1, "bound": "lower"},
             ]},
             "calls": {"model_calls": 5, "tool_calls": 1},
-            "tokens": {"tokens_in": 6175, "tokens_out": 65},
+            "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
                 "processor_ms": 21,
@@ -617,8 +624,9 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
     };
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
-    // Eidnara makes its one tool call three times, and its store ends with 512 and 256 bytes beside the file.
+    // Eidnara's one call that was cut off is whole here, it makes its one tool call three times, and its store ends with 512 and 256 bytes beside the file.
     let eidnara = &mut run.records[0].rows;
+    eidnara[2].model_calls[0].tokens_out = Some(0);
     let repeated = eidnara[1].tool_calls[0].clone();
     eidnara[1].tool_calls.extend([repeated.clone(), repeated]);
     if let Upkeep::Index { store, .. } = &mut eidnara[3].upkeep {
@@ -629,9 +637,6 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
     keyed[0].answer = Some("48213".to_string());
     keyed[0].stages.model_input = text("The port is 48213.");
     keyed[1].tool_calls.clear();
-    for row in keyed {
-        row.upkeep = Upkeep::Log { bytes: 900 };
-    }
     let beside_keyed = Some(MemoryMeans::Keyed);
     let step = ratio(1, 1_000_000_007);
     for (score, against, figure) in [
@@ -662,24 +667,20 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         assert_eq!(judged(AtMost, below), NotMet, "{score:?}");
     }
 
-    // A score with no figure is not measured, whatever the bound: a share of no task, an upkeep that
-    // is no size, and a count past the integers of a ratio.
-    let mut run = Run::of(&[MemoryMeans::Eidnara]);
-    run.labels
-        .tasks
-        .get_mut("task-1")
-        .unwrap()
-        .replaced
-        .fresh
-        .clear();
-    let rows = &mut run.records[0].rows;
-    rows[0].model_calls[0].tokens_in = u64::MAX;
-    for row in rows {
-        row.upkeep = Upkeep::None;
-    }
-    for score in [StaleAnswers, IndexUpkeep, Tokens] {
+    // A score with no figure is not measured, whatever the bound: a share of no task, a count past
+    // the integers of a ratio, and a difference to the harness alone, whose upkeep is no size.
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::None]);
+    let label = run.labels.tasks.get_mut("task-1").unwrap();
+    label.replaced.fresh.clear();
+    run.records[0].rows[0].model_calls[0].tokens_in = Some(u64::MAX);
+    let beside_none = Some(MemoryMeans::None);
+    for (score, against) in [
+        (StaleAnswers, None),
+        (Tokens, None),
+        (IndexUpkeep, beside_none),
+    ] {
         for value in [ratio(1_000_000, 1), ratio(-1, 1)] {
-            let judged = run.verdict(score, None, AtMost, value);
+            let judged = run.verdict(score, against, AtMost, value);
             assert_eq!(judged, NotMeasured, "{score:?}");
         }
     }
@@ -722,6 +723,25 @@ fn a_median_that_is_a_lower_bound_gives_the_word_that_it_proves() {
     for (direction, value) in [(AtMost, -180), (AtLeast, -180), (AtLeast, -100)] {
         assert_eq!(judged(&run, keyed, direction, value), NotMeasured);
     }
+}
+
+/// Rejects a sum with a figure that never arrived judged as the whole sum, and one never judged.
+#[test]
+fn tokens_that_are_a_lower_bound_give_the_word_that_they_prove() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara]);
+    // The third task's call was cut off with no count of what it wrote: 6,175 + 65 or more.
+    let judged = |run: &Run, direction, value| {
+        run.verdict(ComparisonScore::Tokens, None, direction, ratio(value, 1))
+    };
+    assert_eq!(judged(&run, AtMost, 6_239), NotMet);
+    assert_eq!(judged(&run, AtMost, 6_240), NotMeasured);
+    assert_eq!(judged(&run, AtLeast, 6_240), Met);
+    assert_eq!(judged(&run, AtLeast, 6_241), NotMeasured);
+    // With every figure there the sum is judged as it stands.
+    run.records[0].rows[2].model_calls[0].tokens_out = Some(0);
+    assert_eq!(judged(&run, AtMost, 6_240), Met);
 }
 
 /// Rejects a verdict read from the first harness alone, one that takes a cell with no record as
