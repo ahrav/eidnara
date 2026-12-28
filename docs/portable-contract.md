@@ -1587,10 +1587,11 @@ says so.
   kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
   party that holds the store's file can confirm a guess of an erased text by that digest, where the writer made it over
   the text; the id of a captured memory is a digest too, over the text it was taken from among other members. A party
-  that holds the daemon's key and not the file is never answered that `request_digest`, and this build answers it no
-  receipt of the host wire's `kernel.commit` that wrote the text. Each build before
-  it that holds the erase, from `eidnara-2026.12.27.2` on, still answers that receipt where the write is sent again
-  under its operation key, so there such a party can confirm such a guess.
+  that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
+  a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
+  states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
+  state that refusal still answers that receipt where the write is sent again under its operation key, so there such a
+  party can confirm such a guess by it.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
@@ -1613,9 +1614,10 @@ says so.
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
   descriptors published from the deleted records' text but leaves other observations, the sources retained by source
   capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
-  stored as any first write, a message that is captured behind it becomes a record as any other, and a
-  `kernel.commit` repeated under an operation key that was used before the delete stores nothing: one whose text the
-  delete or an earlier erase overwrote is refused as a reused key, and any other is answered from its stored receipt.
+  stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
+  repeated under an operation key that was used before the delete stores no record: where the delete or another erase
+  overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
+  and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
   The workspace's id stays in use.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a

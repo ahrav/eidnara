@@ -490,7 +490,7 @@ fn events(root: &Path) -> Vec<(i64, String)> {
 }
 
 /// The whole answer to a send under a reused key.
-fn reused() -> Value {
+pub fn reused() -> Value {
     json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}})
 }
 
@@ -501,7 +501,7 @@ fn mark(object_id: &str) -> Value {
 
 /// A preview under `key` and the digest of `seed`. It takes dispositions alone, and judges none where its key has a
 /// receipt, so any one does.
-fn preview_under(daemon: &KernelDaemon, key: &str, seed: &str) -> Value {
+pub fn preview_under(daemon: &KernelDaemon, key: &str, seed: &str) -> Value {
     let mut request = commit_request(daemon.project(), key, seed, vec![mark("other")]);
     request["preview"] = json!(true);
     request
@@ -509,7 +509,9 @@ fn preview_under(daemon: &KernelDaemon, key: &str, seed: &str) -> Value {
 
 /// Behind a record's erase, a send under the key of the write that made it gets one answer, whatever it holds: the
 /// digest of the erased text is told from no other, by a commit or by a preview. The write of a second record of the
-/// project, which stands, replays by both. The row of the receipt keeps the digest that was sent.
+/// project, which stands, replays by both. The row of the receipt keeps the digest that was sent. No answer of the
+/// route holds a digest that the store keeps of a key: not the standing write's first answer, its replay or its
+/// preview, and not a read.
 #[tokio::test]
 async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds() {
     let daemon = KernelDaemon::start().await;
@@ -546,12 +548,35 @@ async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds(
     assert_eq!(first["intent"]["request_digest"], stored);
 
     let replayed = json!({"commit_seq": stands["receipt"]["commit_seq"], "replayed": true});
-    assert_eq!(daemon.call(second).await["receipt"], replayed);
+    let again = daemon.call(second.clone()).await;
+    assert_eq!(again["receipt"], replayed);
     let previewed = daemon
         .call(preview_under(&daemon, "beside", "the other"))
         .await;
     assert_eq!(previewed["receipt"], replayed);
     assert_eq!((daemon.tip(), events(daemon.data_home())), behind);
+
+    let store = kernel(daemon.data_home());
+    let mut digests = store
+        .prepare("SELECT request_digest FROM operation_receipts")
+        .unwrap();
+    let digests = digests
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    let digests: Vec<String> = digests.map(Result::unwrap).collect();
+    // The digest that the standing write was sent under is among them, in the 64 digits that an answer would hold.
+    let sent = second["intent"]["request_digest"].as_str().unwrap();
+    assert!(sent.len() == 64 && digests.iter().any(|digest| digest == sent));
+    let read = daemon.read("explicit_search", None, None).await;
+    assert_eq!(object_ids(&read), ["other"]);
+    for answer in [&stands, &again, &previewed, &read] {
+        let answer = answer.to_string();
+        assert!(
+            !digests
+                .iter()
+                .any(|digest| answer.contains(digest.as_str()))
+        );
+    }
 }
 
 /// A marked key is one producer's, and it answers for any operation behind the checks that stand ahead of the receipt.
