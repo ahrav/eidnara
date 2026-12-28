@@ -182,6 +182,22 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
     error(format!("{what}: {cause}"))
 }
 
+/// Lays the seeding marker down at `path` as a new file, through no link: a regular file that stands there is the
+/// marker, and a link or anything else is refused.
+fn lay_marker(path: &Path) -> std::io::Result<()> {
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    match created {
+        Err(cause) if cause.kind() == std::io::ErrorKind::AlreadyExists => {
+            let stands = std::fs::symlink_metadata(path)?;
+            if stands.is_file() { Ok(()) } else { Err(cause) }
+        }
+        created => created.map(drop),
+    }
+}
+
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
@@ -545,7 +561,7 @@ impl BuildProvider {
     fn mark(&mut self) -> Result<(), ProviderError> {
         let path = self.data_root.join(MANAGED_DIR).join(SEEDING_MARKER);
         if !self.marked {
-            std::fs::write(path, b"").map_err(|cause| failed("the seeding marker", cause))?;
+            lay_marker(&path).map_err(|cause| failed("the seeding marker", cause))?;
             self.marked = true;
         }
         Ok(())
@@ -1405,6 +1421,30 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
+    /// and to nothing, and a marker that stands as a regular file is taken as it is.
+    #[test]
+    fn the_marker_is_laid_as_a_new_file_and_through_no_link() {
+        let dir = std::env::temp_dir().join(format!("marker-link-{}", std::process::id()));
+        std::fs::create_dir(&dir).expect("a directory");
+        let (kept, marker) = (dir.join("kept"), dir.join(SEEDING_MARKER));
+        std::fs::write(&kept, b"bytes").expect("a file");
+        for target in [&kept, &dir.join("absent")] {
+            std::os::unix::fs::symlink(target, &marker).expect("a link");
+            let laid = lay_marker(&marker);
+            let (bytes, absent) = (std::fs::read(&kept).ok(), !dir.join("absent").exists());
+            std::fs::remove_file(&marker).expect("the link goes");
+            assert!(laid.is_err() && absent, "{laid:?}");
+            assert_eq!(bytes.as_deref(), Some(&b"bytes"[..]));
+        }
+        for _ in 0..2 {
+            lay_marker(&marker).expect("the marker is laid");
+            let stands = std::fs::symlink_metadata(&marker).expect("the marker stands");
+            assert!(stands.is_file() && stands.len() == 0);
+        }
+        std::fs::remove_dir_all(&dir).expect("the directory goes");
+    }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
     /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.
