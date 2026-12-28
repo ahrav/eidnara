@@ -35,6 +35,6 @@ OpenCode's list is narrowed to a directory, since each directory is a memory of 
 
 **Counts.** Pi: 6 typed lines, 3 dead ends, the package's five rules never on one screen. OpenCode: 3 sessions and 3 typed lines for 5 of the package's OpenCode-typed rules; the Pi-typed five only at the root, among 12.
 
-**Where in the code.** The list is the mark command of both plugins (`/eidnara-memory-mark list`, three rows a page; a word search is cut at three with "add a word to narrow them"); a stored statement carries no directory of origin, so there is nothing to narrow by.
+**Where in the code.** The list of both plugins is `packages/opencode-plugin/src/shared/memory-list.ts`: `MEMORY_LIST_PAGE_ROWS = 3` (line 47) pages the plain list, and a word search is cut at the same three with "The first 3 are listed; add a word to narrow them." (line 382); a stored statement carries no directory of origin, so there is nothing to narrow by.
 
 **What I would change.** Keep the directory of the session (relative to the checkout's root) with each captured statement and print it in the row; let `list` take a path (`/eidnara-memory-mark list packages/web-ui`) and match that field; give a word search its pages as the plain list has them ("page 1 of 2", `list WORDS 2`), since "add a word" needs the words I am looking for. In OpenCode's sidebar, put the number of the block's own memory beside "Block of".
