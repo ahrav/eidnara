@@ -465,7 +465,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         captureWarned.set(projectRoot, own);
         const holds = () => captureWarned.get(projectRoot) === own;
         void showCaptureWarning(
-            // The words are of the failure that began the outage, also where the notice waits for its turn.
+            // The failure is the one that began the outage. Whether the session has a route is asked at the notice's turn.
             () =>
                 isCaptureNotUp(moduleClient, sessionId, error)
                     ? "Not handed in for memory: Eidnara's daemon is still starting."

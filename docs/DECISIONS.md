@@ -2465,7 +2465,8 @@ exception and no precedent.
   and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
   a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
   silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture keeps the words of the failure that began the
-  outage, so one that waits for its turn can name a start that has ended.
+  its dialog late: the frame carries no deadline. The toast on capture reads the failure that began the outage and asks
+  at its turn whether the session has a route. So one that waits can name a start that has ended, and one whose failure
+  said only that nothing answered has the older words where a route stands by then.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
