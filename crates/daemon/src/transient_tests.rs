@@ -470,6 +470,8 @@ fn copy_each_retained_publication(data: &Path) {
 struct Kept {
     /// Where a needle stood behind the turn, or behind the fold.
     found: BTreeSet<String>,
+    /// Where what the summarizer is shown of a result stood behind the turn, and behind the fold.
+    sized: [BTreeSet<String>; 2],
     /// The tag rows of the turn's results.
     tags: Vec<memory_store::TagRow>,
     /// The digests that the identities of the turn's result blocks hold.
@@ -514,6 +516,10 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
     let served = source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
     settled(&handler).await;
     let mut found = found_below(dir.path(), &needles);
+    let shown = turn
+        .shown
+        .map(|shown| (shown.to_owned(), shown.as_bytes().to_vec()));
+    let sized_ahead = found_below(dir.path(), &shown);
     let mut tags = store.load_tags_for_session(SESSION).unwrap();
     tags.retain(|row| row.kind == "tool_result");
     let stored = store.all_block_identities_for_test(SESSION);
@@ -547,19 +553,13 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
     source_capture_tests::pass(&handler, turn.request(41, 48_000)).await;
     settled(&handler).await;
     assert!(!store.load_history_segments(SESSION).unwrap().is_empty());
-    let read = [("the fold's prompt".to_owned(), b"make coins".to_vec())];
-    let published = found_below(dir.path(), &read);
-    assert!(
-        published
-            .iter()
-            .any(|place| place.contains("made_copies.payload inflated")),
-        "{published:?}"
-    );
+    let sized = [sized_ahead, found_below(dir.path(), &shown)];
     found.extend(found_below(dir.path(), &needles));
     let prompts = producer.prompts.lock().unwrap().concat();
     let counts = handler.source_capture.report(false, now_ms());
     Kept {
         found,
+        sized,
         tags,
         identities,
         prompts,
@@ -594,9 +594,17 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
         for text in turn.results.iter().chain(&turn.beside) {
             assert!(!kept.prompts.contains(text), "{case}: {}", kept.prompts);
         }
+        // The publication that a fold retains holds what the summarizer was shown, and nothing holds it ahead of that. So
+        // a result without a row of its own, as each of the last turn is, has its size there alone.
+        let [ahead, behind] = &kept.sized;
+        assert_eq!(*ahead, BTreeSet::new(), "{case}");
         for shown in turn.shown {
             assert!(kept.prompts.contains(shown), "{case}: {}", kept.prompts);
+            let place = format!("made_copies.payload inflated: {shown}");
+            let is_published = behind.iter().any(|found| found.ends_with(&place));
+            assert!(is_published, "{case}: {behind:#?}");
         }
+        let counts: Vec<i64> = kept.tags.iter().map(|tag| tag.token_count).collect();
 
         let results = kept.counts["transient_source_capture"].as_u64().unwrap();
         assert_eq!(results > 0, tagged > 0, "{case}: {}", kept.counts);
@@ -636,6 +644,8 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
         let is_named = objects.any(|found| found.contains(": the hex digest of \""));
         assert_eq!(is_named, tagged > 0, "{case}: {:#?}", kept.found);
         assert_eq!(kept.tags.len(), tagged, "{case}");
+        let durable: Vec<i64> = kept.tags.iter().map(|tag| tag.token_count).collect();
+        assert_eq!(counts, durable, "{case}");
         // The row of a result with several texts holds the first.
         let texts = turn
             .results
@@ -899,6 +909,80 @@ fn a_pass_run_again_writes_the_same_rows() {
     });
     assert_ne!(ours.0, others.0);
     assert_ne!(ours.1, others.1);
+}
+
+/// The call of a listed tool is kept as any call is: its identity, and what stands of its arguments once the daemon has
+/// reduced it, whole up to 500 bytes and shortened above.
+#[test]
+fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
+    use crate::transform::tests::{pctx, req, store};
+    let kept = |tools: &TransientTools| {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let long = "copper kettle hums ".repeat(40);
+        let inputs = [
+            json!({ "command": "make coins" }),
+            json!({ "command": long }),
+        ];
+        let message = |mid: String, ordinal: usize, role: &str, kind: Value| -> IngressMessage {
+            let ck = json!({ "role": role, "content": [{ "kind": kind }] });
+            serde_json::from_value(json!({ "mid": mid, "ordinal": ordinal, "ck": ck })).unwrap()
+        };
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let mut messages = vec![message("u".to_owned(), 1, "user", text("count the coins"))];
+        for (number, input) in inputs.iter().enumerate() {
+            let id = format!("c{number}");
+            let call = json!({ "type": "tool_call", "id": id, "name": VAULT, "input": input });
+            let result = json!({ "type": "tool_result", "id": id, "tool_name": VAULT,
+                "output": { "kind": text(&"amber lantern folds ".repeat(2_000)) } });
+            let ordinal = messages.len() + 1;
+            messages.push(message(format!("a{number}"), ordinal, "assistant", call));
+            messages.push(message(format!("r{number}"), ordinal + 1, "tool", result));
+        }
+        for ordinal in messages.len() + 1..messages.len() + 9 {
+            messages.push(message(
+                format!("t{ordinal}"),
+                ordinal,
+                "user",
+                text("go on"),
+            ));
+        }
+        let mut request = req(SESSION, "cfg0", messages);
+        (request.serializer_profile, request.tool_present) = ("opencode-aisdk".to_owned(), true);
+        request.protected_tags = 0;
+        let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+        ctx.transient_tools = tools;
+        let covered = [stored_comp(1, 1, 1, "u", "the coins")];
+        store.append_history_segments(SESSION, &covered).unwrap();
+        transform::transform_with_projection(&store, &request, &ctx).unwrap();
+        // Usage near the window's limit has the daemon reduce the oldest tools.
+        request.usage = Some(ModuleUsage {
+            current_total_input_tokens: 90_000,
+            context_limit_tokens: 100_000,
+            ..ModuleUsage::default()
+        });
+        transform::transform_with_projection(&store, &request, &ctx).unwrap();
+        let units = store.load(SESSION).unwrap().core.frozen_units;
+        let identities = store.all_block_identities_for_test(SESSION);
+        ["a0", "a1"].map(|mid| {
+            let key = format!("red:{mid}#0");
+            let unit = units.iter().find(|unit| unit.key == key);
+            let payload = unit.map(|unit| unit.frozen_payload.clone());
+            (
+                identities[mid].clone(),
+                payload.unwrap_or_else(|| panic!("{key}: {units:#?}")),
+            )
+        })
+    };
+    let listed = kept(&listed(&[VAULT]));
+    assert_eq!(listed, kept(&TransientTools::default()));
+    let [(identity, short), (_, long)] = listed;
+    assert_eq!(identity[0].kind_tag, "tool_call");
+    assert_eq!(short, r#"{"command":"make coins"}"#);
+    assert!(
+        long.starts_with(r#"{"command":"coppe"#) && long.len() < 100,
+        "{long}"
+    );
 }
 
 /// Where a later text changes, the trace of the pass says how much stood ahead of it. A transient result counts for

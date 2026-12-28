@@ -1286,12 +1286,12 @@ A transient tool is one whose results Eidnara keeps nowhere. List it in `retenti
 by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
 tool that a Pi script calls runs as `codemode`). Of such a tool's result Eidnara writes no text and no digest: not
 into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. It keeps the
-call as it keeps any call, whether the call failed, and how long the result was, and a summary can say that much.
-Eidnara does not keep out what it does not write: your harness's own transcript holds each result and the whole
-conversation, and the provider of your model received both. A change of the list holds from the next start of your
-harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot
-read your file whole, it treats every tool's result as transient until you repair the file: no tool result of the
-session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
+call with its arguments as it keeps any call, whether the call failed, and how long the result was, and a summary can
+say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each result and
+the whole conversation, and the provider of your model received both. A change of the list holds from the next start
+of your harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or
+cannot read your file whole, it treats every tool's result as transient until you repair the file: no tool result of
+the session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
 cause.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
