@@ -1015,6 +1015,46 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("ends by sending to the warnings where one stands, and praises only where none does", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeJsonc(userConfig, { history_summarizer: { model: "openai/gpt-6" } });
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const last: string[] = [];
+        const spies = [
+            spyOn(log, "warn").mockImplementation((line) => void warnings.push(line)),
+            spyOn(prompts, "outro").mockImplementation((line) => void last.push(line)),
+        ];
+        const id = "readiness.storage";
+        const checks = [{ id, status: "pass", reason: "healthy", remediation: null }];
+        const run = (failures: object) =>
+            runDoctor({
+                cwd,
+                daemonStorage: observeDaemonStorage(
+                    async () => ({ state: "running", checks, ...failures }) as never,
+                ),
+            });
+        try {
+            expect(await run({})).toBe(0);
+            expect(warnings).toEqual([]);
+            const models = [{ position: 1, cause: "credential_refused" }];
+            const opencode = { model_chain_digest: "0", models };
+            expect(await run({ summarizer_failures: { opencode } })).toBe(0);
+            expect(warnings).toHaveLength(1);
+            expect(last).toEqual([
+                "Everything looks good! ✨",
+                "Nothing failed, but 1 warning stands above. Look for WARN.",
+            ]);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+            restore();
+        }
+    });
+
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

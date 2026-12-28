@@ -29,6 +29,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
+import { endWithoutFailure } from "../lib/doctor-end";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
@@ -918,11 +919,15 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
             return 1;
         }
         prompts.outro(
-            second.fail > 0 ? "Doctor found failures after repair" : "Doctor repair complete",
+            second.fail > 0
+                ? "Doctor found failures after repair"
+                : endWithoutFailure(second.warn, "Doctor repair complete"),
         );
         return second.fail > 0 ? 1 : 0;
     }
 
-    prompts.outro(first.fail > 0 ? "Doctor found failures" : "Doctor complete");
+    prompts.outro(
+        first.fail > 0 ? "Doctor found failures" : endWithoutFailure(first.warn, "Doctor complete"),
+    );
     return first.fail > 0 ? 1 : 0;
 }

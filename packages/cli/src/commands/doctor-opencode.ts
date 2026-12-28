@@ -51,6 +51,7 @@ import {
     registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { endWithoutFailure } from "../lib/doctor-end";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -854,7 +855,7 @@ export async function runDoctor(
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);
     const unresolved = failCount - repairedCount;
     if (unresolved === 0 && fixed === 0) {
-        outro("Everything looks good! ✨");
+        outro(endWithoutFailure(warnCount, "Everything looks good! ✨"));
         return 0;
     }
     if (unresolved === 0) {

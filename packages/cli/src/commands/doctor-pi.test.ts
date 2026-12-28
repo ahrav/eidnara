@@ -336,6 +336,41 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("ends by sending to the warnings where one stands", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), "{}\n");
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeFileSync(user, '{ "history_summarizer": { "model": "openai/gpt-6" } }\n');
+        const healthy = storageResult("pass", "healthy", null) as object;
+        const run = async (more: object, force = false) => {
+            const prompts = new MockPrompts();
+            const daemonStorage = observeDaemonStorage(
+                async () => ({ ...healthy, ...more }) as never,
+            );
+            const { summary } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage,
+                force,
+            });
+            return [summary?.split(" / ").slice(1).join(" "), prompts.messages.at(-1)];
+        };
+        expect(await run({})).toEqual(["WARN 0 FAIL 0", "outro:Doctor complete"]);
+        const models = [{ position: 1, cause: "credential_refused" }];
+        const more = {
+            open_files: { limit: 700, needed: 864 },
+            summarizer_failures: { pi: { model_chain_digest: "0", models } },
+        };
+        expect(await run(more)).toEqual([
+            "WARN 2 FAIL 0",
+            "outro:Nothing failed, but 2 warnings stand above. Look for WARN.",
+        ]);
+        expect(await run(more, true)).toEqual(await run(more));
+        expect((await run({}, true))[1]).toBe("outro:Doctor repair complete");
+    });
+
     it("warns that the daemon may open too few files", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
