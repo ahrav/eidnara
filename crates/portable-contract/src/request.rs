@@ -185,7 +185,9 @@ pub struct ReachSource {
     pub existing_project: bool,
 }
 
-/// The trusted host's request that ends its binding, or one source of it.
+/// The trusted host's request that ends its binding, or one source of it. The host's rule on what it holds under an ended
+/// source starts as it writes the line, ahead of any answer: the contract states it under "What the host holds under an
+/// ended source".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndRequest {

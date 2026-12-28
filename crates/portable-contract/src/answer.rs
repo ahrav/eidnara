@@ -846,7 +846,8 @@ pub enum ReachBody {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ReachOutcome {
-    /// Every entry is mapped, and each alias it named is a source of memory from this answer on.
+    /// Every entry is mapped, and each alias it named is a source of memory from this answer on, until an `end` names it or
+    /// ends the binding.
     Reached,
     /// The binding does not allow this `reach`, which maps nothing; what an earlier one mapped stands.
     Denied,
