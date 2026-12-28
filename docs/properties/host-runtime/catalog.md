@@ -8602,9 +8602,9 @@ Fault/timing angle: `catch_child_panic` wraps each individual poll
 drains [`crates/host-runtime/src/composite.rs#shutdown`], which is what keeps the instance fence held until
 every child's background work has stopped.
 Required faults and enabling state: a panicking child in each of the nine
-uncontained positions listed in O17, plus the two contained ones. The primary's
-`health` (`crates/host-runtime/src/composite.rs#health`), contained as the others are at HEAD, is the one asymmetry a test should pin explicitly,
-because the surrounding comment [306-311] only discusses optional children.
+uncontained positions listed in O17, plus the two contained ones. At HEAD
+`crates/host-runtime/src/composite.rs#health` contains the primary's `health` as it does the others', so the asymmetry
+that a test was to pin there is gone.
 Confidence: high - [evidence](evidence/composite-panic-containment-covers-only-optional-health-and-shutdown.md).
 Enumerated every child call in the file and checked each for a
 `catch_child_panic` wrapper. This is deliberately a *containment* property and
@@ -9320,7 +9320,7 @@ One asymmetry to state explicitly, because it is the opposite of what the
 `runtime.rs:118-119` comment implies. The reserved admission pools are
 **`default-production` reachable**, not dormant: `crates/host-runtime/src/model_execution/mod.rs#resources` returns a
 `ResourceDeclaration` with `route_class: RouteClass::Reserved` and 96/96 counts
-(`model_execution/config.rs:182-185`), its comment makes it
+(`crates/host-runtime/src/model_execution/config.rs#RESERVED_PENDING_REQUESTS`, `#RESERVED_HANDLER_TASKS`), its comment makes it
 deliberate and unconditional, `composite.rs:10-13` fixes the direct profile's
 tertiary as `model_execution/management_surface`; the daemon that would compose it (`serve.rs:575` in the source repository) is not in this tree, so in this checkout the reserved ModelExecution class is `test-only`, as the ModelExecution records below classify it. So the
 comment's second clause is false and its first clause is true only of a
@@ -9955,7 +9955,7 @@ Open questions: None.
 > **false in the composed production host**. The comment says the reserved pools
 > are "Zero-permit when no module declared a reservation, and then unreachable
 > because every route is general-class". `crates/host-runtime/src/model_execution/mod.rs#resources` declares
-> `route_class: RouteClass::Reserved` with 96/96 counts (`model_execution/config.rs:182-185`),
+> `route_class: RouteClass::Reserved` with 96/96 counts (`crates/host-runtime/src/model_execution/config.rs#RESERVED_PENDING_REQUESTS`, `#RESERVED_HANDLER_TASKS`),
 > `composite.rs:10-13` fixes the direct profile's tertiary as
 > `model_execution/management_surface`, and `serve.rs:575` composes it. So the second
 > clause is false and the first is true only of a composition that excludes

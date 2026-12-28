@@ -3298,7 +3298,7 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
 }
 
 /// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
-/// host refuses, for its key or for its address.
+/// host refuses, for its key or for its address. An older session of the same root that it serves has the reviews.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
     use crate::config::SessionKeys;
@@ -3306,8 +3306,19 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
     let rig = Rig::open(ReviewApply::Contest).await;
     let mut named = switch_config(ReviewApply::Contest);
     named.memory_reviewer.model = Some("openai/reviews".to_string());
-    let reviews = |differences: RouteDifferences| {
-        for bound in rig.handler.bindings.lock().unwrap().by_route.values_mut() {
+    let reviews = |differences: RouteDifferences, of: &[u16]| {
+        for channel in of {
+            let mut bindings = rig.handler.bindings.lock().unwrap();
+            let bindings = &mut *bindings;
+            let bound = bindings.by_route.get_mut(&test_route(*channel)).unwrap();
+            // The binding that is kept for a root without an open route is a copy of the session's.
+            let of_the_session = (bindings.reviewed.values_mut())
+                .map(|(_, kept)| kept)
+                .filter(|kept| kept.session == bound.binding.session);
+            for kept in of_the_session {
+                kept.config.session_keys.harness = "pi".to_string();
+                kept.config.session_keys.differences = differences.clone();
+            }
             bound.binding.config.session_keys = SessionKeys {
                 harness: "pi".to_string(),
                 differences: differences.clone(),
@@ -3324,14 +3335,17 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
         addresses: [(provider, AddressDifference::AbsentOnRoute)].into(),
         ..RouteDifferences::default()
     };
-    assert_eq!(reviews(RouteDifferences::default()), 1);
-    assert_eq!(reviews(addresses("anthropic")), 1);
-    assert_eq!(reviews(addresses("openai")), 0);
+    // The rig has a route of its own ahead of the three.
+    let all = [7, FIRST, SECOND, THIRD];
+    assert_eq!(reviews(RouteDifferences::default(), &all), 1);
+    assert_eq!(reviews(addresses("anthropic"), &all), 1);
+    assert_eq!(reviews(addresses("openai"), &[THIRD]), 1);
+    assert_eq!(reviews(addresses("openai"), &all), 0);
     let credentials = RouteDifferences {
         credentials: [("openai", CredentialDifference::Differs)].into(),
         ..RouteDifferences::default()
     };
-    assert_eq!(reviews(credentials), 0);
+    assert_eq!(reviews(credentials, &all), 0);
 }
 
 /// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.

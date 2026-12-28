@@ -111,18 +111,16 @@ const isRegion = (address: string): boolean => address.startsWith("region ");
  * form of one, since anything can stand in its place. With another client library the user named no address.
  */
 export function movedCause(provider: string, address: string): string {
-    if (address === UNSTATED_ADDRESS) {
+    if (address === UNSTATED_ADDRESS)
         return (
             `Eidnara cannot tell that this session calls ${provider} at the provider's own address with the ` +
             `environment's ${credentialName(provider)}`
         );
-    }
-    if (address === OTHER_THAN_FIRST) {
+    if (address === OTHER_THAN_FIRST)
         return (
             `this session calls ${provider} at another address than the first session that Eidnara's daemon had of this ` +
             "harness, and the daemon goes by the first one"
         );
-    }
     if (address === OTHER_LIBRARY) {
         return (
             `OpenCode calls ${provider} through another client library than the provider's own, and Eidnara's daemon does ` +
@@ -160,11 +158,10 @@ export function movedRemedy(
     isPi: boolean,
     isNamedDaemon: boolean,
 ): string {
-    if (address === OTHER_THAN_FIRST) {
+    if (address === OTHER_THAN_FIRST)
         return isNamedDaemon
             ? "Restart the daemon that your host.connection_file names"
             : "Close every harness, run `eidnara daemon stop`, and start again";
-    }
     if (address === UNSTATED_ADDRESS) {
         const step = isPi
             ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself`

@@ -3448,7 +3448,7 @@ describe("a provider whose address the harness moved", () => {
         expect(closed).toEqual([]);
         expect(events).toHaveLength(2);
         next.resolve({ ok: true });
-        await Promise.all([waits, first, second]);
+        expect(await Promise.all([waits, first, second])).toEqual(Array(3).fill({ ok: true }));
         expect(events.slice(0, 4)).toEqual(["open", "memory.capture.next on 1", "close 1", "open"]);
         expect(events.slice(4).sort()).toEqual(["memory.capture on 2", "transform on 2"]);
     });

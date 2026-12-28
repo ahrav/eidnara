@@ -1841,10 +1841,7 @@ impl CaptureModels {
     /// [`DaemonConfig::asks_under_other_keys`] for these models.
     fn are_asked_under_other_keys(&self, harness: &str, differences: &RouteDifferences) -> bool {
         let differs = CredentialDifference::Differs;
-        let RouteDifferences {
-            credentials,
-            addresses,
-        } = differences;
+        let (credentials, addresses) = (&differences.credentials, &differences.addresses);
         match self {
             Self::Named {
                 chain,

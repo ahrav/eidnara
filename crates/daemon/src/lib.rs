@@ -538,10 +538,13 @@ impl RouteBindings {
         projects.into_iter().collect()
     }
 
-    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch.
-    pub(crate) fn review_roots(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut roots = self.latest_callers();
-        for (root, (seq, binding)) in &self.reviewed {
+    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch. A binding that `serves` refuses is neither.
+    pub(crate) fn review_roots(
+        &self,
+        serves: impl Fn(&SessionBinding) -> bool,
+    ) -> BTreeMap<&Path, (u64, &SessionBinding)> {
+        let mut roots = newest_per_root(self.model_callers().filter(|(_, found)| serves(found)));
+        for (root, (seq, binding)) in self.reviewed.iter().filter(|(_, (_, found))| serves(found)) {
             roots.entry(root.as_path()).or_insert((*seq, binding));
         }
         roots
@@ -43197,7 +43200,7 @@ mod tests {
         };
         let reviewed_under = || {
             let bindings = harness.handler.bindings.lock().unwrap();
-            let roots = bindings.review_roots();
+            let roots = bindings.review_roots(|_| true);
             let found = roots.get(root.as_path());
             found.map(|(_, binding)| binding.session.clone())
         };

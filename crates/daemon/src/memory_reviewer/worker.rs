@@ -300,11 +300,17 @@ pub(crate) fn module_projects(
     bindings: &Mutex<RouteBindings>,
     user_tier: Option<&crate::config::DaemonConfig>,
 ) -> Vec<ProjectRoute> {
+    // The user can name a model while a session is open whose key or address differs for its provider: the host would refuse the calls, and each refusal costs a job an attempt. As at a bind, each model that the configuration asks counts.
+    let serves = |binding: &SessionBinding| {
+        let keys = &binding.config.session_keys;
+        let config = user_tier.unwrap_or(&binding.config);
+        !config.asks_under_other_keys(&keys.harness, &keys.differences)
+    };
     let (mut roots, bound): (Vec<(bool, u64, SessionBinding)>, BTreeSet<PathBuf>) = {
         let bindings = bindings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let reviewed = bindings.review_roots();
+        let reviewed = bindings.review_roots(serves);
         let latest = bindings.latest_per_root();
         let unreviewed = latest
             .iter()
@@ -327,12 +333,9 @@ pub(crate) fn module_projects(
         let config = user_tier.unwrap_or(&binding.config);
         // A root whose own tier file the load refused is reviewed by no one, as it is folded by no one.
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;
-        // The user can name a model while the session is open. The host would refuse each call of it for the session's key or address, and each refusal costs a job an attempt.
-        let keys = &binding.config.session_keys;
-        let refused = config.asks_under_other_keys(&keys.harness, &keys.differences);
         let review = config
             .memory_reviewer_model()
-            .filter(|_| admitted && reviews && !refused)
+            .filter(|_| admitted && reviews)
             .zip(config.memory_reviewer_stage1_model())
             .map(|(model, stage1_model)| ReviewSwitch {
                 model_ref: model.to_string(),

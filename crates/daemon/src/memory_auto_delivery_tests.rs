@@ -21743,7 +21743,7 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             if let Some(channel) = closed {
                 bindings.remove(&test_route(channel));
             }
-            let (_, binding) = bindings.review_roots()[project.as_path()];
+            let (_, binding) = bindings.review_roots(|_| true)[project.as_path()];
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
     }
