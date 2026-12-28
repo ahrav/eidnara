@@ -43,8 +43,9 @@ record. No permanent prohibition on adding capabilities is inferred.
   calls `search_history_segments_and_notes_for_session` and emits history
   title/body or note snippets. A direct facade test is not a registered
   model-tool witness and does not expose exact native occurrence bytes.
-- [Memory ranking, lines 474-496](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L472)
-  emits exact object-id matches over memory decisions. The word `exact`
+- [Memory ranking](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#searchKernelMemoryRows)
+  emits exact matches over memory decisions, for an object id and for the whole
+  session or message id that a captured memory names. The word `exact`
   here does not certify native occurrence/revision fidelity.
 - [Pi entrypoint, lines 84-89, 367-370](../../../../../packages/pi-plugin/src/index.ts#L170)
   declared `PI_TRANSFORM_AVAILABLE = false` at the inspected revision and

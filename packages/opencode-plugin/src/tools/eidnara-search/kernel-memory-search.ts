@@ -47,7 +47,6 @@ export interface MemorySearchResult {
     /** Kernel object id of the memory (`mem_<32hex>`). */
     objectId: string;
     category: string;
-    /** `exact` for an object-id lookup, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
     matchType: KernelMemoryMatchType;
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
@@ -102,7 +101,7 @@ export interface AntiMemorySearchResult {
 
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
 
-/** How a result matched: `exact` for an object-id lookup, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
+/** How a result matched: `exact` for an object-id lookup and for a captured memory whose session or message id is the whole query, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
 export type KernelMemoryMatchType = "exact" | "lexical" | "fused";
 
 export type ChunkedObjectRead =
@@ -186,6 +185,8 @@ export async function readObjectRowsChunked(args: {
 export interface SnapshotWords {
     readonly terms: readonly string[];
     readonly total: number;
+    /** The whole query, trimmed and in its own case, for the ids that are compared whole. */
+    readonly whole: string;
 }
 
 /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
@@ -193,12 +194,22 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
     const all = [
         ...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2)),
     ];
-    return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length };
+    return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length, whole: query.trim() };
 }
 
-function rowText(row: ReadRow): string {
+/** The attribution that capture puts ahead of a quotation in a summary: `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. */
+const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+
+/** The text that terms are looked for in: the summary and the rationale. A capture row gives its own words alone, the summary without its label and the `lead` and `quote` of its `record`; a rationale that is no record stays whole. */
+function rowText(row: ReadRow, record: Record<string, unknown> | undefined): string {
     const decision = row.decision;
-    return decision ? `${decision.payload.summary}\n${decision.payload.rationale}` : "";
+    if (!decision) return "";
+    const { summary, rationale } = decision.payload;
+    if (!isCaptureRow(row)) return `${summary}\n${rationale}`;
+    const said = record
+        ? [record.lead, record.quote].filter((text) => typeof text === "string")
+        : [rationale];
+    return [summary.replace(CAPTURE_LABEL, ""), ...said].join("\n");
 }
 
 /** The parsed payload of a rejected-approach row: `null` when its summary is not the field-labeled anti-memory text form, and `undefined` for every other row. */
@@ -277,6 +288,17 @@ function isCaptureRow(row: ReadRow): boolean {
         row.object.source_id === CAPTURE_SOURCE_ID &&
         row.object.source_kind === CAPTURE_SOURCE_KIND
     );
+}
+
+/** The JSON object that a capture row's rationale holds; `undefined` for every other row and rationale. */
+function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
+    if (!row.decision || !isCaptureRow(row)) return undefined;
+    try {
+        const parsed: unknown = JSON.parse(row.decision.payload.rationale);
+        return isRecord(parsed) ? parsed : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
@@ -435,7 +457,7 @@ export function memoryResultFromRow(
     const changedBy = decision ? changeOf(row, decision) : undefined;
     return {
         source: "memory",
-        // `rowText` ranks the rationale, so the rationale renders too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
+        // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
         content: decision?.payload.rationale
             ? `${decision.payload.summary}\n${decision.payload.rationale}`
             : (decision?.payload.summary ?? ""),
@@ -468,7 +490,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms their summary and rationale contain, ties broken by newest first, with the rows in `stale` behind all others. `excludeObjectIds` applies only to lexical searches; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose session or message id is the whole query as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -488,28 +510,32 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
-    const scored = rankLexicalRows(candidates, words.terms, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, "lexical"),
+    const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
+        memoryResultFromRow(entry.row, entry.score, entry.matchType),
     );
     return scored.length > 0 ? scored : null;
 }
 
 /**
- * Ranks the rows that contain a query term: those marked stale last, then best score first, then newest, then object id.
- * No other label moves a row. For fixed query terms and marks, each row keeps the same sort key across batches.
+ * Ranks the rows that contain a query term or were captured from the session or message the whole query names: those marked stale last, then best score first, then newest, then object id.
+ * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(
     rows: readonly ReadRow[],
-    terms: readonly string[],
+    { terms, whole }: SnapshotWords,
     limit: number,
     stale: ReadonlySet<string> = new Set(),
-): { row: ReadRow; score: number }[] {
+): { row: ReadRow; score: number; matchType: "exact" | "lexical" }[] {
     if (terms.length === 0) return [];
     return rows
         .map((row) => {
-            const text = rowText(row).toLowerCase();
+            const record = captureRecordOf(row);
+            if (record && (record.session === whole || record.message === whole)) {
+                return { row, score: 1, matchType: "exact" as const };
+            }
+            const text = rowText(row, record).toLowerCase();
             const matched = terms.filter((term) => text.includes(term)).length;
-            return { row, score: matched / terms.length };
+            return { row, score: matched / terms.length, matchType: "lexical" as const };
         })
         .filter((entry) => entry.score > 0)
         .sort(
@@ -571,10 +597,10 @@ const MAX_LABELED_ROWS = 64;
  * `MAX_LABELED_ROWS` labeled rows of better rank is not asked about, and it can lose its place where most of those
  * are marked stale or expire while the scan reads.
  */
-function retainRankedRows(rows: readonly ReadRow[], terms: readonly string[], limit: number) {
+function retainRankedRows(rows: readonly ReadRow[], words: SnapshotWords, limit: number) {
     const room = { labeled: MAX_LABELED_ROWS, lasting: limit, expiring: limit };
     const kept: ReadRow[] = [];
-    for (const { row } of rankLexicalRows(rows, terms, Number.POSITIVE_INFINITY)) {
+    for (const { row } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
         const group = row.labeled ? "labeled" : canExpire ? "expiring" : "lasting";
         if (room[group]-- > 0) kept.push(row);
@@ -594,7 +620,7 @@ export type SnapshotScan =
 
 /**
  * Reads the surface page by page at the first page's snapshot. Among the rows of the pages read,
- * the retained rows hold the top `limit` lexical results of the unlabeled rows eligible at `nowMs`,
+ * the retained rows hold the top `limit` results of the ranking of the unlabeled rows eligible at `nowMs`,
  * the scan's start by default, and the best `MAX_LABELED_ROWS` labeled ones. When retained
  * anti-memories expire before the final ranking, every unlabeled row that cannot expire (a memory,
  * or an anti-memory without an expiry) and ranks in the top `limit` of the rows still live then is
@@ -621,8 +647,7 @@ export async function scanSnapshotForLexicalSearch(args: {
     deadline?: Deadline;
     maxPages?: number;
 }): Promise<SnapshotScan> {
-    const { terms } =
-        typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
+    const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const nowMs = args.nowMs ?? Date.now();
     const deadline = args.deadline ?? Deadline.start(SNAPSHOT_SCAN_DEADLINE_MS);
     const maxPages = args.maxPages ?? MAX_SNAPSHOT_SCAN_PAGES;
@@ -661,9 +686,9 @@ export async function scanSnapshotForLexicalSearch(args: {
         if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
         knownAsOf = read.known_as_of;
         const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-        kept = retainRankedRows([...kept, ...candidates], terms, args.limit);
+        kept = retainRankedRows([...kept, ...candidates], words, args.limit);
         const last = read.rows.at(-1);
-        if (!read.truncated || last === undefined || terms.length === 0) {
+        if (!read.truncated || last === undefined || words.terms.length === 0) {
             return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };
         }
         const before = {

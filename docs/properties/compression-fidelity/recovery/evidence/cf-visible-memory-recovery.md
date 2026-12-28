@@ -45,9 +45,11 @@ Do not build a second fixture or a second three-way disposition oracle.
 - [Daemon read, lines 772-855](../../../../../crates/daemon/src/kernel_routes/read.rs#L772-L855)
   binds the request, applies the requested freshness gate, reads project-visible
   rows, and bounds serialized output. This is not native artifact expansion.
-- [Memory ranking, lines 199-202, 472-524](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L199)
-  uses memory decision summaries/rationales. Exact object-id matching is a
-  lookup mode. [Lines 205-213, 404-451](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L205)
+- [Memory ranking](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#searchKernelMemoryRows)
+  uses memory decision summaries/rationales, and of a rationale that capture
+  wrote its `lead` and `quote` alone. Exact object-id matching is a
+  lookup mode; the whole session or message id of a captured memory matches it
+  as `exact` too. [Its results](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#memoryResultFromRow)
   render rejected approaches distinctly and carry their rationale.
 - The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The
