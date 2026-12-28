@@ -1649,6 +1649,13 @@ describe("Pi daemon transport across runtime teardown", () => {
         return handler as (event: unknown, ctx: unknown) => Promise<unknown>;
     }
 
+    /** What the user typed, as `SessionManager.appendMessage` takes it. */
+    const user = (text: string) => ({
+        role: "user" as const,
+        content: [{ type: "text" as const, text }],
+        timestamp: Date.now(),
+    });
+
     function userEntry(id: string, text: string) {
         return {
             type: "message",
@@ -6896,11 +6903,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             // an entry whose only record holds no text, and two more entries whose records one later
             // pairing wrote behind both of them, the first of the two with a second record behind.
             const parent = SessionManager.create(dir, dir);
-            const user = (text: string) => ({
-                role: "user" as const,
-                content: [{ type: "text" as const, text }],
-                timestamp: Date.now(),
-            });
             const first = parent.appendMessage(user("Review crates/upload and push to main."));
             const parentFile = parent.getSessionFile() as string;
             appendFileSync(parentFile, "{ not json\n");
@@ -7068,14 +7070,12 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     describe("a fork whose start does not name it one", () => {
-        const PARENT = ["Deploys run on Tuesday.", "The API key rotates monthly."];
-        const user = (text: string) => ({
-            role: "user" as const,
-            content: [{ type: "text" as const, text }],
-            timestamp: Date.now(),
-        });
+        const PARENT = ["Deploys run on Tuesday.", "The API key rotates monthly."] as const;
 
-        /** A parent of two messages, the first labelled behind the second, as Pi stores it. */
+        /**
+         * A parent as Pi stores it: two messages on its branch, one between them that a step back in
+         * the tree left aside, and a label behind them.
+         */
         function parentSession() {
             const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-fork-start-")));
             tempRoots.push(root);
@@ -7084,8 +7084,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return join(root, name);
             }) as [string, string, string];
             const parent = SessionManager.create(own, sessions);
-            const [first] = PARENT.map((text) => parent.appendMessage(user(text)));
-            parent.appendLabelChange(first as string, "start here");
+            const first = parent.appendMessage(user(PARENT[0]));
+            parent.appendMessage(user("Deploys run on Friday."));
+            parent.branch(first);
+            parent.appendMessage(user(PARENT[1]));
+            parent.appendLabelChange(first, "start here");
             return { parent, file: parent.getSessionFile() as string, own, other, sessions };
         }
 
@@ -7145,11 +7148,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
 
         // Pi writes the parent's label again behind the inherited entries of a fork made inside it,
-        // under an id that the parent's file does not hold.
+        // under an id that the parent's file does not hold. The parent goes on behind the fork.
         it.each([
             ["forkFrom", "startup", "startup"],
+            ["forkFrom", "startup", "reload"],
             ["createBranchedSession", "fork", "resume"],
-        ] as const)("offers its own messages again at a later start, a refused one among them: %s", async (made, first, later) => {
+        ] as const)("offers its own messages again at a later start, a refused one among them: %s, %s, %s", async (made, first, later) => {
             const [stored, refused] = ["Releases need two reviews.", "Staging uses port 4321."];
             const { requests, call } = captureRequests(refused);
             try {
@@ -7164,6 +7168,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 expect(labels.map(({ id }) => parent.getEntry(id) !== undefined)).toEqual([
                     made === "forkFrom",
                 ]);
+                parent.appendMessage(user("Backups run at night."));
                 const run = await started(fork, first);
                 await run.type(stored);
                 await run.type(refused);

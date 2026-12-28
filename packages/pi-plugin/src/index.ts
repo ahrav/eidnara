@@ -1431,7 +1431,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // entries, possibly under another project, and keeps any the daemon refused for its own
     // retry, so the fork starts past the fork point. Pi gives that start the reason `fork` only
     // for a fork made inside a session; at every other start `noteInherited` finds the point. A
-    // resumed or reloaded session keeps no other leaf: its own entries that its last checkpoint
+    // resumed or reloaded session gets no other note: its own entries that its last checkpoint
     // could not store must stay available for retry, and the daemon replays the rest as no-ops.
     pi.on("session_start", async (event, ctx) => {
         contextInUse = ctx;
@@ -1470,10 +1470,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * Notes the last entry of a fork's branch that the parent's file, which the fork's header names,
-     * holds too: Pi keeps the id of every inherited entry but a label. Where the file cannot be read
-     * the leaf is noted, so that the fork offers nothing inherited; a message of its own that the
-     * daemon refused in an earlier process is then not offered again. A session that inherited
-     * nothing gets no note.
+     * holds too: Pi keeps the id of every inherited entry but a label, which a fork made inside Pi
+     * writes again under a new id. Where the file holds no entry of the branch there is no note.
+     * Where it cannot be read the leaf is noted, so that the fork offers nothing inherited; a message
+     * of its own that the daemon refused in an earlier process is then not offered again.
      */
     function noteInherited(manager: ExtensionContext["sessionManager"]): void {
         // A session manager without the header's reader names no parent.
