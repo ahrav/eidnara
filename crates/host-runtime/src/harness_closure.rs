@@ -1021,7 +1021,7 @@ fn copy_node(
     // The rules for a path of the manifest are not those for a name on the user's disk.
     let source = match &source_root.file {
         Some(name) => open_direct_file(&source_root.directory, name),
-        None => open_relative_file(&source_root.directory, &node.source_path),
+        None => open_installed_file(&source_root.directory, &node.source_path),
     }
     .map_err(|_| unfit_source("source node is missing or insecure"))?;
     let before = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
@@ -1480,6 +1480,30 @@ fn secure_file_stat(
 fn open_relative_file(root: &OwnedFd, relative: &str) -> Result<OwnedFd, HarnessClosureError> {
     validate_relative_path(relative)?;
     open_rel_nofollow(root, relative, false).map_err(|_| invalid("relative file traversal failed"))
+}
+
+/// Beside its parent, the package of the file at `a/node_modules/b/node_modules/c/file` has it at
+/// `a/node_modules/c/file`.
+fn beside_its_parent(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let last = |parts: &[&str]| parts.iter().rposition(|part| *part == "node_modules");
+    let inner = last(&parts)?;
+    let outer = last(&parts[..inner])?;
+    Some([&parts[..outer], &parts[inner..]].concat().join("/"))
+}
+
+/// Opens a file of an install. `npm install -g` lays the packages of a harness under it, where the manifest names them,
+/// and Pi's own installer lays them beside it. So a file that is not at its path is looked for there. "Not there" means
+/// that a part of the path is missing below real directories: a link on the way ends the look. The plugin looks for each
+/// package in the same way, and the file's digest decides in either place.
+fn open_installed_file(root: &OwnedFd, path: &str) -> Result<OwnedFd, HarnessClosureError> {
+    validate_relative_path(path)?;
+    let opened = open_rel_nofollow(root, path, false);
+    match (opened, beside_its_parent(path)) {
+        (Err(rustix::io::Errno::NOENT), Some(beside)) => open_rel_nofollow(root, &beside, false),
+        (opened, _) => opened,
+    }
+    .map_err(|_| invalid("relative file traversal failed"))
 }
 
 fn open_direct_file(parent: &OwnedFd, name: &str) -> Result<OwnedFd, HarnessClosureError> {

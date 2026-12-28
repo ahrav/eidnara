@@ -104,7 +104,7 @@ function providersOf(models: readonly string[]): string[] {
 }
 
 /** What the daemon's own model calls do for a session. */
-function daemonJobs(config: NoticeConfig): string[] {
+export function daemonJobs(config: NoticeConfig): string[] {
     const sorts = normalizeSummarizerChain(config.history_summarizer).length > 0;
     return [
         ...(isCompactionEnabled(config) ? [FOLD_HISTORY] : []),

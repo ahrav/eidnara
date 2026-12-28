@@ -1653,6 +1653,36 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: the files that turn memory off", () => {
+    it.each([
+        ["the project's", {}, { enabled: false }, [["project", ".eidnara/eidnara.jsonc"]]],
+        // The merge drops the project's `true` here.
+        ["the user's", { enabled: false }, { enabled: true }, [["user", "eidnara/eidnara.jsonc"]]],
+        [
+            "both",
+            { enabled: false },
+            { enabled: false },
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc"],
+            ],
+        ],
+        ["neither, with a string", {}, { enabled: "false" }, undefined],
+    ])("names %s", (_name, user, project, sources) => {
+        const { config } = loadDetailedWithUserAndProjectConfig(
+            JSON.stringify({ memory: user }),
+            JSON.stringify({ memory: project }),
+        );
+        expect(config.memory.enabled).toBe(sources === undefined);
+        expect(
+            config.memoryOffSources?.map(({ tier, shownPath }) => [
+                tier,
+                shownPath.split("/").slice(-2).join("/"),
+            ]),
+        ).toEqual(sources);
+    });
+});
+
 describe("loadPluginConfigDetailed: a project and the compression of older text", () => {
     it("turns it off and not on, and keeps the length that the project names", () => {
         const ignored =

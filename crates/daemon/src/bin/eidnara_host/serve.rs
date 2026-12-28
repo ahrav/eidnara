@@ -5097,7 +5097,8 @@ mod tests {
         }
     }
 
-    /// Two releases of Pi are pinned. A session of a third names one of them alone, and the store can have the other.
+    /// Several releases of Pi are pinned. A session of another one names one of them alone, and the store can have a
+    /// different one.
     /// Files that do not fit their digest are no such question: they get no other copy.
     #[test]
     fn a_start_takes_any_pinned_copy_of_the_harness_for_a_digest_alone() {

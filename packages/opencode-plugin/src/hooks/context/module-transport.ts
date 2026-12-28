@@ -4,7 +4,7 @@ import productionInputs from "../../../../../release/production-inputs.lock.json
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
-import { installFitsClosure } from "../../shared/harness-closure-fit";
+import { anyRelease, installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -375,15 +375,40 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
+/**
+ * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
+ * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
+ * to be one of the releases there, and its Node.js the one that the launcher takes.
+ */
+function isInstallersNode(
+    executable: string,
+    entrypoint: string | undefined,
+    resolvePath: (path: string) => string,
+    env: Readonly<Record<string, string | undefined>>,
+): boolean {
+    const install = env.PI_MANAGED_INSTALL_ROOT;
+    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
+    if (!install || !data || entrypoint === undefined) return false;
+    try {
+        return (
+            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
+            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
+        );
+    } catch {
+        return false;
+    }
+}
+
 function closureCandidate(
     closure: HarnessClosure,
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>>,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: true } {
+    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -399,7 +424,9 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: true,
+                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
+                    ? "brought"
+                    : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -452,17 +479,18 @@ function runnerOffer(
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>> = process.env,
 ): RunnerOffer {
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
     );
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
     const result = attempts.find((attempt) => "candidate" in attempt) ??
         attempts[installed] ?? {
-            withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
         };
     if ("candidate" in result) return { candidate: result.candidate };
     // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
@@ -471,7 +499,7 @@ function runnerOffer(
     return {
         withheld: {
             reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: true } : {}),
+            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
         },
         ...(named === undefined
             ? {}
@@ -535,6 +563,7 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
+            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);

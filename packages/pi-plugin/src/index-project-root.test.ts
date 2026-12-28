@@ -131,7 +131,11 @@ describe("Pi project config resolves from the checkout root", () => {
         try {
             await beforeAgentStart(
                 { systemPromptOptions: {} },
-                { cwd: nested, sessionManager: { getSessionId: () => "ses-nested" } },
+                {
+                    cwd: nested,
+                    sessionManager: { getSessionId: () => "ses-nested" },
+                    ui: { setStatus: () => undefined },
+                },
             );
             expect(configLoadMessages(logSpy).some((m) => m.includes(configPath))).toBe(true);
         } finally {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./credential-notice";
 import { _resetHarnessForTesting, setHarness } from "./harness";
+import { anyRelease } from "./harness-closure-fit";
 import {
     type CredentialDifferences,
     MOVED_CLAIM,
@@ -759,7 +760,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         .map(({ version }) => version)
         .sort(Bun.semver.order);
     const NEWEST_PI = PI_RELEASES.at(-1);
-    const PI = `Pi ${PI_RELEASES.join(" or ")} under Node.js ${harness_runtimes.node}`;
+    const PI = `Pi ${PI_RELEASES.slice(0, -1).join(", ")} or ${NEWEST_PI} under Node.js ${harness_runtimes.node}`;
     const NODE_STEP =
         `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
         "(where it finds node on PATH, put that one first), or let Pi compact by itself: ";
@@ -790,6 +791,9 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(releases("1.9.0", "1.11.0", "1.10.2")).toEqual(["1.9.0", "1.10.2", "1.11.0"]);
         expect(releases("1.11.0", "1.10.0").at(-1)).toBe("1.11.0");
         expect(pinnedReleases({ version: "1.19.6" })).toEqual(["1.19.6"]);
+        expect(anyRelease(["1.19.6"])).toBe("1.19.6");
+        expect(anyRelease(["1.9.0", "1.10.2"])).toBe("1.9.0 or 1.10.2");
+        expect(anyRelease(["1.9.0", "1.10.2", "1.11.0"])).toBe("1.9.0, 1.10.2 or 1.11.0");
     });
 
     test("a Pi of a pinned release under another Node.js is told of the Node.js alone", () => {
@@ -807,6 +811,22 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(notice).toContain(
             ": set `compaction.enabled` to `false` in eidnara.jsonc. Then start again. Run",
         );
+    });
+
+    test("a Pi that runs on the Node.js of its own installer is not sent to PATH for another one", () => {
+        setHarness("pi");
+        const notice = of(anthropic, absent, {
+            reason: "Node 22.19.0 is not the pinned Node",
+            otherNode: "brought",
+        });
+        expect(notice).toContain(
+            " for this session. Pi's own installer brought its Node.js, and its Pi runs on that one whatever your " +
+                `PATH says. Run \`npm install -g @earendil-works/pi-coding-agent@${NEWEST_PI}\` with Node.js `,
+        );
+        expect(notice).toContain(
+            " from nodejs.org, and put that Pi first on PATH, or let Pi compact by itself: ",
+        );
+        expect(notice).not.toContain(NODE_STEP);
     });
 
     test("a Pi of another release, or one without a reason, is told to install it and of the Node.js", () => {

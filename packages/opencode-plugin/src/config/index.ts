@@ -27,7 +27,9 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -57,6 +59,7 @@ export type { LoadOutcome } from "./load-outcome";
 
 export interface EidnaraPluginConfig extends EidnaraConfig {
     disabled_hooks?: string[];
+    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -648,12 +651,14 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    for (const warning of keepMemorySwitchOptOuts(config, [
-        { tier: "user", raw: userLoaded?.config ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
+    const tiers: MemoryOptOutTier[] = [
+        { tier: "user", raw: userLoaded?.config ?? {}, path: userLoaded?.path },
+        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
+    ];
+    for (const warning of keepMemorySwitchOptOuts(config, tiers)) {
         allWarnings.push(`[config] ${warning}`);
     }
+    config.memoryOffSources = memoryOffSources(tiers);
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.

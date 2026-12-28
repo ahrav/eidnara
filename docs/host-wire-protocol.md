@@ -149,7 +149,7 @@ Lifecycle state is derived from lock ownership plus this evidence, never from PI
 | held | held | fresh `stopping` record, with or without a predecessor's leftover publication | `stopping` |
 | held | held | missing, corrupt, insecure, or expired *record*, or a corrupt or insecure *publication* (any phase) | `wedged` |
 
-The two locks tell of a daemon. `eidnara-host probe` and `eidnara-host status` tell of a start as well that has none yet. Where both locks are free and a start copies the daemon's files at that moment, they answer with the state and the reason `starting` in place of `stopped`. The writer of a copy holds the exclusive flock on its directory, `${dataDir}/eidnara/lifecycle/generations/tmp-*`, and the two commands ask for that lock. This `starting` does not say that a daemon holds a lock or has written a record, nor that one will come, and it can give way to `stopped` between the copy and the daemon's own locks. A copy whose lock nobody holds was cut off, and the answer stays `stopped`.
+The two locks tell of a daemon. `eidnara-host probe` and `eidnara-host status` tell of a start as well that has none yet. Where both locks are free and a start copies the daemon's files at that moment, they answer with the state and the reason `starting` in place of `stopped`. The writer holds the exclusive flock on `${dataDir}/eidnara/lifecycle/generations` from ahead of the copy until its files are the current ones, and the two commands ask for that lock. This `starting` does not say that a daemon holds a lock or has written a record, nor that one will come, and it can give way to `stopped` between that moment and the daemon's own locks. A copy lies there without a holder of the lock where it was cut off, and the answer stays `stopped`, as it does where a file system gives the writer no lock.
 
 A missing publication is `wedged` only under a `running` record (the row above); `starting` and `stopping` require no publication at all. A free replacement runtime-directory lock is never proof that the first daemon ended; only the stable lifetime fence proves that.
 
@@ -3264,8 +3264,11 @@ block's rule for a fact id, or `Changed (<effect>)` for a record without a
 string `memory`; a `changed_by` without one of the two effects and a string
 `session` and `message` renders no line. Both search routes build a result
 from the fact's row as `explicit_search` serves it, so they render one
-class and state for a fact, and neither route selects facts by class or by
-approval. Only a later statement of the user whose
+class and state for a fact, and neither route selects facts by class. Which of
+the matching facts a result holds, and in what order, is each route's own: the
+plugins' own scan can leave out a fact that serves with a label for one that
+serves with no label, and the daemon's route returns no fact marked stale. Only
+a later statement of the user whose
 `lifetime` is `lasting`, `unsettled`, or absent
 can settle a contest: a user statement that replaces the contested fact ends it
 once the Kernel accepts its statement record and the admission that rests on

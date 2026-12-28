@@ -8,6 +8,7 @@
  * without guidance is a compile error.
  */
 
+import type { MemoryOffSource } from "../../config/project-security";
 import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
@@ -67,7 +68,7 @@ export type MemoryState =
     | { kind: "unavailable"; reason: UnavailableReason }
     | { kind: "conflict"; reason: ConflictReason }
     | { kind: "invalid"; reason: InvalidReason }
-    | { kind: "disabled" }
+    | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
 /** `kind` for members without a reason, `kind:reason` for members with one. */
@@ -84,8 +85,21 @@ export function stateKey(state: MemoryState): StateKey {
 }
 
 export interface Guidance {
-    /** For a tool result: one sentence, or the advice on a daemon of another install. */
+    /** For a tool result: one sentence, or a few where the state names its cause and the way back. */
     tool: string;
+}
+
+/** The switch, with each file in which the plugin's own load read its `false`. */
+export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
+    const files = sources.map(
+        ({ tier, shownPath }) =>
+            ` in ${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
+    );
+    return `memory.enabled = false${files.join(" and")}`;
+}
+
+function memoryOffSentence(sources?: readonly MemoryOffSource[]): string {
+    return `Memory is disabled by configuration (${memoryOffCause(sources)}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
 }
 
 export const MEMORY_STATE_GUIDANCE = {
@@ -195,7 +209,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The daemon answered with a state this client does not recognize; update the plugin or daemon.",
     },
     disabled: {
-        tool: "Memory is disabled by configuration (memory.enabled = false).",
+        tool: memoryOffSentence(),
     },
     cancelled: {
         tool: "The memory request was cancelled before it completed.",
@@ -203,6 +217,7 @@ export const MEMORY_STATE_GUIDANCE = {
 } as const satisfies Record<StateKey, Guidance>;
 
 export function guidanceFor(state: MemoryState): Guidance {
+    if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
     return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 
@@ -215,7 +230,10 @@ export const unavailable = (reason: UnavailableReason): MemoryState => ({
 });
 export const conflict = (reason: ConflictReason): MemoryState => ({ kind: "conflict", reason });
 export const invalid = (reason: InvalidReason): MemoryState => ({ kind: "invalid", reason });
-export const disabled = (): MemoryState => ({ kind: "disabled" });
+export const disabled = (sources?: readonly MemoryOffSource[]): MemoryState => ({
+    kind: "disabled",
+    sources,
+});
 export const cancelled = (): MemoryState => ({ kind: "cancelled" });
 export const stale = (lag: LagFacts): MemoryState => ({ kind: "stale", ...lag });
 export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", ...lag });

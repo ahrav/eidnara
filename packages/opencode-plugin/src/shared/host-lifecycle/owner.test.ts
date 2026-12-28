@@ -467,7 +467,7 @@ describe("managed lifecycle owner", () => {
                     close.mockRestore();
                 }
                 expect(answer.ok).toBe(false);
-                if (command === "restart") {
+                if (command !== "status") {
                     expect(answer.reason).toBe("native_payload_invalid");
                     expect(policy.obstacle(answer)).toContain("ESTALE: stale file handle.");
                 }

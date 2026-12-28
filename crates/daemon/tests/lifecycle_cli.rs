@@ -38,7 +38,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "4cf3aa0760deacf1274b99da8a4f3f3b397a0cdefeb753c673da9c0eab907cc2";
+    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -622,9 +622,10 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     let holder = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
         .expect("hold the transaction lock");
     host_runtime::generation::GenerationStore::open(Some(&data)).expect("store");
-    let copy = host_runtime::lifecycle_dir_path(Some(&data))
+    let generations = host_runtime::lifecycle_dir_path(Some(&data))
         .expect("lifecycle directory")
-        .join("generations/tmp-0123456789abcdef");
+        .join("generations");
+    let copy = generations.join("tmp-0123456789abcdef");
     let look = |state: &str, reason: &str| {
         for command in ["probe", "status"] {
             let out = run(&data, &[command]);
@@ -636,7 +637,7 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     std::fs::create_dir(&copy).expect("a copy without its name");
     std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
     look("stopped", "not_running");
-    let writer = std::fs::File::open(&copy).expect("open the copy");
+    let writer = std::fs::File::open(&generations).expect("open the directory of the copies");
     writer.lock().expect("the lock of its writer");
     look("starting", "starting");
     drop(holder);
@@ -1778,6 +1779,7 @@ fn named_closure_root(name: &str) -> PathBuf {
 }
 
 /// A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
+/// The daemon takes a package that is not under Pi from beside it, where Pi's own installer lays it, and so does this.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let (harness, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
@@ -1787,7 +1789,18 @@ fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let manifest: Value = serde_json::from_str(bytes).expect("closure manifest");
     for node in manifest["nodes"].as_array().expect("closure nodes") {
         if node["source_root"] == root_name {
-            let source = root.join(node["source_path"].as_str().expect("source path"));
+            let path = node["source_path"].as_str().expect("source path");
+            let named = root.join(path);
+            let is_absent = named
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+            let beside = path
+                .rsplit_once("/node_modules/")
+                .and_then(|(above, file)| {
+                    let (outer, _) = above.rsplit_once("node_modules/")?;
+                    Some(root.join(format!("{outer}node_modules/{file}")))
+                });
+            let source = beside.filter(|_| is_absent).unwrap_or(named);
             assert!(
                 source.is_file() && file_sha256(&source) == node["sha256"],
                 "{harness}'s root {root_name} does not hold the pinned {}",
