@@ -7800,10 +7800,11 @@ impl HandlerCore {
                 };
             }
         };
+        let store = self.store();
         if let Err(outcome) = self.ask_lineage(session_id, &binding).await {
             return outcome;
         }
-        let store = match self.store() {
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -7933,9 +7934,10 @@ impl HandlerCore {
     /// runtime thread. Behind deletes of other sessions the store is asked as often as for a facade call, and further behind
     /// each question that began within [`LINEAGE_WAIT`], so a burst of deletes that settles within it is served whole. `transform.boundary` asks
     /// `management_binding` alone: the plugins discover through it ahead of a root's first transform, and a refusal there
-    /// would keep the root from ever gaining lineage. The answer holds as of the question, and `Ok` does not say that a
-    /// store is open. `session.delete`, `session.status` and `guidance.get` take their store ahead of the question. The other
-    /// methods that need one take it behind, so a store that opens between the two serves them without having been asked.
+    /// would keep the root from ever gaining lineage. `memory_classifier.run_task` asks it alone too, ahead of the checks
+    /// of authority and of its receipt. The answer holds as of the question, and `Ok` does not say that a
+    /// store is open. A handler that needs one takes it ahead of this call and answers for it itself: a store that opens
+    /// behind the question was not asked.
     async fn bound_session(
         &self,
         channel: RouteHandle,
@@ -7993,6 +7995,7 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
             match self.bound_session(channel, request, "todo_state.set").await {
                 Ok(scope) => scope,
@@ -8014,7 +8017,7 @@ impl HandlerCore {
             return invalid_params_error("state_json must be a JSON todo array");
         };
         let state_hash = sha256_hex(normalized.as_bytes());
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8034,12 +8037,13 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
             match self.bound_session(channel, request, "session.flush").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8057,6 +8061,7 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
             match self.bound_session(channel, request, "session.recomp").await {
                 Ok(scope) => scope,
@@ -8068,7 +8073,7 @@ impl HandlerCore {
         if command_id.is_empty() || command_id.len() > 128 {
             return invalid_params_error("command_id must contain 1..=128 bytes");
         }
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8992,6 +8997,7 @@ impl HandlerCore {
         let deadline = Instant::now()
             .checked_add(self.wrapup_operation_budget())
             .unwrap_or_else(Instant::now);
+        let store = self.store();
         let (session_id, binding) =
             match self.bound_session(channel, request, "session.wrapup").await {
                 Ok(scope) => scope,
@@ -9012,7 +9018,7 @@ impl HandlerCore {
                 },
             },
         };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -10268,6 +10274,7 @@ impl HandlerCore {
         })
     }
 
+    /// The status of the store, or of the session that a string `session_id` names; an id that is no string is read as absent. It takes no route: a routed request with a string `session_id` has to pass `bound_session` first, as the dispatch arm sees to with the same test of the member.
     fn handle_status_value(&self, request: &Value) -> PreparedOutcome {
         let store = match self.store() {
             Some(store) => Arc::clone(&store),
@@ -11920,6 +11927,7 @@ impl HandlerCore {
             "seed_batch_total",
             "seed_complete",
         ];
+        let store = self.store();
         // Ahead of the decode, since a seed batch that does not decode discards the session's pending seed.
         if let Ok(binding) = self.state_sync_binding(channel, None)
             && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
@@ -11945,7 +11953,7 @@ impl HandlerCore {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -13765,8 +13773,8 @@ impl HandlerCore {
 
         // A transform accepted on this root proves the session, also beside another root. A session
         // with lineage under another root and no accepted transform on this one is refused by
-        // `session_proven_on_root`, the rule that the session's own methods ask through
-        // `Self::ask_lineage`. A session without any transform lineage (one
+        // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
+        // A session without any transform lineage (one
         // before its first accepted transform, or one running compaction-off, has sent none)
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
@@ -16237,10 +16245,15 @@ impl HandlerCore {
         if let Some(method) = method {
             return match method {
                 "health" | "status" | "diagnostics" => {
-                    if request.get("session_id").is_some_and(Value::is_string)
-                        && let Err(outcome) = self.bound_session(channel, &request, method).await
-                    {
-                        return outcome;
+                    if request.get("session_id").is_some_and(Value::is_string) {
+                        let unopened = self.store().is_none();
+                        if let Err(outcome) = self.bound_session(channel, &request, method).await {
+                            return outcome;
+                        }
+                        // The handler takes its own store, and one that opened behind the question was not asked.
+                        if unopened {
+                            return store_unavailable_error();
+                        }
                     }
                     self.handle_status_value(&request)
                 }
@@ -38871,16 +38884,26 @@ mod tests {
         assert!(store.has_cache_state("ses").unwrap());
     }
 
-    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given no segment and deletes no row. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
+    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given nothing of the session and changes no row. `manifest.get` reads no store, and `guidance.get` asks nothing without one. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
     #[test]
     fn a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call() {
         runtime_with_a_small_pool().block_on(async {
             let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
-            for request in [status_with_segments(), delete_ses()] {
+            mint_drop_tag(&store, "m1#0");
+            let rows = rows_of_each_table(&store);
+            let reads_a_store = |request: &Value| {
+                let method = request["method"].as_str().unwrap();
+                !matches!(method, "guidance.get" | "manifest.get")
+            };
+            let requests = requests_of_the_session().into_iter().filter(reads_a_store);
+            for request in [status_with_segments(), delete_ses()]
+                .into_iter()
+                .chain(requests)
+            {
                 let handler = restarted(&store, &roots);
                 *handler.store.lock().unwrap() = None;
                 let release = hold_the_pool();
-                let mut call = Box::pin(answer_on(&handler, 8, request));
+                let mut call = Box::pin(answer_on(&handler, 8, request.clone()));
                 let mut context = std::task::Context::from_waker(std::task::Waker::noop());
                 assert!(call.as_mut().poll(&mut context).is_pending());
                 // A delete asks in its task, which runs here as far as its look.
@@ -38888,8 +38911,14 @@ mod tests {
                 handler.install_store_for_test(Arc::clone(&store));
                 drop(release);
                 let answer = call.await;
-                assert!(answer.starts_with("store_unavailable: "), "{answer}");
+                assert!(
+                    answer.starts_with("store_unavailable: "),
+                    "{request}: {answer}"
+                );
                 assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
+                assert_eq!(rows_of_each_table(&store), rows, "{request}");
+                // The next call asks the store that has opened.
+                assert_eq!(answer_on(&handler, 8, request).await, ANOTHER_ROOTS_SESSION);
             }
         });
     }
@@ -40148,7 +40177,7 @@ mod tests {
         json!({ "method": name, "session_id": session })
     }
 
-    /// One request of each method that asks the lineage rule beside `session.delete` and `session.status`, and the three names with the session's id. The recomp stands last: its reset takes the snapshot that the wrapup reads.
+    /// One request of each method that asks the lineage rule beside `session.delete` and `session.status`, and the three names with the session's id. `guidance.get` stands ahead of `manifest.get`, which then finds its preset frozen, and the recomp stands last: its reset takes the snapshot that the wrapup reads.
     fn requests_of_the_session() -> Vec<Value> {
         let named = STATUS_NAMES.map(|name| status_of(name, json!("ses")));
         let methods = [
@@ -40301,7 +40330,7 @@ mod tests {
         }
     }
 
-    /// Each of `requests_of_the_session` is served on route 8 with its own answer, and has changed what it writes.
+    /// Each of `requests_of_the_session` is served on route 8 with its own answer, and has changed what it writes; `manifest.get` finds what `guidance.get` froze.
     async fn assert_each_method_is_served_at_the_second_root(
         handler: &Handler,
         store: &MemoryStore,
@@ -40441,6 +40470,9 @@ mod tests {
         }
         let manifest = answer_on(&handler, 7, light_surface_of_ses("manifest.get")).await;
         assert!(manifest.contains("\"preset\":\"light\""), "{manifest}");
+        let bare = json!({ "method": "todo_state.set", "session_id": "ses" });
+        let bare = answer_on(&handler, 7, bare).await;
+        assert!(bare.starts_with("invalid_params: "), "{bare}");
         // A route's own session is answered for the store, and a route of no session for its binding.
         let status = json!({ "method": "status", "session_id": "ses" });
         for (route, code) in [(7, "store_unavailable: "), (9, "route_unbound: ")] {
