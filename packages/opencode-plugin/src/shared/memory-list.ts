@@ -7,7 +7,7 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
-    contestMemoryId,
+    isPlainContestId,
     type KernelMemorySearchResult,
     type MemoryChange,
     memoryResultFromRow,
@@ -161,7 +161,7 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
 /** The stored record names the replacing memory, and a caller can have written that record, so an id that is not plain is left out. */
 function changedState({ effect, memory }: MemoryChange): string {
     if (effect === "moot") return "no longer applies";
-    return memory !== undefined && contestMemoryId(memory) === memory
+    return memory !== undefined && isPlainContestId(memory)
         ? `replaced by ${markableId(memory)}`
         : "replaced";
 }

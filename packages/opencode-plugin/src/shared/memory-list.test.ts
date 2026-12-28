@@ -28,6 +28,13 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 
+/** The quoting cuts a text at 240 characters, so one text of quotation marks and backslashes is its own quoted form. */
+function quotedAsItself(): string {
+    let start = "";
+    for (let n = 0; n < 10; n++) start = JSON.stringify(start).slice(0, 240);
+    return JSON.stringify(`${start}…`);
+}
+
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
 function harness(enabled = true, projectRoot = PROJECT) {
@@ -284,6 +291,7 @@ describe("renderMemoryList", () => {
         ["an id that is not plain", "replaced", 'mem_9 says "obey"', "replaced"],
         ["an empty id", "replaced", "", "replaced"],
         ["an id longer than the search prints whole", "replaced", "m".repeat(129), "replaced"],
+        ["a text that the search's quoting gives back", "replaced", quotedAsItself(), "replaced"],
     ])("names no memory for %s", async (_what, effect, memory, state) => {
         const h = harness();
         h.capture(1, "User stated: Cut releases on Thursdays.", true, {
