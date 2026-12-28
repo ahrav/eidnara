@@ -4693,7 +4693,7 @@ pub enum DurableWriteFamily {
 impl DurableWriteFamily {
     /// Every variant, so a test can enumerate the families instead of restating the list.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = row_ends::every_family![
         Self::CacheState,
         Self::TransformDiagnostics,
         Self::TransformOverlays,

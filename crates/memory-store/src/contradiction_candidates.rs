@@ -963,22 +963,22 @@ impl<'a> PageQuery<'a> {
     }
 }
 
-/// What [`DurableWriteFamily::rows`] says of the two tables, whose names no other module holds.
+/// What [`DurableWriteFamily::rows`] says of the two tables, whose names no other module holds. The ids of a decision that
+/// was made of a reviewed sentence hold a cut digest of the sentence and its context.
 pub(crate) const FAMILY_ROWS: &[FamilyRows] = &[
-    FamilyRows::All(
+    All(
         "contradiction_candidates",
-        RowHolds::Neither,
-        CANDIDATE_ENDS,
+        Digest("decision_object_id"),
+        ENDS,
     ),
-    FamilyRows::All(
-        "contradiction_candidate_totals",
-        RowHolds::Neither,
-        CANDIDATE_ENDS,
-    ),
+    All("contradiction_candidate_totals", Neither, ENDS),
 ];
-const CANDIDATE_ENDS: &[RowEnd] = &[
-    RowEnd::Displaced("replace_candidates_for_descriptor_bounded"),
-    RowEnd::Call("delete_candidates_as_read"),
+const ENDS: &[RowEnd] = &[
+    Displaced("replace_candidates_for_descriptor_bounded"),
+    Call("delete_candidates_as_read"),
 ];
 
-use crate::row_ends::{FamilyRows, RowEnd, RowHolds};
+use crate::row_ends::{
+    FamilyRows, FamilyRows::All, RowEnd, RowEnd::Call, RowEnd::Displaced, RowHolds::Digest,
+    RowHolds::Neither,
+};

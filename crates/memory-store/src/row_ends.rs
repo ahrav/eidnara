@@ -5,31 +5,36 @@
 //! other ends, and the Kernel's tables, are names that no test follows. It ends no row.
 
 use crate::{DurableWriteFamily, contradiction_candidates};
-use FamilyRows::{All, Kernel, Kind};
-use RowEnd::{Call, Clock, Delivered, Displaced, StoreRemoval, WithOwner};
+use FamilyRows::{All, Kernel, KernelKind, Kind};
+use RowEnd::{Call, Clock, Delivered, Displaced, StoreRemoval, Uncalled, WithOwner};
 use RowHolds::{Digest, Neither, Words};
 
 /// What removes a row, or empties it of what it holds. A write that puts newer words into a row that stands is no end.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowEnd {
-    /// The named sweep takes the row once it is older than the sweep's age.
-    Clock(&'static str),
+    /// The named sweep takes the row, or empties it, once it is older than the age that the second name gives: a constant or
+    /// a column of the code that sweeps.
+    Clock(&'static str, &'static str),
     /// The named wire call or function takes it.
     Call(&'static str),
-    /// The row is work that waits, and the named function takes it once the work is done.
+    /// The row is work that waits, and the named function takes it once the work is done or given up.
     Delivered(&'static str),
-    /// It is a receipt of a scan, and goes when `retire_active_scan_domain_owners` retires the owner recorded for it. That
+    /// It is a receipt of a scan. `retire_active_scan_domain_owners` takes an owner and its links to scans. A scan goes with
+    /// its detections once no owner is linked to it, a batch once it holds no scan, and a scope once it holds no owner. An
     /// owner can outlast the row that was scanned. A row that a named sweep or call takes with its parent names that end.
     WithOwner,
     /// The named write puts other rows in its place, or pushes it past a cap.
     Displaced(&'static str),
+    /// Nothing but a test calls the named function so. The product takes the row by another end that stands beside this one,
+    /// or keeps it.
+    Uncalled(&'static str),
     /// Nothing but the removal of the store's files, for the reason given.
     StoreRemoval(&'static str),
 }
 
-/// The most that a row holds of what a person or a model wrote. A column that takes such text from the store's caller
-/// counts, whatever today's callers put into it.
+/// The most that a row holds of what a person or a model wrote. A column that the store takes as content counts, whatever
+/// today's callers put into it. One that it takes as an identifier or a digest is read as what it names.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowHolds {
@@ -49,31 +54,34 @@ pub enum FamilyRows {
     All(&'static str, RowHolds, &'static [RowEnd]),
     /// The rows of a table that the second name describes, where the table has others beside them.
     Kind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
-    /// The rows of a control table of the Kernel, whose schema this crate does not know and `kernel::schema` lists.
+    /// The rows of a table of the Kernel, whose schema this crate does not know. The five Kernel families name their control
+    /// tables here. That another table of `kernel::schema` is absent says nothing of what ends its rows.
     Kernel(&'static str, RowHolds, &'static [RowEnd]),
+    /// The rows of a table of the Kernel that the second name describes, where the table has others beside them.
+    KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`.
+/// `MemoryStore::delete_session`, which deletes by the column `session_id`. Of `notes` it takes the type `session` under the
+/// project of the call alone, so a note of the session under another project stays.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
 /// Takes what was folded from the messages that a revert took back.
 const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
-/// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's.
+/// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's. Of `notes` it takes those of the
+/// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
 const SYNC: RowEnd = Displaced("apply_authority_state_sync");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
-const RETIREMENT: RowEnd = Clock("retire_settled_memory_reviewer_jobs");
-/// The receipts of a session's history also go past the cap of its rings, while their owner stays.
-const SCAN_ENDS: &[RowEnd] = &[WithOwner, Displaced("evict_history_receipts_beyond")];
-
-/// The switch of capture has a row of its own beside these: [`DurableWriteFamily::MemoryCapture`] names it.
-const STATE: FamilyRows = Kind(
-    "cache_state",
-    "a session's",
-    Words,
-    &[DELETE, RESET, DESCENT],
+const LAPSED: RowEnd = Clock(
+    "retire_settled_memory_reviewer_jobs",
+    "MEMORY_REVIEWER_SETTLED_RETENTION_MS",
 );
+const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
+
+/// The switch of capture has a row of its own beside these: [`DurableWriteFamily::MemoryCapture`] names it. A reset is no
+/// end: it empties the core and keeps the last firings, in which the beginning of a refused answer can stand.
+const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
@@ -82,6 +90,7 @@ const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
 const NUDGES: FamilyRows = All("channel1_appends", Words, &[DELETE, DESCENT]);
+const REDUCTIONS: FamilyRows = All("reduce_command_ledger", Neither, &[DELETE]);
 const DROPS: FamilyRows = All(
     "pending_agent_drops",
     Neither,
@@ -101,39 +110,98 @@ const PROJECT_NOTES: FamilyRows = Kind(
     "notes",
     "a project's",
     Words,
-    &[StoreRemoval(
-        "a dismissal marks the note and keeps its text, and no call deletes one",
-    )],
+    &[StoreRemoval("a dismissal marks it and keeps its text")],
+);
+const SEEDED_SESSION_NOTES: FamilyRows = Kind(
+    "notes",
+    "a session's, seeded",
+    Words,
+    &[NEW_SEED, DELETE, DESCENT],
+);
+/// A seed can leave the session's id out, and an end that matches by `session_id` does not reach such a row.
+const SEEDED_LOOSE_NOTES: FamilyRows = Kind(
+    "notes",
+    "of type `session`, seeded with no session",
+    Words,
+    &[NEW_SEED],
+);
+const SEEDED_PROJECT_NOTES: FamilyRows = Kind("notes", "a project's, seeded", Words, &[NEW_SEED]);
+/// The ids of a delivery hold a digest over all memory lines of its pass, where the pass shows memories.
+const DELIVERIES: FamilyRows = All(
+    "note_deliveries",
+    Digest("delivered_pass_fingerprint"),
+    &[DELETE],
 );
 const NOTE_FEED: FamilyRows = All(
     "changefeed",
     Words,
-    &[StoreRemoval(
-        "append-only: a copy of the note for each write of it, its deletion among them",
-    )],
+    &[StoreRemoval("append-only: one copy for each note write")],
+);
+/// The two ages count from the end of the claim: the first clears the response, the second deletes the row.
+const CLAIMS: FamilyRows = All(
+    "note_eval_claims",
+    Words,
+    &[
+        Clock("collect_ledgers_tx", "response_redact_ms"),
+        Clock("collect_ledgers_tx", "terminal_retention_ms"),
+    ],
 );
 const WORKSPACES: FamilyRows = All("workspaces", Words, &[SYNC]);
 const MEMBERS: FamilyRows = All("workspace_members", Words, &[SYNC]);
 
-const REVIEW_JOBS: FamilyRows = All("memory_reviewer_jobs", Digest("target_json"), &[RETIREMENT]);
-const REVIEW_CURSORS: FamilyRows = All(
-    "memory_reviewer_selection_cursors",
+const REVIEW_JOBS: FamilyRows = All("memory_reviewer_jobs", Digest("target_json"), &[LAPSED]);
+const REVIEW_RECEIPTS: FamilyRows = All(
+    "memory_reviewer_receipts",
+    Digest("selected_payload_digest"),
+    &[LAPSED],
+);
+const FROZEN_PAGES: FamilyRows = Kind(
+    "memory_reviewer_frozen_selections",
+    "a frozen page",
+    Digest("page_json"),
+    &[
+        Delivered("enqueue_frozen_selection"),
+        Clock("expire_memory_reviewer_work", "selection_deadline_ms"),
+        Uncalled("complete_frozen_selection"),
+    ],
+);
+/// The page is gone from it. It waits a queue's lifetime longer than a job, from the page's deadline.
+const ENDED_PAGES: FamilyRows = Kind(
+    "memory_reviewer_frozen_selections",
+    "a page that has ended",
     Neither,
-    &[StoreRemoval(
-        "one row for each task of a project, moved on in place",
+    &[Clock(
+        "retire_settled_memory_reviewer_jobs",
+        "MEMORY_REVIEWER_SETTLED_RETENTION_MS + MEMORY_REVIEWER_QUEUE_LIFETIME_MS",
     )],
 );
 const REVIEW_TOTALS: FamilyRows = All(
     "memory_reviewer_metadata_totals",
     Neither,
-    &[StoreRemoval(
-        "one row for each project, kept at the sum of its jobs and pages",
-    )],
+    &[StoreRemoval("one row for each project's sum")],
 );
 
+/// The receipts of a session's history go past the cap of its rings too, while their owner stays.
+const OF_RINGS: &str = "of a session's history rings";
+const RING_ENDS: &[RowEnd] = &[WithOwner, Displaced("evict_history_receipts_beyond")];
+const OF_RETIRED: &str = "of another owner that some call retires";
+/// Of the owners and their scopes, those of a session's history among them.
+const RETIRED: &str = "that some call retires";
+const OF_KEPT: &str = "of an owner that nothing retires";
+const KEPT: &[RowEnd] = &[StoreRemoval("its owner stays, as a route's binding does")];
+
+/// The id of a file's capture holds the digest of the file. A domain's own id holds none.
+const OBJECTS: FamilyRows = Kernel(
+    "object_registry",
+    Digest("object_id"),
+    &[StoreRemoval("a retirement marks it and deletes nothing")],
+);
+const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+
 impl DurableWriteFamily {
-    /// The rows that this family's writes insert, or an earlier release's did, by table, with every end that they have. A
-    /// trigger's rows are the rows of the write that fires it.
+    /// The rows that this family's writes insert or change, or an earlier release's did, by table, with every end that they
+    /// have. What a trigger inserts belongs to the write that fires it. What a trigger only updates, the activity in
+    /// `transform_session_roots` and the totals of the old transcripts, is not named with that write.
     pub const fn rows(self) -> &'static [FamilyRows] {
         match self {
             Self::CacheState => &[
@@ -142,7 +210,10 @@ impl DurableWriteFamily {
                 All(
                     "transform_session_roots",
                     Neither,
-                    &[Clock("prune_transform_session_roots"), DELETE],
+                    &[
+                        Clock("prune_transform_session_roots", "RETENTION_MS"),
+                        DELETE,
+                    ],
                 ),
                 IDENTITIES,
                 All("covered_system_messages", Words, PASS_ENDS),
@@ -151,47 +222,58 @@ impl DurableWriteFamily {
                 MARKS,
                 HINTS,
                 NUDGES,
+                REDUCTIONS,
             ],
             Self::TransformDiagnostics => &[PASS_TRACE],
             // The product writes these two in the pass that `CacheState` names.
             Self::TransformOverlays => &[NUDGES, HINTS],
             Self::CommandLedgers => &[
-                All("reduce_command_ledger", Neither, &[DELETE]),
+                REDUCTIONS,
                 DROPS,
                 All("recomp_commands", Neither, &[DELETE]),
                 All("wrapup_commands", Words, &[DELETE]),
                 All(
                     "memory_classifier_receipts",
                     Words,
-                    &[StoreRemoval(
-                        "the receipt answers its command, however late it is sent again",
-                    )],
+                    &[StoreRemoval("it answers its command, however late")],
                 ),
+                // The digest is that of the classifier's instructions, and of no message.
                 All(
                     "memory_classifier_attempts",
-                    Neither,
-                    &[StoreRemoval(
-                        "an attempt belongs to its receipt, and nothing ends the receipt",
-                    )],
+                    Digest("system_prompt_hash"),
+                    &[StoreRemoval("nothing ends the receipt that it belongs to")],
                 ),
             ],
             Self::Notes => &[
                 SESSION_NOTES,
                 PROJECT_NOTES,
-                All("note_deliveries", Neither, &[DELETE]),
+                SEEDED_SESSION_NOTES,
+                SEEDED_LOOSE_NOTES,
+                SEEDED_PROJECT_NOTES,
+                DELIVERIES,
                 NOTE_FEED,
+                CLAIMS,
             ],
             Self::NoteEvaluationLedgers => &[
-                All("note_eval_claims", Words, &[Clock("collect_ledgers_tx")]),
+                CLAIMS,
                 All(
                     "note_eval_acquisitions",
-                    Neither,
-                    &[Clock("collect_ledgers_tx")],
+                    Digest("acquisition_id"),
+                    &[Clock("collect_ledgers_tx", "no_work_retention_ms")],
                 ),
+                PROJECT_NOTES,
+                SEEDED_PROJECT_NOTES,
                 NOTE_FEED,
-                // The end of a selection's claim enqueues its page.
+                // The end of a selection's claim enqueues its page, and the end of a review's claim closes its job.
                 REVIEW_JOBS,
-                REVIEW_CURSORS,
+                REVIEW_RECEIPTS,
+                FROZEN_PAGES,
+                ENDED_PAGES,
+                All(
+                    "memory_reviewer_selection_cursors",
+                    Digest("cursor"),
+                    &[StoreRemoval("one row for each task, moved in place")],
+                ),
                 REVIEW_TOTALS,
             ],
             Self::HistorySegments => &[
@@ -213,6 +295,7 @@ impl DurableWriteFamily {
             ],
             Self::Tags => &[TAGS],
             Self::HistorySummarizerSideChannels => &[
+                STATE,
                 SEGMENTS,
                 All(
                     "history_summarizer_side_channel_outbox",
@@ -239,32 +322,35 @@ impl DurableWriteFamily {
                 All("history_segment_events", Words, FOLD_ENDS),
                 All("primer_candidates", Words, FOLD_ENDS),
                 All("user_memory_candidates", Words, FOLD_ENDS),
+                REVIEW_JOBS,
+                REVIEW_TOTALS,
             ],
             Self::WorkspaceProfileMemory => &[WORKSPACES, MEMBERS],
             Self::AuthorityRoutes => &[
                 All(
                     "authority_route_bindings",
                     Neither,
-                    &[StoreRemoval(
-                        "a route's project is looked up for as long as the store stands",
-                    )],
+                    &[StoreRemoval("a later bind looks the route's project up")],
                 ),
+                SESSION_NOTES,
+                PROJECT_NOTES,
+                SEEDED_SESSION_NOTES,
+                SEEDED_LOOSE_NOTES,
+                SEEDED_PROJECT_NOTES,
+                DELIVERIES,
                 NOTE_FEED,
             ],
             // The next seed clears the checksum of the one before it. The row itself stays.
             Self::AuthorityControl => &[
                 All("authority", Digest("checksum_expected"), &[NEW_SEED]),
+                CLAIMS,
                 NOTE_FEED,
             ],
             Self::AuthoritySeedRows => &[
                 All("authority_seed_rows", Words, &[NEW_SEED]),
-                Kind(
-                    "notes",
-                    "a session's, seeded",
-                    Words,
-                    &[NEW_SEED, DELETE, DESCENT],
-                ),
-                Kind("notes", "a project's, seeded", Words, &[NEW_SEED]),
+                SEEDED_SESSION_NOTES,
+                SEEDED_LOOSE_NOTES,
+                SEEDED_PROJECT_NOTES,
                 NOTE_FEED,
                 STATE,
                 SEGMENTS,
@@ -282,7 +368,11 @@ impl DurableWriteFamily {
                 ),
                 SESSION_NOTES,
                 PROJECT_NOTES,
+                SEEDED_SESSION_NOTES,
+                SEEDED_LOOSE_NOTES,
+                SEEDED_PROJECT_NOTES,
                 NOTE_FEED,
+                CLAIMS,
             ],
             Self::LineageCopies => &[
                 STATE,
@@ -297,47 +387,44 @@ impl DurableWriteFamily {
                 FRONTIERS,
             ],
             Self::KernelCommitEnvelope => &[
-                Kernel(
-                    "commit_log",
-                    Words,
-                    &[StoreRemoval("append-only: a trigger refuses a deletion")],
+                Kernel("commit_log", Words, REFUSED),
+                Kernel("change_event", Words, REFUSED),
+                Kernel("operation_receipts", Words, REFUSED),
+                OBJECTS,
+                Kernel("outbox", Words, &[Uncalled("prune_outbox")]),
+                KernelKind(
+                    "durable_text_redactions",
+                    "of a commit and what it writes",
+                    Digest("owner_id"),
+                    &[StoreRemoval("no call deletes it")],
                 ),
-                Kernel(
-                    "change_event",
-                    Words,
-                    &[StoreRemoval("append-only: a trigger refuses a deletion")],
+                KernelKind(
+                    "durable_text_redactions",
+                    "of the outbox",
+                    Neither,
+                    &[Uncalled("prune_outbox")],
                 ),
-                Kernel(
-                    "operation_receipts",
-                    Words,
-                    &[StoreRemoval(
-                        "a receipt answers a repeated operation: a trigger refuses a deletion",
-                    )],
-                ),
-                // The id of a file's capture holds the digest of the file.
-                Kernel(
-                    "object_registry",
-                    Digest("object_id"),
-                    &[StoreRemoval(
-                        "a retirement marks the object, whose commits and events stay",
-                    )],
-                ),
-                // Nothing but a test calls the prune yet, so the daemon's rows stay.
-                Kernel("outbox", Words, &[Delivered("prune_outbox")]),
             ],
-            // The overwrite of the name, which nothing but a test asks for yet. The row itself stays.
-            Self::KernelDomainsRegistry => &[Kernel("domains", Words, &[Call("remediate_text")])],
+            // The overwrite of the name. The row itself stays.
+            Self::KernelDomainsRegistry => &[
+                Kernel("domains", Words, &[Uncalled("remediate_text")]),
+                OBJECTS,
+            ],
             Self::KernelStaging => &[
-                Kernel(
-                    "extraction_runs",
-                    Digest("provenance_witness"),
-                    &[Clock("run_staging_maintenance")],
-                ),
-                // The erase of an accepted record overwrites the proposal that it came from.
-                Kernel(
+                Kernel("extraction_runs", Digest("provenance_witness"), &[SWEPT]),
+                // The erase of a decision overwrites the proposal whose acceptance wrote it.
+                KernelKind(
                     "candidates",
+                    "an accepted proposal",
                     Words,
-                    &[Clock("run_staging_maintenance"), Call("remediate_text")],
+                    &[SWEPT, Call("remediate_text")],
+                ),
+                KernelKind("candidates", "any other", Words, &[SWEPT]),
+                KernelKind(
+                    "durable_text_redactions",
+                    "of a candidate",
+                    Digest("owner_id"),
+                    &[SWEPT],
                 ),
             ],
             Self::KernelAlignmentProjection => &[
@@ -351,6 +438,12 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("one row, which each rebuild moves on")],
                 ),
+                KernelKind(
+                    "durable_text_redactions",
+                    "of the projection",
+                    Digest("owner_id"),
+                    &[Displaced("replace_alignment_projection_tx")],
+                ),
             ],
             Self::KernelConsumerControl => &[
                 Kernel(
@@ -362,74 +455,78 @@ impl DurableWriteFamily {
                         Call("abandon_outbox_consumer"),
                     ],
                 ),
-                Kernel(
-                    "consumer_abandonments",
-                    Words,
-                    &[StoreRemoval(
-                        "the record of who gave a consumer up: a trigger refuses a deletion",
-                    )],
-                ),
+                Kernel("consumer_abandonments", Words, REFUSED),
             ],
+            // A capture's owner is its job id, which digests the message.
             Self::RedactionReceipts => &[
-                All("scan_batches", Neither, SCAN_ENDS),
-                All("scan_owner_scopes", Neither, &[WithOwner]),
-                All("scan_domain_owners", Neither, &[WithOwner]),
-                All("field_scans", Neither, SCAN_ENDS),
-                All("scan_owner_copies", Neither, SCAN_ENDS),
-                All("scan_detections", Neither, SCAN_ENDS),
+                Kind("scan_batches", OF_RINGS, Neither, RING_ENDS),
+                Kind("scan_batches", OF_RETIRED, Neither, &[WithOwner]),
+                Kind("scan_batches", OF_KEPT, Neither, KEPT),
+                Kind("field_scans", OF_RINGS, Neither, RING_ENDS),
+                Kind("field_scans", OF_RETIRED, Neither, &[WithOwner]),
+                Kind("field_scans", OF_KEPT, Neither, KEPT),
+                Kind("scan_owner_copies", OF_RINGS, Neither, RING_ENDS),
+                Kind("scan_owner_copies", OF_RETIRED, Neither, &[WithOwner]),
+                Kind("scan_owner_copies", OF_KEPT, Neither, KEPT),
+                Kind("scan_detections", OF_RINGS, Neither, RING_ENDS),
+                Kind("scan_detections", OF_RETIRED, Neither, &[WithOwner]),
+                Kind("scan_detections", OF_KEPT, Neither, KEPT),
+                Kind("scan_owner_scopes", RETIRED, Neither, &[WithOwner]),
+                Kind("scan_owner_scopes", OF_KEPT, Neither, KEPT),
+                Kind(
+                    "scan_domain_owners",
+                    RETIRED,
+                    Digest("owner_key"),
+                    &[WithOwner],
+                ),
+                Kind("scan_domain_owners", OF_KEPT, Neither, KEPT),
             ],
             Self::MemoryReviewerJobs => &[
                 REVIEW_JOBS,
-                All(
-                    "memory_reviewer_receipts",
-                    Digest("selected_payload_digest"),
-                    &[RETIREMENT],
-                ),
-                All(
-                    "memory_reviewer_attempts",
-                    Digest("body_digest"),
-                    &[RETIREMENT],
-                ),
-                All(
-                    "memory_reviewer_frozen_selections",
-                    Digest("page_json"),
-                    &[
-                        Delivered("retire_frozen_page_in_tx"),
-                        Clock("expire_memory_reviewer_work"),
-                        RETIREMENT,
-                    ],
-                ),
-                REVIEW_CURSORS,
+                REVIEW_RECEIPTS,
+                All("memory_reviewer_attempts", Digest("body_digest"), &[LAPSED]),
+                FROZEN_PAGES,
+                ENDED_PAGES,
                 REVIEW_TOTALS,
                 All(
                     "memory_reviewer_retired_generation",
                     Neither,
-                    &[StoreRemoval(
-                        "one row, which only rises: a trigger refuses a deletion",
-                    )],
+                    &[StoreRemoval("one row that only rises: a trigger keeps it")],
                 ),
                 All(
                     "memory_reviewer_store_identity",
                     Neither,
-                    &[StoreRemoval(
-                        "one row, the store's identity: a trigger refuses a deletion",
-                    )],
+                    &[StoreRemoval("the store's identity: a trigger keeps it")],
                 ),
+                CLAIMS,
+                STATE,
             ],
+            // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
+            // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
+            // second kind into the first. Of the product's calls a later enqueue alone reads the clocks.
             Self::MemoryCapture => &[
-                // Each end but the session's own empties the text and keeps the row, which is then a finished one.
-                // Both clocks of the table are read inside a later enqueue alone.
                 Kind(
                     "memory_capture_jobs",
-                    "a message that waits",
+                    "a message that waits for its extraction",
+                    Words,
+                    &[
+                        Clock(
+                            "expire_unprepared_captures",
+                            "CAPTURE_UNPREPARED_MAX_AGE_MS, or CAPTURE_UNASKED_MAX_AGE_MS",
+                        ),
+                        Call("fail_memory_capture"),
+                        Call("drop_unprepared_captures"),
+                        DELETE,
+                    ],
+                ),
+                Kind(
+                    "memory_capture_jobs",
+                    "a message with a frozen plan",
                     Words,
                     &[
                         Delivered("complete_memory_capture"),
-                        Clock("expire_unprepared_captures"),
-                        Call("fail_memory_capture"),
                         Call("refuse_memory_capture_commit"),
                         Call("retry_memory_capture_reconciliation"),
-                        Call("drop_unprepared_captures"),
                         DELETE,
                     ],
                 ),
@@ -437,21 +534,34 @@ impl DurableWriteFamily {
                     "memory_capture_jobs",
                     "a finished message",
                     Digest("job_id"),
-                    &[Clock("prune_terminal_captures"), DELETE],
+                    &[
+                        Clock("prune_terminal_captures", "CAPTURE_REPLAY_RETENTION_MS"),
+                        DELETE,
+                    ],
                 ),
+                // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(
                     "cache_state",
                     "the switch of capture",
                     Neither,
-                    &[StoreRemoval(
-                        "one row for the store: what was said while capture was off stays out",
-                    )],
+                    &[StoreRemoval("one row: it says when capture was last off")],
                 ),
             ],
             Self::ContradictionCandidates => contradiction_candidates::FAMILY_ROWS,
         }
     }
 }
+
+/// The families named, as a slice. It does not compile where the names leave one of the type out.
+#[cfg(any(test, feature = "test-support"))]
+macro_rules! every_family {
+    ($($family:path),+ $(,)?) => {{
+        let _ = |family: DurableWriteFamily| match family { $($family)|+ => () };
+        &[$($family),+]
+    }};
+}
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use every_family;
 
 #[cfg(test)]
 mod tests {
@@ -460,24 +570,29 @@ mod tests {
     use super::*;
     use crate::MemoryStore;
 
-    /// The columns of each table that a new store holds, by the file's own schema. The two tables of the storage layer
-    /// are left out.
+    /// The columns of each table that a new store holds, by the file's own schema, generated ones among them. SQLite's own
+    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session` does not see a generated
+    /// column, so it would pass over a table whose `session_id` is one.
     fn schema() -> BTreeMap<String, BTreeSet<String>> {
         let dir = tempfile::tempdir().unwrap();
-        drop(MemoryStore::open_for_test(dir.path(), "row-ends"));
-        let conn = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
-        let mut columns = conn
-            .prepare(
-                "SELECT t.name, c.name FROM sqlite_master AS t, pragma_table_info(t.name) AS c
-                  WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%'",
-            )
+        let store = MemoryStore::open_for_test(dir.path(), "row-ends");
+        let columns: Vec<(String, String, i64)> = store
+            .with_conn_for_test(|conn| {
+                conn.prepare(
+                    "SELECT t.name, c.name, c.hidden
+                       FROM sqlite_master AS t, pragma_table_xinfo(t.name) AS c
+                      WHERE t.type = 'table' AND lower(t.name) NOT GLOB 'sqlite_*'",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect()
+            })
             .unwrap();
         let mut tables: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for row in columns
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-        {
-            let (table, column) = row.unwrap();
+        for (table, column, hidden) in columns {
+            assert!(
+                column != "session_id" || hidden == 0,
+                "`session.delete` passes over {table}"
+            );
             tables.entry(table).or_default().insert(column);
         }
         for infrastructure in storage::INFRASTRUCTURE_TABLES {
@@ -486,12 +601,12 @@ mod tests {
         tables
     }
 
-    /// One declaration, with the empty kind where the table has no kinds.
+    /// One declaration, with no kind where it speaks of the whole table.
     #[derive(Debug, Clone, Copy, PartialEq)]
     struct Rows {
         is_kernel: bool,
         table: &'static str,
-        kind: &'static str,
+        kind: Option<&'static str>,
         holds: RowHolds,
         ends: &'static [RowEnd],
     }
@@ -499,9 +614,10 @@ mod tests {
     fn declared() -> impl Iterator<Item = (DurableWriteFamily, Rows)> {
         let read = |rows: &FamilyRows| {
             let (is_kernel, table, kind, holds, ends) = match *rows {
-                All(table, holds, ends) => (false, table, "", holds, ends),
-                Kind(table, kind, holds, ends) => (false, table, kind, holds, ends),
-                Kernel(table, holds, ends) => (true, table, "", holds, ends),
+                All(table, holds, ends) => (false, table, None, holds, ends),
+                Kind(table, kind, holds, ends) => (false, table, Some(kind), holds, ends),
+                Kernel(table, holds, ends) => (true, table, None, holds, ends),
+                KernelKind(table, kind, holds, ends) => (true, table, Some(kind), holds, ends),
             };
             Rows {
                 is_kernel,
@@ -525,7 +641,7 @@ mod tests {
     }
 
     /// It fails a table added with no family to name it, a family's table that the schema lacks, a family with no table,
-    /// a row with no stated end and a digest named in a column that the table lacks.
+    /// a row with no stated end, an end with no name and a digest named in a column that the table lacks.
     #[test]
     fn every_table_names_what_ends_its_rows() {
         let schema = schema();
@@ -544,27 +660,40 @@ mod tests {
         }
         for (family, rows) in declared() {
             let Rows { table, ends, .. } = rows;
+            assert!(!table.trim().is_empty(), "{family:?} leaves a table blank");
             assert!(
                 !ends.is_empty(),
                 "{family:?} states no end for the rows of {table}"
             );
             for end in ends {
-                if let StoreRemoval(reason) = end {
-                    assert!(!reason.is_empty(), "{family:?} gives no reason for {table}");
-                    assert_eq!(ends.len(), 1, "{family:?} names another end for {table}");
-                }
-            }
-            if let (Digest(column), false) = (rows.holds, rows.is_kernel) {
+                let is_named = match end {
+                    WithOwner => true,
+                    Clock(sweep, age) => !sweep.trim().is_empty() && !age.trim().is_empty(),
+                    Call(text) | Delivered(text) | Displaced(text) | Uncalled(text)
+                    | StoreRemoval(text) => !text.trim().is_empty(),
+                };
+                assert!(is_named, "{family:?} leaves a blank in {end:?} for {table}");
                 assert!(
-                    schema[table].contains(column),
-                    "{table} has no column {column}"
+                    !matches!(end, StoreRemoval(_)) || ends.len() == 1,
+                    "{family:?} names another end for {table}"
+                );
+            }
+            if let Digest(column) = rows.holds {
+                assert!(
+                    if rows.is_kernel {
+                        !column.trim().is_empty()
+                    } else {
+                        schema[table].contains(column)
+                    },
+                    "{table} has no column {column:?}"
                 );
             }
         }
     }
 
-    /// `MemoryStore::delete_session` sweeps each table that has a column `session_id`, and of a table with kinds it spares
-    /// the rows named here: its own statement on `notes` takes the type `session` alone, and no session has the switch's key.
+    /// The declaration names `session.delete` for each table that has a column `session_id`. Of a table with kinds the route
+    /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
+    /// the host refuses as a session's.
     #[test]
     fn a_session_table_names_the_session_delete() {
         let schema = schema();
@@ -580,30 +709,153 @@ mod tests {
             wrong.is_empty(),
             "a table names `session.delete` exactly where it has a `session_id`: {wrong:?}"
         );
-        let spared: BTreeSet<(&str, &str)> = declared()
+        let spared: BTreeSet<(&str, Option<&str>)> = declared()
             .filter(|(_, rows)| by_session.contains(rows.table) && !is_swept(rows))
             .map(|(_, rows)| (rows.table, rows.kind))
             .collect();
         let expected = [
-            ("cache_state", "the switch of capture"),
-            ("notes", "a project's"),
-            ("notes", "a project's, seeded"),
+            ("cache_state", Some("the switch of capture")),
+            ("notes", Some("a project's")),
+            ("notes", Some("a project's, seeded")),
+            ("notes", Some("of type `session`, seeded with no session")),
         ];
         assert_eq!(spared, BTreeSet::from(expected));
     }
 
     /// Two answers for one row are none. The kinds of a table say which of its rows they are, so a family that names the
-    /// whole of a table does not stand beside one that names a kind of it.
+    /// whole of a table does not stand beside one that names a kind of it. The kinds are written out here, so that one
+    /// that is dropped or renamed shows. That the kinds of a table are all its rows no test says.
     #[test]
     fn families_that_share_a_table_agree() {
         let mut answers = BTreeMap::new();
         let mut has_kinds = BTreeMap::new();
+        let mut kinds = BTreeSet::new();
         for (family, rows) in declared() {
             let table = (rows.is_kernel, rows.table);
             let first = *answers.entry((table, rows.kind)).or_insert(rows);
             assert_eq!(rows, first, "{family:?}");
-            let kinds = *has_kinds.entry(table).or_insert(!rows.kind.is_empty());
-            assert_eq!(!rows.kind.is_empty(), kinds, "{family:?}: {}", rows.table);
+            let is_kind = *has_kinds.entry(table).or_insert(rows.kind.is_some());
+            assert_eq!(rows.kind.is_some(), is_kind, "{family:?}: {}", rows.table);
+            kinds.extend(rows.kind.map(|kind| (rows.table, kind)));
+        }
+        let of_owners = [
+            "of another owner that some call retires",
+            "of an owner that nothing retires",
+        ];
+        let of_themselves: &[&str] =
+            &["that some call retires", "of an owner that nothing retires"];
+        let expected: [(&str, &[&str]); 12] = [
+            ("cache_state", &["a session's", "the switch of capture"]),
+            ("candidates", &["an accepted proposal", "any other"]),
+            (
+                "durable_text_redactions",
+                &[
+                    "of a commit and what it writes",
+                    "of the outbox",
+                    "of a candidate",
+                    "of the projection",
+                ],
+            ),
+            ("field_scans", &of_owners),
+            (
+                "memory_capture_jobs",
+                &[
+                    "a message that waits for its extraction",
+                    "a message with a frozen plan",
+                    "a finished message",
+                ],
+            ),
+            (
+                "memory_reviewer_frozen_selections",
+                &["a frozen page", "a page that has ended"],
+            ),
+            (
+                "notes",
+                &[
+                    "a session's",
+                    "a project's",
+                    "a session's, seeded",
+                    "of type `session`, seeded with no session",
+                    "a project's, seeded",
+                ],
+            ),
+            ("scan_batches", &of_owners),
+            ("scan_detections", &of_owners),
+            ("scan_domain_owners", of_themselves),
+            ("scan_owner_copies", &of_owners),
+            ("scan_owner_scopes", of_themselves),
+        ];
+        let of_rings = [
+            "field_scans",
+            "scan_batches",
+            "scan_detections",
+            "scan_owner_copies",
+        ];
+        let expected: BTreeSet<(&str, &str)> = expected
+            .iter()
+            .flat_map(|(table, kinds)| kinds.iter().map(|kind| (*table, *kind)))
+            .chain(of_rings.map(|table| (table, "of a session's history rings")))
+            .collect();
+        assert_eq!(kinds, expected);
+    }
+
+    /// Of two messages of one age, the expiry and the user's drop empty the one that has no plan and leave the one that
+    /// has. The declaration names the two ends for the first kind and not for the second.
+    #[test]
+    fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
+        use crate::memory_capture::{CaptureEnqueue, CaptureSource};
+        const HOUR_MS: i64 = 60 * 60 * 1000;
+        let expired_at = 40 * 24 * HOUR_MS;
+        let expiry = "expire_unprepared_captures";
+        for end in [expiry, "drop_unprepared_captures"] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "row-ends");
+            let offer = |message_id: &str, now_ms: i64| {
+                let source = CaptureSource {
+                    project: "/project",
+                    harness: "pi",
+                    session_id: "session",
+                    message_id,
+                    role: "user",
+                    text: "a made-up fact of the project",
+                };
+                match store.enqueue_memory_capture(source, now_ms).unwrap() {
+                    CaptureEnqueue::Accepted { job_id, .. } => job_id,
+                    other => panic!("{other:?}"),
+                }
+            };
+            let [bare, planned] = ["bare", "planned"].map(|message| offer(message, 1));
+            let row = store.capture_row_for_test("/project", &planned);
+            assert!(store.begin_memory_capture_attempt(row, 1).unwrap());
+            store.prepare_memory_capture(row, "[]").unwrap();
+            if end == expiry {
+                offer("an hour before", expired_at - HOUR_MS);
+                offer("at the hour", expired_at);
+            } else {
+                store
+                    .drop_unprepared_captures("/project", "pi", false, None, 2)
+                    .unwrap();
+            }
+            for (job, kind, is_emptied) in [
+                (&bare, "a message that waits for its extraction", true),
+                (&planned, "a message with a frozen plan", false),
+            ] {
+                let text: String = store
+                    .with_conn_for_test(|conn| {
+                        let sql = "SELECT text FROM memory_capture_jobs WHERE job_id = ?1";
+                        conn.query_row(sql, [job], |row| row.get(0))
+                    })
+                    .unwrap();
+                assert_eq!(text.is_empty(), is_emptied, "{end}: {kind}");
+                let (_, rows) = declared()
+                    .find(|(_, rows)| rows.kind == Some(kind))
+                    .unwrap();
+                let is_named = rows.ends.iter().any(|named| match named {
+                    Clock(name, _) | Call(name) => *name == end,
+                    _ => false,
+                });
+                assert_eq!(is_named, is_emptied, "{kind} names {end}");
+            }
         }
     }
 }
