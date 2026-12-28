@@ -1432,7 +1432,7 @@ session what you attached so, and what it knows as attached stays out also where
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
-a prompt, can state a rule; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
+a prompt, can state a rule, where the sentence is given as separate words; given as one argument it arrives in quotation marks, and capture can then take it for a quotation and keep it for search alone; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
 as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
