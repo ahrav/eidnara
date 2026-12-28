@@ -1,5 +1,10 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import {
+    isStatusNotUp,
+    NOT_UP_STATUS,
+    statusTimeoutMs,
+} from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -86,11 +91,18 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
             const root = resolveProjectRootDirectory(ctx.cwd);
 
             const readDaemonStatus = async (looks: boolean) =>
-                (await callDaemonSession(deps, ctx, "session.status", {
-                    method: "session.status",
-                    session_id: sessionId,
-                    ...(looks ? { looks } : {}),
-                })) as RustSessionStatus;
+                (await callDaemonSession(
+                    deps,
+                    ctx,
+                    "session.status",
+                    {
+                        method: "session.status",
+                        session_id: sessionId,
+                        ...(looks ? { looks } : {}),
+                    },
+                    // The bound is of the command's own call. The open dialog asks a daemon that has answered.
+                    looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
+                )) as RustSessionStatus;
 
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
@@ -100,6 +112,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
+                if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
+                    answer(ctx, NOT_UP_STATUS, "info");
+                    return;
+                }
             }
 
             try {
@@ -183,6 +199,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
                 const memory = [
                     dialogDeps.storedMemoryOff,
+                    dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);

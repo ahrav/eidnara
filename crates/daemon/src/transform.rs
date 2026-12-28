@@ -96,6 +96,9 @@ const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
 const M0_INVENTORY_KEY: &str = "m0-inventory";
+/// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
+/// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
 /// [`MemoryInventory::oversized`] form.
@@ -610,6 +613,8 @@ pub struct ProducerContext<'a> {
     pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
+    /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
+    pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
     pub cache_ttl: String,
     /// `cache_ttl_provenance` records whether the model-resolution walk selected a per-model entry or fell through to the default.
@@ -4887,7 +4892,29 @@ fn apply_once(
     } else {
         usage_percentage
     };
-    let mut current_m1_digest = m1_signal.revision;
+    // The folding twin of the additive hold: an own session freezes the inventory, and one of Pi or
+    // OpenCode whose stored inventory lists its lines holds m0 while its read shows each of them.
+    let freezes_inventory = ctx.folding_epoch_hold && !req.is_subagent;
+    let inventory = freezes_inventory
+        .then(|| m0_inventory(&loaded.core))
+        .flatten();
+    let can_hold = serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized);
+    let frozen_memory_revision = (loaded.meta.project_memory.as_ref())
+        .and_then(ProjectMemoryComposition::revision)
+        .filter(|_| ctx.memory_enabled);
+    // A session that can hold hashes the revision m0 was frozen with, so a held epoch latches no
+    // m1 refresh.
+    let m1_digest = |signal: &M1RevisionSignal| {
+        if can_hold {
+            signal.in_session_revision(frozen_memory_revision)
+        } else {
+            signal.revision
+        }
+    };
+    let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
     let memory_gate_digest_transition = !ctx.memory_enabled
@@ -4896,9 +4923,30 @@ fn apply_once(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
-    let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
+    let epoch_pending = loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let shows_m0 = can_hold
+        && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
+    let epoch_held = shows_m0 && (external_revision_changed || epoch_pending);
+    // Both stand where m0 is canonical and the pass has an available read.
+    let revisions = frozen_memory_revision.zip(ctx.project_memory_revision());
+    // A line that a newer block left out still stands in a held m0, and its retirement moves no
+    // revision, so every such pass checks the inventory.
+    let inventory_check_failed = can_hold && !shows_m0 && revisions.is_some();
+    // A hold can leave m0 behind the observed revision, and a session that can no longer hold
+    // sees no epoch for it.
+    let unapplied_memory = freezes_inventory
+        && !can_hold
+        && loaded.meta.initialized
+        && revisions.is_some_and(|(frozen, read)| frozen != read);
+    let external_revision_changed = (external_revision_changed || unapplied_memory) && !epoch_held;
+    // m0 belongs to the project it was composed for.
+    let project_moved = loaded.meta.initialized
+        && (inventory.as_ref()).is_some_and(|inventory| inventory.project != ctx.memory_project);
+    let project_memory_epoch_hard_due = project_moved
         || reader_moved
-        || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
+        || memory_disable_due(&loaded.meta, ctx)
+        || (epoch_pending && !epoch_held)
+        || inventory_check_failed;
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -5298,6 +5346,10 @@ fn apply_once(
     let mut meta = loaded.meta.clone();
     todo_owner.note(&mut meta);
     timings.state_clone = elapsed_ms(state_clone_started_at);
+    if epoch_held {
+        meta.m1_external_revision = m1_signal.external_revision;
+        meta.project_memory_epoch_pending = false;
+    }
     let state_evolution_started_at = Instant::now();
     if !identity_observed && coordinator_identity {
         meta.last_provider_id = req.provider_id.clone().unwrap_or_default();
@@ -5753,7 +5805,7 @@ fn apply_once(
                                 Some(&mut m1_revision_read_timings),
                                 ctx,
                             )?;
-                            current_m1_digest = m1_signal.revision;
+                            current_m1_digest = m1_digest(&m1_signal);
                             let recut_coverage_bounds = stored_coverage_bounds(
                                 store,
                                 &req.session_id,
@@ -5869,6 +5921,9 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
+                if freezes_inventory {
+                    rendered.push(m0_inventory_unit(ctx, false));
+                }
                 rendered.extend(survivors);
                 rendered.extend(strip_survivors);
                 rendered.extend(terse_text_compression_survivors);
@@ -6052,6 +6107,9 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
+                    if freezes_inventory {
+                        rendered.push(m0_inventory_unit(ctx, false));
+                    }
                     rendered.extend(survivors);
                     rendered.extend(strip_survivors);
                     rendered.extend(terse_text_compression_survivors);
@@ -6168,7 +6226,7 @@ fn apply_once(
                         ctx,
                     )?;
                     if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = applied_m1_signal.revision;
+                        meta.m1_revision = m1_digest(&applied_m1_signal);
                     }
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     if m1.profile_rendered {
@@ -6306,7 +6364,8 @@ fn apply_once(
     // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
     // notes that are not left out above. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
+    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
+    if serves_own_m0 {
         let compose_started_at = Instant::now();
         // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
         let first_live = req.projection.live_messages().next();
@@ -6618,9 +6677,14 @@ fn apply_once(
         first_fold_due,
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
+    // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
+    let core_changed = core != loaded.core;
+    if freezes_inventory && core_changed {
+        bound_core_with_inventory(&mut core);
+    }
     let covered_system_delta =
         CoveredSystemMessageDelta::between(&stored_covered_systems, &covered_systems);
-    let state_changed = core != loaded.core
+    let state_changed = core_changed
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
         || !identity_enforcement.outdated_units.is_empty()
@@ -6742,8 +6806,14 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone(),
-            project_memory_epoch: None,
+            project_memory: if serves_own_m0 {
+                ctx.project_memory_composition()
+            } else {
+                meta.project_memory.clone()
+            },
+            project_memory_epoch: (epoch_held
+                && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
+            .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
@@ -7872,6 +7942,10 @@ fn new_terse_text_compression_units(
         } else {
             compressed.as_str()
         };
+        // The store refuses a longer one, and with it the pass.
+        if !crate::m0_compose::has_room_in_the_store(payload) {
+            continue;
+        }
         units.push(terse_text_compression_unit(
             &block_id,
             target_depth,
@@ -8521,7 +8595,8 @@ fn sel_item_from_flat<'a>(
 }
 
 /// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
-/// number, and an edit does not reach them, so a block with another text is counted anew.
+/// number, and an edit does not reach them, so a block with another text is counted anew. So is one whose row has no text,
+/// since the store had no room for it.
 fn tag_tokens_by_block<'a>(
     projection: &FlatProjection,
     tag_rows: &'a [Arc<TagRow>],
@@ -9257,7 +9332,13 @@ fn newest_active_tag_block_ids(
             let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
-            row.kind == kind.as_store_kind() && row.source_bytes == source.as_bytes()
+            // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
+            let is_of_this_text = if row.source_bytes.is_empty() && row.token_count > 0 {
+                crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
+            } else {
+                row.source_bytes == source.as_bytes()
+            };
+            row.kind == kind.as_store_kind() && is_of_this_text
         })
         .collect::<Vec<_>>();
     active.sort_by(|left, right| {
@@ -12279,7 +12360,10 @@ fn new_frozen_strip_units(
                     }
                     let target = format!("{}#{block_index}", message.mid);
                     let unit = strip_unit("system_injected_block", &target, &cleaned);
-                    if !existing_keys.contains(unit.key.as_str()) {
+                    // The store refuses a longer one, and with it the pass, so the block goes out as it was sent.
+                    if !existing_keys.contains(unit.key.as_str())
+                        && crate::m0_compose::has_room_in_the_store(&cleaned)
+                    {
                         units.insert(unit.key.clone(), unit);
                     }
                 }
@@ -15695,6 +15779,7 @@ pub(crate) mod tests {
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
+            folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
             model_key: None,
@@ -28024,6 +28109,117 @@ pub(crate) mod tests {
 
         let replay = run(&s, &request, &spine());
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
+    }
+
+    /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
+    #[test]
+    fn a_text_past_the_bound_of_the_store_refuses_no_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let mut messages = vec![
+            item("m1", 1, &long),
+            assistant_form("m2", 2, &["read"]),
+            item("m3", 3, "go on"),
+        ];
+        let request = |messages: &[IngressMessage]| {
+            active_opencode_req("long-text", "cfg0", messages.to_vec())
+        };
+        let first = run(&s, &request(&messages), &spine());
+        messages.push(assistant_form("m4", 4, &["done"]));
+        messages.push(item("m5", 5, "and now"));
+        let request = request(&messages);
+        let later = run(&s, &request, &spine());
+        assert!(first.committed && later.committed);
+        for response in [&first, &later] {
+            let sent = tail_bytes(response, "m1");
+            assert!(sent == format!("§1§ {long}"), "{:.40}", sent);
+        }
+
+        let rows = s.load_tags_for_session("long-text").unwrap();
+        assert_eq!((rows[0].block_id.as_str(), rows[0].tag_number), ("m1#0", 1));
+        assert!(rows[0].source_bytes.is_empty());
+        let rows = rows.into_iter().map(Arc::new).collect::<Vec<_>>();
+        let loaded = s.load("long-text").unwrap();
+        let projection = project_messages(&request.messages).unwrap();
+        let newest =
+            newest_active_tag_block_ids(&loaded.core, &loaded.meta, &projection, &rows, None, 20);
+        assert!(newest.contains("m1#0"), "{newest:?}");
+    }
+
+    /// The row of a text that the store had no room for says how large that was. A block that was edited since, or one that
+    /// was empty when it got its number, takes no place among the newest by such a row, nor does a block of another kind.
+    #[test]
+    fn a_row_without_its_text_speaks_for_a_block_of_its_size_alone() {
+        let text = "a text of some words";
+        let messages = vec![
+            item("same", 1, text),
+            item("edited", 2, "another text, and a longer one than it was"),
+            item("filled", 3, text),
+            item("other", 4, text),
+        ];
+        let projection = project_messages(&req("rows", "cfg0", messages).messages).unwrap();
+        let size = tokenizer::estimate_tokens(text) as i64;
+        let rows = [
+            ("same#0", "message", size),
+            ("edited#0", "message", size),
+            ("filled#0", "message", 0),
+            ("other#0", "tool_result", size),
+        ]
+        .map(|(block_id, kind, token_count)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: kind.to_string(),
+                token_count,
+                created_at_ms: 0,
+                source_bytes: Vec::new(),
+            })
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let newest = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 20);
+        assert_eq!(newest, HashSet::from(["same#0".to_string()]));
+    }
+
+    /// What a pass makes of a message is stored in the message's place. Where the store has no room for it, as it is or with
+    /// its mask, it is not made: the message goes out as it was sent, and the pass is served.
+    #[test]
+    fn nothing_is_made_of_a_text_that_the_store_has_no_room_for() {
+        let long = "word ".repeat(550 * 1024 / 5);
+        let mut grows = format!("password=hunter-two {long}");
+        grows.truncate(memory_store::MAX_DURABLE_TEXT_BYTES);
+        let short = "word ".repeat(100);
+        for (name, text, has_room) in [
+            ("long", &long, false),
+            ("grows", &grows, false),
+            ("short", &short, true),
+        ] {
+            let text = text.trim_end();
+            let reminder = format!("{text}\n\n<system-reminder>x</system-reminder>");
+            for (kind, sent, is_shortened) in [
+                ("strip:system_injected_block", reminder.as_str(), false),
+                ("cav", text, true),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                store
+                    .replace_history_segments("room", &[comp(1, 1, 1, "anchor", "covered")])
+                    .unwrap();
+                let messages = vec![item("anchor", 1, "covered"), item("m2", 2, sent)];
+                let mut request = req("room", "cfg", messages);
+                request.terse_text_compression_enabled = is_shortened;
+                request.terse_text_compression_min_chars = 100;
+                request.protected_tags = 0;
+                run(&store, &request, &spine());
+                store.arm_soft_refresh("room").unwrap();
+                let bust = run(&store, &request, &spine());
+                let units = store.load("room").unwrap().core.frozen_units;
+                let is_made = units.iter().any(|unit| unit.key == format!("{kind}:m2#0"));
+                assert_eq!(is_made, has_room, "{name}, {kind}");
+                let served = tail_bytes(&bust, "m2");
+                assert!(has_room || served == sent, "{name}, {kind}: {served:.40}");
+            }
+        }
     }
 
     #[test]

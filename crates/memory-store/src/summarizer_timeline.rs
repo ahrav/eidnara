@@ -143,7 +143,7 @@ pub enum FiringOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFailureCause {
-    /// The host refused the run for its credential: the daemon has none for the provider, or another one than the session.
+    /// The host refused the run for its credential or for the address of the session's calls: the daemon has no credential for the provider, or another one than the session, or makes no call by what the session's route stated of the address.
     CredentialMissing,
     /// The provider did not authorize the call: it refused the credential, or the credential has no access to the model.
     CredentialRefused,
@@ -161,7 +161,7 @@ pub enum ModelFailureCause {
     HarnessUnavailable,
     /// The request is longer than the model takes.
     TooLong,
-    /// The model answered, and validation refused the answer.
+    /// The model answered, and validation refused the answer, or the provider ended it, as by its content filter.
     UnusableAnswer,
     /// The run ended without a reason that names one of the others.
     Unknown,
@@ -178,6 +178,12 @@ pub const FAILED_MODEL_MAX_BYTES: usize = 512;
 pub struct ModelFailure {
     pub model: String,
     pub cause: ModelFailureCause,
+    /// Whether the provider's content filter ended the answer. A field and no cause of its own: an earlier release passes over a field that it does not know, and could not read the row with such a cause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_filter: bool,
+    /// Whether the request was over the host's bound in bytes, so that no model was asked. `cause` is `too_long` there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_host_bound: bool,
 }
 
 impl ModelFailure {
@@ -186,6 +192,8 @@ impl ModelFailure {
         ModelFailure {
             model: crate::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES),
             cause,
+            content_filter: false,
+            over_host_bound: false,
         }
     }
 }
@@ -398,6 +406,40 @@ mod tests {
     fn fired(state: &mut HistorySummarizerDurableState, at: i64) {
         state.firing_seq += 1;
         state.record_fire(FiringTrigger::default(), at, None);
+    }
+
+    /// The marks stand beside the cause and only where they are true, and a row of an earlier release, which has none, reads
+    /// as one without them.
+    #[test]
+    fn a_failures_marks_stand_beside_its_cause_and_only_where_they_are_true() {
+        let unusable = ModelFailure::new("openai/a", ModelFailureCause::UnusableAnswer);
+        let long = ModelFailure::new("openai/a", ModelFailureCause::TooLong);
+        for (failure, stored) in [
+            (
+                unusable.clone(),
+                r#"{"model":"openai/a","cause":"unusable_answer"}"#,
+            ),
+            (
+                ModelFailure {
+                    content_filter: true,
+                    ..unusable
+                },
+                r#"{"model":"openai/a","cause":"unusable_answer","content_filter":true}"#,
+            ),
+            (
+                ModelFailure {
+                    over_host_bound: true,
+                    ..long
+                },
+                r#"{"model":"openai/a","cause":"too_long","over_host_bound":true}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&failure).unwrap(), stored);
+            assert_eq!(
+                serde_json::from_str::<ModelFailure>(stored).unwrap(),
+                failure
+            );
+        }
     }
 
     #[test]

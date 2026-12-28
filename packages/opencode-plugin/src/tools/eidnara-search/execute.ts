@@ -50,9 +50,6 @@ import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } fr
 
 const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(SEARCH_SOURCES);
 
-/** The question for the stale marks only orders rows that are read already, so it holds the answer back for no longer than this. */
-const STALE_MARKS_DEADLINE_MS = 2_000;
-
 /** Refusing keeps `MAX_QUERY_TOKENS` and `MAX_RENDERED_RESULT_TOKENS` enforced when the counter cannot run. */
 function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
     return {
@@ -432,7 +429,6 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (labeled.length > 0) {
         const marks = await client.staleMarks({
             objectIds: labeled.map((row) => row.object.object_id),
-            deadlineMs: STALE_MARKS_DEADLINE_MS,
             ...(toolContext.abort ? { signal: toolContext.abort } : {}),
         });
         if (isAvailable(marks)) stale = new Set(marks.stale);

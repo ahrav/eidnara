@@ -340,7 +340,7 @@
         {
             "path": "tests/rust-multi-frame-delta.test.ts",
             "tier": "rust-only",
-            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail under the store's durable text limit stays intact",
+            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail over the store's durable text limit stays intact and refuses no pass",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -432,6 +432,14 @@
             "path": "tests/start-directory-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi started in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/stored-credential-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what the plugin takes from the pinned OpenCode of the credential of its calls (#1973): its own answer to `config/providers`, unedited, has OpenAI stated as not moved with the key of the environment alone, and not with a stored key, a ChatGPT login, such a login beneath a configured key, or a configured header with a credential",
             "contract_refs": [
                 "U5-PORT"
             ]

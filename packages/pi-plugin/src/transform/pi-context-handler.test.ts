@@ -25,8 +25,10 @@ const saved = {
 };
 let root: string;
 let harness: TestAgentSession | undefined;
+let serves: ReturnType<typeof spyOn>;
 
 beforeEach(() => {
+    serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-context-"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -43,6 +45,7 @@ beforeEach(() => {
 afterEach(async () => {
     await harness?.dispose();
     harness = undefined;
+    serves.mockRestore();
     __test.clearPiEidnaraActive();
     for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
@@ -710,7 +713,8 @@ describe("Pi context handler under createAgentSession", () => {
                 /^[a-f0-9]{32}$/,
             );
             await harness.session.prompt("first question");
-            expect(reads).toBe(disabled ? 0 : 1);
+            // The pass itself looks at the session's messages once, and goes on without them.
+            expect(reads).toBe(disabled ? 1 : 2);
             expect(transforms[0]?.system_prompt_hash).toBe("");
             expect(piSystemPromptStateFor(id)).toBeUndefined();
             if (!disabled) {

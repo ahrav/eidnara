@@ -877,8 +877,9 @@ repository.
   are muted it opens a dialog instead, and where it cannot read the details that its status dialog draws, a dialog
   with the text of the reply. While its route is another session or a dialog is open it shows nothing and acknowledges
   nothing, and it asks for the reply again when that is over. Until then every reply waits in memory, of one command
-  in one session the newest alone. After a second and a half without an acknowledgement, and at once where no terminal
-  of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes
+  in one session the newest alone. The answer of a status that the daemon is not up yet is the exception: it is true at
+  its time alone, so it is dropped after the second and a half below. After a second and a half without an
+  acknowledgement, and at once where no terminal of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes
   nothing. The heading names the outcome; that of a
   status or a memory list says only whether it could be read. The wait is there because a terminal looks once a second
   which session it shows, so the first command of a new session comes ahead of the hello that names the session. A
@@ -1522,7 +1523,10 @@ repository.
   fourth failure on each one halves the budget of tokens that the next part is built under, and the note is built under
   the smallest. So it stands for the first of the messages that were tried, which can be all of them where the first is
   a long one, and the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result.
-  A run counts where it brought no usable summary or where its text was too long for the model. An outage, a key and the
+  A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
+  content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
+  one as well, and for the fourth at least, so the next part is halved at once and the note can come behind five such
+  runs. So does a request over the 512 KiB that the host takes, which goes to no model. An outage, a key and the
   name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
@@ -1790,7 +1794,8 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
+  project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
   begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
@@ -2207,7 +2212,9 @@ repository.
 - Who waits for a start hears why there is no daemon: the plugin's log and the text of `eidnara daemon` say that a copy
   is not finished. The notice in the harness says it from the third start on that ran out of its time in one process, as
   for any such start, and never where a start was refused because another one is at work (`lifecycle_busy`, `starting`).
-  So a single slow first start shows no notice. The texts go by a copy that lies there, and one that was cut off does
+  So a single slow first start shows no notice. That is the start's own notice; what a session lacks while the daemon
+  is not up is told at the session's first request without the project's memory, at a checkpoint that failed, and where
+  a status is asked for. The texts go by a copy that lies there, and one that was cut off does
   too, so they do not say that a start is at work.
 - A look at the daemon says that, by `starting`. The writer of a copy holds a lock on the directory of the copies until
   its files are the current ones, and the look asks that lock. It read `stopped` before, with a start at work in the
@@ -2438,3 +2445,35 @@ exception and no precedent.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
+
+### D115. While the daemon is not up, the plugins say so by what a failed call says of it
+
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
+  session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
+  first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+- A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
+  that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
+- Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
+  is up then, and the checkpoint that failed is still not accepted.
+- In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
+  the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
+  and the second comes only behind a first that was shown.
+- Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
+  went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
+- Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
+  and the error says the rest. To say that typed text is handed in later: a timer makes the checkpoint again for 30
+  minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
+  but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
+  promises nothing of it.
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
+  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
+  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
+  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
+  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
+  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
+  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
+  not those of a start.
+- Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
+  `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
-use super::{ALPHA_ROOT, Daemon, label, served};
+use super::{ALPHA_ROOT, Daemon, label, served, served_under_version_2};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -817,6 +817,19 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     assert_eq!(launched["request_id"], "launch");
     assert_eq!(launched["version"], 1);
     assert_eq!(launched["capabilities"], served(), "{log}");
+}
+
+/// A launch that binds version 2 logs the retention classes of the capabilities, which the line copies whole.
+#[tokio::test]
+async fn a_launch_of_version_2_logs_the_retention_classes() {
+    let daemon = Daemon::start().await;
+    let mut bind: Value = serde_json::from_str(&launch("ws-classes")).expect("the launch's Bind");
+    bind["versions"] = json!([1, 2]);
+    let server = started(&daemon, &["--tools", &bind.to_string()]).await;
+    let (_, log) = session(server, &[]);
+    let launched = &notes(&log)[0];
+    assert_eq!(launched["version"], 2, "{log}");
+    assert_eq!(launched["capabilities"], served_under_version_2(), "{log}");
 }
 
 /// ID6: the binding is the launch's alone. The same Find answers the same line from another working directory, with a
