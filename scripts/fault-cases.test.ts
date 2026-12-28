@@ -155,7 +155,7 @@ test.each([
     ["a closer of no known form", row("disabled", "-", "none", "A gap.", "later"), PAIR],
     ["a closer with no gap", row("replay", TITLE, "gates", "-", "#1"), PAIR],
     ["no job and no gap", row("replay", TITLE, "none"), "no job runs it and it names no gap"],
-    ["a unit that differs from the findings", row("replay", `${CASE_1}#1.1`, "gates", "A gap since 1.5.", "U2"), UNITS],
+    ["a unit that differs from the findings", row("replay", `${CASE_1}#1.1`, "gates", "A gap since 1.3.", "U2"), UNITS],
     ["a unit too many", row("replay", CASE_1, "gates", "Probe 1.1 is open.", "U1,U2"), UNITS],
     ["a unit too few", row("replay", "-", "none", "Probes 1.1 and 1.5 are open.", "U1"), UNITS],
     [
