@@ -5,7 +5,7 @@
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
 };
-use portable_contract::{Client, Operation, ReachRequest, ReachSource};
+use portable_contract::{Client, EndRequest, Operation, ReachRequest, ReachSource};
 use serde_json::{Map, Value, json};
 
 /// Every word a `reach` step can expect.
@@ -755,6 +755,41 @@ fn a_reach_step_is_closed_and_its_line_holds_each_extra_member() {
         json!({"reach": {"request_id": "r", "handle": "h", "sources": sources, "free": 1}})
     );
     for member in ["request_id", "handle", "sources"] {
+        assert!(line(member).is_err(), "{member}");
+    }
+}
+
+/// An `end` step takes no member that the format does not define, a misspelled `source` among them, which would end the
+/// binding in the place of one alias. Its `handle_of` names a gateway that a Bind bound. Its line carries each extra member
+/// and none that the contract defines.
+#[test]
+fn an_end_step_is_closed_and_its_line_holds_each_extra_member() {
+    let step = end("north", "ended");
+    assert!(serde_json::from_value::<Step>(step.clone()).is_ok());
+    let mut misspelled = end("", "ended");
+    misspelled["end"]["sources"] = json!("north");
+    assert!(serde_json::from_value::<Step>(misspelled).is_err());
+    let mut other = end("", "denied");
+    other["end"]["handle_of"] = json!("h");
+    let refused = case([ahead("ends"), vec![other]].concat()).check();
+    let refused = refused.expect_err("no gateway `h` is bound");
+    assert!(refused.contains("\"h\""), "{refused}");
+    let line = |member: &str| {
+        let request = EndRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            source: Some("north".into()),
+        };
+        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
+        std::panic::catch_unwind(|| Sent { request, extra }.line())
+    };
+    let held: Value =
+        serde_json::from_slice(&line("free").expect("a free member")).expect("a line");
+    assert_eq!(
+        held,
+        json!({"end": {"request_id": "r", "handle": "h", "source": "north", "free": 1}})
+    );
+    for member in ["request_id", "handle", "source"] {
         assert!(line(member).is_err(), "{member}");
     }
 }
