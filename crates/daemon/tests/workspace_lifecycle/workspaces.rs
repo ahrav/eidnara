@@ -46,7 +46,12 @@ pub fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 /// The answer lines to a fixed list of Finds and Reads in `workspace`, by a gateway of their own.
-fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)]) -> Vec<String> {
+pub fn answers(
+    root: &Path,
+    workspace: &str,
+    queries: &[&str],
+    keys: &[(&str, u64)],
+) -> Vec<String> {
     let mut gateway = GatewayProcess::start(root, &[]);
     let handle = handle_of(&gateway.exchange(&bind("b-1", workspace)), "b-1");
     let finds = (queries.iter().enumerate())
@@ -64,12 +69,12 @@ fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)])
     lines
 }
 
-fn parsed(lines: &[String]) -> Vec<Value> {
+pub fn parsed(lines: &[String]) -> Vec<Value> {
     let line = |line: &String| serde_json::from_str(line).expect("an answer line is JSON");
     lines.iter().map(line).collect()
 }
 
-fn missing(answer: &Value) -> bool {
+pub fn missing(answer: &Value) -> bool {
     answer["outcome"] == "missing" && answer.as_object().is_some_and(|answer| answer.len() == 2)
 }
 

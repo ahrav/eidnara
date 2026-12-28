@@ -31921,6 +31921,54 @@ mod tests {
         );
     }
 
+    /// The delete of a project's memory takes the gate that a publication holds: behind it no plan that a publication
+    /// read ahead of the delete is committed. A call whose deadline passes at the gate leaves the message and says so.
+    #[tokio::test]
+    async fn a_projects_delete_abandons_no_message_beside_a_holder_of_the_capture_gate() {
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let capture = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        handler.handle_memory_capture(test_route(7), &capture).await;
+        let pending = || {
+            let status = store.memory_capture_status(&capture_key(&project));
+            status.unwrap().pending
+        };
+        let mut delete = kernel_route_fixtures::commit_request(
+            &project,
+            "ses",
+            "delete",
+            vec![json!({"op": "erase_project", "operator_id": "operator-1"})],
+            Vec::new(),
+        );
+        delete["deadline_ms"] = json!(2_000);
+        let (acquired, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let holder = std::thread::spawn(move || {
+            let _held = gate.lock().unwrap();
+            acquired.send(()).unwrap();
+            released.recv().unwrap();
+        });
+        held.recv().unwrap();
+        let answer = handler
+            .dispatch_value_for_test(test_route(7), delete.clone())
+            .await;
+        assert_eq!(tool_body(answer)["erase"]["cause"], "records");
+        assert_eq!(pending(), 1);
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        delete["deadline_ms"] = json!(30_000);
+        let answer = handler.dispatch_value_for_test(test_route(7), delete).await;
+        // This handler has no data home, so it cannot tell of a projection.
+        assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
+        assert_eq!(pending(), 0);
+    }
+
     #[tokio::test]
     async fn a_source_that_can_never_fit_a_prompt_fails_instead_of_stalling_the_drain() {
         let state = Arc::new(ProducerState::default());

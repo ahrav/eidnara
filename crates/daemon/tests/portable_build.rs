@@ -8,8 +8,10 @@
 //! of generated sequences on a real build, with the generator and runner of `portable_gateway/sequences.rs`, which the
 //! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
 //!
-//! The build identity is checked against the binary's SHA-256 computed here with `sha2`, beside the provider's own
-//! `sha256sum`.
+//! The provider seeds through the launcher it is given, so these tests give it one that hands `gateway --seed` to the test
+//! seeder and every other call to the binary, and whose text holds the SHA-256 of the binary's bytes. The build identity
+//! is checked against that launcher's SHA-256, and the launcher's text against the binary's, each computed here with
+//! `sha2`, beside the provider's and the launcher's own `sha256sum`.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -37,19 +39,23 @@ use std::os::unix::fs::{
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use gateway_process::{GatewayProcess, private_dir};
+use cargo_build::example_of;
+use gateway_process::{
+    GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
+};
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
     Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
     ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -60,9 +66,12 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// The host revision the test passes in, which the report names.
 const HOST_REVISION: &str = "daemon-crate-conformance-test";
 
-/// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it.
+/// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it, with the
+/// test seeder in the place of its seeding mode.
 struct Build {
     scratch: tempfile::TempDir,
+    /// The launcher that hands `gateway --seed` to the test seeder, made at its first use.
+    launcher: OnceLock<PathBuf>,
 }
 
 /// Writes `text` as a new program at `path`, executable for its owner alone from its first moment.
@@ -87,7 +96,8 @@ impl Build {
             .expect("the data root");
         std::os::unix::fs::symlink(scratch.path().join("data"), scratch.path().join("link"))
             .expect("a link to the data root");
-        Self { scratch }
+        let launcher = OnceLock::new();
+        Self { scratch, launcher }
     }
 
     /// The data root's real path.
@@ -95,15 +105,20 @@ impl Build {
         std::fs::canonicalize(self.scratch.path().join("data")).expect("the data root resolves")
     }
 
-    /// A provider over this crate's binary, given the data root through its link.
+    /// A provider over [`Build::launch`], given the data root through its link.
     fn provider(&self) -> BuildProvider {
         BuildProvider::new(self.launch(), &self.scratch.path().join("link")).expect("the provider")
+    }
+
+    fn launcher(&self) -> &Path {
+        let make = || seeding_launcher(self.scratch.path());
+        self.launcher.get_or_init(make)
     }
 
     fn launch(&self) -> Launch {
         let payload = self.scratch.path().join("payload");
         Launch {
-            launcher: BIN.into(),
+            launcher: self.launcher().to_owned(),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
             env: vec![
                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
@@ -136,11 +151,14 @@ fn state(data_root: &Path) -> String {
 fn the_builds_fixture_is_private_under_an_open_umask() {
     const OPEN: &str = "PORTABLE_BUILD_UNDER_AN_OPEN_UMASK";
     if std::env::var_os(OPEN).is_none() {
+        // Built ahead of the open umask, under which a build would leave its files open to everyone, and handed on.
+        let seeder = test_seeder();
         let again = Command::new("sh")
             .args(["-c", r#"umask 000 && exec "$0" --exact "$1""#])
             .arg(std::env::current_exe().expect("this test's program"))
             .arg("the_builds_fixture_is_private_under_an_open_umask")
             .env(OPEN, "1")
+            .env(TEST_SEEDER_BIN, seeder)
             .output()
             .expect("the test runs again");
         let said = String::from_utf8_lossy(&again.stdout);
@@ -194,8 +212,9 @@ fn case_names(files: &[&str]) -> Vec<String> {
 /// symbolic link: every case passes but the four `stale` cases, which need the derived source the build does not
 /// list, and the cautions file and the two files that hide a memory, which need Find on the cautioned source it does not
 /// list; named here by their files, they are the report's whole not-served list. A case behind the outage passes on a
-/// store that is up again. The report names the contract version, the binary's SHA-256 and the host revision passed
-/// in, and is written beside the test's target files. No daemon is left behind the run.
+/// store that is up again. The report names the contract version, the SHA-256 of the launcher the provider is given,
+/// whose text names the binary by its path and by the SHA-256 of its bytes, so that the identity moves with the binary,
+/// and the host revision passed in, and is written beside the test's target files. No daemon is left behind the run.
 #[test]
 fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -239,8 +258,15 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     );
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
     assert_eq!(report.contract_version, CONTRACT_VERSION);
+    let launcher = std::fs::read_to_string(build.launcher()).expect("the launcher reads");
+    assert!(launcher.contains(&shell_word(BIN)), "{launcher}");
     let binary = std::fs::read(BIN).expect("the binary reads");
-    assert_eq!(report.build, format!("{:x}", sha2::Sha256::digest(binary)));
+    let binary = format!("sha256 {:x}\n", sha2::Sha256::digest(binary));
+    assert!(launcher.contains(&binary), "{launcher}");
+    assert_eq!(
+        report.build,
+        format!("{:x}", sha2::Sha256::digest(launcher))
+    );
     assert_eq!(report.host_revision, HOST_REVISION);
     assert_eq!(report.cases.len(), cases.len());
     let mismatched: Vec<String> = (report.cases.iter())
@@ -298,26 +324,6 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
 /// alone builds no example of another package.
 fn example(name: &str) -> PathBuf {
     example_of(&["-p", "portable-conformance"], name)
-}
-
-/// The example `name` of the packages, and with the features, that `selected` gives cargo.
-fn example_of(selected: &[&str], name: &str) -> PathBuf {
-    let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
-        .args(["build", "--locked"])
-        .args(selected)
-        .args(["--example", name, "--message-format=json"])
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .output()
-        .expect("cargo runs");
-    assert!(output.status.success(), "{output:?}");
-    let printed = String::from_utf8(output.stdout).expect("UTF-8 messages");
-    (printed.lines())
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|message| {
-            message["reason"] == "compiler-artifact" && message["target"]["name"] == name
-        })
-        .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-        .expect("cargo names the example's executable")
 }
 
 /// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
@@ -1099,6 +1105,150 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     assert_eq!(answer.body, ReachBody::Refused { refusal });
 }
 
+/// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
+/// the decoder refuses is `malformed_request`, whatever the binding and the handle, under the id the decoder yields or
+/// none, and so for a Find, a Read and an `end`; a `reach` the binding does not take is `denied`; any other finds no
+/// daemon, and maps nothing, so a second one is answered alike. A Find behind them finds the aliases of the `reach` that
+/// mapped the binding, where one did, and no other. Each row but the last breaks one condition of a `reach` alone, so a
+/// stand-in that leaves that condition out fails there. A binding of version 1 whose Bind offered that version alone is
+/// taken as one of a build that serves version 2 as well, since that Bind does not tell. A build that binds version 1
+/// where 2 is offered serves version 1 alone, and refuses each `reach` as a line it does not know, whatever the handle.
+#[test]
+fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
+    let denied = ReachBody::Answered {
+        outcome: ReachOutcome::Denied,
+    };
+    let refused = |refusal| ReachBody::Refused { refusal };
+    let unreachable = refused(Refusal::DaemonUnreachable);
+    let unknown = refused(Refusal::MalformedRequest);
+    let words = |words: &[&str]| {
+        words
+            .iter()
+            .map(|&word| word.to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (both, all) = (["north", "south"], ["find", "reach"]);
+    let two = [1, 2];
+    let rows = [
+        ("mapped", "reach1", &two[..], &both[..], &all[..], &denied),
+        ("version 1", "gone1", &two[..1], &both, &all, &denied),
+        ("version 1 alone", "gone1", &two, &both, &all, &unknown),
+        ("no `reach`", "reach1", &two, &both, &all[..1], &denied),
+        ("one alias", "reach1", &two, &both[..1], &all, &denied),
+        ("unmapped", "reach1", &two, &both, &all, &unreachable),
+    ];
+    for (row, gateway, offered, aliases, operations, expected) in rows {
+        let maps = row == "mapped";
+        let foreign = if expected == &unknown {
+            &unknown
+        } else {
+            &denied
+        };
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
+        provider.open(None).expect("the launcher starts");
+        let bind = BindRequest {
+            versions: offered.to_vec(),
+            sources: words(&[&["memory"], aliases].concat()),
+            operations: words(operations),
+            ..bind_ws()
+        };
+        let bound = provider.bind("g", &sent(bind)).expect("the Bind").body;
+        let selected = if gateway == "gone1" { 1 } else { 2 };
+        assert!(
+            matches!(bound, BindBody::Bound { version, .. } if version == selected),
+            "{row}: {bound:?}"
+        );
+        let reach = |handle: &str| {
+            sent(ReachRequest {
+                request_id: "m".to_owned(),
+                handle: handle.to_owned(),
+                sources: (both.iter())
+                    .map(|alias| ReachSource {
+                        source: (*alias).to_owned(),
+                        workspace: format!("ws-{alias}"),
+                        directory: None,
+                        existing_project: false,
+                    })
+                    .collect(),
+            })
+        };
+        if maps {
+            let outcome = ReachOutcome::Reached;
+            let answer = provider.reach("g", &reach("h-1")).expect("the first one");
+            assert_eq!(answer.body, ReachBody::Answered { outcome }, "{row}");
+        }
+        let down = provider.set_store(&StoreState::Unavailable);
+        down.expect("the store goes down");
+        let find = |request_id: &str| {
+            sent(FindRequest {
+                request_id: request_id.to_owned(),
+                handle: "h-1".to_owned(),
+                query: "kilo".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 1,
+                deadline_ms: 1000,
+                candidates: None,
+            })
+        };
+        provider.find("g", &find("f")).expect("the gateway answers");
+
+        let mut malformed = reach("h-2");
+        malformed.extra.insert("end".to_owned(), Value::from(true));
+        let mut nameless = reach("h-1");
+        nameless.request.request_id.clear();
+        let refusal = Refusal::MalformedRequest;
+        for (line, request, id, body) in [
+            ("malformed", malformed, Some("m"), &unknown),
+            ("an empty id", nameless, None, &unknown),
+            ("another handle", reach("h-2"), Some("m"), foreign),
+            ("well-formed", reach("h-1"), Some("m"), expected),
+            ("a second time", reach("h-1"), Some("m"), expected),
+        ] {
+            let answer = provider.reach("g", &request).expect("a `reach`");
+            assert_eq!(answer.request_id.as_deref(), id, "{row}, {line}");
+            assert_eq!(&answer.body, body, "{row}, {line}");
+        }
+        let mut aliased = find("f");
+        aliased.request.sources = words(&both);
+        let answer = provider.find("g", &aliased).expect("a Find of the aliases");
+        let coverage = if maps {
+            Coverage::Unavailable
+        } else {
+            Coverage::Denied
+        };
+        let report = |source| SourceReport { source, coverage };
+        let found = FindBody::Found {
+            results: Vec::new(),
+            sources: words(&both).into_iter().map(report).collect(),
+        };
+        assert_eq!(answer.body, found, "{row}");
+
+        let answer = provider.find("g", &find("")).expect("a Find");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, FindBody::Refused { refusal }, "{row}");
+        let read = sent(ReadRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "a-key".to_owned(),
+            revision: 1,
+            deadline_ms: 1000,
+        });
+        let answer = provider.read("g", &read).expect("a Read");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, ReadBody::Refused { refusal }, "{row}");
+        let end = sent(EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: None,
+        });
+        let answer = provider.end("g", &end).expect("an `end`");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, EndBody::Refused { refusal }, "{row}");
+    }
+}
+
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
 const UNMET: &str = r#"{"name": "unmet", "capability": {"source": "memory", "operation": "find"}, "steps": [
     {"workspace": {"name": "a"}},
@@ -1316,7 +1466,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
 /// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
-/// with status 1 at once (`ends`), writes a second line with its
+/// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
+/// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -1361,7 +1512,7 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
-      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
@@ -1380,6 +1531,11 @@ case "$1" in
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
+        reach1)
+          echo "$bound" | sed 's/"version":1/"version":2/'
+          read -r line
+          case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
+          found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
@@ -1697,29 +1853,29 @@ fn seed_said() -> Vec<(String, String)> {
 /// The resends of a seed: one refused as unreachable is sent again past eight refusals within the window; one whose
 /// outcome is unknown is sent again with the same arguments, also under a changing word or behind a refusal between
 /// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
-/// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
-/// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
-/// publication of the marked root's own, shows.
+/// send past the cap of eight, and a rejection fails at once. The test seeder's own standard error carries the prefix
+/// and the `SeedError` display the provider reads, which a run of [`Build::launcher`] with no daemon, and so no
+/// publication of the marked root's own, shows. It is one line there, where the binary's own mode says two, so the
+/// launcher hands the seed to the seeder.
 /// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
-    let root = tempfile::tempdir().expect("a data root");
+    let root = private_dir();
     std::fs::create_dir(root.path().join("eidnara")).expect("a managed directory");
     std::fs::write(root.path().join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    let statement = r#"{"workspace":"w","write":{"put":{"name":"n","memory":{"category":"F","summary":"s","rationale":"","source_kind":"assistant","lineage":"l"}}}}"#;
-    let output = Command::new(BIN)
-        .args(["gateway", "--seed", statement])
+    let output = Command::new(Build::new().launcher())
+        .args(["gateway", "--seed", &gateway_process::put("w", "n", "s")])
         .env_clear()
         .env("XDG_DATA_HOME", root.path())
         .output()
-        .expect("the seeding mode runs");
+        .expect("the launcher runs");
     let said = String::from_utf8_lossy(&output.stderr);
     let foreign = portable_gateway::SeedError::Rejected("seeding_publication_foreign".to_owned());
     assert_eq!(
         said.lines().next(),
         Some(&*format!("eidnara-host gateway: seeding {foreign}"))
     );
-    assert_eq!(said.lines().count(), 2, "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
     let rows: [(&str, Option<&str>, usize); 12] = [
@@ -2827,8 +2983,9 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
     assert_eq!(passing, expected, "the faults under which the run passes");
 }
 
-/// The launcher that puts a program in a serving gateway's place, ahead of the binary's path and the gateway's
-/// arguments. Every other command, `gateway --seed` among them, runs on the binary.
+/// The launcher that puts a program in a serving gateway's place, ahead of the path in `LAUNCHED_HOST` and the gateway's
+/// arguments. Every other command runs on that path, the launcher of [`Build::launch`], which hands `gateway --seed` to
+/// the test seeder and the rest to the binary.
 const PROGRAM_LAUNCHER: &str = r#"#!/bin/sh
 if [ "$1" = gateway ] && [ "$2" != --seed ]; then
   exec "$LAUNCHED_PROGRAM" "$LAUNCHED_HOST" "$@"
@@ -2850,9 +3007,9 @@ fn through_a_program(
     );
     write_program(&launcher, PROGRAM_LAUNCHER);
     let mut launch = build.launch();
-    launch.launcher = launcher;
+    let host = std::mem::replace(&mut launch.launcher, launcher);
     launch.env.extend([
-        ("LAUNCHED_HOST".into(), BIN.into()),
+        ("LAUNCHED_HOST".into(), host.into_os_string()),
         ("LAUNCHED_PROGRAM".into(), program.into()),
         (log_variable.into(), log.clone().into_os_string()),
     ]);
@@ -3108,8 +3265,8 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
 
 /// CF1 through a client that is a program in a gateway's place on a real build, with no change to the provider: the
 /// build provider is given a launcher of the test's own, a shell script that runs `gateway` in its serving mode
-/// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
-/// the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
+/// behind the conformance crate's example `client_filter`, `gateway --seed` on the test seeder, and every other command
+/// on the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
 /// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
 /// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
@@ -3170,7 +3327,7 @@ fn every_reach_case_passes_on_a_real_build() {
 /// Version 2's cases, `fixtures-version-2` of the conformance crate.
 #[test]
 fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 14);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 18);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
@@ -3184,7 +3341,8 @@ fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real
 
 /// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its
 /// blocks behind the first run as written, in order, each as one shell command with `PATH` alone in the environment, in
-/// a directory laid out as the unpacked build. The seed prints its pair, the reference client is bound, finds that memory
+/// a directory laid out as the unpacked build, where the launcher hands the seed to the test seeder and every other call
+/// to the binary. The seed prints its pair, the reference client is bound, finds that memory
 /// first with complete coverage and reads the walk's memory with its source kind and lineage, and `host stop` stops the
 /// daemon that the client was answered by, which the reason tells from one that had ended before. This crate's build has
 /// no release file, so the daemon's start is the test's own: of the first block, the line that defines `host` is used
@@ -3220,7 +3378,7 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     let contract = build.scratch.path();
     std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
     for (program, place) in [
-        (Path::new(BIN), "build/payload/bin/eidnara-host"),
+        (build.launcher(), "build/payload/bin/eidnara-host"),
         (&example("reference_client"), "build/reference_client"),
     ] {
         std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");
