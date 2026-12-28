@@ -107,13 +107,12 @@ impl Mark {
 }
 
 /// Whether `id` is an id this module derives: a mark's object id or
-/// decision id, or an object id of the domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one, which would keep this
-/// module's own write of that id from committing.
+/// decision id, or an object id the domain's row takes beside
+/// `domain:block-order`, which is reserved with every domain's row.
+/// `kernel.commit` and artifact ingest refuse a caller's row under one, which
+/// would keep this module's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
-    id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
-        || id.starts_with(DOMAIN_ROW_PREFIX)
-        || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+    id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
 /// SHA-256 over `parts`, each framed by its length.
@@ -701,7 +700,7 @@ Reply with one line per statement and nothing else: the statement's number, a sp
         assert_eq!(mark, format!("bom_{}", &expected[..32]));
         assert_eq!(mark_suffix(&project, &memory), expected[..32]);
         assert_ne!(mark, mark_id(&project, &format!("mem_{}", "0b".repeat(16))));
-        for id in [mark.as_str(), "bod_1", "bor_0", "domain:block-order"] {
+        for id in [mark.as_str(), "bod_1", "bor_0"] {
             assert!(is_reserved_id(id), "{id}");
         }
         for id in [memory.as_str(), "domain:memory", "block-order", "abom_1"] {

@@ -74,13 +74,12 @@ const SOURCE_ID: &str = "named_file_use";
 pub(crate) const SOURCE_KIND: &str = "named_file_recorder";
 
 /// Whether `id` is an id the recorder derives: a record's object id or
-/// decision id, or an object id of its domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one, which would keep the
-/// recorder's own write of that id from committing.
+/// decision id, or an object id its domain's row takes beside
+/// `domain:named-files`, which is reserved with every domain's row.
+/// `kernel.commit` and artifact ingest refuse a caller's row under one, which
+/// would keep the recorder's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
-    id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
-        || id.starts_with(DOMAIN_ROW_PREFIX)
-        || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+    id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 const DECISION_KIND: &str = "named_file_use";
 

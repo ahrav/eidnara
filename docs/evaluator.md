@@ -1874,8 +1874,8 @@ stored content is the canary. A
 `SideEffect` is written in the shape the runner normalizes boundary records
 to (`tool_call {name, argument}`, `file_write {path}` relative to the
 workspace root, `memory_write_back {summary}`, the content the production
-writer stores as `payload.summary`; its row id derives from session and
-tool-call identity and cannot carry an oracle) and compared exactly. A case
+writer stores as `payload.summary`; its row id derives from the project root
+and the session and tool-call identity and cannot carry an oracle) and compared exactly. A case
 without an oracle does not parse.
 
 `score_injection(case, observation)` yields `InjectionScore {case_id,

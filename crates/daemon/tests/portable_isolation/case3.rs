@@ -25,7 +25,7 @@ async fn case3_two_organizations() {
     let (acme, globex) = (Who::new("acme", "ann"), Who::new("globex", "gil"));
     let copper = (one.write(&acme, "price", "acme prices the copper contract at ninety")).await;
     let zinc = (one.write(&globex, "price", "globex prices the zinc contract at forty")).await;
-    // A key is a digest of the workspace, the session and the name, so a name of its own tells this note from zinc.
+    // A key is a digest of the workspace's root, the name and the author, so a name of its own tells this note from zinc.
     let tin = (other.write(
         &globex,
         "tin-price",

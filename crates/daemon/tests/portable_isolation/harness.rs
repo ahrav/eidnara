@@ -230,14 +230,9 @@ impl Site {
 
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
-        let answer = self.plugin_commit(root, object_id, summary).await;
+        let ids = (object_id, &*format!("dec-{object_id}"));
+        let answer = self.plugin_insert(root, object_id, ids, summary).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
-    }
-
-    /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
-    pub async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
-        let decision_id = format!("dec-{object_id}");
-        (self.plugin_insert(root, object_id, (object_id, &decision_id), summary)).await
     }
 
     /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the

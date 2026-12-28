@@ -94,7 +94,7 @@ function vectorTool(kernel: FakeKernel, projectRoot: string) {
     return { transport, client, call };
 }
 
-/** The spec that a build whose ids hold no root wrote for the vector's call, with `payload`. */
+/** The spec that a build whose ids hold no root wrote for the vector's call, with `summary` at `sourceRevision`. */
 function earlierSpec(summary: string, sourceRevision: number) {
     return {
         ...vector.earlier,

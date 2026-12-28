@@ -694,6 +694,7 @@ export class FakeKernel {
               /** The resolved taint class, which decides whether a disposition may touch the user's authority. */
               taint: string;
               intent: { operation_key: string; request_digest: string };
+              receiptKey: string;
               replayed: Receipt | null;
           } {
         if (this.nextCommitState) {
@@ -716,16 +717,10 @@ export class FakeKernel {
         if (operations.some((operation) => !disputeEvidenceWellFormed(operation, classes.taint))) {
             return { reply: invalid("invalid_input") };
         }
-        const { operation_key, request_digest } = body.intent as {
-            operation_key: string;
-            request_digest: string;
-        };
+        const intent = body.intent as { operation_key: string; request_digest: string };
         // The daemon keeps the operation keys of two projects apart.
-        const intent = {
-            operation_key: JSON.stringify([projectRoot, operation_key]),
-            request_digest,
-        };
-        const replayed = this.receipts.get(intent.operation_key) ?? null;
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
         }
@@ -735,6 +730,7 @@ export class FakeKernel {
             sourceKind: classes.sourceKind,
             taint: classes.taint,
             intent,
+            receiptKey,
             replayed,
         };
     }
@@ -742,7 +738,7 @@ export class FakeKernel {
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
         const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
-        const { operations, tokens, sourceKind, taint, intent, replayed } = preflight;
+        const { operations, tokens, sourceKind, taint, intent, receiptKey, replayed } = preflight;
         if (replayed) {
             return {
                 state: { kind: "available" },
@@ -923,7 +919,7 @@ export class FakeKernel {
             merged: [...merged].sort(),
             dispositions,
         };
-        this.receipts.set(intent.operation_key, receipt);
+        this.receipts.set(receiptKey, receipt);
         return {
             state: { kind: "available" },
             receipt: { commit_seq: seq, replayed: false },

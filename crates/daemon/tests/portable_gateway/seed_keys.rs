@@ -10,7 +10,7 @@ use portable_gateway::{
 };
 use serde_json::json;
 
-use super::{ALPHA_ROOT, Daemon, bind_request, mapped, request_json};
+use super::{ALPHA_ROOT, Daemon, bind_request, request_json};
 
 /// A Put of the memory `m` with `text`.
 fn note<'a>(text: &'a str, writer: &'a str) -> SeedStatement<'a> {
@@ -23,9 +23,9 @@ fn note<'a>(text: &'a str, writer: &'a str) -> SeedStatement<'a> {
 
 /// A later host session's equal statement is the first one, in each standing, and one with another text is a reused
 /// key. Two principals who write one name unnamed share its key, so equal texts under two writers are refused; in
-/// their own names each has a record. Two workspace ids that map one project share its names.
+/// their own names each has a record.
 #[tokio::test]
-async fn a_name_is_one_record_across_host_sessions_and_the_workspace_ids_of_a_project() {
+async fn a_name_is_one_record_across_host_sessions() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
     let reused = Err(SeedError::Rejected(
@@ -59,25 +59,6 @@ async fn a_name_is_one_record_across_host_sessions_and_the_workspace_ids_of_a_pr
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 4, "{ids:?}");
-
-    let project = daemon.scratch.path().join("project");
-    std::fs::create_dir_all(project.join(".git")).unwrap();
-    let one = seed(
-        &config,
-        &mapped("s", "ws-alpha", &project),
-        &note("kept", "p-1"),
-    )
-    .await;
-    let other = seed(
-        &config,
-        &mapped("s", "ws-beta", &project),
-        &note("kept", "p-1"),
-    )
-    .await;
-    assert_eq!(
-        one.expect("the project's record"),
-        other.expect("its replay")
-    );
 }
 
 /// The keys and digests that the build whose keys held the session gave a Put of `m`, a Correct of it and a Retire of

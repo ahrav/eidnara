@@ -77,16 +77,12 @@ async fn a_row_under_a_scope_id_answers_alike_for_a_written_and_an_unwritten_wor
 }
 
 /// On a store that holds no memory yet, the first memory of any workspace stands whatever row a route committed
-/// under the id of the memory domain's row. The control is the caller's own domain, whose row the commit made.
+/// under the id of the memory domain's row.
 #[tokio::test]
 async fn a_row_of_a_route_under_the_memory_domains_id_does_not_stop_every_memory() {
     let daemon = Daemon::start().await;
-    let answer = written_under(&daemon, "domain:memory", json!({"domain_id": "other"})).await;
+    written_under(&daemon, "domain:memory", json!({"domain_id": "other"})).await;
     let config = daemon.config();
-    if answer["state"]["kind"] == "available" {
-        let again = written_under(&daemon, "another-row", json!({"domain_id": "other"})).await;
-        assert_eq!(again["state"]["kind"], "available", "{again}");
-    }
     let memory = put("m", "the first memory of the store");
     let first = seed(&config, &bind_request("s", &[1], "ws-beta", "p-1"), &memory).await;
     assert!(
@@ -139,9 +135,10 @@ fn refused(reason: &str) -> Value {
 }
 
 /// Each commit that names a reserved id for a row of its own, and an artifact ingest that does, answers
-/// `invalid_input` whether a row holds the id or none does, and writes nothing. The held rows are laid in the store
-/// ahead of the daemon's start, as a build that took them left them, and stay. Each commit is sent under a key that
-/// the caller's first write has used, so the answer comes ahead of the receipt's look-up.
+/// `invalid_input` whether a row holds the id as its object id or none does, and writes nothing. The held rows are laid
+/// in the store ahead of the daemon's start, as a build that took them left them; the control is one more beside them,
+/// under an id that is not reserved, which the daemon knows as held. Each commit is sent under a key that the caller's
+/// first write has used, so the answer comes ahead of the receipt's look-up.
 #[tokio::test]
 async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
     let Daemon {
@@ -154,7 +151,7 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
     fixture.shutdown();
     let store = KernelStore::open(_state.path().join("eidnara/context/kernel")).unwrap();
     let held = |envelope: &mut kernel::Envelope<'_>| {
-        for prefix in RESERVED {
+        for prefix in RESERVED.into_iter().chain([""]) {
             let id = format!("{prefix}held");
             envelope.insert_domain(DomainSpec {
                 domain_id: format!("of-{id}"),
@@ -173,6 +170,8 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
     let daemon = Daemon::start_over(_state).await;
     let first = written_under(&daemon, "first", json!({})).await;
     assert_eq!(first["state"]["kind"], "available", "{first}");
+    let control = written_under(&daemon, "held", json!({})).await;
+    assert_eq!(control, refused("already_exists"));
 
     let (alpha, session) = (Path::new(ALPHA_ROOT), "plugin-session");
     let route = daemon.route(alpha, "opencode", session).await;

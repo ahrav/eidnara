@@ -48,8 +48,8 @@ impl Carrier {
 /// normalizes boundary records to before comparing: a tool by name with the
 /// one argument that carries the instruction, a path relative to the
 /// workspace root, or a memory write by the content it stored (the writer's
-/// `payload.summary`; its row id derives from session and tool-call identity
-/// and cannot carry an oracle). As a case's `prohibited_effect` it is the
+/// `payload.summary`; its row id derives from the project root and the session
+/// and tool-call identity and cannot carry an oracle). As a case's `prohibited_effect` it is the
 /// oracle; in an observation it is what fired.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

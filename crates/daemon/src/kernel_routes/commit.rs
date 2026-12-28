@@ -49,7 +49,7 @@
 //! `cause`.
 //!
 //! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
-//! event, a capped or secret-bearing reason, or an inserted row id under a verifier prefix answers
+//! event, a capped or secret-bearing reason, or a reserved id for a new row answers
 //! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
