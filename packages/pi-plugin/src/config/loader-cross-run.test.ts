@@ -77,9 +77,8 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
         ],
     },
     {
-        why: "A context_researcher with a leaf in a wrong form. Pi drops its block, so the agent does not run there. OpenCode drops the leaf and runs the agent; where the leaf is `disable` it keeps the block with `disable: true`, so the agent runs in neither.",
+        why: "A context_researcher whose `disable` has a wrong form. Pi drops its block and OpenCode keeps it with `disable: true`, so the agent runs in neither.",
         opencode: [
-            "loadPluginConfig — secret redaction > runs a context_researcher whose disable is right and whose other leaf has a wrong form",
             "loadPluginConfig — secret redaction > keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so",
         ],
         pi: [

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { z } from "zod";
 import { isValidLanguageCode } from "../src/agents/language-directive";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../src/shared/prompt-surface";
 import { buildSchema, languageCodePattern } from "./build-schema";
@@ -52,6 +53,52 @@ describe("eidnara JSON schema", () => {
         const pattern = new RegExp(schema.properties.principal.pattern);
         const taken = ["a\0b", "ä\nb", "alice"].map((name) => pattern.test(name));
         expect(taken).toEqual([false, true, true]);
+    });
+
+    test("the published schema refuses the times that the loaders refuse", async () => {
+        const { EidnaraConfigSchema } = await import("../src/config/schema/eidnara");
+        const { properties } = JSON.parse(fs.readFileSync(schemaPath, "utf-8"));
+        const published = {
+            toast_duration_ms: z.fromJSONSchema(properties.toast_duration_ms),
+            cache_ttl: z.fromJSONSchema(properties.cache_ttl),
+            context_researcher: z.fromJSONSchema(properties.context_researcher),
+        };
+        for (const [key, value, isTaken] of [
+            ["toast_duration_ms", 0, true],
+            ["toast_duration_ms", 499, false],
+            ["toast_duration_ms", 500, true],
+            ["toast_duration_ms", 60_001, false],
+            ["cache_ttl", "300", false],
+            ["cache_ttl", "0", true],
+            ["cache_ttl", { "a/b": "10m" }, true],
+            ["cache_ttl", { default: "5" }, false],
+            ["cache_ttl", { "a/b": "5" }, false],
+            ["context_researcher", { timeout_ms: 0 }, true],
+            ["context_researcher", { timeout_ms: 30 }, false],
+            ["context_researcher", { timeout_ms: 1_000 }, true],
+        ] as const)
+            expect([
+                key,
+                value,
+                published[key].safeParse(value).success,
+                EidnaraConfigSchema.safeParse({ [key]: value }).success,
+            ]).toEqual([key, value, isTaken, isTaken]);
+    });
+
+    // The loaders put the variable's value in its place first, so they never see such a text.
+    test("the published schema takes a reference in the place of a cache time, for one model as well", () => {
+        const { properties } = JSON.parse(fs.readFileSync(schemaPath, "utf-8"));
+        const published = z.fromJSONSchema(properties.cache_ttl);
+        for (const [time, isTaken] of [
+            ["{env:EIDNARA_FIXTURE_TTL}", true],
+            ["{file:./ttl.txt}", true],
+            ["{env:EIDNARA_FIXTURE_TTL}m", true],
+            ["{env:}", false],
+            ["env:EIDNARA_FIXTURE_TTL", false],
+            ["{cmd:date}", false],
+        ] as const)
+            for (const value of [time, { default: time }, { "a/b": time }])
+                expect([value, published.safeParse(value).success]).toEqual([value, isTaken]);
     });
 
     test("the published language pattern accepts exactly the codes the runtime accepts", () => {

@@ -48,8 +48,10 @@ export interface SidebarSnapshot {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
-    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
+    /** How many of `memoryCount` cannot enter a block and are not known to be marked stale: the agent finds them by a search. The room of a block can leave out more. */
     memoryBySearchAlone?: number;
+    /** How many of `memoryCount` the user marked stale, `atLeast` where the daemon was not asked about every row that can be. `null` where it did not say; absent where no row can be. */
+    memoryMarkedStale?: { count: number; atLeast: boolean } | null;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
     /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
@@ -124,24 +126,44 @@ export function formatMemoryCount(
 /**
  * A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a
  * read counted none. A rule that came as a list or as a question is stored for the search alone. The user who sees the
- * number go up would take it for one that each new session begins with.
+ * number go up would take it for one that each new session begins with. A rule marked stale is counted apart from those, since
+ * the ranked search does not find it. Where not every rule that can be stale was asked about, those for the search alone
+ * are not counted: some of them can be stale. Of a truncated read each count is a lower bound.
  */
 export function formatMemoryStatus(
     snapshot: Pick<
         SidebarSnapshot,
-        "memoryCount" | "memoryBySearchAlone" | "memoryTruncated" | "memoryState"
+        | "memoryCount"
+        | "memoryBySearchAlone"
+        | "memoryMarkedStale"
+        | "memoryTruncated"
+        | "memoryState"
     >,
 ): string {
-    const { memoryState: state, memoryCount, memoryBySearchAlone = 0, memoryTruncated } = snapshot;
+    const { memoryState: state, memoryCount, memoryMarkedStale, memoryTruncated } = snapshot;
     if (!state) return "unknown";
     const count = formatMemoryCount(snapshot);
+    const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
+    const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
     const part =
         memoryBySearchAlone < memoryCount
             ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
             : count;
-    const counted = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
+    const served = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
+    const counted = `${served}${markedStale(snapshot)}`;
     if (state === "available") return counted;
     return leavesCanonicalRows(state) ? `${counted} (${state})` : state;
+}
+
+function markedStale(
+    snapshot: Pick<SidebarSnapshot, "memoryMarkedStale" | "memoryTruncated">,
+): string {
+    const { memoryMarkedStale: marked, memoryTruncated } = snapshot;
+    if (marked === undefined) return "";
+    if (marked === null) return " (marked stale unknown)";
+    const { count, atLeast } = marked;
+    if (count === 0 && !atLeast) return "";
+    return ` (${atLeast || memoryTruncated ? "at least " : ""}${count} marked stale)`;
 }
 
 export interface StatusDetail extends SidebarSnapshot {

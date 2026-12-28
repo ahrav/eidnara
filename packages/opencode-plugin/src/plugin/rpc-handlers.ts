@@ -536,7 +536,7 @@ export function buildSidebarSnapshot(
         const summarizing = summarizerRunning(moduleStatus);
 
         const begins = beginsWithMemories(config);
-        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
+        const memoryCounts = countMemories(memory ?? { rows: [] }, Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
@@ -929,7 +929,10 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config, args.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(config, args.admission);
+            return waits ?? liveSessionState.unlistedReader;
+        },
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
@@ -1045,7 +1048,16 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
-        if (typeof inputs === "string") return { error: inputs || "status detail unavailable" };
+        const standing = owner?.liveSessionState.standingNotices.get(sessionId);
+        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
+        const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        if (typeof inputs === "string") {
+            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+                .filter(Boolean)
+                .join("\n\n");
+            const error = inputs || "status detail unavailable";
+            return stillHolds ? { error, stillHolds } : { error };
+        }
         const { foldAuthority } = inputs.ownership;
         const ownership =
             foldAuthority && owner?.foldAuthority
@@ -1066,11 +1078,10 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
-        if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
+        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         const memory = [
             owner?.memoryOffUnread,
-            owner?.liveSessionState.standingNotices.get(sessionId),
+            standing,
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");

@@ -629,7 +629,7 @@ different digest returns `invalid/operation_key_reused`
 (`commit.rs:1271-1277`). Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`client.ts:335-336`, `:511-515`); a replay whose original `result` predates the
+(`client.ts:338-339`, `:514-518`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -657,7 +657,7 @@ Reachability: default-production - command registered in both plugins
 (`packages/pi-plugin/src/index.ts:1066`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:471-1334` covers
+Exercised: partial - the suite at `memory-mark-command.test.ts:471` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
 `memory-mark-command.test.ts:313` asserts that both calls (preview and

@@ -334,21 +334,24 @@
     },
     "cache_ttl": {
       "default": "5m",
-      "description": "Cache TTL: string (e.g. \"5m\", \"1h\", \"30s\") or per-model object ({ default: \"5m\", \"model-id\": \"10m\" }). Only user configuration can set either shape; project values are ignored with a warning. Set to \"never\" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.",
+      "description": "Cache TTL: string (a whole number with s, m or h, e.g. \"5m\", \"1h\", \"30s\"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: \"5m\", \"model-id\": \"10m\" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to \"never\" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.",
       "anyOf": [
         {
-          "type": "string"
+          "type": "string",
+          "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
         },
         {
           "type": "object",
           "properties": {
             "default": {
               "default": "5m",
-              "type": "string"
+              "type": "string",
+              "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
             }
           },
           "additionalProperties": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
           }
         }
       ]
@@ -442,10 +445,18 @@
     },
     "toast_duration_ms": {
       "default": 5000,
-      "description": "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
-      "type": "number",
-      "minimum": 0,
-      "maximum": 60000
+      "description": "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (0, or 500 to 60000, default: 5000)",
+      "anyOf": [
+        {
+          "type": "number",
+          "const": 0
+        },
+        {
+          "type": "number",
+          "minimum": 500,
+          "maximum": 60000
+        }
+      ]
     },
     "execute_threshold_percentage": {
       "default": 65,
@@ -930,7 +941,7 @@
               "type": "boolean"
             },
             "model": {
-              "description": "User-only: the provider/model a statement reading and a change reading name, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that an extraction issued in place of the reading would name.",
+              "description": "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. White space around it and beside its first slash is no part of the name, which has at most 512 bytes and no control characters. Absent, the model that an extraction issued in place of the reading would name.",
               "type": "string",
               "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
             },
@@ -1225,8 +1236,17 @@
         },
         "timeout_ms": {
           "default": 30000,
-          "description": "Timeout for context_researcher calls in milliseconds",
-          "type": "number"
+          "description": "Timeout for context_researcher calls in milliseconds (0 for no limit, or 1000 and more, default: 30000)",
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 1000
+            }
+          ]
         },
         "system_prompt": {
           "description": "Custom system prompt for context_researcher",

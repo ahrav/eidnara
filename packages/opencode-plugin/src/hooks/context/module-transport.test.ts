@@ -551,6 +551,48 @@ describe("the connection of one process", () => {
         });
     });
 
+    test("names whom the user file named last once an open session's route is opened anew", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        for (const anew of ["a changed key", "a restart of the daemon"]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const names: unknown[] = [];
+                const serving = () =>
+                    asClient(
+                        servingClient({
+                            routeOpen: async (
+                                _target: unknown,
+                                identity: { principal?: string },
+                            ) => {
+                                names.push(identity.principal);
+                                return new RouteHandle(6 + names.length, 1);
+                            },
+                        }).client,
+                    );
+                bring(serving(), serving());
+                const opened = transport(startCheck().demandStart);
+                const said = async () => {
+                    await status(opened);
+                    return opened.personOf("s", tmpdir());
+                };
+                try {
+                    configurePrincipal(ALICE);
+                    expect(await said(), anew).toBe(ALICE);
+                    configurePrincipal(undefined);
+                    expect(await said(), anew).toBe(ALICE);
+                    if (anew === "a changed key") process.env[key] = `${previous ?? ""}changed`;
+                    else opened.disconnect();
+                    expect(await said(), anew).toBeUndefined();
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+                expect(names, anew).toEqual(["alice", undefined]);
+            });
+        }
+    });
+
     test("is dialed anew within the first call that finds its daemon gone", async () => {
         await overOneFile(async ({ transport, dials, bring }) => {
             const old = clientOf(daemonId, {

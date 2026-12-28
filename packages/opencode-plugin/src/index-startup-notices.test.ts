@@ -30,6 +30,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
+import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
@@ -179,6 +180,7 @@ describe("automatic startup notices", () => {
     ) => void;
     let tellNetwork: (notice: string) => void;
     let reportAbsentFile: (file: string) => void;
+    let reportStorage: () => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -210,6 +212,7 @@ describe("automatic startup notices", () => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
                 reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
+                reportStorage = () => options.onStorageUnavailable?.();
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -298,7 +301,7 @@ describe("automatic startup notices", () => {
 
         const unseen = await start();
         await chatMessage(unseen, SESSION_ID);
-        expect(logLines(logWarnSpy, "history_summarizer.disable is true")).toHaveLength(1);
+        expect(logLines(logWarnSpy, "take `history_summarizer.disable` out of")).toHaveLength(1);
         await disposeInstance(unseen, directory);
 
         registerNotificationSink({
@@ -360,15 +363,14 @@ describe("automatic startup notices", () => {
         const replacement = {
             ...refusal,
             message:
-                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
-                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
-                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
-                "If this comes back and you use two harnesses, install the same release for both.\n" +
+                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
+                "and open the harness again.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
-                "The daemon that runs is not confirmed as this install's. " +
-                "It can be from before an upgrade.",
+                "The daemon that runs is not confirmed as this install's, as after an update. " +
+                "If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest.",
         };
         expect(toasts(sent)).toEqual([refusal, replacement]);
+        expect(logLines(logErrorSpy, "If you updated Eidnara alone, run")).toHaveLength(1);
 
         await chatMessage(hooks, SESSION_ID);
         await runPastA3000MsTimer();
@@ -572,7 +574,7 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /^Eidnara's daemon makes .* for OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                        /^For its model calls, Eidnara's daemon runs OpenCode .* another ANTHROPIC_API_KEY than this session, .* run `eidnara daemon stop`, and start again\./,
                     ),
                 },
             ]);
@@ -582,7 +584,9 @@ describe("automatic startup notices", () => {
             await receivedEverySentFrame(first);
             expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(
+                logLines(logWarnSpy, "another ANTHROPIC_API_KEY than this session"),
+            ).toHaveLength(1);
 
             // Another daemon, which has no runner for OpenCode, answers while both are open.
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
@@ -590,7 +594,7 @@ describe("automatic startup notices", () => {
             const missing = {
                 title: "⚠️ Eidnara's daemon does less for this session",
                 message: expect.stringMatching(
-                    /^Eidnara's daemon makes its model calls for OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
+                    /^For its model calls, Eidnara's daemon runs OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
                 ),
             };
             expect(toasts(second.notifications)).toMatchObject([missing]);
@@ -599,7 +603,7 @@ describe("automatic startup notices", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(3));
             await receivedEverySentFrame(second);
             const unwritten = {
-                message: expect.stringContaining("this session could not write one"),
+                message: expect.stringContaining("This session could not write one"),
             };
             expect(toasts(second.notifications)).toMatchObject([missing, unwritten]);
         } finally {
@@ -717,8 +721,8 @@ describe("automatic startup notices", () => {
         }
     });
 
-    test("a refused start says that Eidnara cannot make room, where it was to do it", async () => {
-        const said = "Eidnara cannot make room meanwhile: type /compact when a session is too long";
+    test("a refused start names /compact where Eidnara was to make room, and is short enough with it", async () => {
+        const said = "In a long session, type /compact.";
         const model = "anthropic/claude-test";
         for (const [config, unfolded] of [
             [{ history_summarizer: { model } }, true],
@@ -752,6 +756,22 @@ describe("automatic startup notices", () => {
                 const told = toasts(sent).map(({ message }) => String(message).includes(said));
                 // The fourth one is that of a start that a daemon came of.
                 expect([config, told]).toEqual([config, [false, unfolded, false, false, unfolded]]);
+                refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
+                reportStorage();
+                process.env.AWS_PROFILE = "work";
+                process.env.AWS_REGION = "us-west-2";
+                process.env.AWS_CONFIG_FILE = join(configHome, "aws-config");
+                writeFileSync(
+                    process.env.AWS_CONFIG_FILE,
+                    "[profile work]\nrole_arn = r\nsource_profile = base\n[profile base]\ncredential_process = ada\n",
+                );
+                refuseStart("harness_unavailable", null);
+                const messages = toasts(sent).map(({ message }) => String(message));
+                expect(messages).toHaveLength(8);
+                for (const message of messages) {
+                    const words = wordsIn(message);
+                    expect([message, words <= MAX_NOTICE_WORDS]).toEqual([message, true]);
+                }
             } finally {
                 disconnect();
                 await disposeInstance(hooks, directory);

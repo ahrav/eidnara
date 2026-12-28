@@ -1109,7 +1109,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
  */
 const HALF_REMEDIES = {
     opencode:
-        "When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.",
+        "Once a few turns stand behind that message, /compact can take it out, and OpenCode's summary then replaces Eidnara's. Otherwise a new session has both again.",
     pi: "While that message is near, /tree goes back to before it. Otherwise a new session has both again.",
 } as const;
 
@@ -1131,15 +1131,15 @@ export function refusedNotice(
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "failed") {
         const sent = servedLastApplied
-            ? "with the summary and the memory that it had, and nothing new"
+            ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
             : "without its new summaries and memory";
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
-        ? "It keeps the summary and the memory that it has and gets nothing new"
-        : "It gets no new summary and no memory";
+        ? "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new."
+        : "It gets no new summary and no memory from here on; the conversation itself stays as it was.";
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
-    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${remedy}`;
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
 /** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
@@ -1334,6 +1334,9 @@ export function scanHostIds(
     return -1;
 }
 
+/** What the filter of {@link hostIdFilter} holds of one slot. */
+const HOST_ID_BYTES = Uint32Array.BYTES_PER_ELEMENT;
+
 /**
  * The sorted id hashes of `host`, retaining no id string; `undefined` when `reserve` refuses the
  * four bytes per slot. A hit may be a collision, so the caller verifies it with an id scan.
@@ -1342,7 +1345,7 @@ export function hostIdFilter(
     host: TransformHostView,
     reserve: (bytes: number) => boolean,
 ): Uint32Array | undefined {
-    if (!reserve(host.length * 4)) return undefined;
+    if (!reserve(host.length * HOST_ID_BYTES)) return undefined;
     const hashes = new Uint32Array(host.length);
     let count = 0;
     scanHostIds(host, (id) => {
@@ -2281,7 +2284,11 @@ export function createTransformSessionClient(
                     // The whole host holds none of this page; later pages probe the filter.
                     timings.scannedItems += host.length;
                     filter = hostIdFilter(host, (bytes) => lease.reserve(bytes));
-                    if (!filter) throw new CaptureBudgetExceeded("membership filter");
+                    if (!filter)
+                        throw new CaptureBudgetExceeded(
+                            "membership filter",
+                            host.length * HOST_ID_BYTES <= lease.aloneBytes,
+                        );
                     continue;
                 }
                 const wanted = new Set<string>();

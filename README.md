@@ -62,8 +62,8 @@ sessions, and a long session keeps working inside its context window.
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
-  A stale rule leaves the block and stays listed, and stating it again can store it
-  as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
+  status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
@@ -96,12 +96,14 @@ sessions, and a long session keeps working inside its context window.
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
-  checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
-  (`git worktree add`), a submodule. No command copies the statements of another one. A new
-  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing
-  it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that
-  began in another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so.
-  Fork the session (Pi) or start a new one (OpenCode) to save memory in this folder.
+  checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
+  add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
+  session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
+  repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
+  the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
+  object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
+  another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
+  session (Pi) or start a new one (OpenCode) to save memory in this folder.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
@@ -187,7 +189,7 @@ sessions, and a long session keeps working inside its context window.
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
-  and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
+  and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
   erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
@@ -575,7 +577,11 @@ What a fresh install does:
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
   reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
-  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
+  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. Where OpenCode
+  does not list the model that a message was to be read by, as behind a sign-in without it or with its provider switched
+  off in your own settings, a terminal of OpenCode is told so once for each such model, and `/eidnara-status` says it until
+  a message is read again. A session that saves no memories since Eidnara cannot tell where a provider is called is
+  another matter, and has a notice of its own.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.
@@ -1243,6 +1249,14 @@ repository. So the command does not reach what OpenCode captured in a session st
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
 erase, nothing checks it and no erase removes it, so put no text of the memory there.
 
+For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
+which you installed Eidnara:
+
+```sh
+node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record \
+  --workspace any --directory /home/you/project --key mem_0123456789abcdef0123456789abcdef --operator me
+```
+
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
 says that the store's log was written back behind this run, that the log's file is empty, and that no search file
@@ -1275,12 +1289,15 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
 that an earlier build freed in the store's file; the contract's section
-[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. A session that typed the text or
-was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
-command removes it short of deleting the store. Deleting all, as
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that Eidnara
+refuses goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
+session. A session that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session
+removes that history; on Pi what Eidnara stored of a session stays until you delete the whole store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
-rejected the erased one.
+rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
+closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
+on in a new session.
 
 ### Deleting one project's memory
 
@@ -1344,13 +1361,14 @@ To keep the statements captured from your sessions apart, name yourself in the u
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
 served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
-belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. A session keeps the name that was set when
-its route to the daemon was opened; taking the name out of the file changes nothing for a session that is open. With no
-name set then, new captures belong to the project as before.
+belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened
+with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its route
+is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed key in either; `/eidnara-status`
+says which name it has. With no name set then, new captures belong to the project as before.
 
-A memory that belongs to the project is given to every session of the project, whatever name it has, and a mark on it
-holds for all of them: the list says of each memory `yours` or `the project's`, and a mark says whom it reaches before
-you confirm. To share one rule with another named person, state it with the name taken out, or have the agent write it
+A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
+holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
+mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named person, state it with the name taken out, or have the agent write it
 with `eidnara_memory`, which keeps it for search alone; a correction of another person's rule does not reach that person.
 A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
 
