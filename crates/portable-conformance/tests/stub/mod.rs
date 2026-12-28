@@ -32,6 +32,7 @@ pub fn capability(source: &str) -> Capability {
         source: source.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        retention: None,
     }
 }
 

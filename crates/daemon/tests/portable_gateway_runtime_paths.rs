@@ -44,6 +44,12 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
+#[path = "support/cargo_build.rs"]
+mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/gateway_process.rs"]
+mod gateway_process;
+
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -52,6 +58,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use gateway_process::seeding_command;
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -146,8 +153,8 @@ impl Scene {
         u32::try_from(record["pid"].as_u64()?).ok()
     }
 
-    /// One memory that holds [`WORD`], put through the seeding mode; `mapped` maps the workspace to the project.
-    /// Returns the head the seeding mode printed: the memory's `object_id`, which is its key, and its `revision`.
+    /// One memory that holds [`WORD`], put through the test seeder; `mapped` maps the workspace to the project.
+    /// Returns the head the test seeder printed: the memory's `object_id`, which is its key, and its `revision`.
     fn seed(&self, workspace: &str, mapped: bool, name: &str) -> Value {
         let memory = json!({"category": "DECISION", "summary": format!("{WORD} {name} stands"),
             "rationale": "because", "source_kind": "user", "lineage": name});
@@ -157,16 +164,18 @@ impl Scene {
             statement["directory"] = json!(self.real("project"));
             statement["existing_project"] = json!(true);
         }
-        let output = (self.command(&["gateway", "--seed", &statement.to_string()]))
-            .stdin(Stdio::null())
+        let home = self.real("home");
+        let output = seeding_command(&self.real("data"), &statement.to_string())
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("HOME", home)
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         assert!(
             output.status.success(),
             "the seed {name} was not written: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        serde_json::from_slice(&output.stdout).expect("the seeding mode prints the head it wrote")
+        serde_json::from_slice(&output.stdout).expect("the test seeder prints the head it wrote")
     }
 }
 

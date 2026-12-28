@@ -56,7 +56,7 @@ describe("test selection arguments", () => {
 
     it("selects exactly the manifest's files", () => {
         const files = selectedTestFiles("rust");
-        expect(files.length).toBe(65);
+        expect(files.length).toBe(67);
         // The validator lists the test files that stand on disk.
         expect(files).toEqual(validateModeManifest().files);
         expect(files).toContain("tests/pi-smoke.test.ts");

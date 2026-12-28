@@ -11,7 +11,9 @@ use super::harness::{
 };
 use super::support::gateway_process::{find, handle_of, read};
 
-const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"];
+const NAMES: [&str; 9] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9",
+];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
 /// worked out apart from the gateway library's `unmapped_root`, so that the note which `finds_nothing` writes for 5.8
@@ -240,5 +242,41 @@ async fn case5_a_revoked_membership() {
         "the text is gone",
     );
     ended(hers);
+
+    // A made-up value that a host sends in a record of its own, beside the note that the store keeps.
+    let value = "a-made-up-cobalt-heron";
+    let (key, field) = (
+        format!("row-{value}"),
+        format!("the ledger names {value} at the gate"),
+    );
+    let mut bind = carol.request("b-1");
+    bind.sources.push("host_records".to_owned());
+    let mut hers = site.gateway(1).await;
+    let handle = handle_of(&hers.exchange(&json!({"bind": bind})), "b-1");
+    let mut request = find("f-1", &handle, "ledger rotation");
+    request["find"]["sources"] = json!(["host_records", "memory"]);
+    request["find"]["candidates"] =
+        json!([{"source": "host_records", "key": key, "revision": 1, "fields": [field]}]);
+    let answer = hers.exchange(&request);
+    let own = json!({"source": "host_records", "key": key, "revision": 1});
+    let results = answer["results"].as_array().expect("results");
+    assert!(results.len() == 2 && results.contains(&own), "{answer}");
+    let is_note =
+        |result: &Value| result["source"] == "memory" && result["key"] == theirs.object_id;
+    assert!(results.iter().any(is_note), "{answer}");
+    let stored = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
+    let kept = site.scan(week, &[]);
+    assert!(kept.contains(&stored), "{kept:?}");
+    let running = site.scan(value, &[&key, &field]);
+    ended(hers);
+    let behind = site.scan(value, &[&key, &field]);
+    assert_eq!([running, behind], [vec![], Vec::<String>::new()]);
+    table.same(
+        "5.9",
+        "a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's \
+         note, and the data root is scanned for a value in the record's key and field and for the digests of the three",
+        "the record is found, and no file, name or cell under the data root holds the value or a digest",
+        "none",
+    );
     table.finish(&NAMES);
 }

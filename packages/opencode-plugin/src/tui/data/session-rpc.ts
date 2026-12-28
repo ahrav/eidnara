@@ -126,28 +126,31 @@ export async function loadSidebarSnapshot(
     }
 }
 
+const STATUS_UNREAD =
+    "The status could not be read. To check Eidnara's setup, run:\neidnara doctor";
+
 /**
- * Answers `undefined` where the details could not be read: no server, an error answer or no answer in time. Behind a
- * daemon of another install, or an update of this one, it answers the advice on that, the errors with a text for the user.
+ * Answers a text for the user where the details could not be read: no server, an error answer or no answer in time. Of
+ * the errors those alone of a daemon of another install and of an update of this one have such a text. Behind it stands
+ * what the plugin knows to hold without the daemon.
  */
 export async function loadStatusDetail(
     sessionId: string,
     directory: string,
     modelKey?: string,
-): Promise<StatusDetail | string | undefined> {
-    if (!rpcClient) return undefined;
+): Promise<StatusDetail | string> {
+    if (!rpcClient) return STATUS_UNREAD;
     try {
-        const result = await rpcClient.call<StatusDetail & { error?: string }>("status-detail", {
-            sessionId,
-            directory,
-            modelKey,
-        });
-        if (isRpcError(result)) {
-            return [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result?.error);
-        }
-        return result;
+        const result = await rpcClient.call<StatusDetail & { error?: string; stillHolds?: string }>(
+            "status-detail",
+            { sessionId, directory, modelKey },
+        );
+        if (!isRpcError(result)) return result;
+        const known = [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result?.error);
+        const why = known ?? STATUS_UNREAD;
+        return result?.stillHolds ? `${why}\n\n${result.stillHolds}` : why;
     } catch {
-        return undefined;
+        return STATUS_UNREAD;
     }
 }
 

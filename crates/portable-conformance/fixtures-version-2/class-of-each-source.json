@@ -1,0 +1,14 @@
+{
+  "name": "Bind's answer names the retention class of each source ahead of any Find, alike at every Bind, and a request that names one is refused",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north", "host_records"], "operations": ["find", "read", "reach"], "extra": {"retention": "transient"}, "expect": {"refused": "malformed_request"}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north", "host_records"], "operations": ["find", "read", "reach"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "extra": {"retention": "durable"}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "north", "key": "unwritten", "deadline_ms": 1000, "extra": {"retention": "transient"}, "expect": {"refused": "malformed_request"}}},
+    {"bind": {"gateway": "h", "workspace": "b", "principal": "p", "host_session": "s", "versions": [1, 2], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}}
+  ]
+}

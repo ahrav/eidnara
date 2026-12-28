@@ -126,6 +126,8 @@ pub const HARNESS_UNAVAILABLE_DETAIL: &str = "harness_unavailable: ";
 
 /// What a `BackendError::message` says between the harness's name and the number of seconds where the harness gave no answer within the run's time.
 pub(crate) const TIMED_OUT_DETAIL: &str = " backend timed out after ";
+/// What stands behind the harness's name in the message of a run that got no connection to its provider.
+pub(crate) const UNREACHED_DETAIL: &str = " could not reach the provider";
 /// What a `BackendError::message` says between the harness's name and the exit status where that status is all that the run left.
 pub(crate) const EXIT_STATUS_DETAIL: &str = " backend exited with status ";
 
@@ -148,12 +150,26 @@ pub fn plain_system(system: &str) -> (bool, &str) {
 
 /// `BackendError::message` of a Pi run whose provider completed the response under a stop outside end, length, and tool use, such as a content filter, and so returned no answer.
 pub const PI_PROVIDER_STOP_MESSAGE: &str = "pi provider ended the response without an answer";
+/// The same where the provider named the stop by a word that is known for its content filter.
+pub const PI_CONTENT_FILTER_MESSAGE: &str = "pi provider's content filter ended the response";
+/// The same of an OpenCode run, which exits with 1 behind it; `BEFORE_EXIT_1` follows then.
+pub const OPENCODE_CONTENT_FILTER_MESSAGE: &str =
+    "opencode provider's content filter ended the response";
 
 /// Whether a `BackendError::message` says the provider itself ended the response without an answer. The same request meets the same stop again, so a caller with a bounded number of requests settles on the first one. Pi 0.80.2 writes one text for every stop of a completed response outside end, length, tool use, and an Anthropic refusal, so this is also true of the few such stops a second request can pass.
 pub fn is_provider_stop(message: &str) -> bool {
     message
         .strip_prefix(PI_PROVIDER_STOP_MESSAGE)
         .is_some_and(ends_or_reports_cleanup)
+        || is_content_filter(message)
+}
+
+/// Whether a `BackendError::message` says that the provider's content filter ended the response.
+pub fn is_content_filter(message: &str) -> bool {
+    [PI_CONTENT_FILTER_MESSAGE, OPENCODE_CONTENT_FILTER_MESSAGE]
+        .into_iter()
+        .filter_map(|fixed| message.strip_prefix(fixed))
+        .any(|rest| ends_or_reports_cleanup(rest.strip_prefix(BEFORE_EXIT_1).unwrap_or(rest)))
 }
 
 /// The opening of the `BackendError::message` of a run that named a model Pi does not have. The payload hook ends such a run ahead of its first request.
@@ -170,6 +186,8 @@ pub fn is_provider_answer(message: &str) -> bool {
         OPENCODE_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_STOP_MESSAGE,
+        PI_CONTENT_FILTER_MESSAGE,
+        OPENCODE_CONTENT_FILTER_MESSAGE,
     ]
     .into_iter()
     .filter_map(|fixed| message.strip_prefix(fixed))
@@ -191,6 +209,14 @@ pub fn is_provider_unavailable(message: &str) -> bool {
     is_provider_answer(message)
         || is_run_timeout(message)
         || behind_harness_name(message).any(|rest| rest.starts_with(EXIT_STATUS_DETAIL))
+}
+
+/// Whether a `BackendError::message` says that no connection to the provider came to stand, as on a computer without a network. Nobody spoke, so it is no answer, and the call cost nothing.
+pub fn is_provider_unreached(message: &str) -> bool {
+    behind_harness_name(message).any(|rest| {
+        rest.strip_prefix(UNREACHED_DETAIL)
+            .is_some_and(ends_or_reports_cleanup)
+    })
 }
 
 /// Whether a `BackendError::message` says that the run was ended by its time limit.

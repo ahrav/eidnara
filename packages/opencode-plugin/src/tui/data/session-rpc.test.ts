@@ -108,14 +108,17 @@ describe("TUI context RPC data", () => {
         expect(await loadStatusDetail(sessionId, directory)).toBe(UPDATED_SENTENCE);
         response = { error: "database busy" };
         expect(await read()).toBe(UPDATED_SENTENCE);
-        expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
+        // The server's own words are no text for a user: the window says that the status could not be read.
+        const unread =
+            "The status could not be read. To check Eidnara's setup, run:\neidnara doctor";
+        expect(await loadStatusDetail(sessionId, directory)).toBe(unread);
         response = { ...counted, inputTokens: 251 };
         expect(await read()).toMatchObject({ inputTokens: 251 });
         // A peer of another build can answer what is no object. It says nothing, and nothing of it is shown.
         for (const odd of [null, "a text", UPDATED_SENTENCE, 7]) {
             response = odd as never;
             expect(await read()).toMatchObject({ inputTokens: 251 });
-            expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
+            expect(await loadStatusDetail(sessionId, directory)).toBe(unread);
         }
     });
 

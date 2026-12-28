@@ -5,7 +5,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
 import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
@@ -25,7 +27,12 @@ import {
     sessionConfigRoot,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
-import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    REMOVED_CONFIG_KEYS,
+    UnknownConfigKeyError,
+    UnusablePrincipalError,
+} from "./schema/eidnara";
 
 const IGNORED_PROJECT_COMMAND =
     "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
@@ -760,6 +767,51 @@ describe("a field that its block cannot do without", () => {
         expect(missing.host).toBeUndefined();
         expect(missing.language).toBe("fr");
         expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
+    });
+
+    it("puts the default in the place of a time in a slipped unit, and nowhere else", () => {
+        const context_researcher = { model: "anthropic/example" };
+        for (const [wrong, stands] of [
+            [{ cache_ttl: "300" }, { cache_ttl: "5m" }],
+            [
+                { cache_ttl: { default: "5", "openai/gpt-6": "10m" } },
+                { cache_ttl: { default: "5m", "openai/gpt-6": "10m" } },
+            ],
+            [
+                { cache_ttl: { default: "1h", "openai/gpt-6": "5", "a/b": "0" } },
+                { cache_ttl: { default: "1h", "a/b": "0" } },
+            ],
+            [{ toast_duration_ms: 5 }, { toast_duration_ms: 5_000 }],
+            [
+                { context_researcher: { ...context_researcher, timeout_ms: 30 } },
+                { context_researcher: { ...context_researcher, timeout_ms: 30_000 } },
+            ],
+        ]) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ ...rest, ...wrong }));
+            expect(config).toMatchObject({ ...rest, ...stands });
+            const [key = ""] = Object.keys(wrong ?? {});
+            expect(config.configWarnings?.join("\n")).toContain(`"${key}": invalid `);
+        }
+        const zero = {
+            cache_ttl: "0",
+            context_researcher: { ...context_researcher, timeout_ms: 0 },
+        };
+        const { config } = loadDetailedWithUserConfig(JSON.stringify(zero));
+        expect(config).toMatchObject(zero);
+        expect(config.configWarnings ?? []).toEqual([]);
+    });
+
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(join(import.meta.dir, "__fixtures__", "cache-ttl-settings.json"), "utf-8"),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        for (const { cache_ttl, default: stands, models } of settings) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ cache_ttl }));
+            const read = config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
     });
 
     it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
@@ -1538,6 +1590,70 @@ describe("loadPluginConfig — user-only settings", () => {
         expect(projectOptIn.configWarnings?.join("\n")).toContain("Ignoring allow_home_project");
     });
 
+    it("takes the principal of the user tier alone", () => {
+        const named = JSON.stringify({ principal: "alice" });
+        for (const principal of ["mallory", 7]) {
+            for (const [user, expected] of [
+                [named, "alice"],
+                ["{}", undefined],
+            ] as const) {
+                const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
+                expect(loaded.principal).toBe(expected);
+                expect(loaded.enabled).toBe(true);
+                expect(loaded.configWarnings?.join("\n")).toContain(
+                    "Ignoring principal from project",
+                );
+            }
+        }
+        // 256 bytes in 128 letters is the longest name the daemon takes.
+        const longest = "é".repeat(128);
+        expect(loadWithUserConfig(JSON.stringify({ principal: longest })).principal).toBe(longest);
+    });
+
+    it.each([
+        ["an empty name", '{"principal": ""}'],
+        ["a name of 257 bytes", JSON.stringify({ principal: `${"é".repeat(128)}x` })],
+        ["a name with a NUL", '{"principal": "al\\u0000ice"}'],
+        ["a name that is no string", '{"principal": 7}'],
+        ["a null", '{"principal": null}'],
+        ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],
+        ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
+        ["a file that does not parse", '{"principal": "alice", "memory": {'],
+        ["a name with no colon", '{"principal" "alice"}'],
+        ["a name with no quotes", '{principal: "alice"}'],
+        ["a name that lost a quote", '{principal": "alice"}'],
+        ["a name in curly quotes", '{“principal”: "alice"}'],
+        ["a name in curly single quotes", '{‘principal’: "alice"}'],
+        ["a name in single quotes", "{'principal' \"alice\"}"],
+        ["a name behind an equals sign", '{principal = "alice"}'],
+        ["a token that nothing closes", '{"principal": "{env:EIDNARA_TEST_UNSET"}'],
+        ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
+        ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
+    ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
+        delete process.env.EIDNARA_TEST_UNSET;
+        expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
+        const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
+        expect(admission).toMatchObject({
+            status: "unresolved",
+            reason: expect.stringContaining('The "principal" in /home/user/eidnara.jsonc cannot'),
+        });
+    });
+
+    it("takes no name with a token of another setting that nothing closes", () => {
+        for (const token of ["{env:A", "{file:a"]) {
+            const text = `{"language": "${token}", "principal": "alice", "disabled_hooks": ["b}"]}`;
+            expect(loadWithUserConfig(text).principal).toBe("alice");
+        }
+    });
+
+    it("keeps a user file that does not parse and names nobody as it was", () => {
+        for (const text of ['{"memory": {', '{ // "principal": "alice",\n "memory": {']) {
+            const loaded = loadWithUserConfig(text);
+            expect(loaded.enabled).toBe(true);
+            expect(loaded.principal).toBeUndefined();
+        }
+    });
+
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
         const result = loadWithUserAndProjectConfig(
             JSON.stringify({
@@ -2075,6 +2191,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     it("keeps a user file's memory false beside its own command of a wrong form, and rejects a project true against it", () => {
         const userFile = {
             "eidnara.jsonc": JSON.stringify({
+                principal: "alice",
                 memory: switches(false, false),
                 command: { review: { template: 7 } },
             }),
@@ -2083,6 +2200,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         const userKept: string[] = [];
         const load = (projectFiles: Record<string, string>) => {
             const result = loadDetailedWithTierFiles(userFile, projectFiles);
+            expect(result.config.principal).toBe("alice");
             return {
                 switches: switches(result.config.memory.enabled, result.config.memory.auto_promote),
                 rejected: switchWarnings(result.config.configWarnings),
@@ -2528,7 +2646,10 @@ describe("fold-authority parity fixture", () => {
         const longest = `provider/${"m".repeat(503)}`;
         for (const [model, kept] of [
             [longest, true],
+            [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
+            // The file can be large, and the bound is asked of the name alone.
+            [`pro${" ".repeat(300_000)}vider/model`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
             const loaded = loadDetailedWithTierFiles(
@@ -2541,6 +2662,21 @@ describe("fold-authority parity fixture", () => {
             ).config;
             expect(loaded.memory.statement_reading?.enabled).toBe(true);
             expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
+        // Both sides go by one value, so the plugin says of its provider where the calls go.
+        expect(readingModels.length).toBeGreaterThan(0);
+        for (const { value, model } of readingModels) {
+            const statement_reading = { enabled: true, model: value };
+            const { config: loaded } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { statement_reading } }) },
+                {},
+            );
+            const isWarned = loaded.configWarnings?.some((w) => w.includes("statement_reading"));
+            expect([value, askedModels(loaded), isWarned === true]).toEqual([
+                value,
+                model === null ? [] : [model],
+                model === null,
+            ]);
         }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),

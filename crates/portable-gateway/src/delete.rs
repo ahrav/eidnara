@@ -1,0 +1,133 @@
+//! The delete of one workspace's memory: an operator's `kernel.commit` of one `erase_project`, for the workspace or the
+//! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the
+//! operation and its answers in Section 7.17.
+
+use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
+use serde_json::{Value, json};
+
+use crate::identity::{Identity, tagged_digest};
+use crate::route::{self, Cause, Failure, Wire};
+use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
+
+/// The domain tag of the digest a delete's operation key is taken from.
+const DELETE_TAG: &[u8] = b"eidnara.delete.v1";
+
+/// The producer of a delete, and the principal of its Bind.
+const PRODUCER: &str = "eidnara-host";
+
+/// The audit cause of a delete, and the host session and the request id of its Bind.
+const CAUSE: &str = "workspace_delete_memory";
+
+/// The request's `deadline_ms`, behind which the daemon starts no batch and nothing of what follows the last one: no
+/// commit of the claims, no artifact and no checkpoint. The client waits 30 seconds for the answer; the rest of them is
+/// for a step that has begun by then, the last reads and the way back.
+const DEADLINE_MS: u64 = 25_000;
+
+/// One delete, as an operator orders it. It has no `Debug`, since no log line may hold its values.
+pub struct MemoryDelete {
+    /// The workspace, as a Bind names it, in 1 to 256 bytes; also beside a directory.
+    pub workspace: String,
+    /// A directory of an existing project, which alone then names the project.
+    pub directory: Option<String>,
+    /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it with each memory that the
+    /// delete takes. Where it takes messages alone, only the operation key's digest holds it.
+    pub operator: String,
+}
+
+impl MemoryDelete {
+    /// Sends the delete over a route of its own and returns the member `erase` of the daemon's answer. The error is
+    /// the operator's line for every other end. What [`RecordErase::send`](crate::RecordErase::send) says of an
+    /// erase's lines, its values and the connection holds here. A repeat with the same values is the same request to the
+    /// daemon, and yet it deletes again: every memory stored, and every message captured, since the last call goes too.
+    ///
+    /// # Panics
+    ///
+    /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
+    pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
+        let refused = |refusal: &Refusal| refused_with(&word(refusal));
+        let bind = BindRequest {
+            request_id: CAUSE.to_owned(),
+            versions: vec![CONTRACT_VERSION],
+            workspace: self.workspace.clone(),
+            principal: PRODUCER.to_owned(),
+            host_session: CAUSE.to_owned(),
+            sources: vec![MEMORY_SOURCE.to_owned()],
+            operations: vec!["read".to_owned()],
+            directory: self.directory.clone(),
+            existing_project: self.directory.is_some(),
+        };
+        let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
+        let daemon = Wire::new(config.connection_file());
+        let (route, _) = route::open(&daemon, config, &identity).await.map_err(
+            |(refusal, cause)| match cause {
+                Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
+                _ => refused(&refusal),
+            },
+        )?;
+        let operation = json!({"op": "erase_project", "operator_id": self.operator});
+        let digest = tagged_digest(DELETE_TAG, &[&self.operator]);
+        let intent = Intent {
+            producer: PRODUCER,
+            operation_key: &format!("delete-{digest}"),
+            actor: "operator",
+            cause: CAUSE,
+        };
+        let deadline = Some(DEADLINE_MS);
+        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        route.close().await;
+        begun(answer, &[&self.workspace, &self.operator])
+    }
+}
+
+fn refused_with(word: &str) -> String {
+    format!("delete refused with {word}; nothing was written")
+}
+
+/// The member `erase` of an answer whose delete has begun, or the operator's line. As for an erase, the daemon decides
+/// `invalid` and `conflict` before it writes, every other answer without a whole delete leaves the outcome unknown, and
+/// no line holds one of `values`.
+fn begun(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+    let said = |text: &str| {
+        worded(if values.contains(&text) {
+            WITHHELD
+        } else {
+            text
+        })
+    };
+    let unknown = |kind: &str, reason: &str| {
+        let reason = said(reason);
+        format!(
+            "delete outcome unknown ({kind}: {reason}); the delete may have begun, so run the same command again"
+        )
+    };
+    let mut answer = answer.map_err(|failure| match failure {
+        Failure::NoEffect(code) if code == "host.invalid_params" => {
+            "delete rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
+                .to_owned()
+        }
+        Failure::NoEffect(code) => refused_with(&said(&code)),
+        Failure::Unknown(code) => unknown(&said(&code), WITHHELD),
+    })?;
+    if let Some((kind, reason)) = rejection(&answer) {
+        let reason = said(reason);
+        return Err(format!(
+            "delete rejected ({kind}: {reason}); nothing was written"
+        ));
+    }
+    let state = &answer["state"];
+    let erase = &answer["erase"];
+    let nothing = |list: &Value| list.as_array().is_some_and(Vec::is_empty);
+    let whole = committed(&answer).is_some()
+        && [&answer["tokens"], &answer["merged"], &erase["joined"]]
+            .into_iter()
+            .all(nothing)
+        && (erase["state"] == "done" || erase["state"] == "pending" && erase["cause"].is_string());
+    match state["kind"].as_str() {
+        Some(AVAILABLE) if whole => Ok(answer["erase"].take()),
+        Some(kind @ ("unavailable" | "invalid" | "conflict")) => {
+            Err(unknown(kind, state["reason"].as_str().unwrap_or(WITHHELD)))
+        }
+        _ => Err(unknown("unrecognized_answer", WITHHELD)),
+    }
+}

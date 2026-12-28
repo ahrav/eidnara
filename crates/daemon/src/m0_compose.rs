@@ -9,7 +9,8 @@
 //! The caller supplies frozen `now_ms`; this module never reads a live clock.
 
 use context_core::redaction::{
-    Detection, MAX_REDACTABLE_BYTES, RedactionErrorKind, try_redact_durable_text,
+    Detection, MAX_REDACTABLE_BYTES, MAX_REDACTION_MARKER_BYTES, RedactionErrorKind,
+    try_redact_durable_text,
 };
 use retrieval::packing::skip_and_continue;
 
@@ -572,7 +573,7 @@ fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Opt
 /// Asks of `text` what the commit asks of a unit: its length, the scan of all of it in one piece, and the length that the
 /// masks leave. `InputLimit` stands for both lengths, and the store refuses such a text. Where another failure comes
 /// back, it keeps one placeholder. A text that it keeps comes back with what it masks there.
-fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
+pub(crate) fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
     // The scan takes no text that is over the bound of the store.
     const { assert!(MAX_REDACTABLE_BYTES == MAX_DURABLE_TEXT_BYTES) };
     let stored = try_redact_durable_text(text).map_err(|error| error.kind())?;
@@ -580,6 +581,13 @@ fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
         return Err(RedactionErrorKind::InputLimit);
     }
     Ok(stored.detections)
+}
+
+/// Whether `text` is within the bound of the store, as it is and with its masks. A text is not scanned for it where that
+/// holds though each of its bytes were a finding by itself, with the longest marker there is.
+pub(crate) fn has_room_in_the_store(text: &str) -> bool {
+    text.len() <= MAX_DURABLE_TEXT_BYTES / MAX_REDACTION_MARKER_BYTES
+        || kept_by_the_store(text) != Err(RedactionErrorKind::InputLimit)
 }
 
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
@@ -2919,6 +2927,51 @@ mod numbered_block_tests {
             trim_block_to_budget_with(&[], &offered, &[], budget, estimate, RowHandle::Number),
             kept
         );
+    }
+
+    /// What a statement costs that comes into a full block, at the two budgets to which a change that admits more is
+    /// held. The lasting statements are served ahead of work in progress, so work goes first, its last line ahead, and
+    /// behind that the last statement of the order. The named file has a share of its own and stays.
+    #[test]
+    fn a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement() {
+        // Each has the same words, so that none is let in for being shorter than the one before it.
+        let text = "User stated: each module keeps its settings in a file of its own.";
+        let every: Vec<_> = (0..400).map(|n| row(n, "PROJECT_RULES", text)).collect();
+        let current = work(60);
+        for budget in [1_350.0, 4_000.0] {
+            // The daemon serves the newest first, so each one more stands at the head of those before it.
+            let block = |count: usize| {
+                let kept = trim_block_to_budget_with(
+                    &files(),
+                    &every[every.len() - count..],
+                    &current,
+                    budget,
+                    tokenizer::estimate_tokens,
+                    RowHandle::Number,
+                );
+                [NAMED_FILES_SECTION, "PROJECT_RULES", CURRENT_WORK_SECTION].map(|category| {
+                    let of = kept.iter().filter(|row| row.category == category);
+                    of.map(|row| row.object_id.clone()).collect::<Vec<_>>()
+                })
+            };
+            let (mut work_gone, mut statements_gone) = (0, 0);
+            let mut before = block(1);
+            for count in 2..=every.len() {
+                let after = block(count);
+                let [file, statements, open] = &after;
+                let newest = &every[every.len() - count].object_id;
+                assert_eq!(statements.first(), Some(newest), "{budget} {count}");
+                assert_eq!(file, &before[0], "{budget} {count}");
+                assert!(before[2].starts_with(open), "{budget} {count}");
+                assert!(before[1].starts_with(&statements[1..]), "{budget} {count}");
+                let gone = before[1].len() + 1 - statements.len();
+                assert!(gone == 0 || open.is_empty(), "{budget} {count}: {gone}");
+                statements_gone += gone;
+                work_gone += before[2].len() - open.len();
+                before = after;
+            }
+            assert!(work_gone > 0 && statements_gone > 0, "{budget}");
+        }
     }
 
     /// The same rows cost fewer tokens numbered, and a budget that leaves

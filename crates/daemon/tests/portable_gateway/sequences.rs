@@ -35,7 +35,7 @@
 //! that rule ended, answers `closed already` and reaches neither provider, which closes only a gateway that a call
 //! started and no close ended.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use portable_conformance::{
@@ -436,7 +436,10 @@ pub fn generate(seed: u64) -> Sequence {
                         _ => &["find", "read"],
                     }),
                     extra: Map::new(),
-                    expect: BindExpect::Bound { version: None },
+                    expect: BindExpect::Bound {
+                        version: None,
+                        retention: BTreeMap::new(),
+                    },
                 })
             }
             _ if (52..56).contains(&roll) && !started.is_empty() => {

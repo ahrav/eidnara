@@ -172,6 +172,14 @@ describe("removeInjectedBlocks", () => {
         expect(performance.now() - started).toBeLessThan(500);
     });
 
+    it("reads many reminders with an opening tag too many in linear time", () => {
+        const many = "see <system-reminder><system-reminder>a</system-reminder>\n".repeat(10_000);
+        const text = `[SYSTEM DIRECTIVE: X]\n\nUse tabs.\n${many}`;
+        const started = performance.now();
+        expect(removeInjectedBlocks(text)).toBe(`Use tabs.\n${many}`.trim());
+        expect(performance.now() - started).toBeLessThan(500);
+    });
+
     it("reads a long run of blank lines behind a directive once", () => {
         const text = `[SYSTEM DIRECTIVE: X]${"\n".repeat(200_000)}- one\n\nUse tabs.`;
         const started = performance.now();

@@ -316,6 +316,34 @@ fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
     }
 }
 
+/// No request states what a provider keeps: a member that names a retention class is refused in each of the five, and in
+/// an entry of a `reach` or of `candidates`, whatever word it holds. Each line without the member decodes. Rejects a
+/// request that can raise what is kept.
+#[test]
+fn a_request_that_names_a_retention_class_is_refused() {
+    let find = find(
+        r#""query":"q","sources":["host_records"],"limit":1,"deadline_ms":10,"candidates":[{"source":"host_records","key":"k","revision":1,"fields":[]}]"#,
+    );
+    let reach = reach(&reach_entries(1));
+    let bind = BIND.replace("b-1", "r-1");
+    let rows = [
+        (&bind, r#""request_id":"r-1""#),
+        (&find, r#""request_id":"r-1""#),
+        (&find, r#""key":"k""#),
+        (&READ.to_owned(), r#""request_id":"r-1""#),
+        (&END.to_owned(), r#""request_id":"r-1""#),
+        (&reach, r#""request_id":"r-1""#),
+        (&reach, r#""workspace":"ws-0""#),
+    ];
+    for (line, beside) in rows {
+        decoded(line);
+        for class in ["durable", "reference", "transient"] {
+            let named = format!(r#"{beside},"retention":"{class}""#);
+            refused_with_id(&line.replacen(beside, &named, 1));
+        }
+    }
+}
+
 #[test]
 fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
     for limit in ["0", "33", "1.0", "1e1", "-1", "-0", r#""10""#, "null"] {

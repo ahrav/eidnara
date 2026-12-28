@@ -713,7 +713,8 @@ describe("Pi context handler under createAgentSession", () => {
                 /^[a-f0-9]{32}$/,
             );
             await harness.session.prompt("first question");
-            expect(reads).toBe(disabled ? 0 : 1);
+            // The pass itself looks at the session's messages once, and goes on without them.
+            expect(reads).toBe(disabled ? 1 : 2);
             expect(transforms[0]?.system_prompt_hash).toBe("");
             expect(piSystemPromptStateFor(id)).toBeUndefined();
             if (!disabled) {

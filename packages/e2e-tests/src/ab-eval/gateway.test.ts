@@ -10,6 +10,7 @@ import {
     deliveredToken,
     sendWithRetry,
 } from "./gateway";
+import type { Turn } from "./world";
 
 const SUMMARIZER_SYSTEM_PROMPT = readFileSync(
     resolve(
@@ -635,6 +636,189 @@ describe("forwarded-call attribution", () => {
             record("0:1", "main");
             expect(gateway.forwardedCallsFor("0:1")).toBe(2);
             expect(gateway.forwardedCallsFor("0:2")).toBe(0);
+        } finally {
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("what a request offers and what its turn did", () => {
+    const turn = (user: string): Turn => ({
+        index: 0,
+        kind: "filler",
+        user,
+        steps: [],
+        factIds: [],
+    });
+    const use = (toolUseId: string, name: string, input: unknown) => ({
+        toolUse: { toolUseId, name, input },
+    });
+    const result = (toolUseId: string, ...parts: string[]) => ({
+        toolResult: { toolUseId, content: parts.map((part) => ({ text: part })) },
+    });
+
+    it("records the offered names, and keeps the exchanges of a turn's last main request", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        const forwarded: unknown[] = [];
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            upstream: async (command) => {
+                forwarded.push(command.input.messages);
+                return { usage: { inputTokens: 3 } };
+            },
+        });
+        const send = (route: string, body: unknown) =>
+            (gateway as unknown as { handle: (r: unknown, s: unknown) => Promise<void> }).handle(
+                { path: `/model/x/${route}`, body: Buffer.from(JSON.stringify(body)) },
+                {
+                    status: () => {},
+                    write: () => {},
+                    end: () => {},
+                    signal: new AbortController().signal,
+                },
+            );
+        const main = (messages: unknown[]) =>
+            send("converse-stream", {
+                system: text("You are a coding agent."),
+                messages,
+                toolConfig: {
+                    tools: [
+                        { toolSpec: { name: "bash" } },
+                        { cachePoint: { type: "default" } },
+                        { toolSpec: { name: "keyed_lookup" } },
+                    ],
+                },
+            });
+        const earlier = [
+            { role: "user", content: text("An invented first turn.") },
+            { role: "assistant", content: [use("t1", "read", { path: "a.ts" })] },
+            { role: "user", content: [result("t1", "the file")] },
+            { role: "assistant", content: text("Read.") },
+            { role: "user", content: text("An invented second turn.") },
+        ];
+        try {
+            gateway.scope = {
+                key: "0:1",
+                turn: turn("An invented second turn."),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            await main(earlier);
+            expect(gateway.mainTurn("0:1")?.exchanges).toEqual([]);
+            const last = [
+                ...earlier,
+                {
+                    role: "assistant",
+                    content: [use("t2", "bash", { command: "ls" }), use("t3", "read", {})],
+                },
+                { role: "user", content: [result("t3", "third"), result("t2", "one", "two")] },
+            ];
+            await main(last);
+            await main(last);
+            const exchanges = [
+                { name: "bash", input: { command: "ls" }, output: "one\ntwo" },
+                { name: "read", input: {}, output: "third" },
+            ];
+            // Two requests that hold the same exchanges say them once.
+            const lived = { turn: "0:1", offered: ["bash", "keyed_lookup"], exchanges };
+            const title = [{ role: "user", content: text("An invented second turn.") }];
+            await send("converse", { system: text("You are a title generator."), messages: title });
+            // The title call goes to the upstream, offers nothing and leaves the turn's exchanges.
+            expect(forwarded).toEqual([title]);
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
+            expect(records.map((r) => [r.caller, r.status, r.toolsOffered, r.inputTokens])).toEqual(
+                [
+                    ["main_scripted", 200, ["bash", "keyed_lookup"], 0],
+                    ["main_scripted", 200, ["bash", "keyed_lookup"], 0],
+                    ["main_scripted", 200, ["bash", "keyed_lookup"], 0],
+                    ["title", 200, [], 3],
+                ],
+            );
+            // So does a compaction, whose request holds the prompt and nothing the turn did behind it.
+            const summarizer = text("You are a context summarization assistant.");
+            await send("converse", { system: summarizer, messages: earlier });
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
+            const asked = "An invented second turn.";
+            const go = { role: "user", content: text("Continue if you have next steps.") };
+            const child = [
+                { role: "user", content: text("An invented task of a subagent.") },
+                { role: "assistant", content: [use("c1", "bash", { command: "pwd" })] },
+                { role: "user", content: [result("c1", "of the subagent")] },
+            ];
+            // A subagent's request, a late one of the turn ahead, one behind a compaction that cut the
+            // prompt and one that goes on behind it: each leaves the turn's record as it was.
+            for (const messages of [child, earlier.slice(0, 3), [go], [...last, go]]) {
+                await main(messages);
+                expect(gateway.mainTurn("0:1")).toEqual(lived);
+            }
+            // A turn that made no request has nothing, whatever the turn ahead of it did.
+            expect(gateway.mainTurn("0:2")).toBeUndefined();
+            // A probe's record names the tools its turn has used by then, and its own turn starts anew.
+            gateway.scope = {
+                key: "0:2",
+                turn: { ...turn(asked), kind: "probe" },
+                probe: { answer: "41000" },
+                deadlineAt: Date.now() + 10_000,
+            };
+            // A user message whose only text is empty starts no turn, so the tools ahead of it are the turn's.
+            await send("converse", {
+                system: text("You are a coding agent."),
+                messages: [...last, { role: "user", content: text("") }],
+                toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+            });
+            expect(records.at(-1)?.toolsUsed).toEqual(["bash", "read"]);
+            expect(gateway.mainTurn("0:2")).toEqual({
+                turn: "0:2",
+                offered: ["bash"],
+                exchanges,
+            });
+            expect(gateway.mainTurn("0:1")).toBeUndefined();
+            // The result of the turn ahead can share a message with the prompt, and is not of this turn.
+            gateway.scope = {
+                key: "0:3",
+                turn: turn("An invented third turn."),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const shared = {
+                role: "user",
+                content: [result("t2", "one"), { text: "An invented third turn." }],
+            };
+            const json = {
+                toolUseId: "t4",
+                content: [{ text: "seen" }, { json: { code: "E-1" } }],
+            };
+            await main([
+                ...last.slice(0, -1),
+                shared,
+                { role: "assistant", content: [use("t4", "read", {})] },
+                { role: "user", content: [{ toolResult: json }] },
+            ]);
+            expect(gateway.mainTurn("0:3")?.exchanges).toEqual([
+                { name: "read", input: {}, output: 'seen\n{"code":"E-1"}' },
+            ]);
+            // A prompt that an earlier turn had word for word starts its turn at its newest place, and a call
+            // whose result has not come back has an empty output.
+            gateway.scope = {
+                key: "0:4",
+                turn: turn("An invented first turn."),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            await main([
+                ...last,
+                { role: "user", content: text("An invented first turn.") },
+                { role: "assistant", content: [use("t5", "bash", { command: "pwd" })] },
+            ]);
+            expect(gateway.mainTurn("0:4")?.exchanges).toEqual([
+                { name: "bash", input: { command: "pwd" }, output: "" },
+            ]);
         } finally {
             rmSync(dumpDir, { recursive: true, force: true });
         }

@@ -692,6 +692,8 @@ describe("Pi doctor", () => {
         const off = '{ "memory": { "enabled": false } } // mine';
         const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
         const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const capture = '{ "memory": { "auto_capture": false } }';
+        const taking = '{ "memory": { "auto_promote": false, "auto_capture": false } }';
         const says = (path: string, what: string) =>
             `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
 
@@ -703,12 +705,18 @@ describe("Pi doctor", () => {
             says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
             says(project, "memory.enabled: false"),
         ]);
+        expect(await lines(capture, taking)).toEqual([
+            says(user, "memory.auto_capture: false"),
+            says(project, "memory.auto_promote: false and memory.auto_capture: false"),
+        ]);
         for (const none of [
             '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
             '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            '{ "memory": { "auto_promote": true, "auto_capture": true } }',
             // No value but the literal makes a line: not one that a loose reading takes for it.
             '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
             '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            '{ "memory": { "auto_promote": "false", "auto_capture": null } }',
             // The switch of the whole product is another key.
             '{ "enabled": false }',
             '{ "memory": false }',

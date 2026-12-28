@@ -50,13 +50,16 @@ export function describeSwitchesOff(path: string, tier: "user" | "project"): str
     const { written } = readConfigurationTier(path, tier);
     const memory = isRecord(written.memory) ? written.memory : {};
     const inject = isRecord(memory.auto_inject) ? memory.auto_inject : {};
-    const off = [
-        ...(memory.enabled === false ? ["memory.enabled: false"] : []),
-        ...(inject.enabled === false ? ["memory.auto_inject.enabled: false"] : []),
-    ];
+    const switches = {
+        "memory.enabled": memory.enabled,
+        "memory.auto_inject.enabled": inject.enabled,
+        "memory.auto_promote": memory.auto_promote,
+        "memory.auto_capture": memory.auto_capture,
+    };
+    const off = Object.entries(switches).filter(([, value]) => value === false);
     return off.length === 0
         ? undefined
-        : `Memory switches: ${shownFilePath(path)} holds ${off.join(" and ")}.`;
+        : `Memory switches: ${shownFilePath(path)} holds ${off.map(([key]) => `${key}: false`).join(" and ")}.`;
 }
 
 /**

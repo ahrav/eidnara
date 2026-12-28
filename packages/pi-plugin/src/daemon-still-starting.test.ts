@@ -5,7 +5,10 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
-import { BARE_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    BARE_NOTICE,
+    refusedNotice,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
@@ -207,6 +210,56 @@ it("the footer keeps the word of a drain that failed until one is answered", asy
             },
         );
     }
+});
+
+// Rejects two notices for one request, a status that names a refusal while the daemon is away, and a count that such a
+// request sets back.
+it("a_daemon_that_is_not_up_and_a_session_that_is_refused_are_told_each_by_its_own_requests", async () => {
+    const REFUSED = refusedNotice(
+        { kind: "declined", servedLastApplied: false, refusedFor: "form" },
+        "pi",
+    ) as string;
+    let answer: "not up" | "refuses" | "served" = "not up";
+    await withDaemon(
+        false,
+        (input) => {
+            // Without an answer of the daemon the status is a text and no dialog.
+            if (input.method === "session.status") return new Error("no answer");
+            if (input.method !== "transform" && input.method !== "transform.boundary")
+                return passes(input);
+            if (answer === "not up") return waitsForTheStart();
+            if (input.method === "transform.boundary") return passes(input);
+            return answer === "served"
+                ? servedBody(input.body as Json)
+                : new HostCallError("terminal", "refused", "unrecognized_request_shape");
+        },
+        async () => {
+            const { session, sessionManager } = await openSession({
+                history_summarizer: { model: "fixture/deterministic" },
+            });
+            for (const [says, told, stands] of [
+                ["not up", [WITHOUT], false],
+                ["refuses", [], false],
+                ["not up", [], false],
+                ["refuses", [REFUSED], true],
+                ["not up", [], false],
+                ["refuses", [], true],
+                ["served", [AGAIN], false],
+            ] as const) {
+                answer = says;
+                const before = notices.length;
+                await session.prompt("go on");
+                const said = notices.slice(before);
+                expect([says, said.filter((text) => /^(?:This|Eidnara)/.test(text))]).toEqual([
+                    says,
+                    [...told],
+                ]);
+                await session.prompt("/eidnara-status");
+                const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
+                expect([says, String(entry.data?.text).includes(REFUSED)]).toEqual([says, stands]);
+            }
+        },
+    );
 });
 
 it("a_request_without_memory_is_said_once_and_its_return_once", async () => {

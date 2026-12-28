@@ -96,6 +96,12 @@ impl<'a> Statement<'a> {
     }
 }
 
+/// Whether a Bind that the contract crate's `decode_request` accepts maps its workspace to an existing project.
+pub(crate) fn maps(request: &BindRequest) -> bool {
+    let statement = Statement::of(request.directory.as_deref(), request.existing_project);
+    matches!(statement, Statement::Mapped(_))
+}
+
 impl<'a> Identity<'a> {
     /// Reads the statement of a request the contract crate's `decode_request` accepts, or answers the decoder's
     /// refusal with the request id it found valid. A request built in code is encoded and decoded again, so it is

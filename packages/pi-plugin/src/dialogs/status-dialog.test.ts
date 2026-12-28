@@ -278,7 +278,7 @@ describe("Pi status dialog", () => {
             await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
             const shown = text().replace(/[\s│]+/g, " ");
             expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
-            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
+            expect(shown.includes("connection_file names again")).toBe(isNamedDaemon);
         }
     });
 
@@ -446,6 +446,23 @@ describe("Pi status dialog", () => {
                 expect(text.includes(notice)).toBe(memoryNotice !== undefined);
                 expect(text).toContain("AWS credentials:");
             }
+        }
+    });
+
+    it("renders why the session's requests are refused, ahead of the memory notice", async () => {
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows } = renderingContext("ses-status-refused", 80);
+            const standingNotice = "The requests of this session are refused.";
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, standingNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect(text).toContain([standingNotice, memoryNotice].filter(Boolean).join(" "));
         }
     });
 
@@ -883,10 +900,13 @@ describe("Pi status dialog", () => {
             const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
             expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
             expect(uncounted.join(" ")).not.toContain("This checkout was made");
-            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+            for (const [outside, count] of [
+                [{ labeled: true }, "1 by search alone"],
+                [{ disposition: "stale" }, "1 (1 marked stale)"],
+            ] as const) {
                 fake.kernel.seedDecision({ ...row, ...outside });
                 const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
-                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
+                expect(rows).toContain(`Counts: 0 history_segments · memories ${count}`);
                 expect(rows.join(" ")).not.toContain("This checkout was made");
             }
             fake.kernel.seedDecision(row);
