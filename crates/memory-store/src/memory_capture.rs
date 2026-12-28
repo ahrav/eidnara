@@ -171,7 +171,10 @@ fn ripe_sources_sql() -> String {
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
-const PENDING_OF_PROJECT_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+/// The pending sources of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
+/// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
+/// two bounds let the index find the keys, since `;` is the character behind `:`.
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -1650,7 +1653,7 @@ impl MemoryStore {
         })
     }
 
-    /// Abandons every pending source of `project`, of each harness, as an operator's delete of its memory does. Unlike
+    /// Abandons every pending source of `project`, of each harness and principal, as an operator's delete of its memory does. Unlike
     /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
     /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
@@ -1678,11 +1681,11 @@ impl MemoryStore {
         };
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_bounded(&self.inner, Some(deadline), |tx| {
             let tx = tx.tx();
-            let jobs: Vec<String> = tx
+            let jobs: Vec<(String, String)> = tx
                 .prepare_cached(PENDING_OF_PROJECT_SQL)?
-                .query_map([project], |row| row.get(0))?
+                .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            for job in &jobs {
+            for (project, job) in &jobs {
                 let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
                 // A row that an index misses, or that a trigger keeps, still waits with its text.
                 if changed != 1 {

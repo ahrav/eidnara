@@ -1453,6 +1453,36 @@ async fn a_claim_sets_the_far_pause_of_the_sources_own_queue_alone() {
     }
 }
 
+/// An operator's delete of the project's memory abandons what waits in the queue of each name and of nobody, on whatever
+/// route it comes, and nothing of a name's queue in another project.
+#[tokio::test]
+async fn a_projects_delete_abandons_what_waits_under_each_name() {
+    // Fails where the delete looks for the project's own key alone.
+    let rig = Rig::new().await;
+    let queues = [ALICE, BOB, NOBODY];
+    for route in queues {
+        rig.offered_at(route, "m1", 5);
+    }
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let hers = other.read_by(Some("alice")).reader_key();
+    rig.queued_at(&hers, "alice-elsewhere", "m1", 5);
+    let root = rig.project.canonicalize().unwrap();
+    let delete = vec![json!({"op": "erase_project", "operator_id": "operator-1"})];
+    let request = kernel_route_fixtures::commit_request(&root, BOB.1, "delete", delete, vec![]);
+    let answer = rig
+        .handler
+        .dispatch_value_for_test(test_route(BOB.0), request);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    for route in queues {
+        let ended: Option<String> = rig.stored(route, "m1", "last_error");
+        assert_eq!(ended.as_deref(), Some("project_deleted"), "{route:?}");
+        assert_eq!(rig.stored::<String>(route, "m1", "text"), "", "{route:?}");
+    }
+    let (left, _) = rig.store.unprepared_in_queue(&hers, "pi").unwrap();
+    assert_eq!(left, 1, "her queue in the other project");
+}
+
 /// `docs/host-wire-protocol.md` gives a capture work item 90 seconds.
 #[tokio::test]
 async fn a_capture_work_item_has_the_wire_documents_90_seconds() {
