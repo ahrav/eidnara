@@ -3,8 +3,10 @@ import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
-import type { ModelExecutionProvider } from "./host-client/types";
-import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
+import { NOT_MOVED } from "./host-client/provider-address-form";
+import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
+import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
+import { isRecord } from "./record-type-guard";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -30,6 +32,8 @@ const OPENCODE_VARIABLES: Readonly<Partial<Record<ModelExecutionProvider, string
  * It is measured for each release that `release/production-inputs.lock.json` pins, and a test turns red with a new one:
  * ask `GET /config/providers` of it, as a user who set nothing but keys, once with the catalog from the network and once
  * with the program's own (`OPENCODE_DISABLE_MODELS_FETCH=1`), and note each `api.npm` that has no `api.url`.
+ * Measure then too under which name its Google client reads the key: `run_opencode` in
+ * `crates/host-runtime/src/model_execution/opencode.rs` hands the key on by that name, and no test asks a real OpenCode.
  */
 const OPENCODE_CLIENTS: Readonly<Record<ModelExecutionProvider, string>> = {
     anthropic: "@ai-sdk/anthropic",
@@ -162,17 +166,67 @@ export function openCodeAddresses(
 }
 
 /**
+ * Whether an entry of OpenCode's answer has the form in which {@link configured} finds an address. In another one an
+ * address can stand where nobody looks for it. OpenCode 1.19.6 gives each model a text for both members of `api`, an empty
+ * one where it names no address.
+ */
+function hasKnownForm(entry: unknown): boolean {
+    const options = member(entry, "options");
+    const models = member(entry, "models");
+    const isText = (value: unknown) => typeof value === "string";
+    const isTextOrUnset = (value: unknown) => value == null || isText(value);
+    return (
+        isRecord(options) &&
+        ["baseURL", "endpoint", "region"].every((name) => isTextOrUnset(options[name])) &&
+        isRecord(models) &&
+        Object.values(models)
+            .map((model) => member(model, "api"))
+            .every((api) => isText(member(api, "url")) && isText(member(api, "npm")))
+    );
+}
+
+/**
+ * The providers in OpenCode's answer to `config.providers()` that it describes in a known form. The answer can come ahead
+ * of a provider that is signed in to later.
+ */
+const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
+    MODEL_EXECUTION_PROVIDERS.filter((provider) =>
+        hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
+    );
+
+/** The provider that the daemon knows by `name` of Pi's. */
+const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
+    typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name)
+        ? PI_PROVIDERS[name]?.[0]
+        : undefined;
+
+/**
+ * The daemon's providers of which Pi's list has models, each with an address, but for each one that `isExtensions` answers
+ * for: an extension makes the calls of that one, and the address on the list says nothing of where they go.
+ */
+export function listedInPi(
+    models: readonly unknown[],
+    isExtensions: (name: string) => boolean,
+): readonly ModelExecutionProvider[] {
+    const listed = new Set<unknown>();
+    const unknown = new Set<unknown>(Object.keys(PI_PROVIDERS).filter(isExtensions).map(ofPi));
+    for (const model of models)
+        (setting(member(model, "baseUrl")) ? listed : unknown).add(ofPi(member(model, "provider")));
+    return MODEL_EXECUTION_PROVIDERS.filter(
+        (provider) => listed.has(provider) && !unknown.has(provider),
+    );
+}
+
+/**
  * Of the models in Pi's list, those that `named` names, for each provider of the daemon's of which the list has all of
  * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
  */
 function countedInPi(models: readonly unknown[], named: readonly string[]): readonly unknown[] {
-    const providerOf = (name: unknown) =>
-        typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name) && PI_PROVIDERS[name]?.[0];
     const nameOf = (model: unknown) => `${member(model, "provider")}/${member(model, "id")}`;
     const listed = new Set(models.map(nameOf));
     return models.filter((model) => {
-        const provider = providerOf(member(model, "provider"));
-        const asked = named.filter((name) => providerOf(name.split("/", 1)[0]) === provider);
+        const provider = ofPi(member(model, "provider"));
+        const asked = named.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
         const areThere = asked.length > 0 && asked.every((name) => listed.has(name));
         return !areThere || asked.includes(nameOf(model));
     });
@@ -207,20 +261,26 @@ export function piAddresses(
 
 /**
  * The address for Bedrock that a Pi names by a variable of `environment`, where the daemon with the address `daemon` does
- * not call that host, or has not told its own.
+ * not call that host, and {@link NOT_TOLD} in its place where the daemon has not told its own.
  */
 export function bedrockByVariable(
     daemon: ShownEndpoint | undefined,
     environment: Environment,
 ): MovedAddresses {
     const address = bedrockElsewhere(daemon, environment);
-    return address === undefined ? {} : { "amazon-bedrock": address };
+    if (address === undefined) return {};
+    return { "amazon-bedrock": daemon === undefined ? NOT_TOLD : address };
 }
 
 /** What one plugin instance knows of its harness's addresses. */
 export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
+    /**
+     * The providers that the harness's list has in a form that shows where it calls them. Of any other one it is not known
+     * that it is called at its own address, and a source without this member knows it of none.
+     */
+    readonly listed?: () => readonly ModelExecutionProvider[];
     /** Settles once `current` can say it. */
     readonly known?: Promise<unknown>;
     /** Asks the harness once more, where it has not said and nobody asks it already. */
@@ -236,9 +296,9 @@ const WAIT_MS = 2_000;
  * A harness whose list of models has another form than this release knows can make a source throw. Then nothing is
  * known, and the caller goes on to what it would have been told without it.
  */
-function said({ current }: AddressSource): MovedAddresses | undefined {
+function said<Answer>(ask: (() => Answer) | undefined): Answer | undefined {
     try {
-        return current();
+        return ask?.();
     } catch {
         return undefined;
     }
@@ -320,11 +380,33 @@ export function movedAddresses(directory: string, own?: AddressSource): MovedAdd
     if (sources.length === 0) return undefined;
     const moved: MovedAddresses = {};
     for (const source of sources) {
-        const known = said(source);
+        const known = said(source.current);
         if (known === undefined) return undefined;
         Object.assign(moved, known);
     }
     return moved;
+}
+
+/**
+ * What a route of a session in `directory` states of where its harness calls each provider, by what it claims as `moved`:
+ * `not_moved` of one that is on the list of every source and that is not moved, and nothing of any other one. As for the
+ * claim, the models that the daemon can be asked for decide where the list has them all. While `moved` is not known it
+ * states nothing.
+ */
+export function statedAddresses(
+    directory: string,
+    own: AddressSource | undefined,
+    moved: MovedAddresses | undefined,
+): ProviderAddresses {
+    if (moved === undefined) return {};
+    const lists = sourcesFor(directory, own).map(({ listed }) => said(listed) ?? []);
+    const isKnownUnmoved = (provider: ModelExecutionProvider) =>
+        lists.length > 0 &&
+        !Object.hasOwn(moved, provider) &&
+        lists.every((list) => list.includes(provider));
+    return Object.fromEntries(
+        MODEL_EXECUTION_PROVIDERS.filter(isKnownUnmoved).map((provider) => [provider, NOT_MOVED]),
+    );
 }
 
 /**
@@ -333,7 +415,7 @@ export function movedAddresses(directory: string, own?: AddressSource): MovedAdd
  */
 export function askAddresses(directory: string, own?: AddressSource): Promise<unknown> | undefined {
     const open = sourcesFor(directory, own).flatMap((source) => {
-        if (said(source) !== undefined) return [];
+        if (said(source.current) !== undefined) return [];
         source.ask?.();
         if (!source.known) return [];
         const waiting =
@@ -398,6 +480,7 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
+        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
         known: first.promise,
     };
 }

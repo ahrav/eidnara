@@ -86,6 +86,12 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
+    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    memoryOff?: string;
+    /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
+    storedMemoryOff?: string;
+    /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
+    projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
     /** Names a project settings file in the session's directory that Pi does not read. */
     unreadFileNotice?: string | undefined;
@@ -144,6 +150,7 @@ interface StatusDialogDetail {
     memoryNotice?: string;
     unreadFileNotice?: string | undefined;
     captureStatus?: string;
+    memoryOff?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -247,6 +254,8 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
+            // Ahead of the two reads, which resolve the root as they begin: all three tell of one project.
+            const deps = { ...this.props.deps, ...this.props.deps.projectSettings?.() };
             const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
@@ -261,7 +270,7 @@ class StatusDialogComponent implements Component {
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
-                this.props.deps,
+                deps,
                 this.props.sessionId,
                 memory,
                 this.daemonStatus,
@@ -415,6 +424,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
+    if (s.memoryOff) lines.push(...wrapTextWithAnsi(s.memoryOff, innerWidth));
     if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
     if (s.memoryNotice) {
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
@@ -627,6 +637,7 @@ export function buildPiStatusDetail(
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
+        memoryOff: deps.memoryOff,
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

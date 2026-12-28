@@ -1044,6 +1044,25 @@ export class FakeKernel {
         return { state: { kind: "available" }, known_as_of: this.tip, previews };
     }
 
+    /** `kernel.chain` for live objects of the project that head their chains: the caution alone tells one label from another. */
+    private chainReply(ids: string[]): WireReply {
+        if (ids.length === 0 || ids.length > 64)
+            throw invalidParams("kernel.chain takes 1 to 64 ids");
+        const chains = ids.map((id) => {
+            const { disposition, labeled } = this.objects.get(id) as FakeObject;
+            const caution =
+                disposition === "stale"
+                    ? "outdated"
+                    : disposition === "disputed"
+                      ? "disputed"
+                      : labeled
+                        ? "inferred"
+                        : undefined;
+            return { state: "resolved", head_id: id, caution };
+        });
+        return { state: { kind: "available" }, chains };
+    }
+
     reply(call: KernelTransportCall): WireReply {
         const body = call.body as Record<string, unknown>;
         // The route is bound to the transport call's root; a body root that names another project is refused before any work. The daemon accepts the bytes of the root the route was opened with or of its resolved form, both held since the open; the fake compares with the transport call's root alone.
@@ -1054,6 +1073,8 @@ export class FakeKernel {
         switch (call.method) {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
+            case "kernel.chain":
+                return this.chainReply(body.ids as string[]);
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);

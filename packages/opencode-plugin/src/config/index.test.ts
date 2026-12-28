@@ -1653,6 +1653,92 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: the files that turn memory off", () => {
+    it.each([
+        ["the project's", {}, { enabled: false }, [["project", ".eidnara/eidnara.jsonc"]]],
+        // The merge drops the project's `true` here.
+        ["the user's", { enabled: false }, { enabled: true }, [["user", "eidnara/eidnara.jsonc"]]],
+        [
+            "both",
+            { enabled: false },
+            { enabled: false },
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc"],
+            ],
+        ],
+        ["neither, with a string", {}, { enabled: "false" }, undefined],
+    ])("names %s", (_name, user, project, sources) => {
+        const { config } = loadDetailedWithUserAndProjectConfig(
+            JSON.stringify({ memory: user }),
+            JSON.stringify({ memory: project }),
+        );
+        expect(config.memory.enabled).toBe(sources === undefined);
+        expect(
+            config.memoryOffSources?.map(({ tier, shownPath }) => [
+                tier,
+                shownPath.split("/").slice(-2).join("/"),
+            ]),
+        ).toEqual(sources);
+    });
+});
+
+describe("loadPluginConfigDetailed: a project and the compression of older text", () => {
+    it("turns it off and not on, and keeps the length that the project names", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off";
+        const file = (enabled: unknown, min_chars?: number) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: { enabled, min_chars } }),
+        });
+        for (const [user, project, enabled, warnings] of [
+            [{}, true, false, [ignored]],
+            [file(false), true, false, [ignored]],
+            [file(false), "yes", false, [ignored]],
+            [file(true), true, true, []],
+            [file(true), false, false, []],
+            [{}, false, false, []],
+        ] as const) {
+            const { config } = loadDetailedWithTierFiles({ ...user }, file(project, 700));
+            expect([
+                user,
+                project,
+                config.terse_text_compression,
+                config.configWarnings ?? [],
+            ]).toEqual([user, project, { enabled, min_chars: 700 }, [...warnings]]);
+        }
+    });
+});
+
+describe("loadPluginConfigDetailed: a project and the length for that compression", () => {
+    it("raises it and does not lower it, and a refused one leaves the user's own", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/min_chars from project tier; a project may only raise it, to 10000 at most";
+        const file = (block: object) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: block }),
+        });
+        for (const [project, min_chars, warnings] of [
+            [{ min_chars: 100 }, 900, [ignored]],
+            [{ enabled: true, min_chars: 899 }, 900, [ignored]],
+            [{ min_chars: 900 }, 900, []],
+            [{ min_chars: 2_000 }, 2_000, []],
+            // The schema refuses these, and its default is below the user's length.
+            [{ min_chars: 50_000 }, 900, [ignored]],
+            [{ min_chars: 2_000.5 }, 900, [ignored]],
+            [{ min_chars: "2000" }, 900, [ignored]],
+            [{ min_chars: null }, 900, [ignored]],
+            [{}, 900, []],
+        ] as const) {
+            const user = file({ enabled: true, min_chars: 900 });
+            const { config } = loadDetailedWithTierFiles(user, file(project));
+            expect([project, config.terse_text_compression, config.configWarnings ?? []]).toEqual([
+                project,
+                { enabled: true, min_chars },
+                [...warnings],
+            ]);
+        }
+    });
+});
+
 describe("loadPluginConfigDetailed: project memory switches", () => {
     type Switches = { enabled: boolean; auto_promote: boolean };
     const switches = (enabled: boolean, auto_promote: boolean): Switches => ({

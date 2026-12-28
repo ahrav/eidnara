@@ -2,10 +2,14 @@
  * The daemon-produced members mirror `crates/daemon/src/kernel_routes/state.rs`
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
- * sees: the feature is off, the caller cancelled, or no daemon could be
+ * sees: the feature is off, the caller cancelled, a running daemon refused
+ * the start, or no daemon could be
  * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
+
+import type { MemoryOffSource } from "../../config/project-security";
+import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -43,8 +47,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence or a response the transport lost after the request was sent. */
-export type UnavailableReason = DaemonUnavailableReason | "daemon_absent" | "outcome_unknown";
+/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+export type UnavailableReason =
+    | DaemonUnavailableReason
+    | "daemon_absent"
+    | "daemon_unconfirmed"
+    | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
 
@@ -60,7 +68,7 @@ export type MemoryState =
     | { kind: "unavailable"; reason: UnavailableReason }
     | { kind: "conflict"; reason: ConflictReason }
     | { kind: "invalid"; reason: InvalidReason }
-    | { kind: "disabled" }
+    | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
 /** `kind` for members without a reason, `kind:reason` for members with one. */
@@ -77,8 +85,21 @@ export function stateKey(state: MemoryState): StateKey {
 }
 
 export interface Guidance {
-    /** One sentence for a tool result. */
+    /** For a tool result: one sentence, or a few where the state names its cause and the way back. */
     tool: string;
+}
+
+/** The switch, with each file in which the plugin's own load read its `false`. */
+export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
+    const files = sources.map(
+        ({ tier, shownPath }) =>
+            ` in ${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
+    );
+    return `memory.enabled = false${files.join(" and")}`;
+}
+
+function memoryOffSentence(sources?: readonly MemoryOffSource[]): string {
+    return `Memory is disabled by configuration (${memoryOffCause(sources)}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
 }
 
 export const MEMORY_STATE_GUIDANCE = {
@@ -114,6 +135,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "unavailable:daemon_absent": {
         tool: "Memory is unavailable because the daemon is not running.",
+    },
+    "unavailable:daemon_unconfirmed": {
+        tool: UNCONFIRMED_DAEMON,
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
@@ -185,7 +209,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The daemon answered with a state this client does not recognize; update the plugin or daemon.",
     },
     disabled: {
-        tool: "Memory is disabled by configuration (memory.enabled = false).",
+        tool: memoryOffSentence(),
     },
     cancelled: {
         tool: "The memory request was cancelled before it completed.",
@@ -193,6 +217,7 @@ export const MEMORY_STATE_GUIDANCE = {
 } as const satisfies Record<StateKey, Guidance>;
 
 export function guidanceFor(state: MemoryState): Guidance {
+    if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
     return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 
@@ -205,7 +230,10 @@ export const unavailable = (reason: UnavailableReason): MemoryState => ({
 });
 export const conflict = (reason: ConflictReason): MemoryState => ({ kind: "conflict", reason });
 export const invalid = (reason: InvalidReason): MemoryState => ({ kind: "invalid", reason });
-export const disabled = (): MemoryState => ({ kind: "disabled" });
+export const disabled = (sources?: readonly MemoryOffSource[]): MemoryState => ({
+    kind: "disabled",
+    sources,
+});
 export const cancelled = (): MemoryState => ({ kind: "cancelled" });
 export const stale = (lag: LagFacts): MemoryState => ({ kind: "stale", ...lag });
 export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", ...lag });

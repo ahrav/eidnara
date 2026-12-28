@@ -812,7 +812,7 @@ its Kernel incarnation and matcher digest equal the reader's, and its
 other row on the page is counted `read_filtered_stale`
 (`crates/daemon/src/contradiction_candidates/read.rs:313`). The TypeScript
 parser refuses an item with any other key set
-(`packages/opencode-plugin/src/shared/kernel-client/wire.ts:673`).
+(`packages/opencode-plugin/src/shared/kernel-client/wire.ts#parseCandidateItem`).
 Check: `always` - every answered page satisfies the key, order, bound, and
 filter predicates above, and every ineligible decision answers `not_live`; the
 semantics is `always` because every response must satisfy it.
@@ -869,7 +869,7 @@ a Kernel not yet open (`:2577`), `unavailable`/`store_unavailable` for a
 Kernel whose open failed (`:2594`), and `store_unavailable` for a daemon with
 no Memory Store (`:2625`), each without `items`. The OpenCode tool renders
 each terminal by name and `disabled` as a plain statement
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1666`). Not
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1790`). Not
 constructed: a failing authority lookup (dependency fault F18 has no seam).
 Guarantee: after the scope, Kernel-readiness, and body checks, a route whose
 frozen flag is false or whose memory is off (#1810;
@@ -960,8 +960,8 @@ runs a statement the ledger records on it (`:2228-2237`); the handler answers
 `disabled` before it reaches the store
 (`crates/daemon/src/contradiction_candidates/read.rs:227`). The `candidates`
 action renders the terminal as a plain statement in both harnesses
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1666`,
-`packages/pi-plugin/src/tools/eidnara-memory.test.ts:532`).
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1790`,
+`packages/pi-plugin/src/tools/eidnara-memory.test.ts:540`).
 Guarantee: With the route's frozen `contradiction_candidates.enabled` false
 (default), no candidate pass is offered after any publication, no row is
 written, and neither read surface opens the table; the flag is enabled only by
@@ -995,11 +995,14 @@ Exercised, unaudited.
 Impact: an unmeasured matcher reaches users (KTD4) and a surprise write load
 appears in deployments that did not opt in.
 Open questions:
-- OQ-E resolved by #1168 (OQ5-6, option a): the `candidates` action is in both
-  plugins' schemas whatever the flag, and answers `disabled` when the route's
-  frozen flag is off; the A1 golden
-  (`packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md`) carries
-  the schema change.
+- OQ-E resolved by #1168 (OQ5-6, option a) and changed by #1854 on 27
+  December 2026: both plugins show the `candidates` action only where the
+  configuration they loaded has `contradiction_candidates.enabled` or
+  `memory_reviewer.enabled` true
+  (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`).
+  Called where the route's frozen flag is off, it answers `disabled`. The A1
+  golden (`packages/opencode-plugin/src/shared/prompt-surface-a1-golden.md`)
+  holds the schema without it.
 
 ## S-H confirm linkage
 
@@ -1029,7 +1032,7 @@ check that `kernel_routes/commit.rs` and `kernel_routes/dispute.rs` name no
 candidate store method. The OpenCode tool renders each row's confirm form
 `{"action":"dispute","event":"mark_disputed","objectId":"<decision_object_id>","evidenceId":"<evidence_id>"}`
 from the row's ids
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1627`). The
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1751`). The
 form's fields match `dispute`'s arguments by reading
 `packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts`; no test feeds
 a rendered form back into the tool.

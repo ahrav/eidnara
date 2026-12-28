@@ -1421,6 +1421,13 @@ impl LlmExecutionBackend for JoinedBackend {
         }
     }
 
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        match self.0.taken_in.get() {
+            Some(backend) => backend.standing_reason(harness),
+            None => self.0.backend().err(),
+        }
+    }
+
     /// No edit class before the harness is taken in.
     fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
         self.0
@@ -3393,6 +3400,11 @@ mod tests {
             self.damaged
         }
 
+        /// No call has found the damage yet.
+        fn standing_reason(&self, _harness: Harness) -> Option<&'static str> {
+            None
+        }
+
         fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
             OPENCODE_CONTEXT_CAPABILITIES
         }
@@ -3575,6 +3587,11 @@ mod tests {
             ask(),
             Some("argument_variant_invalid"),
             "the kept backend answers"
+        );
+        assert_eq!(
+            dispatch.standing_reason(Harness::OpenCode),
+            None,
+            "the health asks the kept backend for less"
         );
         assert_eq!(builds.lock().expect("builds").len(), 2);
     }
@@ -3906,7 +3923,8 @@ mod tests {
         assert!(opened.try_recv().is_ok(), "a new question opens it");
     }
 
-    /// A daemon that was started without a credential can hold a runner, and still serves no model call.
+    /// A daemon that was started without a credential can hold a runner, and still serves no model call. Neither it nor one
+    /// with a key takes the claim of a session whose harness calls the provider elsewhere for a key like its own.
     #[tokio::test]
     async fn a_daemon_without_a_credential_reports_no_harness_as_ready() {
         use host_runtime::CompositeComponent;
@@ -3935,6 +3953,26 @@ mod tests {
             );
             let metrics = component.health().await.metrics.expect("metrics");
             assert_eq!(metrics["model_execution_state"], state, "{key:?}");
+            component.install_connection_key([7; 32], [0; 16]);
+            let moved = host_runtime::RouteIdentity {
+                project_root: root.path().to_path_buf(),
+                harness: "pi".to_owned(),
+                session: "moved".to_owned(),
+                principal: None,
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: [("openai".to_owned(), "0".repeat(64))].into(),
+                provider_addresses: Default::default(),
+            };
+            let found = component.route_differences(&moved).expect("compared");
+            let words = (found.credentials["openai"], found.addresses["openai"]);
+            let expected = (
+                host_runtime::CredentialDifference::Differs,
+                host_runtime::AddressDifference::AbsentOnRoute,
+            );
+            assert_eq!(words, expected, "{key:?}");
         }
     }
 
@@ -5060,7 +5098,8 @@ mod tests {
         }
     }
 
-    /// Two releases of Pi are pinned. A session of a third names one of them alone, and the store can have the other.
+    /// Several releases of Pi are pinned. A session of another one names one of them alone, and the store can have a
+    /// different one.
     /// Files that do not fit their digest are no such question: they get no other copy.
     #[test]
     fn a_start_takes_any_pinned_copy_of_the_harness_for_a_digest_alone() {

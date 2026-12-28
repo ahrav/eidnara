@@ -40,9 +40,9 @@ the change is measured against.
   at `:1343` asserts that.
 - TypeScript: `DispositionOperation` has `op, object_id, event,
   approval_object_id?`, and at the PR A tip `evidence_id?` and
-  `evidence_ref?` (`shared/kernel-client/client.ts:101-111`); the command
+  `evidence_ref?` (`shared/kernel-client/client.ts:106-116`); the command
   builds the operation with the evidence it parsed
-  (`memory-mark-command.ts:318-325`).
+  (`memory-mark-command.ts:390-397`).
 
 ## Failure scenario
 
@@ -74,17 +74,17 @@ binary is the enabling condition.
 
 ### Q: How does the TypeScript client surface a `kernel.commit` `invalid_params` transport error to the `/eidnara-memory-mark` user?
 
-- Sources examined: `memory-mark-command.ts:341-355`, `:397-401`
-  (`refused` with the returned state); `client.ts:296-310` (`Invoked`,
+- Sources examined: `memory-mark-command.ts:413-429`, `:495-499`
+  (`refused` with the returned state); `client.ts:323-334` (`Invoked`,
   `InvokeOptions`); `kernel-client/state.ts` was not read.
 - Findings: the command reports `refused` with whatever `state` the
   client returns; the mapping from a host-call `invalid_params` error to a
-  `MemoryState` lives in `client.ts:410-470` and `state.ts`, not read in
+  `MemoryState` lives in `client.ts:434-544` and `state.ts`, not read in
   this pass.
 - Missing evidence: the exact state key for a transport `invalid_params`
   on a mutating call.
-- Conclusion: unresolved, needs a read of `kernel-client/client.ts:410-
-  470` and `kernel-client/state.ts`.
+- Conclusion: unresolved, needs a read of `kernel-client/client.ts:434-
+  544` and `kernel-client/state.ts`.
 
 ### Q: Does the guarantee hold at the PR A tip?
 

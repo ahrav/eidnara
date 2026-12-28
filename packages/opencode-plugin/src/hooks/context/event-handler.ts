@@ -295,6 +295,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             const now = Date.now();
             // An update to a row the work-metrics carry has already folded invalidates the carry.
             if (info.messageID) clearWorkMetricsCarryIfFolded(info.sessionID, info.messageID);
+            // A summary measures OpenCode's own call. Its compaction can still fail, and the conversation then goes on from the response ahead of it.
+            if (info.summary) return;
             const usageTokens = [
                 info.tokens?.input,
                 info.tokens?.cache?.read,

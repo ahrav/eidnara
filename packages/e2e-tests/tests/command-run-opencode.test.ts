@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import { runScriptedToolCall } from "../src/scripted-tool-call";
 
 const prereqs = RustTestHarness.detectPrereqs();
 
@@ -99,4 +100,40 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
             expect.stringMatching(/^Eidnara Status\n\n### Module Cache\n- Usage: /),
         ]);
     }, 90_000);
+
+    it("a mark in the form that its answer gives keeps each flag", async () => {
+        const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
+            tool: "eidnara_memory",
+            input: { action: "create", content: "Tabs indent.", category: "PROJECT_RULES" },
+            prompt: "Record this convention.",
+        });
+        const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1] ?? "";
+        expect(anchor, resultText).not.toBe("");
+        h.resetMock();
+        const [stale, disputed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        for (const id of [stale, disputed]) {
+            const { visibility } = await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}.`);
+            expect(visibility).toBe("automatic");
+        }
+        const mark = async (...words: string[]) =>
+            (await runCommand("eidnara-memory-mark", "--", ...words)).stderr;
+
+        const path = `src/lib.rs@${"0".repeat(40)}`;
+        for (const [words, change] of [
+            [["mark_stale", stale], "active -> stale"],
+            [["mark_disputed", disputed, "--path", path], "active -> disputed"],
+        ] as const) {
+            const asked = await mark(...words);
+            expect(asked).toContain("Error: Eidnara Memory: Confirmation Needed\n");
+            const run = "opencode run --command eidnara-memory-mark -- ";
+            const line = asked.split("\n").find((text) => text.startsWith(run)) ?? "";
+            expect(line).toBe(`${run}${words.join(" ")} --yes`);
+            const applied = await mark(...line.slice(run.length).split(" "));
+            expect(applied).toContain("Error: Eidnara Memory: Applied\n");
+            expect(applied).toContain(`Disposition ${change}, by ${words[0]} on ${words[1]}`);
+        }
+        const unknown = await mark("contradict", stale, "--evidence", "ev-unknown", "--yes");
+        expect(unknown).toContain("Error: Eidnara Memory: Preview Refused\n");
+        expect(await mark("contradict", stale, "--yes")).toContain("Invalid Arguments");
+    }, 180_000);
 });

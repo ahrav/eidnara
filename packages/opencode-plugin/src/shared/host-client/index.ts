@@ -72,6 +72,7 @@ export {
     type ManagedCallOptions,
     type ManagedRouteKind,
     Priority,
+    type ProviderAddresses,
     type PublicationDiagnostics,
     type RequestOptions,
     type RouteTarget,

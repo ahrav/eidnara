@@ -44,6 +44,8 @@ mod process;
 mod questions;
 #[path = "portable_gateway/race.rs"]
 mod race;
+#[path = "portable_gateway/reach.rs"]
+mod reach;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/recovery.rs"]
@@ -525,7 +527,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
         serde_json::to_value(&answer).unwrap(),
         json!({
             "request_id": "b-1",
-            "version": 1,
+            "version": 2,
             "handle": handle,
             "capabilities": served(),
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
@@ -534,7 +536,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     let binding = gateway
         .binding(&handle)
         .expect("the handle names the binding");
-    assert_eq!(binding.version(), 1);
+    assert_eq!(binding.version(), 2);
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
@@ -542,11 +544,11 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 
     let mut other = daemon.gateway();
     let refused = other
-        .bind(&bind_request("b-2", &[2, 7], "ws-alpha", "p-1"))
+        .bind(&bind_request("b-2", &[3, 7], "ws-alpha", "p-1"))
         .await;
     assert_eq!(
         serde_json::to_value(&refused).unwrap(),
-        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1]})
+        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1, 2]})
     );
     assert_eq!(other.binding(&handle).unwrap_err(), Denied);
     let rebound = other
@@ -2004,9 +2006,9 @@ struct Script {
     before_answer: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// Whether the host refuses the opens it is asked for.
     refuse: AtomicBool,
-    /// The routes the host admitted, and how many of them have ended.
+    /// The routes the host admitted, and those of them that have ended.
     admitted: Mutex<Vec<RouteHandle>>,
-    ended: AtomicUsize,
+    ended: Mutex<Vec<RouteHandle>>,
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
@@ -2088,7 +2090,7 @@ impl HostHandler for Scripted {
 
     async fn route_gone(&self, route: RouteHandle) {
         if self.0.admitted.lock().unwrap().contains(&route) {
-            self.0.ended.fetch_add(1, Ordering::SeqCst);
+            self.0.ended.lock().unwrap().push(route);
         }
     }
 
@@ -2173,11 +2175,11 @@ impl ScriptedHost {
     /// Waits until `count` admitted routes have ended.
     async fn await_ended(&self, count: usize) {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while self.script.ended.load(Ordering::SeqCst) < count {
+        while self.script.ended.lock().unwrap().len() < count {
             assert!(Instant::now() < deadline, "the route never ended");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        assert_eq!(self.script.ended.load(Ordering::SeqCst), count);
+        assert_eq!(self.script.ended.lock().unwrap().len(), count);
     }
 }
 

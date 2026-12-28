@@ -84,6 +84,7 @@ fn shm_role_client() {
                         consumer_capabilities: Vec::new(),
                         admission_facts: None,
                         credential_fingerprints: Default::default(),
+                        provider_addresses: Default::default(),
                     },
                 )
                 .await
@@ -419,6 +420,7 @@ async fn echo_route(client: &Client, session: &str) -> host_runtime::ClientRoute
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         )
         .await
