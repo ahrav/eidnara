@@ -686,21 +686,26 @@ impl Envelope<'_> {
             MAX_REMEDIATED_DECISIONS
         };
         let sql = format!(
-            "SELECT {OBJECT_ROW_COLUMNS} FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+            "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
+             FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN (SELECT scope_id FROM scope_term
                                   WHERE dimension='project' AND operator='exact' AND exact_value=?1)
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
-        statement
-            .query_map(
-                params![project.digest(), marker, remediated],
-                object_row_from,
-            )
-            .map_err(map_sqlite)?
-            .collect::<rusqlite::Result<_>>()
-            .map_err(map_sqlite)
+        let mut rows = statement
+            .query(params![project.digest(), marker, remediated])
+            .map_err(map_sqlite)?;
+        let mut decisions = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that one table holds as live and the other as retired would be selected by each batch.
+            if !row.get::<_, bool>(10).map_err(map_sqlite)? {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
+            decisions.push(object_row_from(row).map_err(map_sqlite)?);
+        }
+        Ok(decisions)
     }
 
     /// The newest commit of `producer` whose operation key begins with `prefix`, which is not empty.

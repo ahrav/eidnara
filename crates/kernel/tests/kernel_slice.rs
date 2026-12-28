@@ -191,6 +191,75 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
     assert_eq!(without_a_row, Err(KernelError::NotFound));
 }
 
+/// A store with one decision for each of `domains` under a project's own scope, all of one commit.
+fn project_store(
+    root: &std::path::Path,
+    domains: &[String],
+) -> (KernelStore, kernel::ProjectScope) {
+    let store = KernelStore::open(root).unwrap();
+    let digest = "7".repeat(64);
+    let write = store.commit(intent("project", 'a'), |envelope| {
+        envelope.insert_domain(domain())?;
+        envelope.insert_scope(kernel::ScopeSpec {
+            terms: vec![kernel::ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "exact".to_string(),
+                exact_value: Some(digest.clone()),
+                ..Default::default()
+            }],
+            ..branch_scope("scope-own")
+        })?;
+        for (at, domain_id) in domains.iter().enumerate() {
+            if domain_id != "domain" {
+                envelope.insert_domain(DomainSpec {
+                    domain_id: domain_id.clone(),
+                    object_id: format!("domain-object-{at}"),
+                    name: format!("name-{at}"),
+                    ..domain()
+                })?;
+            }
+            envelope.insert_decision(DecisionSpec {
+                domain_id: domain_id.clone(),
+                scope_id: Some("scope-own".to_string()),
+                ..decision(at as i64)
+            })?;
+        }
+        Ok(String::new())
+    });
+    write.unwrap();
+    (store, kernel::ProjectScope::new(&digest).unwrap())
+}
+
+/// One batch of the project's decisions: how many it took, or the error that rolled it back.
+fn batch(
+    store: &KernelStore,
+    project: &kernel::ProjectScope,
+    key: &str,
+) -> Result<usize, KernelError> {
+    let taken = Cell::new(0);
+    let commit = store.commit(intent(key, 'b'), |envelope| {
+        taken.set(envelope.remediate_project(project, "operator-1", 42)?);
+        Ok(String::new())
+    });
+    commit.map(|_| taken.get())
+}
+
+/// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
+/// that counted it as taken would be followed by another for ever.
+#[test]
+fn a_project_batch_refuses_a_row_whose_tables_disagree() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    raw.execute_batch(
+        "PRAGMA foreign_keys=OFF; UPDATE object_registry SET invalidated_commit_seq=created_commit_seq+1
+         WHERE object_id='decision-object-0'",
+    )
+    .unwrap();
+    let torn = batch(&store, &project, "torn");
+    assert_eq!(torn, Err(KernelError::CorruptCanonicalRow));
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();
