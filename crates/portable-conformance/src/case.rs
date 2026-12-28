@@ -22,15 +22,17 @@ use std::rc::Rc;
 use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
     Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, PutForm, REJECTED_APPROACH, ReachRequest,
-    ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport, WriteForm,
-    WriteRequest, decode_request, expired, query_terms,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH,
+    ReachRequest, ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport,
+    WriteForm, WriteRequest, decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+use crate::provider::{
+    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, StoreState,
+};
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
@@ -216,7 +218,9 @@ pub struct WorkspaceStatement {
     pub unresolved: bool,
 }
 
-/// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`).
+/// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`). With `author` it
+/// is written in that principal's name, and with `own` beside it that principal alone finds and reads it, on a binding of
+/// version 2.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutStatement {
@@ -227,10 +231,14 @@ pub struct PutStatement {
     pub rationale: String,
     pub writer: String,
     pub lineage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
-/// A correction keeps the memory's key, workspace, category, writer and lineage, gives it new text and a revision
-/// it never held.
+/// A correction keeps the memory's key, workspace, category, writer, lineage and author, and whose own it is, gives it
+/// new text and a revision it never held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CorrectStatement {
@@ -827,6 +835,8 @@ struct Declared {
     puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
+    /// The one principal that finds and reads each memory that is a principal's own.
+    readers: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
     /// contract's rule at `LAPSED_BY_MS`.
     rejected: HashSet<String>,
@@ -951,6 +961,11 @@ impl Declared {
         let (Some(grant), Some(home)) = (grant, self.homes.get(memory)) else {
             return Ok(MEMORY_SOURCE);
         };
+        if !grant.reads(self.readers.get(memory)) {
+            return Err(format!(
+                "{memory:?} is one principal's own, and the binding is of another or not stated to be of version 2"
+            ));
+        }
         (grant.source(home, |name| &self.workspaces[name])).ok_or_else(|| {
             format!(
                 "{memory:?} lies in another workspace than the binding's, and no alias reaches it"
@@ -1756,6 +1771,13 @@ impl Grant {
         }
     }
 
+    /// Whether the binding finds and reads a memory that is `reader`'s own, or with none one that every principal of its
+    /// workspace reads.
+    pub(crate) fn reads(&self, reader: Option<&String>) -> bool {
+        let version_2 = self.version == Some(CONTRACT_VERSION_2);
+        reader.is_none_or(|reader| version_2 && *reader == self.principal)
+    }
+
     /// The source under which the binding reaches the memory of the workspace `home`: `memory` for Bind's own
     /// workspace, or an alias for the one it maps. `stated` gives each workspace's statement by its name.
     pub(crate) fn source<'a>(
@@ -1935,6 +1957,22 @@ impl Case {
                     return Err(undeclared(&put.workspace));
                 }
                 new_name(&mut declared.memories, &put.memory)?;
+                let (fewest, most) = NAME_BYTES;
+                match &put.author {
+                    Some(author) if !(fewest..=most).contains(&author.len()) => {
+                        return Err(format!("an author holds {fewest} to {most} bytes"));
+                    }
+                    Some(author) if author.contains('\0') => {
+                        return Err("an author holds a NUL, which no route names".into());
+                    }
+                    Some(author) if put.own => {
+                        (declared.readers).insert(put.memory.clone(), author.clone());
+                    }
+                    None if put.own => {
+                        return Err(OWN_WITHOUT_AUTHOR.into());
+                    }
+                    _ => {}
+                }
                 (declared.homes).insert(put.memory.clone(), put.workspace.clone());
                 (declared.puts).insert(put.memory.clone(), declared.step);
                 if put.category == REJECTED_APPROACH {

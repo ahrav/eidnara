@@ -701,32 +701,35 @@ pub fn validate_history_summarizer_output(
     }
 
     let persisted_count = history_segments.len() as u64;
-    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor, so a citation into a discarded provisional segment is a recorded rejection rather than a silent drop; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
-    let proposed = parsed.facts;
+    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
     let citable = history_segments
         .first()
-        .zip(history_segments.last())
-        .map(|(first, last)| first.start_message..=last.end_message);
+        .map(|first| first.start_message..=chunk.end_index);
+    // The next run reads each message behind the last history_segment that stays, so a fact that cites such a message alone
+    // is found again there. One that cites a message on this side too is lost: no run reads both once more.
+    let is_of_this_run = |fact: &FactCandidate| {
+        let mut cited = fact
+            .citations
+            .iter()
+            .filter_map(|citation| chunk.aliases.resolve(&citation.alias));
+        cited.all(|frozen| frozen.ordinal <= last_new_end)
+    };
     let (extraction, facts) = if !options.memory_enabled {
         (ExtractionOutcome::NotRequested, Vec::new())
     } else if let Some(failure) = parsed.fact_syntax_failure {
         (ExtractionOutcome::Rejected { failure }, Vec::new())
-    } else if proposed.is_empty() {
-        if parsed.facts_block_present {
-            (ExtractionOutcome::NoFacts, Vec::new())
-        } else {
-            (ExtractionOutcome::NotRequested, Vec::new())
-        }
+    } else if parsed.facts.is_empty() && !parsed.facts_block_present {
+        (ExtractionOutcome::NotRequested, Vec::new())
+    } else if let Err(failure) = check_fact_set(&parsed.facts, &chunk.aliases, citable) {
+        (ExtractionOutcome::Rejected { failure }, Vec::new())
     } else {
-        match check_fact_set(&proposed, &chunk.aliases, citable) {
-            Ok(()) => (
-                ExtractionOutcome::Accepted {
-                    count: proposed.len(),
-                },
-                proposed,
-            ),
-            Err(failure) => (ExtractionOutcome::Rejected { failure }, Vec::new()),
-        }
+        let mut facts = parsed.facts;
+        facts.retain(is_of_this_run);
+        let outcome = match facts.len() {
+            0 => ExtractionOutcome::NoFacts,
+            count => ExtractionOutcome::Accepted { count },
+        };
+        (outcome, facts)
     };
     // Claims attach to the persisted segments only: a claim citing a discarded
     // provisional segment leaves with it, and the block never changes which
@@ -2426,14 +2429,10 @@ full narrative
         .expect("discard-last should still make forward progress");
 
         assert!(result.discarded_last);
-        // Facts are not anchor-filtered: the citation into the discarded segment (`s3`, ordinal 3) is a recorded rejection of the whole set.
-        assert_eq!(
-            result.extraction,
-            ExtractionOutcome::Rejected {
-                failure: ExtractionFailure::OutsideAcceptedSegment
-            }
-        );
-        assert!(result.facts.is_empty());
+        // Facts are not anchor-filtered: the one that cites the discarded segment (`s3`, ordinal 3) is left to the next run, and
+        // takes no other along.
+        assert_eq!(result.extraction, ExtractionOutcome::Accepted { count: 1 });
+        assert_eq!(result.facts[0].content, "Keep the earlier rule.");
         assert!(result.events.is_empty());
         assert!(result.user_observations.is_empty());
         assert!(result.primer_candidates.is_empty());

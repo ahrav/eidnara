@@ -245,6 +245,8 @@ and `digest` render the rest:
   cache stays valid when the configuration changes.
 - For a larger output, `head` and `tail` are the first and last nonblank
   lines with trailing whitespace trimmed; one nonblank line is `head` alone.
+  An ASCII control character counts as whitespace here, so a line of escape
+  characters alone is blank, and one that ends on them ends ahead of them.
   A double quote or a citation-marker bracket in a line becomes a single
   quote, and any other
   whitespace character, such as a carriage return or a Unicode line
@@ -287,7 +289,9 @@ the result's message; on a message without narrative, a call whose result is
 in a later message or outside the set shows its bare `TC:` line, and a
 message with narrative shows only its digests. A tool-only user or tool
 message joins the `A` block at both sites, and both sites replace a native
-marker bracket in a presented part with a plain quote.
+marker bracket in a presented part with a plain quote, and each ASCII control
+character with a space. A tab and the ends of a line stay. That holds for every
+part, a message's text as well as a digest, and one byte takes the place of one.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the

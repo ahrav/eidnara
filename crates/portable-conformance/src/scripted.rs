@@ -1,7 +1,7 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
-//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` and `end` as well, where it answers
-//! each `write` `denied`.
+//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
+//! well, where it answers each `write` `denied`.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -23,19 +23,20 @@ use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Candidate, Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
-    Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope, SourceReport,
-    WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
-    query_terms, rank,
+    Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Candidate, Capability, Coverage, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
+    Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    NAME_BYTES, Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope,
+    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version,
+    decode_request, expired, query_terms, rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
 use crate::provider::{
-    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
+    StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
@@ -282,13 +283,14 @@ impl ScriptedProvider {
             return (Coverage::Complete { freshness }, Vec::new());
         }
         let owner = binding.reached(source);
+        let visible = |row: &&Row| row.visible_to(owner, binding.reader());
         // An alias may carry the copy's name, from which nothing follows.
         let behind = (self.store.behind.as_ref())
             .filter(|_| source == DERIVED_SOURCE && !binding.aliases.contains_key(source));
         // Freshness rests on the rows the source reaches alone: the copy is stale where they differ from it.
         let own = |rows: &'_ [Row]| -> Vec<(String, u64)> {
             (rows.iter())
-                .filter(|row| row.visible_to(owner))
+                .filter(visible)
                 .map(|row| (row.key.clone(), row.revision))
                 .collect()
         };
@@ -303,14 +305,14 @@ impl ScriptedProvider {
         // A copy behind its records still never returns a record hidden since it was taken.
         let now_visible: Option<HashSet<&str>> = behind.map(|_| {
             (self.store.rows.iter())
-                .filter(|row| row.visible_to(owner))
+                .filter(visible)
                 .map(|row| row.key.as_str())
                 .collect()
         });
         let rows = behind.unwrap_or(&self.store.rows);
         let mut visible: Vec<&Row> = (rows.iter())
             .filter(|row| {
-                row.visible_to(owner)
+                visible(row)
                     && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
             })
             .collect();
@@ -375,14 +377,24 @@ impl Binding {
     fn reached(&self, source: &str) -> &Owner {
         self.aliases.get(source).unwrap_or(&self.owner)
     }
+
+    /// The principal whose own rows the binding sees: Bind's, under version 2 alone.
+    fn reader(&self) -> Option<&String> {
+        (self.version == CONTRACT_VERSION_2).then_some(&self.request.principal)
+    }
 }
 
 impl Row {
-    /// Whether a binding of the owner may see the row, and every field of it lies within the contract's bounds.
-    fn visible_to(&self, owner: &Owner) -> bool {
+    /// Whether a binding of the owner may see the row, one that is a principal's own where the binding's `reader` is that
+    /// principal alone, and every field of it lies within the contract's bounds.
+    fn visible_to(&self, owner: &Owner, reader: Option<&String>) -> bool {
         let content = &self.memory.content;
         self.live
             && self.owner == *owner
+            && (!self.memory.own || reader.is_some() && reader == self.memory.author.as_ref())
+            && (reader.is_none()
+                || (self.memory.author.iter())
+                    .all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len())))
             && [&content.category, &content.summary, &content.rationale]
                 .iter()
                 .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
@@ -393,6 +405,35 @@ impl Row {
     /// The label every answer that holds the row carries.
     fn label(&self) -> Label {
         self.caution.map_or(Label::Inferred, Caution::label)
+    }
+
+    /// What a Read answers of the row beside its text, with the names and the row's own scope where the binding is sent them.
+    fn provenance(&self, is_attributed: bool) -> Provenance {
+        let stated = is_attributed.then(|| self.attribution());
+        let stated = stated.unwrap_or(Attribution::WORKSPACE);
+        Provenance {
+            source_kind: self.memory.writer.clone(),
+            lineage: self.memory.lineage.clone(),
+            label: Some(self.label()),
+            scope: stated.scope,
+            author: stated.author,
+            applies_to: stated.applies_to,
+        }
+    }
+
+    /// What an answer under version 2 says of who sees the row, who wrote it and whom it applies to.
+    fn attribution(&self) -> Attribution {
+        let Memory { author, own, .. } = &self.memory;
+        let (scope, applies_to) = if *own {
+            (Scope::Principal, author.clone())
+        } else {
+            (Scope::Workspace, None)
+        };
+        Attribution {
+            scope,
+            author: author.clone(),
+            applies_to,
+        }
     }
 }
 
@@ -468,6 +509,9 @@ impl Provider for ScriptedProvider {
                 }
                 self.store.owners.insert(workspace.clone(), owner);
                 Ok(None)
+            }
+            Statement::Put { memory, .. } if memory.own && memory.author.is_none() => {
+                Err(ProviderError(OWN_WITHOUT_AUTHOR.into()))
             }
             Statement::Put { workspace, memory } => {
                 let owner = (self.store.owners.get(workspace).cloned())
@@ -769,6 +813,7 @@ impl Provider for ScriptedProvider {
                         key: entry.key.clone(),
                         revision: entry.revision,
                         label: None,
+                        provenance: None,
                     };
                 };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
@@ -777,6 +822,7 @@ impl Provider for ScriptedProvider {
                     key: row.key.clone(),
                     revision: row.revision,
                     label: Some(record.unwrap_or(row).label()),
+                    provenance: binding.and_then(Binding::reader).map(|_| row.attribution()),
                 }
             })
             .collect();
@@ -809,18 +855,13 @@ impl Provider for ScriptedProvider {
             Some(binding) => {
                 let owner = binding.reached(&request.source);
                 let found = (self.store.rows.iter())
-                    .find(|row| row.key == request.key && row.visible_to(owner));
+                    .find(|row| row.key == request.key && row.visible_to(owner, binding.reader()));
                 match found {
                     None => ReadOutcome::Missing,
                     Some(row) if row.revision == request.revision => ReadOutcome::Content {
                         revision: row.revision,
                         content: row.memory.content.clone(),
-                        provenance: Provenance {
-                            source_kind: row.memory.writer.clone(),
-                            lineage: row.memory.lineage.clone(),
-                            label: Some(row.label()),
-                            scope: Scope::Workspace,
-                        },
+                        provenance: row.provenance(binding.reader().is_some()),
                     },
                     Some(row) => ReadOutcome::Changed {
                         key: row.key.clone(),

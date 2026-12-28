@@ -545,7 +545,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     standing rule is found only where a search term stands in its text; search once for what you are about to change \
     and once for the act, such as a commit or a push. The \
     portable JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
-    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`), not record text; \
+    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
+    `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
     after the user's `mark_stale`: use it as history and look for the current fact) or `disputed` (rely on it only \
@@ -561,7 +562,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
 const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the workspace bound when this server started. \
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
-    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`) at the \
+    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`; under \
+    version 2 also `author` and `applies_to`, unverified names) at the \
     returned `revision`. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
     check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as history and look for \
     the current fact) or `disputed` (rely on \

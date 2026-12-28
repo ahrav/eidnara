@@ -35,8 +35,12 @@
 //!
 //! A binding reaches its own workspace under the source `memory`, where Bind's `sources` lists it, and on version 2 each
 //! workspace that its one `reach` mapped, under the alias the host chose. Each has a route of its own, and all of them
-//! share the one connection that Bind opened. The aliases live in the gateway's process, each until an `end` names it, and
-//! end with the binding. A source that an `end` named is as one that Bind did not list. A Find
+//! share the one connection that Bind opened. On version 2 each route names the binding's principal, so it is served the
+//! records that this principal alone reads beside those that every principal of the workspace reads, and an answer says of
+//! each record of memory which of the two it is, who wrote it and whom it applies to, as stored; on version 1 no route
+//! names one, a result says none of it, and a Read says that the workspace reads the record. The aliases live in the
+//! gateway's process, each until an `end` names it, and end with the binding. A source that an `end` named is as one that
+//! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
@@ -155,7 +159,10 @@
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
 //! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
-//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an
+//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. There a version 2
+//! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
+//! principal's own by its own root; a page with none reads as one of a workspace with no record.
+//! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
@@ -214,8 +221,8 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
-    Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,
+    SeedStatement, Written, seed, seed_as,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use tools::{ToolLaunch, serve_tools};
@@ -369,12 +376,30 @@ pub struct Binding<D: Daemon = Wire> {
     /// Whether Bind's `operations` listed `end`.
     lists_end: bool,
     project_root: PathBuf,
-    route: D::Route,
-    /// Each alias that the binding's one `reach` mapped and no `end` named, with its route; `None` until a `reach` answers
-    /// `reached`.
-    reached: Option<Vec<(String, D::Route)>>,
+    memory: Reached<D::Route>,
+    /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
+    /// answers `reached`.
+    reached: Option<Vec<(String, Reached<D::Route>)>>,
     /// The routes of a `reach` that has not answered, one that was dropped among them.
     opening: Vec<D::Route>,
+}
+
+/// The memory of one workspace as a binding reaches it: its route, and the scope of its shared rows, as
+/// [`Source::shared_scope`] holds it.
+struct Reached<R> {
+    route: R,
+    shared_scope: Option<String>,
+}
+
+impl<R> Reached<R> {
+    /// The memory at `root` that `route`, opened for `identity`, reaches.
+    fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
+        let names_principal = identity.route_principal().is_some();
+        Self {
+            route,
+            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+        }
+    }
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -423,16 +448,17 @@ impl<D: Daemon> Binding<D> {
             return None;
         }
         let is_own = name == MEMORY_SOURCE;
-        let route = if is_own {
-            self.lists(name).then_some(&self.route)
+        let memory = if is_own {
+            self.lists(name).then_some(&self.memory)
         } else {
             let mut reached = self.reached.iter().flatten();
-            reached.find_map(|(alias, route)| (alias == name).then_some(route))
+            reached.find_map(|(alias, memory)| (alias == name).then_some(memory))
         }?;
         Some(Source {
             name,
-            route,
+            route: &memory.route,
             is_own,
+            shared_scope: memory.shared_scope.as_deref(),
         })
     }
 
@@ -541,7 +567,7 @@ impl Gateway {
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
         // Behind an `end` of the binding whose routes still wait, each of them holds the connection.
-        let route = self.binding.map(|binding| binding.route);
+        let route = self.binding.map(|binding| binding.memory.route);
         if let Some(route) = route.or_else(|| self.ended.into_iter().next()) {
             route.close().await;
         }
@@ -596,7 +622,8 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
-    /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
+    /// `malformed_request` for a request the contract's decoder would refuse, and for one that would bind version 2 with a
+    /// NUL in its principal, `already_bound`, `unsupported_version`,
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
@@ -624,7 +651,13 @@ impl<D: Daemon> Gateway<D> {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
         };
-        let identity = match Identity::of(request) {
+        let version = choose_version(&request.versions, SERVED_VERSIONS);
+        let identity = if version == Some(CONTRACT_VERSION_2) {
+            Identity::named(request)
+        } else {
+            Identity::of(request)
+        };
+        let identity = match identity {
             Ok(identity) => identity,
             Err(malformed) => {
                 return BindAnswer {
@@ -639,7 +672,7 @@ impl<D: Daemon> Gateway<D> {
         if self.binding.is_some() || self.is_over {
             return refused(Refusal::AlreadyBound, None);
         }
-        let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
+        let Some(version) = version else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
@@ -669,8 +702,8 @@ impl<D: Daemon> Gateway<D> {
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
+            memory: Reached::of(route, &project_root, &identity),
             project_root,
-            route,
             reached: None,
             opening: Vec::new(),
         });
@@ -751,13 +784,15 @@ impl<D: Daemon> Gateway<D> {
             }
             entries.push((identity, root));
         }
-        let (first, opening) = (&binding.route, &mut binding.opening);
+        let (first, opening) = (&binding.memory.route, &mut binding.opening);
         let (daemon, config, met) = (&self.daemon, &self.config, &self.met);
         // Those of an `end` whose caller has not closed them go ahead of the first open, as a dropped `reach`'s do.
         route::close_all_beside(daemon, met, &mut self.ended).await;
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
-        binding.reached = Some(aliases.zip(binding.opening.drain(..)).collect());
+        let opened = binding.opening.drain(..).zip(&entries);
+        let reached = opened.map(|(route, (identity, root))| Reached::of(route, root, identity));
+        binding.reached = Some(aliases.zip(reached).collect());
         Ok(ReachOutcome::Reached)
     }
 
@@ -791,7 +826,7 @@ impl<D: Daemon> Gateway<D> {
                 self.ended.append(&mut binding.opening);
                 if let Some(reached) = &mut binding.reached {
                     let ended = reached.extract_if(.., |(alias, _)| alias == source);
-                    self.ended.extend(ended.map(|(_, route)| route));
+                    self.ended.extend(ended.map(|(_, memory)| memory.route));
                 }
                 EndOutcome::Ended
             }
@@ -799,10 +834,10 @@ impl<D: Daemon> Gateway<D> {
                 self.is_over = true;
                 if let Some(binding) = self.binding.take() {
                     // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
-                    self.ended.insert(0, binding.route);
+                    self.ended.insert(0, binding.memory.route);
                     self.ended.extend(binding.opening);
                     let reached = binding.reached.into_iter().flatten();
-                    self.ended.extend(reached.map(|(_, route)| route));
+                    self.ended.extend(reached.map(|(_, memory)| memory.route));
                 }
                 EndOutcome::Ended
             }
