@@ -108,6 +108,8 @@ export interface ModelLimits {
     openReads: number;
     /** When the last read went out, by `performance.now`. */
     lastReadAt: number;
+    /** The limit that a provider's refusal stated, by `provider/model`. OpenCode's answer does not touch it. */
+    refusalLimits?: Map<string, number>;
 }
 
 /** So many reads can be open at once. Where they hang, one more goes out a minute behind the last, so no number bounds them then. */
@@ -569,6 +571,31 @@ function rawContextOf(metadata: CachedModelMetadata): number | undefined {
     return metadata.inputLimit === undefined ? metadata.limit : undefined;
 }
 
+/** Keeps the limit that a provider's refusal stated for a model. It counts for a model whose row holds no window and no cap. */
+export function noteRefusalLimit(
+    limits: ModelLimits,
+    providerID: string,
+    modelID: string,
+    limit: number | undefined,
+): void {
+    if (!isSanePromptCap(limit)) return;
+    limits.refusalLimits ??= new Map();
+    limits.refusalLimits.set(`${providerID}/${modelID}`, limit);
+}
+
+/** The row of a model, and for one without a window or a cap a row with the limit that a refusal stated as its cap. */
+function metadataOrRefusal(
+    limits: ModelLimits,
+    providerID: string,
+    modelID: string,
+): CachedModelMetadata | undefined {
+    const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
+    if (metadata && (rawContextOf(metadata) !== undefined || metadata.inputLimit !== undefined))
+        return metadata;
+    const refused = limits.refusalLimits?.get(`${providerID}/${modelID}`);
+    return refused === undefined ? metadata : { ...metadata, inputLimit: refused };
+}
+
 /**
  * A `prompt_only` detection is a provider prompt cap, so it joins the input
  * candidates and the smallest wins. Any other detection caps `context` downward.
@@ -601,7 +628,7 @@ export function getSdkWindowGeometry(
 ): WindowGeometryResult | undefined {
     if (getHarness() === "pi") return undefined;
     loadPersistedLimitsOnce(limits);
-    const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
+    const metadata = metadataOrRefusal(limits, providerID, modelID);
     if (!metadata) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
@@ -649,7 +676,7 @@ export function getSdkContextLimit(
         })?.usableSoft;
     }
     loadPersistedLimitsOnce(limits);
-    const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
+    const metadata = metadataOrRefusal(limits, providerID, modelID);
     if (!metadata) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(

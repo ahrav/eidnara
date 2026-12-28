@@ -416,6 +416,41 @@ describe("models-dev-cache (SDK-only)", () => {
             }
         });
 
+        test("the limit that a refusal stated is the prompt cap of a model whose row has no window, and of no other", async () => {
+            await refreshModelLimitsFromApi(
+                makeClient([
+                    {
+                        id: "local",
+                        models: {
+                            stated: { limit: { context: 200_000, output: 8_000 } },
+                            unstated: {},
+                        },
+                    },
+                ]),
+            );
+            const stated = getSdkWindowGeometry("local", "stated");
+            expect(getSdkWindowGeometry("local", "unstated")).toBeUndefined();
+            cache.noteRefusalLimit(limits, "local", "unstated", 32_000);
+            cache.noteRefusalLimit(limits, "local", "stated", 32_000);
+            // A cap on the prompt alone takes nothing off for the answer, as the row with a cap alone has it above. A
+            // reading that drops the refusal's limit leaves the model without a window, and each of its requests is
+            // sized for none.
+            const geometry = getSdkWindowGeometry("local", "unstated");
+            expect({
+                soft: geometry?.usableSoft,
+                hard: geometry?.usableHard,
+                unreserved: getSdkContextLimit("local", "unstated", undefined, {
+                    reservation: "none",
+                }),
+            }).toEqual({ soft: 32_000, hard: 32_000, unreserved: 32_000 });
+            // The window that OpenCode states stands against the words of a refusal.
+            expect(getSdkWindowGeometry("local", "stated")).toEqual(stated);
+            expect(stated?.derivation.window).toBe(200_000);
+            // A number that is no limit is not kept.
+            cache.noteRefusalLimit(limits, "local", "unstated", 400);
+            expect(getSdkWindowGeometry("local", "unstated")?.usableHard).toBe(32_000);
+        });
+
         test("a prompt cap that no provider has is ignored, and the window alone decides", async () => {
             for (const input of [0, -16_000, Number.NaN, 16_000.5, 1_023, 5_000_000]) {
                 const limit = { context: 32_000, input, output: 8_000 };
