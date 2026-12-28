@@ -94,6 +94,10 @@ sessions, and a long session keeps working inside its context window.
   missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
+- **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
+  spoke, the session and the message it was captured from, the sentence it quotes, whether it is in the block, and what
+  replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`. Of a
+  memory that the agent wrote or that a gateway seeded it says that no source is kept.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree
   (`git worktree add`), a submodule. No command copies the statements of another one. A new
