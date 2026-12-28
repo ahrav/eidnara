@@ -610,7 +610,7 @@ pub struct ProducerContext<'a> {
     pub memory_project: &'a str,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
-    /// [`FOLDING_EPOCH_HOLD`], and a field so that a test can set it.
+    /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
     pub cache_ttl: String,
@@ -4894,27 +4894,17 @@ fn apply_once(
     let shows_m0 = can_hold
         && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
     let epoch_held = shows_m0 && (external_revision_changed || epoch_pending);
+    // Both stand where m0 is canonical and the pass has an available read.
+    let revisions = frozen_memory_revision.zip(ctx.project_memory_revision());
     // A line that a newer block left out still stands in a held m0, and its retirement moves no
-    // revision, so every available read is checked against a canonical m0.
-    let inventory_check_failed = can_hold
-        && !shows_m0
-        && matches!(
-            loaded.meta.project_memory,
-            Some(ProjectMemoryComposition::Canonical { .. })
-        )
-        && matches!(
-            ctx.injected_memory(),
-            Some(CanonicalMemoryRead::Available(_))
-        );
+    // revision, so every such pass checks the inventory.
+    let inventory_check_failed = can_hold && !shows_m0 && revisions.is_some();
     // A hold can leave m0 behind the observed revision, and a session that can no longer hold
     // sees no epoch for it.
     let unapplied_memory = freezes_inventory
         && !can_hold
         && loaded.meta.initialized
-        && frozen_memory_revision.is_some()
-        && ctx
-            .project_memory_revision()
-            .is_some_and(|revision| Some(revision) != frozen_memory_revision);
+        && revisions.is_some_and(|(frozen, read)| frozen != read);
     let external_revision_changed = (external_revision_changed || unapplied_memory) && !epoch_held;
     let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
         || (epoch_pending && !epoch_held)
