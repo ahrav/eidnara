@@ -2493,3 +2493,36 @@ exception and no precedent.
   not those of a start.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
+
+### D117. A fact of the summary that the next run reads again is left to that run
+
+- State: in force with the pull request that adds this entry.
+- Choice: the facts beside a summary are judged as one set first, as before. Of a set that passes, one that cites a
+  message behind the last history_segment that stays is left out alone. A run outside of an emergency leaves the last
+  history_segment to the next one where it ends close to the end of the chunk, and that run reads its messages again.
+- One that cites a message on each side of that end does not wait: it is lost, since no run reads both once more. Of
+  the 41 facts that are left out in the known answers below none does so.
+- Reason: such a fact took all others of the answer along, and those cite messages that no run reads once more. Of 268
+  known answers the reader takes 233, and 55 of these have facts and such a last history_segment. 19 lost all their
+  facts by it, 144 facts, of which 112 cite nothing of it. That is counted by a port of the rules, with the number of a
+  citation taken for the one of its message.
+- A citation that names no message, or a place that its message has not, refuses the set as before, also in a fact that
+  is left out.
+- Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
+  its memories. An ordinary installation sees nothing of this.
+- Evidence: `a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself` in
+  `crates/daemon/src/history_summarizer_citations_golden.rs`.
+
+### D123. A model reads a space where a tool has printed a control character
+
+- State: in force with the pull request that adds this entry.
+- Choice: each ASCII control character but a tab and the ends of a line is one space in the text of a session's summary,
+  in the count that decides whether a summary is due, and in both requests of a memory review. A terminal acts on them,
+  and a model gets nothing from them. One byte takes the place of one, so no citation moves.
+- Known limits: a summary that the daemon has asked for when an update stops it is checked behind the update against the
+  text with the spaces. A fact of it that cites such a character, or that stands at the cut of a full request, can be
+  left out, once. The summary stays.
+- Evidence: `a_control_character_of_native_text_is_a_space_in_the_chunk` in
+  `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
+  `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
