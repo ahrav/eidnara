@@ -21773,11 +21773,11 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
     }
 }
 
-/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
-/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// A drain on a route that names a principal lists to the extractor the project's memories and those that the
+/// principal alone reads: what it extracts is hers. The page of another reading lists the first alone (see
 /// `the_existing_memories_follow_the_reader_of_the_binding_given`).
 #[tokio::test]
-async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_and_hers() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let named = SessionBinding {
         principal: Some("alice".to_owned()),
@@ -21794,7 +21794,7 @@ async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
         Vec::new()
     };
     capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
-    assert_eq!(listed.get(), Some(1));
+    assert_eq!(listed.get(), Some(2));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
