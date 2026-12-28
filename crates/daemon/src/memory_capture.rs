@@ -10,6 +10,7 @@ mod deleted;
 mod failures;
 mod head;
 mod native;
+mod queue_health;
 mod reading;
 pub(crate) mod switch;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
+pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
@@ -43,7 +45,9 @@ use context_core::redaction::{
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -3143,7 +3147,8 @@ impl CaptureWork {
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
     /// model's answer, so they leave the model-failure allowance untouched.
-    /// Each source backs off by its own dispatch count.
+    /// Each source backs off by its own dispatch count. The code of a model failure can end a source, so it
+    /// stands in [`GIVEN_UP_ERRORS`].
     fn failed(&self, jobs: &[CaptureJob], code: &str, now: i64) -> Result<(), &'static str> {
         if self.cancel.is_cancelled() {
             return Ok(());
@@ -3152,6 +3157,7 @@ impl CaptureWork {
             code,
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
+        debug_assert!(!model_failure || GIVEN_UP_ERRORS.contains(&code), "{code}");
         for job in jobs {
             let is_given_up = self
                 .store
@@ -3346,6 +3352,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
+            debug_assert!(GIVEN_UP_ERRORS.contains(&code), "{code}");
             report_abandoned_source(code);
         }
         Ok(match recovery {
@@ -3402,7 +3409,7 @@ enum Unpublished {
     /// The plan is released and the source is extracted again.
     Replan,
     /// The plan as frozen cannot commit until canonical state changes; one
-    /// dispatch is recorded under the code.
+    /// dispatch is recorded under the code, which stands in [`GIVEN_UP_ERRORS`].
     Refused(&'static str),
     /// The failure says nothing about the plan, which is kept and retried.
     Retained,
@@ -8362,7 +8369,7 @@ mod tests {
         assert_eq!(capture_retry_delay_ms(3), 8_000);
         assert_eq!(capture_retry_delay_ms(7), 128_000);
         assert_eq!(capture_retry_delay_ms(u32::MAX), 128_000);
-        // The queue reads a stored wait as over once it stands further ahead than the longest one.
+        // The queue reads a retry deadline as over once it stands further ahead than the longest one.
         assert_eq!(
             capture_retry_delay_ms(u32::MAX),
             memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS

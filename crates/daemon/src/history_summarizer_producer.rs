@@ -4,6 +4,7 @@
 //! This module interprets only ModelExecution request and stream payloads.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
@@ -911,6 +912,17 @@ pub struct HistorySummarizerProducer {
     subscribe_route: Option<BoundRoute>,
 }
 
+/// `text` with a space in the place of each NUL. What a tool printed can hold one, and a chunk shows it. The host refuses
+/// a prompt that holds a NUL, and says nothing of the chunk by that, so the same one would be refused at each firing.
+/// Every other character goes out as it is, since the answer is held against the text that the chunk was made of.
+fn without_nul(text: &str) -> Cow<'_, str> {
+    if text.contains('\0') {
+        Cow::Owned(text.replace('\0', " "))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// Appends `system` as a JSON string. Every firing sends the same summarizer system prompt, so
 /// its escaped form is built once and copied.
 fn push_json_system(out: &mut Vec<u8>, system: &str) {
@@ -1054,7 +1066,8 @@ impl HistorySummarizerProducer {
                     format!("model '{model}' is not in canonical provider/model form"),
                 ))
             })?;
-        let frozen = session_send_frame(system, prompt, provider, model_name, max_output_tokens)?;
+        let (system, prompt) = (without_nul(system), without_nul(prompt));
+        let frozen = session_send_frame(&system, &prompt, provider, model_name, max_output_tokens)?;
         let frozen_identity = self.semantic_identity()?;
         let frozen_daemon = self.connection.daemon_id();
         let response = match self.send_frozen_once(&frozen, gate).await {
@@ -2136,6 +2149,55 @@ mod tests {
         let body: Value = serde_json::from_slice(&state.requests[0]).unwrap();
         assert_eq!(body["method"], "session.send");
         assert_eq!(body["params"]["prompt"], "prompt");
+    }
+
+    /// Every run of the daemon's goes through here: a summary, a sorting, a review. The host's own check says whether
+    /// it takes the request. A terminal's colours, a backspace and DEL go out with it.
+    #[tokio::test]
+    async fn a_prompt_goes_out_with_a_space_for_each_nul_that_a_tool_printed() {
+        use host_runtime::model_execution::protocol::{Request, parse_request};
+        let every: String = (0u8..=0x1f).map(char::from).collect();
+        let texts = [
+            ("", "a\0b"),
+            ("s\0", "\u{1b}[31mred\0\0\u{8}\u{7f}"),
+            (every.as_str(), every.as_str()),
+        ];
+        for (system, prompt) in texts {
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            producer
+                .start("session-1", system, prompt, "provider/model")
+                .await
+                .unwrap();
+            let body = state.lock().unwrap().requests[0].clone();
+            let Ok(Request::Send(sent)) = parse_request(&body, false) else {
+                panic!("the host refuses {prompt:?}");
+            };
+            assert_eq!(sent.prompt, prompt.replace('\0', " "));
+            assert_eq!(sent.system.unwrap_or_default(), system.replace('\0', " "));
+        }
+    }
+
+    /// All but a NUL goes out by the byte: tabs and each end of a line, letters and signs of two, three and four bytes,
+    /// a zero width joiner, and the control characters that a terminal acts on, which the host takes.
+    #[tokio::test]
+    async fn a_prompt_without_a_nul_goes_out_as_it_is() {
+        let prompt = concat!(
+            "\t- Straße, naïve\r\n\tκόσμος 日本語\n\u{1b}[31mred\u{1b}[0m\u{8}\u{1}\u{1f}",
+            "\u{1f469}\u{200d}\u{1f4bb} \u{1f642} \u{7f}\u{85}\u{a0}\u{2028}<&>\"\\ §7§\n"
+        );
+        assert!(matches!(without_nul(prompt), Cow::Borrowed(text) if text == prompt));
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut producer, _) = producer(first, None).await;
+        producer
+            .start("session-1", prompt, prompt, "provider/model")
+            .await
+            .unwrap();
+        let sent = state.lock().unwrap().requests[0].clone();
+        let limit = HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
+        assert!(sent == value_tree_frame(prompt, prompt, "provider", "model", limit));
     }
 
     #[tokio::test]

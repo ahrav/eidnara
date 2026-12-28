@@ -138,18 +138,38 @@ export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
         .describe("Timeout for context_researcher calls in milliseconds"),
     system_prompt: z.string().optional().describe("Custom system prompt for context_researcher"),
     thinking_level: PiThinkingLevelSchema.describe(
-        "Pi only: explicit thinking level for context_researcher subagent invocations. See history_summarizer.thinking_level.",
+        "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
     ),
 }).optional();
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
+/** How the schema names a setting that is accepted so that a file with it still loads, and that nothing reads. `keys-without-effect.ts` lists them. */
+export const WITHOUT_EFFECT = "Accepted without effect";
+
+/** The daemon runs the history summarizer, so none of these settings of an OpenCode agent reaches it. */
+const unreadAgentSetting = `${WITHOUT_EFFECT}: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.`;
+const agentSettings = AgentOverrideConfigSchema.shape;
+const unreadDatabaseSetting = `${WITHOUT_EFFECT}: the Eidnara daemon sets up its databases itself.`;
+const unreadStorageSetting = `${WITHOUT_EFFECT}: Eidnara keeps its directories and files private to their owner, and false loosens nothing.`;
+const unreadCommitSetting = `${WITHOUT_EFFECT}: commits are not indexed, and eidnara_search finds none.`;
+
 export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
-    temperature: AgentOverrideConfigSchema.shape.temperature.describe(
-        "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
+    temperature: agentSettings.temperature.describe(
+        `${WITHOUT_EFFECT}: the Eidnara daemon asks the summarizer's model for no temperature.`,
     ),
-    disable: AgentOverrideConfigSchema.shape.disable.describe(
+    top_p: agentSettings.top_p.describe(unreadAgentSetting),
+    prompt: agentSettings.prompt.describe(unreadAgentSetting),
+    tools: agentSettings.tools.describe(unreadAgentSetting),
+    disable: agentSettings.disable.describe(
         "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, no memory is taken from new messages, and no memory is reviewed, also not by a model that memory.statement_reading or memory_reviewer names. To have the review alone, take the summarizer's models out in place of this key. The harness's own compaction may be off as well. Takes a literal true or false.",
     ),
+    description: agentSettings.description.describe(unreadAgentSetting),
+    mode: agentSettings.mode.describe(unreadAgentSetting),
+    color: agentSettings.color.describe(unreadAgentSetting),
+    maxSteps: agentSettings.maxSteps.describe(unreadAgentSetting),
+    permission: agentSettings.permission.describe(unreadAgentSetting),
+    maxTokens: agentSettings.maxTokens.describe(unreadAgentSetting),
+    variant: agentSettings.variant.describe(unreadAgentSetting),
     module_model: z
         .string()
         .optional()
@@ -170,15 +190,11 @@ export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
         .describe(
             "USER-LEVEL ONLY. Context window, in tokens, the Eidnara daemon assumes for the history_summarizer model when sizing its chunks (default 128000).",
         ),
-    thinking_level: PiThinkingLevelSchema.describe(
-        "Pi only: explicit thinking level passed as --thinking <level> to Pi history_summarizer subagent invocations. Required when using reasoning models (e.g. github-copilot/gpt-5.4) because Pi's default thinking-level resolution can pick a value the provider rejects. OpenCode users set variant instead. Valid: off | minimal | low | medium | high | xhigh | max",
-    ),
+    thinking_level: PiThinkingLevelSchema.describe(unreadAgentSetting),
     disallowed_tools: z
         .array(z.enum(["*", "read", "aft_outline", "aft_zoom", "aft_search"]))
         .default([])
-        .describe(
-            'OpenCode only. Tools to REMOVE from the history_summarizer\'s default allow-list [read, aft_outline, aft_zoom, aft_search]. Use ["*"] to strip all tool definitions from the model request — this prevents weak instruction-following models (e.g. mistral-small-latest) from entering tool-calling loops. Individual tool names remove just that tool. Note: a user-supplied history_summarizer.permission override can re-allow a tool that disallowed_tools removed — disallowed_tools sets the baseline, permission overrides take precedence. (default: [])',
-        ),
+        .describe(unreadAgentSetting),
 }).optional();
 export type HistorySummarizerConfig = NonNullable<z.infer<typeof HistorySummarizerConfigSchema>>;
 
@@ -226,15 +242,12 @@ export interface EidnaraConfig {
         enabled: boolean;
         min_clusters: number;
     };
-    /** Eidnara applies these SQLite settings per connection to its own `context.db`. */
+    /** These settings have no effect; see `keys-without-effect.ts`. */
     sqlite: {
         cache_size_mb: number;
         mmap_size_mb: number;
     };
-    /**
-     * An external operator retains control of shared-storage permissions.
-     * Only user config can set `storage.enforce_private_permissions`; project configs cannot weaken local data privacy.
-     */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     storage: {
         enforce_private_permissions: boolean;
     };
@@ -255,12 +268,7 @@ export interface EidnaraConfig {
     /** When true, Eidnara retains child sessions spawned for history_summarizer, memory_classifier, context_researcher, and memory migration; retained sessions accumulate until manually cleared. Default: false.
      * */
     keep_subagents: boolean;
-    /**
-     * `fail_closed_blocking` blocks primary-session transforms when a schema fence or storage open/migration failure makes Eidnara inoperable.
-     * A storage open or migration failure blocks the primary-session transform with a recovery error.
-     * Deterministic inoperability raises a recovery error instead of falling through to native compaction.
-     * Only user configuration can set `fail_closed_blocking`; the project tier cannot set it.
-     */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     fail_closed_blocking: boolean;
     /**
      * When `compaction.enabled` is false, Eidnara stops managing the context window.
@@ -308,7 +316,7 @@ export interface EidnaraConfig {
     };
     /** `host` provides user-only connection settings for the LocalEmbeddings daemon. */
     host?: HostConnectionConfig;
-    /** Only developers can enable `shadow_embedding`. */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     shadow_embedding?: ShadowEmbeddingConfig;
     /**
      * User-only consent to retain the exact bytes of message text and tool results as Kernel
@@ -377,15 +385,10 @@ export interface EidnaraConfig {
             /** `auto_search` skips user messages shorter than `min_prompt_chars`. */
             min_prompt_chars: number;
         };
-        /** `git_commit_indexing` indexes commit messages reachable from HEAD in a `eidnara_search` source.
-         * `git_commit_indexing` lets agents recall recent regressions, fixes, and decisions from indexed commit messages.
-         * `git_commit_indexing` is opt-in, defaults to off, and operates independently of `memory.enabled`.
-         *  of `memory.enabled`. */
+        /** These settings have no effect; see `keys-without-effect.ts`. */
         git_commit_indexing: {
             enabled: boolean;
-            /** `git_commit_indexing` indexes `since_days` days of history (default: 365). */
             since_days: number;
-            /** `git_commit_indexing` retains at most `max_commits` commits per project, evicting the oldest (default: 2000). */
             max_commits: number;
         };
     };
@@ -395,7 +398,10 @@ export interface EidnaraConfig {
 export const EidnaraConfigSchema = z
     .strictObject({
         $schema: z.string().optional(),
-        disabled_hooks: z.array(z.string()).optional(),
+        disabled_hooks: z
+            .array(z.string())
+            .optional()
+            .describe(`${WITHOUT_EFFECT}: Eidnara has no hook that an ID turns off.`),
         command: z
             .record(
                 z.string(),
@@ -427,10 +433,13 @@ export const EidnaraConfigSchema = z
                 "original language until naturally rewritten.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
-            "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",
+            "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
         cache_ttl: z
-            .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])
+            .union([
+                z.string(),
+                z.strictObject({ default: z.string().default("5m") }).catchall(z.string()),
+            ])
             .default("5m")
             .describe(
                 'Cache TTL: string (e.g. "5m", "1h", "30s") or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
@@ -532,28 +541,22 @@ export const EidnaraConfigSchema = z
             .number()
             .min(60_000)
             .default(DEFAULT_HISTORY_SUMMARIZER_TIMEOUT_MS)
-            .describe(
-                "Timeout for each history_summarizer prompt call in milliseconds (default: 300000)",
-            ),
+            .describe(`${WITHOUT_EFFECT}: the Eidnara daemon sets the time of each call itself.`),
         commit_cluster_trigger: z
             .strictObject({
                 enabled: z
                     .boolean()
                     .default(true)
-                    .describe(
-                        "Enable commit-cluster based history_summarizer triggering (default: true)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: the trigger is always on.`),
                 min_clusters: z
                     .number()
                     .min(1)
                     .default(3)
-                    .describe(
-                        "Minimum commit clusters required to trigger history_summarizer (min: 1, default: 3)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: the number is always 3.`),
             })
             .default({ enabled: true, min_clusters: 3 })
             .describe(
-                "Commit-cluster trigger: fire history_summarizer when enough commit clusters accumulate in the unsummarized tail",
+                `${WITHOUT_EFFECT}: the Eidnara daemon can begin a summary after three clusters of commits, whatever stands here.`,
             ),
         system_prompt_injection: z
             .strictObject({
@@ -584,35 +587,25 @@ export const EidnaraConfigSchema = z
                     .min(2)
                     .max(2048)
                     .default(64)
-                    .describe(
-                        "Page-cache size in MiB per connection (PRAGMA cache_size). Larger keeps more hot pages resident, cutting re-reads on repeated full-table scans. (min 2, max 2048, default 64)",
-                    ),
+                    .describe(unreadDatabaseSetting),
                 mmap_size_mb: z
                     .number()
                     .min(0)
                     .max(8192)
                     .default(0)
-                    .describe(
-                        "Memory-mapped I/O size in MiB (PRAGMA mmap_size). 0 disables mmap (SQLite default). Raising it can cut read overhead on large DBs at the cost of address space. (min 0, max 8192, default 0)",
-                    ),
+                    .describe(unreadDatabaseSetting),
             })
             .default({ cache_size_mb: 64, mmap_size_mb: 0 })
-            .describe(
-                "SQLite connection tuning for Eidnara's own context.db. These are per-connection PRAGMAs applied at open; they do not change the schema or what is stored.",
-            ),
+            .describe(unreadDatabaseSetting),
         storage: z
             .strictObject({
                 enforce_private_permissions: z
                     .boolean()
                     .default(true)
-                    .describe(
-                        "When true (default), Eidnara creates and re-tightens its storage directories to owner-only 0700 and storage files to owner-only 0600. Set false only for a deliberate trusted-group deployment whose operator manages directory, database, WAL/SHM, cache, and RPC file permissions externally; Eidnara then never chmods or supplies restrictive creation modes. USER-LEVEL ONLY — ignored in project config for security. On Windows, POSIX chmod modes are already meaningless, so this setting is a no-op.",
-                    ),
+                    .describe(unreadStorageSetting),
             })
             .default({ enforce_private_permissions: true })
-            .describe(
-                "Storage permission policy. The default keeps session content and memories owner-private. Disabling enforcement is for trusted shared-group storage managed externally; every group member able to read the storage can read all stored session content and memories.",
-            ),
+            .describe(unreadStorageSetting),
         host: z
             .strictObject({
                 connection_file: z
@@ -626,13 +619,10 @@ export const EidnaraConfigSchema = z
             .describe("User-only LocalEmbeddings daemon connection settings."),
         shadow_embedding: z
             .strictObject({
-                enabled: z
-                    .boolean()
-                    .default(false)
-                    .describe("Developer-only LocalEmbeddings shadow embedding lane switch."),
+                enabled: z.boolean().default(false).describe(`${WITHOUT_EFFECT}.`),
             })
             .default({ enabled: false })
-            .describe("Developer-only LocalEmbeddings shadow embedding lane."),
+            .describe(`${WITHOUT_EFFECT}.`),
         source_capture: z
             .strictObject({
                 enabled: z
@@ -729,7 +719,7 @@ export const EidnaraConfigSchema = z
             .boolean()
             .default(true)
             .describe(
-                "When Eidnara cannot operate (schema fence mismatch, storage open/migration failure), block the primary-session prompt with a loud recovery error instead of silently degrading to native compaction. Default true. Set false only to restore the old degrade-silently behavior (not recommended). USER-LEVEL ONLY — ignored in project config for security. Requires a restart.",
+                `${WITHOUT_EFFECT}: no prompt is held back where Eidnara cannot open its store.`,
             ),
         compaction: z
             .strictObject({
@@ -874,9 +864,7 @@ export const EidnaraConfigSchema = z
                     .number()
                     .min(1)
                     .default(3)
-                    .describe(
-                        "retrieval_count threshold for promoting memory to permanent status (min: 1, default: 3)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: no count of retrievals changes a memory.`),
                 auto_search: z
                     .strictObject({
                         enabled: z
@@ -909,33 +897,22 @@ export const EidnaraConfigSchema = z
                     ),
                 git_commit_indexing: z
                     .strictObject({
-                        enabled: z
-                            .boolean()
-                            .default(false)
-                            .describe(
-                                "Index HEAD git commits for eidnara_search (git_commit source). Graduated from experimental.git_commit_indexing; opt-in, default off. Independent of memory.enabled.",
-                            ),
+                        enabled: z.boolean().default(false).describe(unreadCommitSetting),
                         since_days: z
                             .number()
                             .min(7)
                             .max(3650)
                             .default(365)
-                            .describe(
-                                "Days of HEAD history to index (min: 7, max: 3650, default: 365)",
-                            ),
+                            .describe(unreadCommitSetting),
                         max_commits: z
                             .number()
                             .min(100)
                             .max(20000)
                             .default(2000)
-                            .describe(
-                                "Max commits kept per project; oldest evicted (min: 100, max: 20000, default: 2000)",
-                            ),
+                            .describe(unreadCommitSetting),
                     })
                     .default({ enabled: false, since_days: 365, max_commits: 2000 })
-                    .describe(
-                        "Index git commit messages from HEAD into eidnara_search. Commits become a 4th searchable source alongside memories and session history. Graduated from experimental.git_commit_indexing; opt-in, default off (per-project embedding cost). Independent of memory.enabled.",
-                    ),
+                    .describe(unreadCommitSetting),
             })
             .default({
                 enabled: true,

@@ -558,7 +558,10 @@ pub(crate) async fn run(
                 }
                 Ok((None, _)) => return,
                 Err(error) => {
-                    reportln!("daemon: memory_reviewer sampler worker failed: {error}");
+                    reportln!(
+                        "daemon: memory_reviewer sampler worker failed: {}",
+                        crate::panic_words::how_it_ended(&error)
+                    );
                     Pass {
                         block: MemoryReviewerHealthBlock::unavailable(last_sampled_at_ms),
                         advanced: false,
