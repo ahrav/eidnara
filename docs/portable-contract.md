@@ -1474,7 +1474,8 @@ says so.
   the call cleared the text of each captured message of the workspace that it found waiting to become a record, so
   that none of these becomes one, and that it truncated the Memory Store's write-ahead log. `pending` with `records`
   means that the call ended where records or such messages can be left, which a repeat of the same request goes on to
-  take. A workspace of which the store holds nothing answers `done`, unless a log could not be truncated, so an id
+  take. A workspace of which the store holds nothing answers `done`, unless a log could not be truncated or a search
+  projection stands that another history of the store built or that is being built, so an id
   that was never written answers `done` too. A delete leaves for every record what an erase leaves. Of a captured
   message whose text it cleared, it can leave a copy of that text in a gap left by a moved row in the Memory Store's
   file. It does not take observations, captured source messages, or the records of which memories a session was
