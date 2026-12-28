@@ -197,6 +197,9 @@ function scriptedAnswer(purpose, body) {
                     category: "PROJECT_RULES",
                 })),
             });
+        case "judging_run_sorting":
+            // One line a numbered statement: its number, a space, and the kind.
+            return [...lastUser.matchAll(/^\s*(\d+)[.):]?\s/gm)].map((m) => `${m[1]} standing`).join("\n");
         case "capture_change_reading":
         case "session_review":
             return JSON.stringify({ changes: [] });

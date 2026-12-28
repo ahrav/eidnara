@@ -55,8 +55,15 @@ const AWS_ENV: Record<string, string> = {
 const BALLAST = "ballast words ".repeat(400);
 /** Thirty turns: three typed rules, filler, one turn that fills the window, and the turns behind the fold. */
 const SCRIPT: Array<{ text: string; stated: number }> = [];
+/** `--many-rules`: every turn but the one that fills the window types a rule of its own, so that the lasting
+ * statements outgrow a small memory block and the daemon sorts them. */
+const manyRules = process.argv.includes("--many-rules");
 for (let turn = 1; turn <= 30; turn += 1) {
-    const rule =
+    const rule = manyRules
+        ? turn === 14
+            ? undefined
+            : `Standing rule ${turn}: Keep module number ${turn} free of global state and name its files with the prefix zq${turn}.`
+        :
         turn === 1
             ? "Standing rule 1: Name every temporary file with the prefix zq17."
             : turn === 5
@@ -103,10 +110,15 @@ const memory = {
     auto_search: { enabled: false },
     git_commit_indexing: { enabled: false },
 };
+/** `--config-extra`: members laid over the daemon's and the plugin's configuration, as a user's file would hold them. */
+const configExtra = JSON.parse(arg("config-extra", "{}")) as Record<string, Record<string, unknown>>;
+Object.assign(memory, configExtra.memory ?? {});
+const { memory: _memoryExtra, ...otherExtra } = configExtra;
 const eidnaraConfig = {
     execute_threshold_percentage: 25,
     history_summarizer: { model: MODEL_REF },
     memory,
+    ...otherExtra,
 };
 setControl(3_000);
 
@@ -125,7 +137,7 @@ const startHost = (dataDir: string) =>
         startTimeoutMs: 300_000,
         harnessRuntime,
         credentialSource: AWS_ENV,
-        daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory },
+        daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory, ...otherExtra },
     });
 
 if (harness === "pi") {
