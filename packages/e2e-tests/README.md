@@ -14,9 +14,6 @@ The package is private and never published.
   transform mode and no plugin database; the
   harness reads nothing but OpenCode's own session store and the daemon's
   `session.status` route.
-  A data root that the fixture alone fills on its default search route, with the memory reviewer off,
-  holds no row of `observations` and no artifact file, since such a fixture publishes no sources; a
-  root that a real host wrote holds both once the host has published its memories.
 - **Pi load smoke.** `pi-smoke` starts the direct-host fixture and a Pi RPC
   process with the built Pi extension (`packages/pi-plugin/dist/index.js`)
   whose user tier names the fixture's connection file. It completes one mock

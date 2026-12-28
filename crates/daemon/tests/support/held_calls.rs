@@ -3,7 +3,7 @@
 
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -29,7 +29,10 @@ impl Scene {
         let mode = std::fs::Permissions::from_mode(0o700);
         std::fs::set_permissions(payload.join("bin/tool"), mode).expect("the tool's mode");
         std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
-        std::fs::create_dir(scratch.path().join("data")).expect("the data root");
+        // The pinned build refuses a data root that its group may write, as some umasks leave one.
+        let mut data = std::fs::DirBuilder::new();
+        let made = data.mode(0o700).create(scratch.path().join("data"));
+        made.expect("the data root");
         let scene = Self { scratch };
         host_runtime::data_dir_path(Some(&scene.data_root()))
             .unwrap_or_else(|error| panic!("{error}; set TMPDIR to a shorter directory"));

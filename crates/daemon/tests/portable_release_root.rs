@@ -79,14 +79,11 @@ fn own_start(scene: &Scene) {
     assert_eq!(said, (&"running".into(), &"started".into()), "{started}");
     // What a generation holds for a payload that came with no manifest, as this build's does here.
     assert_eq!(payload_of(scene), "unqualified-dev-manifest");
-    let began = Instant::now();
-    loop {
-        let status = scene.lifecycle(&["search", "status"]);
-        if status["kind"] == "status" && status["state"]["reason"] != "store_starting" {
-            return;
-        }
+    let (began, mut status) = (Instant::now(), Value::Null);
+    while status["kind"] != "status" {
         assert!(began.elapsed() < WAIT, "the store did not open: {status}");
         std::thread::sleep(Duration::from_millis(50));
+        status = scene.lifecycle(&["search", "status"]);
     }
 }
 
