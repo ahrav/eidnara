@@ -11,6 +11,7 @@ import {
 } from "../tools/eidnara-search/kernel-memory-search";
 import {
     isAvailable,
+    isMemoryDecisionRow,
     isServedMemoryDecisionRow,
     type KernelClient,
     type ReadPayload,
@@ -21,10 +22,13 @@ import {
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { ownProjectLines } from "./memory-project";
+import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
+const DAEMON_MAY_READ_OFF =
+    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 const LIST_WORD = "list";
 const PAGE_ROWS = 5;
 const MAX_SHOWN_TEXT_CHARS = 90;
@@ -75,6 +79,35 @@ function entersBlock(row: ReadRow): boolean {
     );
 }
 
+/** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
+export function blockMemoryCount(rows: readonly ReadRow[]): number {
+    return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
+}
+
+/** Whether a new session begins with memories at all. The user's own file alone can turn that off. */
+export function beginsWithMemories(config: object | undefined): boolean {
+    const { memory } = (config ?? {}) as { memory?: { auto_inject?: { enabled?: boolean } } };
+    return memory?.auto_inject?.enabled !== false;
+}
+
+/**
+ * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them cannot enter a
+ * block, which is each of them where no session begins with one. The room of a block can leave out more.
+ */
+export function countMemories(
+    rows: readonly ReadRow[],
+    nowMs: number,
+    begins: boolean,
+): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
+    // An expired anti-memory stays out, as in the list and the search.
+    const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
+    const bySearchAlone = served.filter((row) => !begins || !entersBlock(row)).length;
+    return {
+        memoryCount: served.length,
+        ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
+    };
+}
+
 /** What a line of the list says of a row, and all that words are looked for in beside its id. */
 function listedText(row: ReadRow): string {
     const summary = row.decision?.payload.summary ?? "";
@@ -110,12 +143,37 @@ function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
+/** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
+export async function listedMemory(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<string | undefined> {
+    // Neither read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+    const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        objectIds: [objectId],
+        ...quiet,
+    });
+    if (!isAvailable(read)) return undefined;
+    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
+    if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
+    const result = memoryResultFromRow(row, 0, "exact");
+    const asOf = read.known_as_of;
+    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
+    return listedRow(row, result);
+}
+
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
+    autoInject?: boolean;
     pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
@@ -127,7 +185,7 @@ export interface MemoryList {
     text: string;
 }
 
-/** The page as plain text, or one sentence for a store that cannot be read; `undefined` once cancelled. */
+/** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
 export async function renderMemoryList(input: MemoryListInput): Promise<MemoryList | undefined> {
     const read = await input.client.read({
         surface: "explicit_search",
@@ -150,7 +208,8 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
  */
 async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
     const { client, request, pageRows = PAGE_ROWS } = input;
-    const lifetime = input.signal ? { signal: input.signal } : {};
+    // As in `listedMemory`, the read of a contesting memory keeps no token.
+    const lifetime = { cacheTokens: false, signal: input.signal } as const;
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
     const project = shownFilePath(input.projectRoot);
@@ -164,6 +223,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (stored.length === 0) {
         return [
             `${project} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.`,
+            // A read of a route whose memory is off gives no row of any kind.
+            ...(read.rows.length > 0 ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");
@@ -197,9 +258,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
-        ...ownProjectLines(input.projectRoot),
+        ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
-        '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        input.autoInject === false
+            ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
+            : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',

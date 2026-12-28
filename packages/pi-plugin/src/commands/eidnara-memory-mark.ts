@@ -10,10 +10,15 @@ import {
     type KernelClientResolver,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { parseMemoryListArgs, renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import {
+    listedMemory,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
     type MemoryMarkArgs,
@@ -54,6 +59,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** The `memory.auto_inject.enabled` that this plugin loaded. */
+    autoInject?: boolean;
     /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
     drawsEntries: boolean;
 }
@@ -132,6 +139,12 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
                 return;
             }
+            const asked = parseMemoryMarkArgs(args ?? "");
+            if (!asked.ok && asked.help) {
+                const text = formatMemoryMarkUsage(asked);
+                answerCommand(host, ctx, { title, text, level: "info" }, "help");
+                return;
+            }
             if (projectRoot === undefined) {
                 answerCommand(
                     host,
@@ -149,6 +162,7 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        autoInject: deps.autoInject,
                         signal,
                     }),
                 );
@@ -167,28 +181,32 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const parsed = drops?.ok === false ? drops : parseMemoryMarkArgs(args ?? "");
+            const parsed = drops?.ok === false ? drops : asked;
             if (!parsed.ok) {
-                const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
+                const text = formatMemoryMarkUsage(parsed);
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+                const client = deps.kernelClient({ sessionId, projectRoot });
+                const readListed = () => listedMemory(client, parsed.args.objectId, signal);
                 const marked = await runMemoryMarkCommand({
-                    client: deps.kernelClient({ sessionId, projectRoot }),
+                    client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
                     actor: PI_MEMORY_MARK_ACTOR,
                     args: parsed.args,
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
+                    // Session-entry prompts use the object ID alone because the session retains the prompt text.
+                    readListed: ctx.hasUI || ctx.mode === "print" ? readListed : undefined,
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview) =>
+                              confirm: (preview: DispositionPreview, memory?: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview),
+                                      formatMemoryMarkConfirmation(preview, memory),
                                   ),
                           }
                         : {}),

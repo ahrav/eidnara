@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -9,8 +13,9 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { createTestAgentSession } from "../__tests__/agent-session";
 import { fakeKernelResolver } from "../__tests__/test-utils";
-import { hostKeepsTool, registerEidnaraTools } from "./index";
+import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
 const baseOptions = { kernelClient, rustToolBackends: {} };
@@ -164,8 +169,6 @@ describe("registerEidnaraTools", () => {
                 "objectId",
                 "objectIds",
                 "reason",
-                "after",
-                "limit",
             ],
             eidnara_note: [
                 "action",
@@ -232,6 +235,61 @@ describe("registerEidnaraTools", () => {
                 projectRoot: "/tmp/project-b",
             }),
         ]);
+    });
+});
+
+describe("todowrite beside another extension's tool of that name", () => {
+    let asked = (): boolean[] => [];
+    const ours =
+        (todowriteEnabled: boolean): ExtensionFactory =>
+        (pi) => {
+            registerEidnaraTools(pi, { ...baseOptions, isLoading: true, todowriteEnabled });
+            asked = () => [keepsOwnTodowrite(pi), isTodowriteTaken(pi)];
+        };
+    const theirs: ExtensionFactory = (pi) =>
+        pi.registerTool({
+            name: "todowrite",
+            label: "todo",
+            description: "theirs",
+            parameters: { type: "object", properties: {} } as never,
+            execute: async () => ({ content: [], details: {} }),
+        });
+
+    // Pi 1.8.0 and 1.10.0 end with exit code 1 where the loader names an error.
+    it.each([
+        ["alone", [ours(true)], ["Manage"]],
+        ["behind theirs", [theirs, ours(true)], ["theirs"]],
+        ["ahead of theirs", [ours(true), theirs], ["theirs"]],
+        ["turned off", [ours(false)], []],
+        ["turned off, behind theirs", [theirs, ours(false)], ["theirs"]],
+    ])("gives Pi's loader no error, and the agent one tool at most: %s", async (_, factories, says) => {
+        const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-todowrite-"));
+        const harness = await createTestAgentSession({
+            cwd,
+            extensionFactories: factories,
+            tools: ["eidnara_search", "todowrite"],
+        });
+        try {
+            const { session } = harness;
+            expect(session.resourceLoader.getExtensions().errors).toEqual([]);
+            const named = () =>
+                session
+                    .getAllTools()
+                    .filter(({ name }) => name === "todowrite")
+                    .map(({ description }) => description);
+            const expected = says.map((words) => expect.stringContaining(words));
+            expect(named()).toEqual(expected);
+            const active = ["eidnara_search", ...says.map(() => "todowrite")];
+            expect(session.getActiveToolNames().sort()).toEqual(active);
+            expect(asked()).toEqual([says[0] === "Manage", says[0] === "theirs"]);
+            // Pi can tell an extension of a start once more; the tool stays the one that it is.
+            await session.extensionRunner?.emit({ type: "session_start", reason: "startup" });
+            expect(named()).toEqual(expected);
+            expect(asked()).toEqual([says[0] === "Manage", says[0] === "theirs"]);
+        } finally {
+            await harness.dispose();
+            rmSync(cwd, { recursive: true, force: true });
+        }
     });
 });
 

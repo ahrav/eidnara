@@ -1318,6 +1318,7 @@ impl HistorySummarizerProducer {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: self.config.credential_fingerprints.clone(),
+                provider_addresses: Default::default(),
             },
         );
         let handle = match self.config.cancellation.clone() {

@@ -749,6 +749,38 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
+/// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
+/// block prints: a block that lists a file dates the user's statements and pays for the dates.
+pub(crate) fn lasting_rows(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
+    let mut response = read_other_sessions(
+        store,
+        project,
+        &[None],
+        store.tip()?,
+        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+    )?;
+    show_leads(&mut response);
+    let statements = crate::named_files::user_statements(&response);
+    show_contests(store, project, &mut response)?;
+    crate::named_files::date_statements(store, &mut response, &statements)?;
+    let snapshot = injectable_snapshot_with(
+        response,
+        vec![],
+        vec![],
+        &std::collections::HashMap::new(),
+        f64::MAX,
+        RowHandle::ObjectId,
+    );
+    let rows = snapshot.rows().iter();
+    Ok(rows
+        .filter(|row| is_positive_memory_category(&row.category))
+        .cloned()
+        .collect())
+}
+
 /// The most payload pages one delivery walk loads. A page holds at most the
 /// caller's row and byte caps, so with the read caps of 8,192 rows and
 /// 8 MiB the walk loads up to 64 MiB of payloads before it stops. Every

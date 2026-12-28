@@ -35,7 +35,8 @@ pub struct RankEntry<'a> {
 /// none does. Where the plugins split a word into shorter terms, they can match a row this function misses, and
 /// where this function keeps a word whole, the reverse. The comparison holds while both runtimes use the same
 /// version of Unicode's tables for lowering and for the two classes. [`rank`] differs from the plugins' search in
-/// two more places, which its documentation names: the tie of ids and a query of object ids.
+/// four more places, which its documentation names: the tie of ids, a query of object ids, the count of terms and
+/// rows marked stale.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
@@ -65,12 +66,15 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// results. An entry's place depends on that entry alone, so a provider may rank page by page, keeping the
 /// results so far beside the next page.
 ///
-/// Beside the characters [`query_terms`] names, the plugins' search differs from this function in two places. It
+/// Beside the characters [`query_terms`] names, the plugins' search differs from this function in four places. It
 /// breaks a tie of ids by locale, where this function compares their bytes. And it looks a query whose every token
 /// is an object id, bare or as an `id@commit` token, up by id before it ranks, and answers those rows whatever their
 /// text; this function ranks alone, reads a bare id as one term and an `id@commit` token as two, the id and the
 /// commit's digits split at the `@`, where a commit of one digit is too short to be a term, and answers an entry
-/// only where its text holds one of them. The contract's way from a key to its record is Read.
+/// only where its text holds one of them. The contract's way from a key to its record is Read. The
+/// plugins' search keeps the first 16 distinct words of a query, where this function has no such bound. And where it
+/// ranks, it puts every matching row that the daemon tells it a person marked stale behind all others, however many
+/// terms each holds; this function knows no mark and orders by terms, recency and id alone.
 ///
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
 /// `limit` never gives its place away; the positions then index the entries it ranked. One call runs to its end

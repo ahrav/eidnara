@@ -576,9 +576,8 @@ describe("runSetup", () => {
         const prompts = new MockPrompts({ confirms: [true, false] });
         prompts.summarizer = "model";
 
-        const code = await runSetup({ prompts, env });
-
-        expect(code).toBe(0);
+        const run = (prompts: MockPrompts) => runSetup({ prompts, env });
+        expect(await run(prompts)).toBe(0);
         const written = readFileSync(configPath, "utf-8");
         expect(written).toContain("// top-level note");
         expect(written).toContain("// inside history_summarizer");
@@ -589,6 +588,17 @@ describe("runSetup", () => {
         };
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.compaction?.enabled).toBe(false);
+
+        const unlisted = ({ messages }: MockPrompts) =>
+            messages.filter((line) => line.includes(" lists no model "));
+        expect(unlisted(prompts)).toEqual([]);
+        env.getAvailableModels = () => ["openai-codex/gpt-6"];
+        const again = new MockPrompts({ confirms: [true, false] });
+        again.summarizer = "keep";
+        expect(await run(again)).toBe(0);
+        expect(unlisted(again)).toEqual([
+            expect.stringMatching(/^warn:Pi lists no model anthropic\/claude-haiku-4-5\. /),
+        ]);
     });
 
     it.if(canRefuseWrites)(
@@ -1393,6 +1403,44 @@ describe("runSetup", () => {
         expect(prompts.asked.some((message) => message.startsWith("Keep pasted blocks"))).toBe(
             false,
         );
+    });
+
+    it("says ahead of its last line that this shell has no key for the model that was chosen", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const before = process.env.ANTHROPIC_API_KEY;
+        const last = async (key: string | undefined) => {
+            if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = key;
+            const prompts = new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = "model";
+            expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            return prompts.messages.slice(-2);
+        };
+        try {
+            const [notice, closing] = await last(undefined);
+            expect(notice).toStartWith(
+                "warn:This shell has no ANTHROPIC_API_KEY. The daemon asks anthropic/claude-haiku-4-5 ",
+            );
+            expect(closing).toStartWith("outro:");
+            expect((await last("a-key")).join("\n")).not.toContain("This shell has no");
+        } finally {
+            if (before === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = before;
+        }
     });
 
     it("says nothing of a missing model where one stands, also in a file that does not load", async () => {

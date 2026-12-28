@@ -18,9 +18,10 @@
 //! with the time that stands is not read, and a message of the time that capture was off, whose time is later than that
 //! of the last look, can be.
 
+use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
@@ -31,6 +32,9 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::{now_ms, respond};
+
+/// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
+pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
 
 /// How long a session that was opened with capture off has no look made behind one that found a no.
 const LOOKS_AGAIN_AFTER_MS: i64 = 60 * 1_000;
@@ -53,15 +57,25 @@ pub enum CaptureWord {
     Failed,
 }
 
-/// Which messages are read: those said later than this time, and all where capture was never seen off.
+/// Which messages are read: those said later than `since_ms`, and all where capture was never seen off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReadFrom(Option<i64>);
+pub struct ReadFrom {
+    since_ms: Option<i64>,
+    is_untold: bool,
+}
 
 impl ReadFrom {
     /// Whether a message said at `said_at_ms` is read. One whose harness gives no time is not where a time stands.
     pub(crate) fn takes(self, said_at_ms: Option<i64>) -> bool {
-        self.0
+        self.since_ms
             .is_none_or(|since| said_at_ms.is_some_and(|said| since < said))
+    }
+
+    /// When capture came on again behind a no, where the user has not been told yet. Their own edit is not the only way to
+    /// that: a file that is gone is a yes too, and so is one of the other name, or another hand's edit. The daemon cannot
+    /// tell these apart, so each is told.
+    pub(crate) fn untold_since(self) -> Option<i64> {
+        self.since_ms.filter(|_| self.is_untold)
     }
 }
 
@@ -121,6 +135,7 @@ fn behind_a_yes(mark: CaptureMark, in_jsonc: bool, changed: Changed, now_ms: i64
     });
     CaptureMark {
         on_since_ms: came_on.max(mark.on_since_ms),
+        is_untold: mark.off_ms.is_some() || mark.is_untold,
         ..CaptureMark::default()
     }
 }
@@ -195,6 +210,7 @@ impl CaptureSwitch {
                 let mark = CaptureMark {
                     off_ms: stands.off_ms.max(Some(began_ms)),
                     off_by_jsonc: in_jsonc,
+                    is_untold: false,
                     ..stands
                 };
                 Ok((mark, CaptureWord::No { unread }))
@@ -205,14 +221,27 @@ impl CaptureSwitch {
                 models,
             } => {
                 let mark = behind_a_yes(mark?, in_jsonc, changed, now_ms);
-                let read_from = ReadFrom(mark.on_since_ms);
+                let read_from = ReadFrom {
+                    since_ms: mark.on_since_ms,
+                    is_untold: mark.is_untold,
+                };
                 Ok((mark, CaptureWord::Yes { read_from, models }))
             }
         })
     }
 
-    /// Changes the mark by `change`, which is given what stands. A yes counts once the store holds its mark. A no takes
-    /// nothing, so it is given at once, and the next change brings its mark to the store.
+    /// A harness has told its user that capture came on again at `since_ms`. One that came on at another time since is
+    /// still to be told.
+    pub(crate) fn told(&self, since_ms: i64) {
+        self.take_in(|mark| {
+            let mut mark = mark?;
+            mark.is_untold &= mark.on_since_ms != Some(since_ms);
+            Ok((mark, CaptureWord::Unanswered))
+        });
+    }
+
+    /// Changes the mark by `change`, which is given what stands. A yes counts once the store holds its mark. Any other
+    /// answer takes nothing, so it is given at once, and the next change brings its mark to the store.
     fn take_in(
         &self,
         change: impl FnOnce(Result<CaptureMark, String>) -> Result<(CaptureMark, CaptureWord), String>,
@@ -262,7 +291,7 @@ impl UserConsent<(CaptureWord, SummaryWord)> {
     /// What the user's file says of capture and of new summaries, by the file under the base directories that `base`
     /// names. One look finds both.
     pub(crate) fn of_user_file(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        base: impl Fn() -> (Option<OsString>, Option<OsString>) + Send + Sync + 'static,
         switch: &Arc<CaptureSwitch>,
     ) -> Self {
         let switch = Arc::clone(switch);
@@ -331,11 +360,13 @@ mod tests {
                     off_ms: off,
                     off_by_jsonc,
                     on_since_ms: stood,
+                    ..CaptureMark::default()
                 };
                 let changed = change(changed_ms, keeps_seconds);
                 let behind = behind_a_yes(mark, in_jsonc, changed, now_ms);
                 let expected = CaptureMark {
                     on_since_ms: on_since,
+                    is_untold: off.is_some(),
                     ..CaptureMark::default()
                 };
                 assert_eq!(behind, expected, "{mark:?} {changed:?} {now_ms}");

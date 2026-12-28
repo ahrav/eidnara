@@ -195,7 +195,13 @@ async fn transform_composes_project_memory_from_canonical_rows_and_observes_abse
     );
     assert!(!text.contains("Soon quarantined."), "{text}");
     assert_eq!(second["project_memory"]["kind"], "canonical");
-    assert_eq!(second["project_memory"]["known_as_of"], quarantined_tip);
+    // The first pass records what it served in a commit behind its answer, so the tip can move by itself ahead of this
+    // pass's read.
+    let pinned = second["project_memory"]["known_as_of"].as_i64().unwrap();
+    assert!(
+        (quarantined_tip..=daemon.tip()).contains(&pinned),
+        "{second}"
+    );
     assert_eq!(second["project_memory"]["truncated"], false);
     assert_ne!(
         second["project_memory"]["revision"],

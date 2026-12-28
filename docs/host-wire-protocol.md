@@ -140,7 +140,7 @@ Lifecycle state is derived from lock ownership plus this evidence, never from PI
 
 | Lifetime fence | Instance lock | Evidence | State |
 | --- | --- | --- | --- |
-| free | free | anything, including stale or corrupt record or publication | `stopped`; nothing is unlinked |
+| free | free | anything, including stale or corrupt record or publication | `stopped`; nothing is unlinked. `eidnara-host probe` and `status` answer `starting` while a start copies the daemon's files (below) |
 | held | free (or the runtime directory is missing) | anything | `wedged` after a bounded reread: a live incarnation's namespace was replaced, or a start/teardown window persisted |
 | free | held | anything | `wedged` after a bounded reread: a holder without the stable fence is never coherent |
 | held | held | fresh `starting` record, with or without a predecessor's leftover publication | `starting` |
@@ -148,6 +148,8 @@ Lifecycle state is derived from lock ownership plus this evidence, never from PI
 | held | held | `running` record with a missing or daemon-ID-mismatched publication | `wedged` |
 | held | held | fresh `stopping` record, with or without a predecessor's leftover publication | `stopping` |
 | held | held | missing, corrupt, insecure, or expired *record*, or a corrupt or insecure *publication* (any phase) | `wedged` |
+
+The two locks tell of a daemon. `eidnara-host probe` and `eidnara-host status` tell of a start as well that has none yet. Where both locks are free and a start copies the daemon's files at that moment, they answer with the state and the reason `starting` in place of `stopped`. The writer holds the exclusive flock on `${dataDir}/eidnara/lifecycle/generations` from ahead of the copy until its files are the current ones, and the two commands ask for that lock. This `starting` does not say that a daemon holds a lock or has written a record, nor that one will come, and it can give way to `stopped` between that moment and the daemon's own locks. A copy lies there without a holder of the lock where it was cut off, and the answer stays `stopped`, as it does where a file system gives the writer no lock.
 
 A missing publication is `wedged` only under a `running` record (the row above); `starting` and `stopping` require no publication at all. A free replacement runtime-directory lock is never proof that the first daemon ended; only the stable lifetime fence proves that.
 
@@ -347,6 +349,7 @@ Before filesystem work or handler bind, host MUST enforce these UTF-8 byte limit
 | each consumer capability | 64 bytes; at most 32 entries |
 | `admission_facts` | at most 8,192 encoded bytes and 32 nesting levels |
 | `identity.credential_fingerprints` | optional object; keys only `amazon-bedrock`, `anthropic`, `google`, `openai`; at most 4 entries; each value exactly 64 lowercase hex |
+| `identity.provider_addresses` | optional object; keys only `amazon-bedrock`, `anthropic`, `google`, `openai`; at most 4 entries; each value the string `not_moved` or, for a key other than `amazon-bedrock`, an address of 1 to 4,096 bytes of visible ASCII (0x21 to 0x7E): `http://` or `https://` in lower case, a host of one or more ASCII letters in lower case, digits, `.`, `-` and `_`, or an IPv6 address in brackets, written with one or more hexadecimal digits in lower case, `:` and `.`, an optional `:` with a port of 1 to 5 digits, the first not `0`, from 1 to 65,535, and then nothing or a path that begins with `/`; no `@`, `?`, `#` or `\` anywhere |
 
 Malformed JSON, duplicate recognized fields, invalid UTF-8, invalid field type, excessive nesting, out-of-range field, or relative project root receives terminal `invalid_control_request` for that correlation. Unknown fields are ignored for published serde forward compatibility but still count toward body and nesting limits. `admission_facts` size is its compact UTF-8 JSON serialization; collection depth is 1 at the subtree root and increases for each nested object/array. No handler callback or filesystem work runs on rejection. `BindIdentity` still grants no authority. Host MAY verify an absolute project root against its real filesystem when handler semantics require it; caller and handler MUST NOT derive privilege from existence or path spelling. Error `code` is stable; `message` is diagnostic unless this document states exact text.
 
@@ -358,7 +361,9 @@ Required compact canonical request:
 {"op":"route.open","target":{"kind":"tool_provider","module_id":"context"},"identity":{"project_root":"/workspace/project","harness":"opencode","session":"session-1"}}
 ```
 
-Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_capabilities` is an array of strings. Optional `admission_facts` is any bounded JSON value. Managed callers may include `identity.credential_fingerprints`, a provider-to-HMAC map derived from the authenticated connection bearer and the owner's selected credential source. The derived key is `HMAC-SHA256(connection_key, "eidnara-model-execution-credential")`; each value is `HMAC-SHA256(derived_key, preimage)` rendered as 64 lowercase hex. The `harness-provider-source` preimage encodes every field as `<decimal UTF-8 byte length>:<bytes>`: the canonicalization tag, the harness, the canonical provider, and the source kind. Source kind `env` then appends each row entry in row order as name, value byte length as decimal text, and value, omitting an empty or absent optional token. Source kind `aws_profile`, used for `amazon-bedrock` when the owner selected an AWS profile, appends `profile`, `region`, `config_file`, `credentials_file`, and `sso_cache_root`; it carries no token, graph digest, or host-minted identifier, so token rotation keeps the claim and a bearer change replaces it. A harness that calls the provider at another address than the provider's own, or that has not said yet at which, claims it by 64 zeros, whether it has a credential for it or not. No HMAC gives that value. A host calls each provider itself, so it answers `"differs"` to that claim, whether it holds a credential for the provider or not, refuses the model calls of the route by that provider, and never takes it for the first claim described below. The host recomputes the claim per bearer and compares in constant time. Values are protocol-internal and never credentials. Absence means no claim/capability/facts; it is not a denied claim. The bearer key remains authority. The response may carry `credential_differences`, an object with one member for each provider whose credential is not the same on both sides: `"differs"` where both hold one, `"absent_on_host"` where only the route claims one, `"absent_on_route"` where only the host holds one. For a provider that the host holds no credential for, the first claim that an accepted route of the harness makes for it stands in its place for as long as the host runs, and a refused `route.open` leaves that place free: a route with that claim reads `"absent_on_host"`, and one with any other claim reads `"differs"`. The object names no provider that neither side holds a credential for: a route that claims none for a provider and finds no word for it here knows that the host holds none either. The host compares for the request's harness, whatever the target. An empty object says that every provider agrees. An absent member says that nothing was compared, as for a harness other than `opencode` and `pi`, and a client MUST NOT read it as agreement. A host started without any credential answers one of these two for each claimed provider. The member is diagnostic: it holds no claim and no credential, and the route binds whatever it says. A client ignores a provider or a value it does not know.
+Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_capabilities` is an array of strings. Optional `admission_facts` is any bounded JSON value. Managed callers may include `identity.credential_fingerprints`, a provider-to-HMAC map derived from the authenticated connection bearer and the owner's selected credential source. The derived key is `HMAC-SHA256(connection_key, "eidnara-model-execution-credential")`; each value is `HMAC-SHA256(derived_key, preimage)` rendered as 64 lowercase hex. The `harness-provider-source` preimage encodes every field as `<decimal UTF-8 byte length>:<bytes>`: the canonicalization tag, the harness, the canonical provider, and the source kind. Source kind `env` then appends each row entry in row order as name, value byte length as decimal text, and value, omitting an empty or absent optional token. Source kind `aws_profile`, used for `amazon-bedrock` when the owner selected an AWS profile, appends `profile`, `region`, `config_file`, `credentials_file`, and `sso_cache_root`; it carries no token, graph digest, or host-minted identifier, so token rotation keeps the claim and a bearer change replaces it. A harness that calls the provider at another address than the provider's own, or that has not said yet at which, claims it by 64 zeros, whether it has a credential for it or not. No HMAC gives that value. A host calls each provider itself, so it answers `"differs"` to that claim, whether it holds a credential for the provider or not, refuses the model calls of the route by that provider, and never takes it for the first claim described below. The host recomputes the claim per bearer and compares in constant time. Values are protocol-internal and never credentials. Absence means no claim/capability/facts; it is not a denied claim. The bearer key remains authority. The response may carry `credential_differences`, an object with one member for each provider whose credential is not the same on both sides: `"differs"` where both hold one, `"absent_on_host"` where only the route claims one, `"absent_on_route"` where only the host holds one. For a provider that the host holds no credential for, the first claim that an accepted route of the harness makes for it stands in its place for as long as the host runs, and a refused `route.open` leaves that place free: a route with that claim reads `"absent_on_host"`, and one with any other claim reads `"differs"`. The object names no provider that neither side holds a credential for: a route that claims none for a provider and finds no word for it here knows that the host holds none either. The host compares for the request's harness, whatever the target. An empty object says that every provider agrees. An absent member says that nothing was compared, as for a harness other than `opencode` and `pi`, and a client MUST NOT read it as agreement. A host started without any credential answers one of these two for each claimed provider. The member is diagnostic: it holds no claim and no credential, and the route binds whatever it says. A client ignores a provider or a value it does not know. The response may also carry `address_differences`, an object with one member for each of the four providers of Section 7.1 for which the route brings no entry of `identity.provider_addresses` (below), or brings another than the host keeps for the harness: `"absent_on_route"` where the route has none, whether the host keeps one or not, and `"differs"` where the route has an entry and the host keeps another. An entry of the route for a provider of which the host keeps none has no member. The host compares for the request's harness, whatever the target, once it has kept what the route brings first. An empty object says that the route has an entry for each of the four and that none differs from a kept one; it says neither that the host keeps one nor that a call would be made. An absent member says that nothing was compared, and a client MUST NOT read it as agreement. On an accepted `route.open` of `opencode` or `pi` the host sends the member, also where it is empty. It holds no address and no claim, and the route binds whatever it says. A credential's word and an address's word are two facts, and a provider can have both. A client ignores a provider or a value it does not know.
+
+Managed callers may also include `identity.provider_addresses`, a map from a provider to where the caller's harness sends that provider's calls: an address, where the harness's own configuration changes nothing of the provider but the address, or `not_moved`, where the harness sends them to the provider's own address. For `amazon-bedrock` the value is `not_moved` alone, and it says that the harness's own configuration of its providers names no other address for it than the one its environment names; where the calls of the host's Pi children go is the `bedrock` object's to say (Section 13.7). Where the harness's own configuration moves it, the caller states no entry, and the host makes no Bedrock call for that route. A provider without an entry is one of which the caller states nothing, and the host reads it neither as `not_moved` nor as an address; `null` in the member's place reads as an absent member, and an empty object states nothing. A member that is neither an object nor `null`, a member or a key stated twice, a key outside the four or a value outside the form of Section 7.1 refuses the whole `route.open` as `invalid_control_request`, with a fixed message that holds no part of the member, so a caller states no entry for an address outside that form. The host keeps in memory, for each harness and provider, the first entry that an accepted route of the harness brings under a claim for that provider that is the host's own, or that is the first claim standing in the host's place (above), for as long as it runs. A route without an entry for the provider leaves that place free, and so do a refused `route.open` and a route whose claim for the provider is another, the 64 zeros included, or is missing: such a route states its entry for itself alone. An entry of a route agrees with the kept one where both are `not_moved` or both are the same bytes; a missing entry agrees with nothing, and no entry agrees where the host keeps none. An address grants no authority and can hold a secret in its path: no log and no error holds one, and a status shows no more of it than Section 7.6 says.
 
 Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is.
 
@@ -386,7 +391,7 @@ The direct profile routes exactly three static target pairs. Classification runs
 
 A successful classification carries the validated typed target into the handler bind, so the composite dispatches on host-validated data and never re-parses the client body. The LocalEmbeddings target stays in this matrix even when its model bundle is missing or invalid: classification still succeeds, the bind is invoked, and the component rejects it with terminal `artifact_invalid` (Section 7.5.1). The ModelExecution component serves the five-operation LLM-run management protocol consumed by `HistorySummarizerProducer` (`session.send`, `session.subscribe`, `run.status`, `run.cancel`, `session.delete`); its application protocol is specified by the ModelExecution component that implements it, not this section. That protocol's load-bearing properties for this profile are: run lifetime is detached from transport lifetime (waiter loss never stops a run; only `run.cancel`, `session.delete`, or host shutdown does, and each terminates and reaps the complete harness subprocess group before settling), run state is process-local and bounded (a restarted host reports old run IDs as strict `missing`), and subprocess execution is confined to the hardened OpenCode/Pi adapter trust boundary (no shell, private prompt delivery, provider-scoped child environment, bounded redacted output). Before `session.send` creates a run, ModelExecution derives the requested provider row fingerprint from its frozen startup snapshot and incarnation bearer and constant-time compares it with the route-frozen managed caller value; missing, oversize, unsupported, or changed rows return `credential_unavailable` with the closed credential subreason and spawn no child. Only a host that verifies credentials sends that code. A caller sends the text to no other provider for it, since the user has not asked for that, so each of the daemon's chains of models ends there. On `session.send`, `harness_unavailable` says that the harness itself cannot run, whatever the provider, and it is answered before the credential is looked at. A ModelExecution bind additionally requires harness `opencode` or `pi`; any other harness is rejected at bind with `invalid_identity` and no run state. Dynamic routing, provider discovery, and `internal_service` routing remain outside this document.
 
-The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
+The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` The Context methods `session.delete` and `session.status` answer the same refusal on a bound route where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own; a refused call changes nothing of the session. Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
 
 ### 7.3 `catalog.list`
 
@@ -870,7 +875,7 @@ while it is present.
 | field | type | rule |
 | --- | --- | --- |
 | `model` | string | the model as the configuration names it, `provider/id`, with a part that looks like a secret replaced, and then cut at a character boundary to 512 bytes of serialized JSON without the quotes |
-| `cause` | string | `credential_missing`: the run was refused for its credential: the daemon has none for the provider, or another one than the session. `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy; the reason itself is not reported. `too_long`: the request was longer than the model takes. `unusable_answer`: validation refused the answer. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
+| `cause` | string | `credential_missing`: the run was refused for its credential: the daemon has none for the provider, or another one than the session. `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes. `unusable_answer`: validation refused the answer. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
 
 A run is made from the messages of one request. Where a later request of the
 session is answered before the run has asked a model, the run gives way, no model
@@ -1058,10 +1063,13 @@ A checkpoint is:
 `messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
 optional `lead`, `tail` and `created_at_ms`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
-characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
-size is at most 65,536 bytes. Clients split larger native text on UTF-8
-boundaries. The id of such a part is the SHA-256 digest of the native message id in
-lower-case hex, `:`, and the part's byte offset in the message; it tells the daemon
+characters. Role is `user` or `assistant`. Text is nonblank, as Rust's `str::trim`
+reads it, and its aggregate size is at most 65,536 bytes. Clients split larger
+native text on UTF-8 boundaries, and send a message whose native id breaks these
+rules, or is no well-formed UTF-16, in the same split form; a lone surrogate in a
+text leaves as U+FFFD. The id of such a part is the SHA-256 digest of the native
+message id in lower-case hex (of its UTF-8 bytes, or of its UTF-16LE bytes where it is
+not well-formed), `:`, and the part's byte offset in the message; it tells the daemon
 that the text is a part, and a part that comes under another id is read as a whole
 message.
 
@@ -1090,36 +1098,99 @@ checkpoint with `invalid_params` and stores none of it.
 
 `created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
 other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
-`timestamp`, and OpenCode's `time.created`, so an answer is dated by its start. A harness can make the message later
-than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the earlier of the
-message's time and the one at which it was given the text, where it has that. In Pi that is the time of the `input`
-event, for each message that the plugin can lay to one: Pi stamps the message once the input handlers, a compaction and
-the handlers of other extensions are done. Where the plugin offers the stored text and that stamp comes at most one
-second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was given is sent as
-a message once the researcher is done, and it is of the time of the command. The plugin keeps the time under the key
-`eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed` record in Pi. A
-prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a message that the
-plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There `/eidnara-aug` and
-the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode calls once it has
-prepared the command and the hooks of earlier plugins are done, and any other command is of its message's
-`time.created`, which comes behind that. Each fragment of a split message carries the message's value, and a plugin
-leaves the member out where its harness gives none. It decides only behind a time that the user had capture off (below).
+`timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
+message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
+earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
+the `input` event, for each message that the plugin can lay to one: Pi stamps the message once the input handlers, a
+compaction and the handlers of other extensions are done. Where the plugin offers the stored text and that stamp comes
+at most one second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was
+given is sent as a message once the researcher is done, and it is of the time of the command. The plugin keeps the time
+under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
+record in Pi. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
+message that the plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There
+`/eidnara-aug` and the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode
+calls once it has prepared the command and the hooks of earlier plugins are done, and any other command is of its
+message's `time.created`, which comes behind that. What the user typed in answer to OpenCode's `question` tool carries
+that part's `state.time.end`, and a comment on a line its message's value. Each fragment of a split message carries the
+message's value, and a plugin leaves the member out where its harness gives none. It decides only behind a time that
+the user had capture off (below).
 
-Reasoning, tool output, and synthetic summaries are excluded.
-A `pi` transform also checkpoints the text of its window, and the daemon splits
-and scans a long message of it by the same rule. Pi gives the wire
-role `user` to bash executions, extension messages, and branch and compaction
-summaries, and it stores the body of a prompt template or a skill as the
-user's message; a window message is a source only when its wire role and its
-own native row's role are both `assistant`. A transform of another serializer
-profile, one that carries no native rows, and one whose native rows and
-messages differ in number each yield no source. The native role names the kind
-of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section 7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture takes no text from the row's `typedLine`, so the
-user's text reaches memory capture from the Pi plugin alone, which offers this process's pairing for the entry (for a typing input event of a session with an
-interface, the event's text or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the entry's stored text.
-Optional `model` is a nonempty provider/model identifier of at most 512 bytes
-without control characters. A checkpoint never invokes a model, with or
-without this hint.
+Reasoning, tool output, and synthetic summaries are excluded, except the typed
+answers of OpenCode's `question` tool and the comment of an OpenCode line-comment
+part.
+
+A typed answer is read from a completed tool part named `question`. Its
+`sessionID` is the session captured, its `id`, `messageID` and `callID` are
+strings, and in a stored message `messageID` is that message's id.
+`state.input.questions` is an array of objects, each with a string `question` and
+an array `options` of objects with a string `label`; `state.metadata.answers` is an
+array of the same length whose items are arrays of strings; and `state.time.end` is
+a nonnegative integer. `state.output` is exactly the sentence OpenCode writes for
+them: `User has answered your questions: `, then for each question
+`"<question>"="<answers>"`, joined by `, `, where the answers are joined by `, ` and
+stand as `Unanswered` when there are none, then
+`. You can now continue with the user's answers in mind.` A part that differs in any
+of this offers nothing, such as one a plugin changed or one whose output the
+host's cap on tool output cut. An answer that equals a label of its question is a
+choice among the agent's words and offers nothing either. An answer or a comment
+(below) is blank where it holds nothing but white space and U+FEFF. Each other answer
+that is not blank is an entry of role `user` whose `text` is the answer alone and whose `id`
+is `opencode-question-answer#<key>#<question>#<answer>`: the two places count from
+0, and `<key>` is the part's `id` where that is 1 to 128 ASCII letters, digits, `-`
+or `_`, and else the lowercase hex SHA-256 of its UTF-8 bytes. The plugin passes over
+an answer whose `state.time.end` lies more than 48 hours back or before the
+session's own `time.created` (below), and every answer given
+in a subagent's session.
+
+A line comment is a text part of a `user` message whose `ignored` is absent or
+`false` and which holds a string under `metadata.opencodeComment.comment`, whatever
+its `synthetic` says. It is read ahead of the exclusion of synthetic parts, and it is
+no text of the message's own: its `text`, a sentence the app writes around the
+comment, is offered nowhere, and a value under `eidnara-typed` on it is no record. It
+needs none: the plugin writes `false` in an `opencode run` process alone, and in
+OpenCode 1.19 that command posts a text part of its own with every message and no
+line comment. A comment on a part that a plugin marked as its own, with a
+`metadata.marker` that has a `kind`, is offered nowhere, and neither is the part's
+`text`. Each other comment that is not blank is an entry of role `user` behind the
+message's own, with the comment as its `text` and `opencode-line-comment#<key>` as
+its `id`. The time of the message decides its age, and a message whose record says
+that nobody typed it, or that names an unknown command, offers no comment. An answer
+or a comment of more than 16 KiB is split like any other message, and no statement in
+a fragment is approved as one of a whole message is.
+
+A `pi` transform also checkpoints the text of its window, and the daemon splits and scans a long message of it by the
+same rule. Pi gives the wire role `user` to bash executions, extension messages, and branch and compaction summaries,
+and it stores the body of a prompt template or a skill as the user's message; a window message is a source only when its
+wire role and its own native row's role are both `assistant`. A transform of another serializer profile, one that
+carries no native rows, and one whose native rows and messages differ in number each yield no source. The native role
+names the kind of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section
+7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture
+takes no text from the row's `typedLine`, so the user's text reaches memory capture from the Pi plugin alone, which
+offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text
+or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds
+another text than the stored text (one that holds no text offers nothing), else the entry's stored text. The OpenCode
+plugin offers for a user message the line the user typed for a command, in place of the command's body; the message of a
+command that OpenCode runs in a child session holds no text. Where `opencode acp` serves an editor, OpenCode joins the
+text parts of a message that begins with a slash into that line and writes each run of white space as one space, so an
+attached file or selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an
+absolute path, or a URI with no white space and a lower-case scheme of at least two characters, and that is closed
+within 4,200 characters by a `]` with a space or nothing behind it; what the user typed behind an attachment goes with
+it. The prompt that `/eidnara-aug` sends is offered as `/eidnara-aug <words>`, cut in the same way, where it holds such
+an attachment, and as it stands where it holds none. It offers nothing for a message that `opencode run` posted from its
+own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out
+a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
+`<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
+a part: a known notice whose marker opens a line, up to the next line that is empty or holds spaces and tabs alone (for
+a `[SYSTEM DIRECTIVE:` the lists behind one included), and a `<system-reminder>`, in any ASCII case, that opens a line
+and is closed. Where `opencode acp` serves an editor it also leaves out a part whose first line is alone in brackets and
+is an absolute path that holds no `] `, with or without a line number, or a URI with no white space and a lower-case
+scheme of at least two characters. OpenCode writes such a line over an attached file or selection; an attachment with
+another first line is offered as the user's text. As such a message arrives, the plugin records `true` under
+`eidnara-attachment` in the `metadata` of each part that it leaves out so, and a part with that record is left out in
+every process, since only the one that serves the editor knows that an editor sent it. Any other value is no record.
+OpenCode does not say who wrote a part, so text that a plugin adds with no such sign is offered as the user's. Optional
+`model` is a nonempty provider/model identifier of at most 512 bytes without control characters. A checkpoint never
+invokes a model, with or without this hint.
 
 An OpenCode command that runs in a subagent is stored as one `subtask` part,
 which has no place for the typed line. Where the user typed arguments, and no
@@ -1157,8 +1228,8 @@ the record of another names neither. Neither does the answer to a read that a de
 the session overtook, nor an event behind a deletion the plugin still remembers, one
 of the last 1,000.
 
-A prompt of a session that is not named waits in the plugin for the name, ten seconds
-from its submit at most, and each offer of a session waits behind the one before it.
+A prompt or a typed answer of a session that is not named waits in the plugin for the
+name, ten seconds at most, and each offer of a session waits behind the one before it.
 Once the session is named as the user's own, what waits is offered in the order it was
 typed; once a parent is named, it is dropped. A prompt that has waited its time stays
 in OpenCode's store alone. A checkpoint, at the end of a turn or at a compaction,
@@ -1167,15 +1238,16 @@ offer waits for a checkpoint. It offers nothing without a name. The first one of
 named session offers what the store holds, in order, under its own ids, as far as it
 is at most 48 hours old when the checkpoint reads it. A checkpoint stops ahead of a
 message that still waits in the plugin, whose own offer follows. A prompt that stayed
-in the store alone, also by a restart, can so be offered behind a later one. A message
-that is older than the session's own `time.created` is not offered from the store: a
-fork holds such copies, and a copy of an agent's prompt bears no mark. A clock that is
-set back after the session was created dates an answer so too, and a prompt that was
+in the store alone, also by a restart, can so be offered behind a later one, and so
+can a prompt or a typed answer that the daemon did not take at once. A message that is
+older than the session's own `time.created` is not offered from the store: a fork
+holds such copies, and a copy of an agent's prompt bears no mark. A clock that is set
+back after the session was created dates an answer so too, and a prompt that was
 refused at its submit. The line of a subtask command, above, asks for no name, since
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
+a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -1183,7 +1255,7 @@ different project cannot be copied into this project while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own project and harness, and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where that project and harness have asked for work (`memory.capture.next`) for an hour or longer when the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1197,10 +1269,10 @@ Each call reads two windows of the pair's ripe sources in the order in which the
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
-extraction window. While every source read so far has had three holds behind
-extractions with no answer (below), the call reads a further window of sources
-behind the last one, by the same bounds. The extraction window is then the first of
-them that holds another source, and the first of all where none does. The frozen
+extraction window. Where every source of the extraction window has had three holds
+behind extractions with no answer (below), the call lists the ripe sources behind it.
+The first of them that have had fewer, by the same bounds, are the extraction window
+then, and where there are none it stays as it was. The frozen
 commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
@@ -1487,11 +1559,21 @@ the documented ceiling is refused by releasing the lease with `cancelled`.
 A `ready` reply, and a `pending` one that read the queue, hold the
 project-level counts `pending`, `failed`, and `completed`. Where the
 history-summarizer model chain is empty, such a reply also holds
-`oldest_unread_at_ms`: when the oldest source that can expire
-(`memory.capture`, above) was first queued. It is the oldest over all projects
-of the store, since the expiry runs over all of them, and it names none. It is
-absent where no such source waits. A plugin tells the user once in a process
+`oldest_unread_at_ms`: when the oldest source of this project and harness that
+can expire (`memory.capture`, above) was first queued. It is absent where no
+such source waits: what waits elsewhere is kept for 30 days. A plugin tells the user once in a process
 when that was four days ago or longer.
+
+`ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
+in a message of that session, a rule they had rejected or quarantined, and the commit stored the repeat `rejected`
+(below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
+whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
+and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
+answer that carries them ends their wait: one that does not arrive is not repeated, and a rule stated once more after it
+is named once more. A replayed receipt adds none, and a restart of the daemon or the deletion of the session drops what
+waits. A client shows them to the user in the session it asked for and in no other, with the way back: `mark_stale` on
+the id, which the Kernel accepts while the approval of that memory's statement record is valid, and then the rule stated
+again. A client that does not know the member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
@@ -1501,7 +1583,15 @@ belongs to the daemon: it goes on after the calling harness exits, and
 daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain; a call on a route with an empty
-chain starts none. Each model call asks about up to 40 of the
+chain starts none. The judgements decide only which lasting memories a block
+leaves out, so the run asks only where the project's lasting memories, as a block
+that lists a file prints and charges them, with a date on each statement of the
+user, take more than three quarters of the room of one of its
+blocks: `memory.injection_budget_tokens` as the calling session was bound with it, and
+as each other open session of the project with memory on was, a subagent's among
+them. The rooms are those of the sessions that are open as the queue runs empty: a
+session that opens later with a smaller room can leave memories out by their age
+until the next drain. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a
@@ -2028,7 +2118,7 @@ marks; a whole user statement eligible for approval is marked a duplicate of liv
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one, or a pause's end, holds the source until that clock reaches it, also after the clock was set back. A claim of the source's project and harness that finds a pause's end more than six hours ahead of the host's clock sets it to six hours ahead of that clock, whether or not the source's retry deadline has passed. A new store owner clears pauses only for
 unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
@@ -2054,15 +2144,18 @@ as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
 cost it. An answer that nothing can be read from ends none. A daemon start ends
 the hold. Behind it the dispatches of a source whose last extraction ended so
-stand for these ends, but for those of its recorded failures, and no answer gives
-it back the place that these cost. `cancelled` and a lapsed lease move no stage. A
+stand for these ends, but for those of its recorded failures, which count towards
+a hold as above. The store does not keep their order, so the source can go behind
+the others sooner than it did ahead of the start. No answer gives it back the place
+that these ends cost. `cancelled` and a lapsed lease move no stage. A
 frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
 retry delay doubles with the count, and the refusal that brings the count to
 nine or more abandons the source with the error `kernel_write_refused` or
-`invalid_preparation`. A Kernel conflict, which means a target moved under the
-plan, the Kernel holds another receipt for the source, or a successor id the
+`invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
+that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
+other Kernel conflict, which means a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its count, and a conflict met at nine dispatches or more abandons
@@ -2090,8 +2183,10 @@ waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
 their own. It keeps the first 256 sessions that ask so and sees no session that
-only opens, so the number is no word on what the user opened. It is absent where
-there is none. The harness tells its user of
+only opens, so the number is no word on what the user opened. `given_up_elsewhere`
+stands beside the two with how many others expired by an enqueue of another
+project or of the other harness, behind their 30 days. It names no project. Each
+of the two is absent where there is none. The harness tells its user of
 each number: OpenCode in a toast, Pi in a notification where it has a UI and on
 stderr in print and JSON mode, and both in the plugin log. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
@@ -2141,1080 +2236,761 @@ number was changed, drops nothing and is answered with `{"state":"outdated"}`. W
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
-`memory.capture.status` returns `available` with project-level `pending`,
-`prepared`, `completed`, and `failed` source counts, or `store_failed`. On a
-route whose memory is off (Section 7.12) it reads no store and returns
-`available` with `0` for each count, whatever the project's queue holds.
-Abandoned sources count as `failed`, not `pending`, but for those that the
-user dropped, which count as neither. Completed sources may
-contain zero facts. `memory.auto_capture` defaults to true.
-`memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
-permit capture. A project tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over
-a user-tier `false`, the daemon and each plugin ignore a project `true` with a warning.
-A route takes the three as they stood when it was bound, and capture asks the user's own file once more for them and
-for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of a request's messages that it
-queues, of the text, the failed commands and the named files of a transform, of a batch that `next` makes ready, of
-that batch's answer, behind the record of its dispatch, of the judging that a drained `next` starts and of each
-request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no version that the
-daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that holds one of the
-four as anything but a literal `true`, also where the daemon rejects it for another key, and one that holds a key at
-its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can be a
-misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a transform
-stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key alone, that
-answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says nothing of what
-the user wants. A client
-tells the user of it once, and once more where an answer in between shows that the file was read, which a `disabled`
-without the member does not. One that does not know the member takes the answer for the user's own no. Where the last
-look of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the
-store refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is
-finished, what is queued stays queued, and a call that a harness has begun is not cancelled.
-The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as well. An
-extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a statement
-reading or the reading of what a statement changes to none that it names neither there nor, where that is on, for the
-statement reading. The next one of the chain takes the place of such a model, and the chain that of the reading's own
-model. Neither of the two readings goes to any model where the file turns it off by now, and the message then goes to its
-extraction. With none left, and for a model that is taken out while the batch is made ready, the answer is `pending`, no
-dispatch is recorded, and the queue waits for a session that is opened behind the change. A batch whose request is
-cancelled during the last look goes to nobody either, and its record and its lease are given back.
-What is said meanwhile is not taken later either, in whichever session. The daemon keeps one time for the user's file,
-in its store, and each look at the file that has its answer changes it: those above, one of a session review, and one
-of a transform whose primary session was bound with capture off, but for the minute behind a look that found a no and
-while another such look runs. A
-no is noted with the time at which its look began. The first yes behind it settles the time from which on every
-session is read: 20 ms behind the last change of the file or of a link on the way to it, by its stamp, a second more
-where the file system keeps whole seconds alone, or the time of the look where that stamp is no later than the last
-no, and where `eidnara.jsonc` held that no and an `eidnara.json`, which nobody reads beside it, says yes now.
-A file that does not answer in time settles nothing, also where its answer comes later: the operation takes nothing,
-and what the harness offers again is taken. The time never goes back. What was said at or before it, or gives no
-time, is passed over:
-`memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that
-was called or that ended by then and a named file write nothing, and a session review neither sends nor uses it. That
-review asks the file itself: when it reads the session, ahead of each request, and ahead of what it writes. Where the
-store does not give or take that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty
-`accepted`, and `next` and `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion
-of a session and a recomp. A no that the store did not take is lost where the daemon ends ahead of the next look.
-Where the clock is set back while capture is off, a message that bears a later time than the last look can be taken.
-A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
-file, is a link that its tier does not follow, or is or lies below a link without a target), or whose path or link's
-target cannot be looked up, turns `memory.enabled` and `memory.auto_promote` off for every route that binds before it
-reads, with a warning, unless this daemon holds the object that an earlier load admitted from that same file; an object
-admitted from the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file
-is `eidnara.jsonc` where anything stands at that path, and `eidnara.json` otherwise.
-Where the daemon refuses a file for another of its settings and an object that it admitted earlier stands in for it, a
-`false` that the refused file holds for one of the three still holds.
-The daemon also reads as `memory.enabled` set to `false` a value that
-is `false` or no boolean under each of these keys of either tier, also beside a nested literal `true`: the
-product's switch `enabled` at the top level, `memory.enabled` written as one key at the top level, and `enabled`
-inside a top-level `memory`. The names are compared without letter case, and `enabled` with or without its last
-letter. A `true` sets nothing under any of them but `memory.enabled` itself, and undoes no `false`. A top-level
-`memory` in other letters that holds anything but an object, `true` among them, counts as `memory.enabled` set
-to `false` too; of an object there the daemon reads the switch alone, also beside a block `memory`. A top-level
-key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`, and else sets nothing, and in a
-project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's value reaches no other project,
-but for a route below a checkout's root, as given behind this. The daemon warns of each such key that the schema does
-not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`. It warns of every other
-key at the top level or inside `memory` that the schema does not hold, and changes nothing for it, but can turn capture off
-for one in the user's own file. Each plugin refuses to start over a switch in another spelling or place, follows
-the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a project's with a
-warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
-Where a route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest
-such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
+`memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` source
+counts, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
+`0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
+those that the user dropped, which count as neither. Completed sources may contain zero facts. `memory.auto_capture`
+defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. A project
+tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
+daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
+is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
+`terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, and capture asks the user's
+own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
+a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
+that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
+starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
+version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
+holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
+holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
+be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a
+transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key
+alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
+nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
+the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
+for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
+been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the time from which on every session is read. A
+client tells the user, and once somebody has seen it, it sends `memory.capture` with that time as `told_ms` and without
+`messages`. The answer is `accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms` of
+another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look of
+`next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store refuses
+that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished, what is
+queued stays queued, and a call that a harness has begun is not cancelled. The looks of `next` at that file, ahead of a
+batch and behind the record of its dispatch, find its models as well. An extraction goes to no model of the route's bind
+that the file no longer names in its summarizer chain, and a statement reading or the reading of what a statement
+changes to none that it names neither there nor, where that is on, for the statement reading. The next one of the chain
+takes the place of such a model, and the chain that of the reading's own model. Neither of the two readings goes to any
+model where the file turns it off by now, and the message then goes to its extraction. With none left, and for a model
+that is taken out while the batch is made ready, the answer is `pending`, no dispatch is recorded, and the queue waits
+for a session that is opened behind the change. A batch whose request is cancelled during the last look goes to nobody
+either, and its record and its lease are given back. What is said meanwhile is not taken later either, in whichever
+session. The daemon keeps one time for the user's file, in its store, and each look at the file that has its answer
+changes it: those above, one of a session review, and one of a transform whose primary session was bound with capture
+off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
+which its look began. The first yes behind it settles the time from which on every session is read: 20 ms behind the
+last change of the file or of a link on the way to it, by its stamp, a second more where the file system keeps whole
+seconds alone, or the time of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held
+that no and an `eidnara.json`, which nobody reads beside it, says yes now. A file that does not answer in time settles
+nothing, also where its answer comes later: the operation takes nothing, and what the harness offers again is taken. The
+time never goes back. What was said at or before it, or gives no time, is passed over: `memory.capture` answers
+`accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was called or that ended by
+then and a named file write nothing, and a session review neither sends nor uses it. That review asks the file itself:
+when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
+that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
+`submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
+no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
+capture is off, a message that bears a later time than the last look can be taken. A tier file that is there and gives
+no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
+follow, or is or lies below a link without a target), or whose path or link's target cannot be looked up, turns
+`memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a warning, unless this
+daemon holds the object that an earlier load admitted from that same file; an object admitted from the tier's other
+filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything
+stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings and an
+object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three still
+holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under each of
+these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
+`memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
+without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
+`memory.enabled` itself, and undoes no `false`. A top-level `memory` in other letters that holds anything but an object,
+`true` among them, counts as `memory.enabled` set to `false` too; of an object there the daemon reads the switch alone,
+also beside a block `memory`. A top-level key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`,
+and else sets nothing, and in a project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's
+value reaches no other project, but for a route below a checkout's root, as given behind this. The daemon warns of each
+such key that the schema does not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`.
+It warns of every other key at the top level or inside `memory` that the schema does not hold, and changes nothing for
+it, but can turn capture off for one in the user's own file. Each plugin refuses to start over a switch in another
+spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a
+project's with a warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone. Where a
+route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest such
+directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
-route's own project tier says, and no earlier object stands in for that file.
-`memory.statement_reading.enabled`, `.model`, and `.changes`
-(the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
-value with a warning, each plugin strips the `memory.statement_reading`
-object from the project tier, and each plugin leaves a `.model` value that
-holds an `{env:}` or `{file:}` reference unset with a warning. `source_capture.enabled` is user-only and defaults to false;
-the daemon ignores a project-tier value with a warning, and each plugin strips
-it from the project tier before merging. The user-only
-`memory_reviewer.enabled` (default false) also turns it on, together with
-`contradiction_candidates.enabled`, because a memory review reads the message
-blocks a memory cites and the source text recorded after it. `source_capture.enabled` consents to a different capture:
-the daemon retaining the exact bytes of user and completed assistant message
-text, tool outputs, tool errors, and the configured repository documents a
-pass reads for its prompt block, as Kernel source descriptors, published by
-a background supervisor after the transform response settles and reported
-through `metrics.source_capture`. Of an OpenCode message's text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise: where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the user's, and a block published before the daemon read the record keeps the class it was admitted under. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the message is admitted as untrusted repository text in the same way, and a block published before the daemon read the member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no `"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs only when
-`source_capture.enabled` and `memory.enabled` both permit it, and a session
-marked `is_subagent` never captures. The configured repository documents are
-the user-only `project_docs.files` list (default `["ARCHITECTURE.md",
-"STRUCTURE.md"]`): the daemon reads each path beneath the project root for the
-prompt block and, under `source_capture.enabled`, retains it; an empty list
-reads no documents. A project-tier
-list is ignored with a warning, and each plugin strips it from the project
-tier. `memory.auto_capture` and
-`memory.auto_promote` gate three kinds of fact: model-extracted facts from
-redacted text, the pasted-block memories above, which also need
-`memory.pasted_text.enabled`, and the failed-command facts this section
-specifies below.
-A failed-command fact holds a command's name and lines of its tool output,
-so it also needs `source_capture.enabled`, the consent under which the
-daemon retains tool output: with that key at its default no such fact is
-written. For a Pi session the two keys also gate the named-file use records
-(below).
-A captured fact is the user's statement when its source message has the user
-role and reaches capture under its own message id (a source id of the form
-`<sha256 hex>:<byte offset>`, which capture gives fragments of a long message
-and hashed ids, never qualifies, and neither does a `pi` source whose id is
-in the `eidnara:` space Pi reserves for the rows it derives or whose text has
-the form Pi gives a bash execution: `Ran`, the command between backticks, and
-on the next line a fence of three backticks or `(no output)`); its quotation
-stands inside one plain-prose paragraph of that message (below), whatever other
-blocks the message holds, or, where a statement reading or a change reading
-judged it to stand alone, anywhere but on a quoted line in a message of one block: one run of
-non-blank lines, with no code fence, none of the tag
-blocks, tag lines, and markup elements described below, and no line that holds
-a line break beside its own ending, where a heading, a
-list, a block quote, and indented code each count as a run as a paragraph does;
-its stored text is `User stated: ` followed
-by a verbatim quotation of that message; the speaker of that quotation is the
-user (`speaker`, below): the extractor names the user, a statement reading
-or a change reading names the user for a statement the extractor did not
-propose, and each names the user for words several of them quote; and the quotation is one or more whole
-sentences of a plain-prose paragraph, or is a quotation a statement reading
-or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
-digit, and every occurrence of it in the message lies outside every code
-fence, every block from a line holding only a markup tag (a tag line: after
-its edge whitespace, `<` or `</`, a tag name, then nothing or whitespace and
-text up to its last `>`, which hold no other `<` or `>`, also inside quotes,
-and end in no `/`) through the last
-line closing that tag, every block from any other line outside a fence and
-a tag pair that opens like a markup tag (at its first `<` that a tag name,
-which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or
-`.`, and whitespace or `>` follow on that line and whose name a line below closes,
-whatever follows them; the text ahead of that `<` on its line stays outside
-the block) through the last line below it closing a name the line opens like
-that, whose own lines
-are still read so that a fence or a block opening inside it runs to its own
-end, such a block also inside a fence or a tag pair, from a line's first
-such `<` that stands behind other text on that line (one at the start of a
-line's text there opens nothing), and on a fence's opening line from its
-first such `<` behind the run, whatever stands between (a file's tag joined
-behind text that ends inside a fence or a tag pair), every closing tag line outside every such block, and
-every line that is one markup element (an opening tag, text, and the closing
-tag of the same name), before the first line that holds a line break beside
-its own ending. A fence or a tag line with no closing line fills the rest of
-the message, and a line below a fence's or a tag pair's opening line whose
-text ahead of such a `<` is, after its edge white space, a run that would
-close the fence on a line of its own or a tag line closing the pair's tag
-ends the fence or the pair on that line, ahead of its own end: a fence
-always, a tag pair only where the blocks such lines open reach its last
-closing line or no line below closes its tag; a line that only opens like a tag, with no line closing any name
-it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
-tag are an opening and a closing tag of one name, each read as a tag line
-is. The reading's judgement adds this second path and takes none away: a
-whole sentence is the user's statement whichever request named it. A
-quotation judged to stand alone is stored as quoted: it is not widened and
-joins no run of sentences (above), so one read statement is one fact. The checks divide the work by
-what each can decide. Who is speaking in a stretch of a user's message, the
-user or a source the user passes on, is a matter of reading the message, so
-the models that read it answer that, and the daemon takes a quotation
-as the user's only on the answer `user`. That answer alone tells a paragraph
-of the user's from prose the user pasted without a fence, so pasted prose a
-model reads as the user's is the user's statement (`docs/DECISIONS.md`, D61). Where the quotation stands in the
-message is a matter of structure, so the daemon checks that deterministically
-and approves no quotation that fails it, whatever speaker a model names.
-A quotation mark, an apostrophe, and a mark of measure are characters of a
-sentence like any other to the structure check: a user writes them around a
-literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
-number, and they do not show who is speaking. The widening rule (above) alone
-reads quotation marks, and only so that neither edge of a widened sentence
-splits a quoted literal. Plain prose leaves out code fences
-(closed by a run of the opener's character at least as long, and not by one that stands four columns or more further in than the opening run), each block a
-tag line opens through the last line closing that tag (such as
-`<context_researcher-augmentation>`), each ending first at a line that
-joins a block opening like a tag to its closing run or closing tag line
-(above), each block a line opening like a tag
-opens (above), with that whole line, through the last line below it closing
-a name the line opens like that (such as
-`<file name="PATH">` whatever the path holds), every paragraph holding a list
-item (a line whose first word is a bullet, one character that is no letter
-or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric
-letters of any script closed by `.` or `)` or wrapped in parentheses, or one
-letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three spaces), or a line
-ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph
-after such a line, every paragraph after one that holds an unclosed inline code span (a line
-these blocks leave out is no such line and holds no such span, though a
-backtick ahead of the `<` of a line opening like a tag closes a span of the
-paragraph above it, and neither is a line of a run of non-blank lines that are
-all quoted, or all indented code with no list item above them in the message),
-every line that is one markup element (above), though not the lines around it, and
-every paragraph that a line these blocks leave out or a closing tag line
-outside them borders without a blank
-line. An inline code span runs from a run of backticks through the next run
-of the same length in its paragraph; an odd number of backslashes directly
-before an opening run makes its first backtick literal text, and an opening
-run that no later run of its paragraph closes is unclosed and spans to the
-paragraph's end. The message is read line by line: a line ends at a line feed, and a carriage return directly before that line feed belongs to the line's ending. The first line that holds a carriage return of its own, a vertical
-tab, a form feed, or a Unicode next-line, line, or paragraph separator cuts the message off: the paragraph that holds that line and every paragraph after the line are
-left out, whether the line stands in a paragraph, between paragraphs, or inside a fenced or tag block, since its lines cannot be told apart
-and a fence, a tag, or a colon line may hide in it. The paragraphs that end before that line are judged as usual. The quotation starts the
-paragraph, or follows a `.`, `!`, or question mark and whitespace with a first character
-that is not lowercase, and no colon comes earlier in the paragraph; it ends with `.`
-or `!`, directly before one, or at the paragraph's end, whitespace or the
-paragraph's end follows that mark, and no lowercase word
-follows it past any punctuation; a paragraph whose first letter is lowercase
-with no `<` before it, and in which no sentence start is capitalized, is
-written without sentence capitals. A sentence start is capitalized when
-a `<` stands after a `.`, `!`, or question mark with no letter or digit
-between them, with or without whitespace before it and whether or not a
-letter follows it, or when the next
-letter or digit after such a mark follows whitespace and is a letter that is not lowercase (an
-uppercase or titlecase letter, or a letter of a script with no letter case);
-other marks may stand between the closing mark and the whitespace and
-between the whitespace and that character. In a paragraph written without
-sentence capitals a quotation whose first character is lowercase starts a
-sentence when it directly follows a `.`, `!`, or question mark and
-whitespace, and a lowercase word that directly follows the
-quotation's closing mark and whitespace starts the next sentence, while a
-word behind another mark there, such as a bracket or a dash, is asked the
-question of a capitalized paragraph; one capitalized sentence start anywhere
-in the paragraph keeps the rule for capitalized text, since its lowercase
-first letter may be a tool name; in such a lowercase paragraph a period
-stays inside its sentence in a run of periods, as in `wait...`, when it is a
-word of its own, as each period of `. . .` is, after a title of the list
-below in any letter case, and after `etc`, `vs`, `cf`, `approx`, `incl`, or
-`esp`, while a single period behind a word that holds no letter or digit,
-such as a code span of symbols, ends its sentence; in such a lowercase
-paragraph a sentence also continues past its
-closing mark and whitespace into `unless`, `except`, `but`, `though`,
-`although`, `only if`, `only when`, `only for`, `only on`, or `only in`,
-written in lowercase with one space between two words and followed by a
-character that is no letter or digit or by the paragraph's end, since such a
-word opens a clause that qualifies the sentence before it: a quotation that
-starts at such a word after a closing mark starts no sentence, and a
-quotation whose closing `.` or `!` and whitespace such a word follows is
-asked the question of a capitalized paragraph, so a rule is a statement
-together with the clause that qualifies it; the casing is a cue to how the
-writer types and proves nothing about
-one period; the paragraph's indentation and trailing
-spaces border its sentences as its edges do; neither boundary falls, at a
-period,
-at a dotted abbreviation, a word of two or more one- or two-letter segments
-such as `e.g.` or `U.S.`, at a capitalized title (`Mr`, `Mrs`, `Ms`, `Dr`,
-`Prof`, `Sr`, `Jr`, `St`), or at `No`, `Nos`, `Fig`, `Vol`, `Ch`, `Sec`, `Eq`,
-or `Approx` in any letter case before a number, which may follow one character that is no letter, digit, whitespace, or period and then a decimal point, as in `No. 2`, `approx. -5`, or `approx. .5`; a quotation's closing period that ends its paragraph ends the sentence at any of these words; these lists are a heuristic
-for an edge the extractor chose, and the words widening adds hold no period
-except between two ASCII letters or digits; neither boundary falls inside
-an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and contains
-no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is
-finite), does not start with a backtick, and does not close on `か`, `吗`, or
-`嗎`, with whitespace, `*`, `_`, and terminators (listed above) behind it aside,
-since a full stop closes a question in Japanese and Chinese too. Where the
-paragraph is the statement (the widening rule, above) no sentence of it is one.
-A whole paragraph is read otherwise: what stands in its closed inline code spans
-counts neither as a question mark nor as a letter or digit; it can open with such
-a span, before every letter and digit, when its first sentence holds a word
-outside its spans, one that starts with a letter, has no dash before it, and does
-not stand directly behind an option that ends in a letter or digit and holds no
-`=`, since it can be that option's value, so a command alone, or with options such
-as `--locked` or `--package api`, is no statement; and it does
-not start with a backtick of an unclosed span. A quotation that contests a memory
-is judged by the sentence edges of this rule in every paragraph. The rule reads sentence ends in `.` and `!` only, so text
-in a script that ends sentences otherwise is judged a paragraph at a time. A proposal of a user source carries `speaker`, the extractor's reading of
-whose words its quotation holds, read for the whole sentence the quotation
-may be stored as: `user`, the user speaks for themselves in every word of it,
-which includes a sentence that mentions a name, a value, an identifier, a
-path, a flag, a key, or a label between quotation marks or backticks, and a
-sentence in which the user names a source and gives what it requires in the
-user's own words; or `other`, the quotation holds words the user passes on
-from another source, such as what another person said or wrote, an excerpt
-of a document, an issue, or a web page, the output or the error message of a
-tool, or what an assistant said earlier, whether those words stand between
-quotation marks, after a lead-in, on pasted lines, or directly in the
-sentence. A value outside these two is a schema defect of its source's
-decision, and a `speaker` given as `null` reads as absent. The member is
-decoded as every member of a proposal is: of a member a proposal writes
-twice the last value stands, so each proposal has at most one speaker, and an answer
-whose JSON a generic reader cannot hold, such as a number out of range, is
-a malformed document and fails whole. Only the value
-`user` attributes a quotation to the user. A quotation with `speaker` `other`
-or with none is stored as a labeled memory for explicit search under the
-rules of every labeled memory, has no statement record, carries no
-`replaces`, `also_replaces`, or `contests`, so it retires and contests no
-fact, is left as proposed by the
-widening rule, and takes no place in a run of joined sentences. A quotation of
-a user source that reaches capture under a hashed id carries none of the three
-either, whatever its `speaker`, and neither does one that stands outside the
-plain-prose paragraphs of its message, such as a list item, unless a reading
-gives it standing in a message of one block (above). The daemon drops these links before it checks
-any link of the source, and again when it publishes a frozen plan, so a plan
-an earlier build froze is published without them, under the speaker and the
-text it was frozen with. The
-proposals of one source that quote a common stretch of its message are the
-user's together or not at all, settled before sentences are joined and
-before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is compared without
-its edge whitespace, at every occurrence in the message, occurrences that
-overlap one another included. When the quotation ends in no end mark, the
-comparison at each occurrence includes one end mark that
-directly follows it, whether or not that mark closes a sentence there; the
-mark belongs to the comparison only, and the stored quotation is
-unchanged. A
-proposal that names `user` and whose quotation shares text with the
-quotation of a proposal that names `other` or no speaker is read as
-`other`, and the rule repeats until no proposal changes, so quotations that
-overlap in a chain are settled together. A quotation is therefore the
-user's only when every proposal that quotes part of it names the user: the
-proposals of one stretch are the user's together or not at all. The rule
-settles that one question and leaves a proposal that named no speaker with
-none. At the collapse of memories that share a category and quotation
-(above), the memories keep one fact for each distinct `replaces` target
-that survived the link checks, and one fact when none survived; such facts
-are none of them the user's when one of the proposals named another speaker
-or none, and each records the speaker of the memories joined into it,
-`other` when one of them carried a speaker and they did not all carry
-`user`, and none when none of them carried one. The
-widening rule leaves a cut quotation as proposed when the sentence it would
-widen to holds, at any place the message has that sentence, text that a
-proposal of the source attributes to another speaker or to none; the
-widened sentence is compared as it would be stored, so text that follows a
-copy of it is outside it. A run of
-sentences joins quotations the agreement rule left with the user and
-sentences the widening rule judged, with their closing marks and the
-whitespace between them, so the joined statement holds no such text at any
-place the message has the joined words. A
-captured fact's rationale holds the value under `speaker` when its proposal
-carried one, `stands_alone: true` when a reading judged that its quotation
-stands alone, and the statement's `lead` when a statement reading named one
-that stands in the message before an occurrence of the quotation, is no
-part of the quotation, lies in
-text the user wrote under the conditions of the statement rule, holds no text
-a proposal of the message attributes to another speaker or to none, and fits
-2,048 bytes together with the quotation; any other `lead` is dropped. An
-extractor's answer names neither: a `stands_alone` or `lead` member of an
-extraction proposal is read as absent, whatever value it holds. The
-rationale's `model` names the model of the extraction that completed the
-source, for a statement a reading named as for any other fact. A `speaker` on a proposal of an assistant source is stored in
-the same way and changes nothing. The attribution is a model's reading and
-can be wrong in either direction: a quotation of the user's own read as
-`other` stays on explicit search, and words the user passed on read as
-`user` are approved when they also pass the structure check and the lifetime
-check. For the user this means that a rule or a correction counts as the
-user's from a paragraph of plain prose, whatever other paragraphs, lists or
-fences stand beside it. As a list item, a quoted line or a heading, inside a
-fence or text a harness puts into the message (a file Pi wraps), or on a line
-that touches such a fence or text, it is kept for explicit search
-unless it repeats a fact the store holds, is not delivered as a statement of
-its own, and corrects nothing; a reading (above) can judge otherwise of a list
-that is the whole message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
-`User stated:` and its exact words, and a later statement of the user
-replaces it (below). A proposal of a user source may carry `lifetime`, the extractor's class of
-how long the statement holds: `lasting`, a rule, preference, convention,
-decision, constraint, or stable fact that still guides a different task in a
-later session; `request`, an instruction the turn at hand answers, such as an
-edit, a specification of the thing being built, steering, or an instruction
-for one occasion; `current_work`, work the user leaves open beyond the turn
-at hand, such as a goal, a plan, or work deferred to a later session;
-`status`, what happened or is observed, and general talk about people,
-careers, the organisation, or teamwork that leaves the work on the project
-nothing to follow; or `unsettled`, a matter the user
-leaves undecided.
-A value outside these five is a schema defect of its source's decision, and
-a `lifetime` given as `null` reads as absent. The class withholds approval
-and grants none: the user's statement, as the rule above defines it, is
-eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_work`, or absent. For each eligible statement that capture writes as a fact, the approving attempt writes a statement record in the
-`user-statements` domain, an `adr_accepted` decision admitted as explicit user
-text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
-automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
-text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
-of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
-stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
-records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
-record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
-The bounds of that lookup are these. A statement whose stored plan names `replaces` or
-`also_replaces` is not looked up, so a correction in the words of a fact that was rejected or quarantined can be
-approved; the session review looks up the sentence that it would write in every case. A statement without a `lead`
-matches the words under any `lead`, and one with a `lead` matches that one alone. What cannot be approved, such as a
-`request`, a `status` or an assistant's report, is looked up as well and matches both delivery classes, so in the words
-of such a fact it is stored `rejected` and not for explicit search. The mark counts as the store holds it, whoever had
-the right to set it. A user's statement whose `lifetime` is `request` or
-`status` is stored as a labeled memory for explicit search under the rules
-of every labeled memory; it has no statement record, and
-`decisions_approval_refused` leaves it uncounted: the turn a request was
-made in answers it, and the user's next message says so when it did not. An approved statement whose
-`lifetime` is `current_work` is live work in progress: a later session needs
-the work an earlier session left open, so the statement stays eligible for delivery while the Kernel serves it on `auto_inject`,
-until a later statement of the user ends it (below), within the bounds of
-the block's share for work in progress and of the delivery read (both
-below). A `current_work` fact of a user source whose plan is frozen contesting a fact
-served on `auto_inject`, after the links of its source and its batch are
-settled (below), is an instruction for one occasion: it is stored with
-`lifetime` `request`, and the contest rule (below) shows it on the line of
-the fact it contests under that rule's conditions. A `current_work` fact frozen with no such contest,
-because it names none, contests only labeled facts, or another fact of its
-source or batch holds the contest, keeps its class. A frozen plan carries
-plan version 3, which names the classes and the speaker of each quotation as this section defines them.
-A plan of another version meets the recoveries above in publication's
-order: frozen bytes that do not decode are `invalid_preparation`; a decoded
-plan whose receipt the Kernel holds for the same source and the same frozen
-bytes replays it, which completes its source; a receipt for the source
-under other bytes is `reconciliation_conflict`; and a decoded plan with no
-receipt is refused as invalid input (`kernel_write_refused`), so a class an
-earlier build froze, and a statement an earlier build would approve by a rule that read its quotation marks, is never written under these rules. A captured fact's rationale
-holds the class under `lifetime` when its proposal carried one. When proposals of
-one source that share a category and quotation freeze as one fact, that fact
-carries the class that holds longest among the proposals joined into it, in
-the order `lasting`, `unsettled`, `current_work`, `request`, `status`, and no class when
-one of them carried none; the rule above for a `current_work` fact frozen
-contesting a fact served on `auto_inject` applies to the joined fact. A class on a proposal of an assistant source is
-stored in the same way and changes nothing: such a fact is never the user's
-statement. Capture and the session review (below) are the writers of the `user-statements` domain: a
-`kernel.commit` operation that names it is refused as `invalid_input`; an
-`erase_decision` changes rows of the domain as Section 7.16 states. The statement record capture writes has the user message it
-quotes as its source: source kind `user`, source id `memory_capture_statement:` followed by
-the first 32 hexadecimal digits of the capture source's identity, revision 1; the session review's statement records carry their own source id, stated with the session review later in this section.
-The Kernel bounds the authority-bearing accepted decisions of one source
-lineage at 64 and one batch proposes at most 64 memories, so the statements of
-one message fit its lineage and the number of live statements in a project has
-no ceiling; a statement leaves when a correction supersedes or retires it,
-or an erase retires it (Section 7.16).
-When the Kernel's admission policy refuses a statement record, or the
-admission that rests on it, the same frozen plan commits again with each eligible statement it writes
-as a labeled memory for explicit search and with no statement record, and
-`decisions_approval_refused` counts each statement so written. An eligible
-statement that duplicates an approved fact adds no fact of its own in either
-attempt and stays uncounted. A labeled correction replaces no approved fact that outlives its task: each such fact the plan names
-as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by it (below), and as a replacement the labeled commit supersedes
-or retires only a named fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending it needs no approval. Every other captured fact remains labeled model inference
-for explicit search, not human approval or automatic-context eligibility; the
-one text of such a fact that reaches automatic context is the bounded, quoted
-excerpt on a contested statement's line (below).
-Each reference memory offered to the extractor carries `user_statement`, true
-when the Kernel serves it on automatic surfaces, which a user's recorded
-statement is, and `current_work: true` when it is live work in progress. A proposal that names
-`duplicate_of` writes no fact, with three exceptions, may still record a
-contest through the fact it duplicates, and can settle a contest when it is the
-user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (both below): a user's statement that
-duplicates a memory the Kernel does not serve as approved, such as
-an assistant's report or a memory the host memory tool wrote, is recorded as
-its own fact with its statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the duplicated memory stays, and the
-new fact's rationale names it under `restates`; a statement whose `lifetime`
-is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
-is a fact capture wrote under the `User stated` or the `Relayed text` label whose
-rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
-already holds: a quotation of a user source that is not a statement, whose
-`speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
-question (a quotation ending in `?`), which names no contest, whose plan
-replaces and retires nothing, and whose
-duplicate is a live, project-scoped memory decision on the host memory tool's
-`eidnara_memory` source lineage that the Kernel does not serve as approved, is
-stored as its own labeled
-fact for explicit search, with no statement record, no `restates`, and no
-automatic delivery, and the note stays. A repeat of the quotation that names
-the user's kept fact as its duplicate writes nothing, since that fact is
-capture's; one that names the note again is kept again, so the host does not
-merge repeats of a quotation across facts. A later source of the same batch
-that retires the note leaves a kept fact of an earlier source in place where
-that fact committed first; an earlier source that freezes after the retiring
-plan has committed in the pass writes the user's own words without the `duplicate_of`, as
-the rules above write a quotation that names no duplicate. The rule reads the stored lineage,
-not who wrote a revision: a tool revision or merge of a fact capture wrote
-keeps capture's lineage and is treated as capture's fact. The `restates` name
-records which memory the extractor matched and carries no Kernel dependency. A memory is served as
-approved when it is visible, not labeled, on `explicit_search`; a fact
-reclassified as sensitive stays approved there while `auto_inject` hides it,
-so a repeat of it writes nothing; a labeled memory is unapproved whatever its class, so a user's statement of one served as sensitive is recorded. A stored plan of a user source that
-names `duplicate_of` beside `replaces` or `also_replaces`, or `also_replaces`
-beside no `replaces`, is refused as invalid input; a stored plan of another
-source that names a replacement meets a conflict and is planned again. The
-`<project-memory>` block of a session's m0 holds the live, project-scoped,
-positive-category facts visible on `auto_inject`, selected newest first until
-`memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text.
-The user's profile, where m0 has one, is the section `<user-profile>` at the start of m0, or right behind the
-`<project-docs>` that m0 starts with. The daemon escapes what stands in these three, a blank line stands behind each of
-the first two, and a covered system message further on can quote every tag. The Pi plugin reads the profile and the
-memory by these places, and writes m0 without the two into Pi's session file when it folds. A mask over a secret can take
-the end of a section along, or its beginning. Where one of the first two does not end and a tag of the profile stands in
-m0, the plugin writes nothing, and neither where m0 ends as the memory does and has no beginning of one, or where m0 is
-one placeholder, as the store keeps it for a text that no scan could read. What an earlier build wrote into that file
-stays there. The scan of one summary can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`,
-stands below its heading, with at most the line of what later summaries correct behind it. Where a response has a
-`boundary`, both plugins decline the pass if m0 or m1 is that placeholder or has it below each heading, if the
-`<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
-OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
-placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
-The `<session-history>` of m0 holds the summaries that the history budget leaves room for. Where it leaves out one or
-more that the response's `boundary` covers, its first line names their messages: `Messages 1-330 have no summary here.`
-Up to three ranges are named, joined by `, ` and ` and `. Of more it names the first, the last and the count of those
-between. A range goes from the first message of the first summary that is left out to the last of the last one beside it.
-An archive has no summary and is named too. The budget counts the line and never drops it. Where every stored summary is
-shown there is no such line, and m1 has none.
-The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
-`boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
-`<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
-line of its own; the user's changed profile and notes follow them. The daemon escapes what stands in these two blocks,
-and not the text of a note, which can hold the same tags. So the plugins read the two at their places alone, and take a
-closing tag for theirs only where what m1 has there follows it: the opening of `<new-history_segments>` behind
-`<memory-updates>`, and behind that block the changed profile, the notes or the end of m1. The Pi plugin
-writes m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1
-without that block. Where one of the two does not end, or m1 is one placeholder or has it below each heading, m1 can hold summaries
-that this text would not tell, and the plugin writes neither m0 nor m1. Each summary in m0 and in that block begins
-with a line `## <first>-<last> · `, the numbers of its messages, and the daemon indents such a line inside one. By
-these numbers the plugin finds a text of an earlier build in the session file that lacks a summary, and writes it once
-more.
-A change of
-the block's revision is a project-memory epoch. Under native fold authority,
-a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
-that m0 as composed across an epoch while memory stays injected, the session
-stays in the project m0 was composed for, and the pass's own read still
-shows every line m0's block rendered for a stored object. The `HARD` that
-composes m0 records that inventory with it: the project and a digest of each
-such line. A line's digest covers its category, its object id and its text as
-the read hands it to the budget's trim, with every lead, contest, quoted
-report, replacement and day in it; a `NAMED_FILES` line's digest covers its
-path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
-enters none of it. The read shows a line while a line it hands the trim has
-the same digest, whether or not the budget keeps it, so anything a line shows
-rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact
-or of the report it quotes, and a kernel restore that changes the line. A
-statement's recorded minute is outside the proof: a read dates the user's
-statements only while it lists a file, so in a held m0 a statement's minute
-may be missing, or stand as it did, until the next `HARD`, and its value moves
-only with a restore. The proof leaves out each trailing minute of a statement,
-so a restore that changes only a minute that ends the statement's own text
-keeps m0. A file is held by its path while its records are
-eligible, whatever its place among the eight lines a read lists: another
-session's record of it is unhidden at normal sensitivity within the read's
-caps, the path is among the 32 the read checks, and it names a regular file of
-the project. A newer use of a listed file therefore keeps m0, whose line keeps
-the session count, last-use day and last-change clause it was composed with
-until its next `HARD`. Every pass with an available read checks a listed
-inventory against that read, whether or not the block's revision moved. The
-component reads of one read share its pinned commit, and a kernel restore that
-completes between them withholds the read; a daemon restart, whose reopened
-kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that
-holds no kernel memory. The first pass that keeps m0 across a changed revision or a
-pending state-sync epoch answers `project_memory_epoch: "held"` (Section
-7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
-refreshes m1. A hold queues nothing: the next `HARD`, such as one of a
-render-configuration change, the idle TTL, or the first render after a
-fold-authority change resets the session, shows what its own read selects.
-A memory that another session adds while m0 is held reaches this session at
-that next `HARD`.
-Turning memory off by a route's configuration, a move to another project, a
-withheld read of an m0 that holds kernel memory, and an inventory line the
-pass's read does not show, such as a fact the read's caps push out or a file
-line of a read that cannot open the project root, rebuild m0 at the next pass
-as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of
-higher priority names it. A pass that carries `memory_enabled` as `false`
-(Section 7.10.3) turns memory off at that pass: it rebuilds m0 without memory
-as `HARD` for the same reason, and a later pass that carries `false` meets that
-m0 and rebuilds nothing for it. On a route whose memory is on, a pass that
-carries `true`, or no member, behind one that carried `false` meets an m0 that
-holds no memory and was composed from no read: while automatic injection is on,
-the first such pass whose read is served rebuilds m0 as `HARD` with the
-project's memory, and a withheld read leaves m0 as it is until then. The first
-pass of a route opened with memory on does the same behind a route of the
-session opened with memory off. An m0 with no readable inventory, such as one a
-build before the inventory composed or one an earlier build stored, rebuilds
-once at the next pass on every additive profile, and that `HARD` records a
-readable inventory.
-An inventory past 256 KiB, or one that lists an item and whose core
-would pass the 512 KiB that a lineage copy scans the whole core under after a
-`HARD` or a `SOFT`, is recorded as oversized: such
-an m0 holds no epoch and rebuilds at the first one, or at the next pass if it had already
-held one. A pending state-sync
-epoch waits for an available read. Every other profile, and a session under
-Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch.
-The agent
-guidance says that a line of the block which opens with a `mem_` id names
-an `eidnara_memory` handle, and that a line which opens with a number names
-none and `eidnara_search` on a few distinctive words of that entry returns
-the matching entries with their ids, to confirm before using one. The lasting
-facts judged `episode` are selected after the other lasting facts, each
-group newest first, and a fact with no judgement or judged `standing` keeps
-its place among the others; the rendered order of the selected facts is the
-same either way. A block that holds every lasting fact is the same with and
-without judgements. Under a budget that leaves a lasting fact out, a
-judgement written between two passes can change which facts the later pass
-selects, and with them the block's revision. A judgement is one labeled decision of kind `standing_mark`
-in the Kernel domain `block-order`, scoped to the project, with source kind
-`block_order_judge`, whose summary is the fact's id and whose rationale
-holds `source` (`block_order`), `mark` (`standing` or `episode`), and
-`model`. Its id is `bom_` and 32 hexadecimal digits derived from the project
-and the fact's id, its decision id has the prefix `bod_`, and it is no
-handle of `eidnara_memory`. A judgement is written once: a fact that holds
-one keeps it, and a fact that replaces another inherits none and is asked
-about under the rules of the capture section. A pass reads
-the newest rows of the domain under the
-read's row and byte bounds at the commit it reads the facts at, takes a
-judgement from each that carries the source kind `block_order_judge`, and a
-failed read of them withholds the composition. The domain's own row takes the id
-`domain:block-order`. In a store where another row holds that id, which a
-caller could write before the id was reserved, it takes the first of
-`bor_0` to `bor_7` that the registry holds no row for, live or invalidated.
-A store that holds no live row of the domain and a row under every one of
-the nine ids refuses each write of judgements, and the run that asked ends
-with nothing recorded. A store that holds another decision under the
-decision id of a judgement, which a caller could store before the `bod_`
-prefix was reserved, refuses the write of each reply that names that fact:
-the run ends at that reply, and the writes of its earlier replies stay. The
-daemon alone writes and changes
-the domain: a `kernel.commit` operation that names `block-order`, that
-writes a new row under the id prefixes `bom_`, `bod_`, or `bor_` or the id
-`domain:block-order`, or that replaces, retires, or marks one of the
-domain's rows in the bound project, is refused as `invalid_input` (an
-operation that reaches its target lookup answers `not_found` for a target in
-another project, as for an absent one), and so is a
-`kernel.artifact.ingest.begin` whose artifact's object id is one of those
-ids, or whose artifact names the domain or the source kind
-`block_order_judge`. The search
-projection publishes none of the records, and a `kernel.read` page returns
-them with `domain_id` `block-order`. A block's
-last line, before its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the
-project's sessions, that they hold what was said or recorded there, and that
-conventions kept in the repository's files stay in those files. The sentence
-is charged to the budget with the block's tags. The summarizer's prompt
-carries a block of the facts its read selected (below) and no such line. A
-session replays the m0 an earlier build composed until its next
-recomposition, and a block that recomposition composes ends with the
-sentence. A line of a fact or of work in progress opens with the fact's id
-and a colon. A build whose numbered block is on (the daemon's
-`NUMBERED_BLOCK`, off in this build; no configuration tier sets it) gives
-a session bound under the `pi` or `opencode` harness, whose plugin
-registers `eidnara_search` over project memory, a block whose such line
-opens with its number in the block instead, counted from 1 in the order
-the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line
-takes none. The last line then adds
-one sentence: the number counts the block's entries and is no memory id,
-`eidnara_search` on an entry's words returns the entries that match with
-their ids, and an id written inside a line, such as the one a contest
-names, names another memory. The budget
-charges each numbered line its text without the number, its line break
-apart, and the tokens of the number k for the k-th such line it admits; the
-block numbers those lines 1 to their count in its own order, so the numbers
-it renders are the numbers it charged. The frame is charged with the added
-sentence. A numbered block writes no id, so its trim also admits a row only
-while the ids of the rows it serves, each with 32 bytes of overhead, stay
-within 512 KiB together, the bytes a block of ids could hold; a row past
-that is skipped before its tokens are charged and stays out of the block
-and the served set. The handle enters the block's
-revision, which digests a numbered row's id and its text apart, so a
-`NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of
-the later build. A session of another harness, such as a host
-that serves only the daemon's tool facade, whose `eidnara_search` reads
-session history and notes, keeps the ids. Ids are unchanged everywhere
-else: the served set, use-outcome records, judging, and search. The
-summarizer's block renders the handle of the read that chose its facts,
-the pass's read or the summarizer's own facts-only read under the same
-handle, so it is no longer than the trim allowed for; the summarizer names
-no memory by its id. A numbered block's own last line says where the ids
-are. A
-session's own facts
-are judged before the bounds of the newest 8,192 facts and 8 MiB apply, so
-they take no place from another session's facts. The read loads at most
-eight pages of that size, the payloads of up to 64 MiB of a session's own
-newer facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and
-leaves the older facts out of the block. A fact whose stored payload alone
-passes 8 MiB is left unloaded and ends the read the same way. The block's first element, when the project has a beginning and a
-governed markdown file committed after it, is `<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">`:
-at most three paths, newest commit first, each the path and the day of
-that commit, and none of the file's text. A path is a markdown file at
-the repository root or one level under `docs/`, whose name the named-file
-recorder would store as written and that passes the named-file path check
-below. One compose reads at most 256 entries of
-the root and of `docs/` and asks history about the 56 such paths changed on
-disk last (a checkout or a pull sets that time; ties by path), so a
-document past either cap is not listed. A project with no memory row and no
-named-file row lists nothing; the beginning is the oldest such row, and
-this build writes none. A read of the file does not
-clear the line. The next element, `<NAMED_FILES note="...">`, lists project files that a
-message of the user named and the agent then used. Each transform pass of a
-primary Pi session whose configuration permits memory capture, and whose
-request carries the empty `working_directory` (the session works in the
-project root), is observed before its window is resolved. The observation
-reads the last message of the user and the rows after it. A message of the
-user is a row that Pi gives the user role: a prompt the user types, a
-template the user invokes, or a prompt an extension sends in the user's
-name; the daemon's own synthetic and summary rows, which another harness's
-window can hold under the user role, are none. The rows
-before that message show nothing, since a fork copies its parent's rows
-into a session of another id. A window that a suffix follows (Section 7.10.3)
-shows nothing either: its last message of the user is not the session's last.
-A message whose text parts hold more than
-64 KiB together names no file. A text part names files when it is text
-someone typed, by one of the tests the summarizer's lift evidence applies to
-a user message (that evidence also reads the row's `userTyped` and
-`typedLine`, neither of which the recorder reads): a part that opens with a marker the transform reads as
-injected by a plugin, such as `[SYSTEM DIRECTIVE:` or a whole `<system-reminder>`
-element, and the text the Pi codec gives a bash execution, name nothing
-and count toward the 64 KiB. A prompt an extension
-sends with no such marker reads as the user's. Each typed text part is read up to its first `<`
-that an ASCII letter or a `/` follows, where a tag opens: a block another
-writer adds to a message, such as an attached file or a hint, opens with a
-tag, so the text after it, the sender's included, names no file. From that
-text the daemon
-takes the runs of ASCII letters, digits, and `._-/+@` that hold a `.` or a
-`/` once the periods that end them are dropped, and reads the first 32
-distinct ones, each as one path: the run as written, or, for a run that
-opens with Pi's file-reference mark `@`, the run without that one
-character, as Pi's `read` opens it, so `@docs/a.md` names `docs/a.md` and
-`@@scope/pkg.json` names `@scope/pkg.json`. A path is held relative to
-the project root: a relative path is taken without its leading `./` marks,
-an absolute path that opens with the root as the daemon spells it and one
-`/`, which a root that ends with `/` supplies itself, as the root `/` does,
-is taken relative to it, and the result names a file when it is at most 256 bytes of
-those characters and passes the confined-path rules (at most 16 components,
-none of them empty, `.`, `..`, or `.git` or `.eidnara` in any letter case).
-The daemon normalizes nothing, and a `read` argument that holds another
-character names no file, so a root spelled with another character admits
-relative paths alone.
-A call after the message uses a named file when it is a call of Pi's `read`
-whose `path` argument, read without one leading `@` as Pi opens it, names
-the file, or a call of Pi's `bash` whose `command` names the file in one of
-its first 256 such runs, read as written with their periods, and when the
-call's id is the id of no other call
-after the message and of exactly one
-result, which follows the call, is text, JSON, or content that carries
-no error, and whose Pi row states the outcome: its `isError` is the boolean
-`false` and its `content` is an array. A result whose row holds no
-`isError`, or one of another type, shows no use. The Pi codec decodes such
-a row as a result that carries no error, as text or as content by what its
-`content` holds, so the window holds it as it holds any result. An id here is the one the row
-itself holds, item suffix included: a call part's string `id`, else its
-string `callId`, and a result row's string `toolCallId`. A call or a result
-whose row holds no such string shows no use; the window holds it under an
-id the codec makes, subject to the tool pairing rule of Section 7.10. The `bash` match is one of spelling: a
-path the command line names in a comment, or after a `cd`, matches as the
-same path elsewhere in the line does. A file the
-turn also edits is used the same way. When the pass's transform has
-succeeded, the first eight observed paths that the daemon does not hold as
-recorded for the session, that are regular files beneath
-the project root, reached through no symbolic link or mount point, and that
-the Kernel's durable-text redaction leaves as written, are offered to a
-tracked background write that the reply does not wait for, which takes
-them except in the cases named below. The same path check applies when
-recording a named file, choosing a previously recorded file for the block,
-reading its last-change time, and reading a file for `CHANGED_DOCS`. If
-`openat2` returns `ENOSYS`, `EPERM`,
-`EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly
-in the project root. It needs the daemon host's trusted kernel procfs view of
-the calling thread to establish that the file is on the root descriptor's
-mount. It refuses symbolic links, reads only the held inode, and withholds
-a file whose confinement it cannot establish. A pass whose transform the
-daemon refuses offers nothing. Each path is recorded once for the
-session: one labeled decision of kind `named_file_use` in the Kernel domain
-`named-files`, scoped to the project, with source kind
-`named_file_recorder`, whose summary is the path and whose rationale holds
-`source` (`named_file_use`), `session`, and `used_ms`, the time of the pass.
-Its id derives from the project, the session, and the path, so a second
-write replays the first and leaves its time. A session records 64 distinct
-paths at most while the daemon holds its recorded paths, which it does for
-the 256 sessions that recorded a path last and until it restarts; a path
-the store already holds for the session then takes one of a pass's eight
-places once more, and its write replays. At most four passes' records
-are written at once, a write that waits for its turn among them. A write
-that finds the Kernel ready takes the gate that capture's publications and
-`session.delete` take. Once it holds the gate, the paths of the pass share
-one five-second deadline for the Kernel's writer and are committed one by one: a path
-whose commit that deadline ends or the Kernel refuses stays unrecorded,
-the paths committed before it stay recorded, and the paths after it are
-tried under the same deadline. A pass that finds four being written, a
-pass observed before a `session.delete` that its write follows, also when
-the delete ends partway, a session
-id the redaction would rewrite, a project root that cannot be opened, a
-Kernel that is unavailable, and a daemon that is shutting down record
-nothing; a
-later pass that shows the same use is observed and written under the same
-rules. The records hold no text of a file. The domain's own row takes the
-id `domain:named-files`. In a store where another row holds that id, which
-a caller could write before the id was reserved, it takes the first of
-`nfd_0` to `nfd_7` that the registry holds no row for, live or invalidated;
-the older rows stay as they are, the records name the domain by
-`named-files` whichever id its row has, and a store that holds no live row
-of the domain and a row under
-every one of the nine ids refuses each named-file write. The daemon alone writes and
-changes the domain: a `kernel.commit` operation that names `named-files`,
-that writes a row under the id prefixes `nfu_`, `dnf_`, or `nfd_`, the id
-`domain:named-files`, or an id under the attestation verifier's prefixes
-(`verattest:`, `verattestdec:`, `verwitness:`, `verwitnessobj:`), or that
-replaces, retires, or marks one of the
-domain's rows in the bound project, is refused as `invalid_input` (an
-operation that reaches its target lookup answers `not_found` for a target in
-another project, as for an absent one), and so is a
-`kernel.artifact.ingest.begin` whose artifact's object id is one of those
-ids, or whose artifact names the
-domain, the source kind `named_file_recorder`, or the verifier's source
-kind `verifier`; a path leaves the element a pass composes when its file
-does, and a pass that serves the m0 of an earlier pass serves that pass's
-element. The search projection publishes none of the records, so
-`eidnara_search` ranks none, and a `kernel.read` page returns them with
-`domain_id` `named-files`. A pass reads the newest records
-under the read's row and byte bounds, counts the ones the recorder wrote,
-leaves out the reading session's own,
-groups them by path, orders the paths by the number of sessions that used
-each, then by the last use, then by path, looks for the files of the first
-32, and lists up to eight that pass the named-file path check at that
-moment, so a path enters a block only while its file exists; a read
+route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
+`.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
+project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
+each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
+`source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
+each plugin strips it from the project tier before merging. The user-only `memory_reviewer.enabled` (default false) also
+turns it on, together with `contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
+cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
+retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
+repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
+supervisor after the transform response settles and reported through `metrics.source_capture`. Of an OpenCode message's
+text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
+that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
+a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
+where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash
+followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text
+block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the
+user's, and a block published before the daemon read the record keeps the class it was admitted under. A part of a
+`user` message that holds a block a plugin put into it, by the rule of `memory.capture` above, keeps its exact bytes and
+is admitted as untrusted repository text, that part alone. A part of a `user` message that holds `true` under
+`eidnara-attachment` in its `metadata`, the plugin's record that an editor attached it (section 7.9), is admitted as
+untrusted repository text, that part alone; nothing else tells the daemon that an editor is the client. A typed answer
+of a completed `question` part is a `user` text of its own, under its capture id (section 7.9) at block 0 and with
+`state.time.end` as its revision; the daemon asks for the same proof as the plugin. A line comment is one too, under its
+capture id at block 0 and with its message's revision, and it is admitted under the message's record as the message's
+own blocks are. A pass takes no answer and no comment whose revision lies more than 48 hours back, as the plugin offers
+none; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
+passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
+integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
+message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's
+own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the
+message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
+member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
+that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no
+`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs
+only when `source_capture.enabled` and `memory.enabled` both permit it, and a session marked `is_subagent` never
+captures. The configured repository documents are the user-only `project_docs.files` list (default
+`["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
+under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored with a
+warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate three
+kinds of fact: model-extracted facts from redacted text, the pasted-block memories above, which also need
+`memory.pasted_text.enabled`, and the failed-command facts this section specifies below. A failed-command fact holds a
+command's name and lines of its tool output, so it also needs `source_capture.enabled`, the consent under which the
+daemon retains tool output: with that key at its default no such fact is written. For a Pi session the two keys also
+gate the named-file use records (below). A captured fact is the user's statement when its source message has the user
+role and reaches capture under its own message id (a source id of the form `<sha256 hex>:<byte offset>`, which capture
+gives fragments of a long message and hashed ids, never qualifies, and neither does a `pi` source whose id is in the
+`eidnara:` space Pi reserves for the rows it derives or whose text has the form Pi gives a bash execution: `Ran`, the
+command between backticks, and on the next line a fence of three backticks or `(no output)`); its quotation stands
+inside one plain-prose paragraph of that message (below), whatever other blocks the message holds, or, where a statement
+reading or a change reading judged it to stand alone, anywhere but on a quoted line in a message of one block: one run
+of non-blank lines, with no code fence, none of the tag blocks, tag lines, and markup elements described below, and no
+line that holds a line break beside its own ending, where a heading, a list, a block quote, and indented code each count
+as a run as a paragraph does; its stored text is `User stated: ` followed by a verbatim quotation of that message; the
+speaker of that quotation is the user (`speaker`, below): the extractor names the user, a statement reading or a change
+reading names the user for a statement the extractor did not propose, and each names the user for words several of them
+quote; and the quotation is one or more whole sentences of a plain-prose paragraph, or is a quotation a statement
+reading or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or digit, and
+every occurrence of it in the message lies outside every code fence, every block from a line holding only a markup tag
+(a tag line: after its edge whitespace, `<` or `</`, a tag name, then nothing or whitespace and text up to its last `>`,
+which hold no other `<` or `>`, also inside quotes, and end in no `/`) through the last line closing that tag, every
+block from any other line outside a fence and a tag pair that opens like a markup tag (at its first `<` that a tag name,
+which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or `.`, and whitespace or `>` follow on that
+line and whose name a line below closes, whatever follows them; the text ahead of that `<` on its line stays outside the
+block) through the last line below it closing a name the line opens like that, whose own lines are still read so that a
+fence or a block opening inside it runs to its own end, such a block also inside a fence or a tag pair, from a line's
+first such `<` that stands behind other text on that line (one at the start of a line's text there opens nothing), and
+on a fence's opening line from its first such `<` behind the run, whatever stands between (a file's tag joined behind
+text that ends inside a fence or a tag pair), every closing tag line outside every such block, and every line that is
+one markup element (an opening tag, text, and the closing tag of the same name), before the first line that holds a line
+break beside its own ending. A fence or a tag line with no closing line fills the rest of the message, and a line below
+a fence's or a tag pair's opening line whose text ahead of such a `<` is, after its edge white space, a run that would
+close the fence on a line of its own or a tag line closing the pair's tag ends the fence or the pair on that line, ahead
+of its own end: a fence always, a tag pair only where the blocks such lines open reach its last closing line or no line
+below closes its tag; a line that only opens like a tag, with no line closing any name it opens like that below it,
+opens no block of its own. A line is one markup element when its first tag and its last tag are an opening and a closing
+tag of one name, each read as a tag line is. The reading's judgement adds this second path and takes none away: a whole
+sentence is the user's statement whichever request named it. A quotation judged to stand alone is stored as quoted: it
+is not widened and joins no run of sentences (above), so one read statement is one fact. The checks divide the work by
+what each can decide. Who is speaking in a stretch of a user's message, the user or a source the user passes on, is a
+matter of reading the message, so the models that read it answer that, and the daemon takes a quotation as the user's
+only on the answer `user`. That answer alone tells a paragraph of the user's from prose the user pasted without a fence,
+so pasted prose a model reads as the user's is the user's statement (`docs/DECISIONS.md`, D61). Where the quotation
+stands in the message is a matter of structure, so the daemon checks that deterministically and approves no quotation
+that fails it, whatever speaker a model names. A quotation mark, an apostrophe, and a mark of measure are characters of
+a sentence like any other to the structure check: a user writes them around a literal
+(`Prefix every test name with 'it_'.`), in a possessive, and after a number, and they do not show who is speaking. The
+widening rule (above) alone reads quotation marks, and only so that neither edge of a widened sentence splits a quoted
+literal. Plain prose leaves out code fences (closed by a run of the opener's character at least as long, and not by one
+that stands four columns or more further in than the opening run), each block a tag line opens through the last line
+closing that tag (such as `<context_researcher-augmentation>`), each ending first at a line that joins a block opening
+like a tag to its closing run or closing tag line (above), each block a line opening like a tag opens (above), with that
+whole line, through the last line below it closing a name the line opens like that (such as `<file name="PATH">`
+whatever the path holds), every paragraph holding a list item (a line whose first word is a bullet, one character that
+is no letter or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric letters of any script closed
+by `.` or `)` or wrapped in parentheses, or one letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a
+heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three
+spaces), or a line ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph after such a
+line, every paragraph after one that holds an unclosed inline code span (a line these blocks leave out is no such line
+and holds no such span, though a backtick ahead of the `<` of a line opening like a tag closes a span of the paragraph
+above it, and neither is a line of a run of non-blank lines that are all quoted, or all indented code with no list item
+above them in the message), every line that is one markup element (above), though not the lines around it, and every
+paragraph that a line these blocks leave out or a closing tag line outside them borders without a blank line. An inline
+code span runs from a run of backticks through the next run of the same length in its paragraph; an odd number of
+backslashes directly before an opening run makes its first backtick literal text, and an opening run that no later run
+of its paragraph closes is unclosed and spans to the paragraph's end. The message is read line by line: a line ends at a
+line feed, and a carriage return directly before that line feed belongs to the line's ending. The first line that holds
+a carriage return of its own, a vertical tab, a form feed, or a Unicode next-line, line, or paragraph separator cuts the
+message off: the paragraph that holds that line and every paragraph after the line are left out, whether the line stands
+in a paragraph, between paragraphs, or inside a fenced or tag block, since its lines cannot be told apart and a fence, a
+tag, or a colon line may hide in it. The paragraphs that end before that line are judged as usual. The quotation starts
+the paragraph, or follows a `.`, `!`, or question mark and whitespace with a first character that is not lowercase, and
+no colon comes earlier in the paragraph; it ends with `.` or `!`, directly before one, or at the paragraph's end,
+whitespace or the paragraph's end follows that mark, and no lowercase word follows it past any punctuation; a paragraph
+whose first letter is lowercase with no `<` before it, and in which no sentence start is capitalized, is written without
+sentence capitals. A sentence start is capitalized when a `<` stands after a `.`, `!`, or question mark with no letter
+or digit between them, with or without whitespace before it and whether or not a letter follows it, or when the next
+letter or digit after such a mark follows whitespace and is a letter that is not lowercase (an uppercase or titlecase
+letter, or a letter of a script with no letter case); other marks may stand between the closing mark and the whitespace
+and between the whitespace and that character. In a paragraph written without sentence capitals a quotation whose first
+character is lowercase starts a sentence when it directly follows a `.`, `!`, or question mark and whitespace, and a
+lowercase word that directly follows the quotation's closing mark and whitespace starts the next sentence, while a word
+behind another mark there, such as a bracket or a dash, is asked the question of a capitalized paragraph; one
+capitalized sentence start anywhere in the paragraph keeps the rule for capitalized text, since its lowercase first
+letter may be a tool name; in such a lowercase paragraph a period stays inside its sentence in a run of periods, as in
+`wait...`, when it is a word of its own, as each period of `. . .` is, after a title of the list below in any letter
+case, and after `etc`, `vs`, `cf`, `approx`, `incl`, or `esp`, while a single period behind a word that holds no letter
+or digit, such as a code span of symbols, ends its sentence; in such a lowercase paragraph a sentence also continues
+past its closing mark and whitespace into `unless`, `except`, `but`, `though`, `although`, `only if`, `only when`,
+`only for`, `only on`, or `only in`, written in lowercase with one space between two words and followed by a character
+that is no letter or digit or by the paragraph's end, since such a word opens a clause that qualifies the sentence
+before it: a quotation that starts at such a word after a closing mark starts no sentence, and a quotation whose closing
+`.` or `!` and whitespace such a word follows is asked the question of a capitalized paragraph, so a rule is a statement
+together with the clause that qualifies it; the casing is a cue to how the writer types and proves nothing about one
+period; the paragraph's indentation and trailing spaces border its sentences as its edges do; neither boundary falls, at
+a period, at a dotted abbreviation, a word of two or more one- or two-letter segments such as `e.g.` or `U.S.`, at a
+capitalized title (`Mr`, `Mrs`, `Ms`, `Dr`, `Prof`, `Sr`, `Jr`, `St`), or at `No`, `Nos`, `Fig`, `Vol`, `Ch`, `Sec`,
+`Eq`, or `Approx` in any letter case before a number, which may follow one character that is no letter, digit,
+whitespace, or period and then a decimal point, as in `No. 2`, `approx. -5`, or `approx. .5`; a quotation's closing
+period that ends its paragraph ends the sentence at any of these words; these lists are a heuristic for an edge the
+extractor chose, and the words widening adds hold no period except between two ASCII letters or digits; neither boundary
+falls inside an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and
+contains no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is finite), does not start with a backtick,
+and does not close on `か`, `吗`, or `嗎`, with whitespace, `*`, `_`, and terminators (listed above) behind it aside, since
+a full stop closes a question in Japanese and Chinese too. Where the paragraph is the statement (the widening rule,
+above) no sentence of it is one. A whole paragraph is read otherwise: what stands in its closed inline code spans counts
+neither as a question mark nor as a letter or digit; it can open with such a span, before every letter and digit, when
+its first sentence holds a word outside its spans, one that starts with a letter, has no dash before it, and does not
+stand directly behind an option that ends in a letter or digit and holds no `=`, since it can be that option's value, so
+a command alone, or with options such as `--locked` or `--package api`, is no statement; and it does not start with a
+backtick of an unclosed span. A quotation that contests a memory is judged by the sentence edges of this rule in every
+paragraph. The rule reads sentence ends in `.` and `!` only, so text in a script that ends sentences otherwise is judged
+a paragraph at a time. A proposal of a user source carries `speaker`, the extractor's reading of whose words its
+quotation holds, read for the whole sentence the quotation may be stored as: `user`, the user speaks for themselves in
+every word of it, which includes a sentence that mentions a name, a value, an identifier, a path, a flag, a key, or a
+label between quotation marks or backticks, and a sentence in which the user names a source and gives what it requires
+in the user's own words; or `other`, the quotation holds words the user passes on from another source, such as what
+another person said or wrote, an excerpt of a document, an issue, or a web page, the output or the error message of a
+tool, or what an assistant said earlier, whether those words stand between quotation marks, after a lead-in, on pasted
+lines, or directly in the sentence. A value outside these two is a schema defect of its source's decision, and a
+`speaker` given as `null` reads as absent. The member is decoded as every member of a proposal is: of a member a
+proposal writes twice the last value stands, so each proposal has at most one speaker, and an answer whose JSON a
+generic reader cannot hold, such as a number out of range, is a malformed document and fails whole. Only the value
+`user` attributes a quotation to the user. A quotation with `speaker` `other` or with none is stored as a labeled memory
+for explicit search under the rules of every labeled memory, has no statement record, carries no `replaces`,
+`also_replaces`, or `contests`, so it retires and contests no fact, is left as proposed by the widening rule, and takes
+no place in a run of joined sentences. A quotation of a user source that reaches capture under a hashed id carries none
+of the three either, whatever its `speaker`, and neither does one that stands outside the plain-prose paragraphs of its
+message, such as a list item, unless a reading gives it standing in a message of one block (above). The daemon drops
+these links before it checks any link of the source, and again when it publishes a frozen plan, so a plan an earlier
+build froze is published without them, under the speaker and the text it was frozen with. The proposals of one source
+that quote a common stretch of its message are the user's together or not at all, settled before sentences are joined
+and before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is
+compared without its edge whitespace, at every occurrence in the message, occurrences that overlap one another included.
+When the quotation ends in no end mark, the comparison at each occurrence includes one end mark that directly follows
+it, whether or not that mark closes a sentence there; the mark belongs to the comparison only, and the stored quotation
+is unchanged. A proposal that names `user` and whose quotation shares text with the quotation of a proposal that names
+`other` or no speaker is read as `other`, and the rule repeats until no proposal changes, so quotations that overlap in
+a chain are settled together. A quotation is therefore the user's only when every proposal that quotes part of it names
+the user: the proposals of one stretch are the user's together or not at all. The rule settles that one question and
+leaves a proposal that named no speaker with none. At the collapse of memories that share a category and quotation
+(above), the memories keep one fact for each distinct `replaces` target that survived the link checks, and one fact when
+none survived; such facts are none of them the user's when one of the proposals named another speaker or none, and each
+records the speaker of the memories joined into it, `other` when one of them carried a speaker and they did not all
+carry `user`, and none when none of them carried one. The widening rule leaves a cut quotation as proposed when the
+sentence it would widen to holds, at any place the message has that sentence, text that a proposal of the source
+attributes to another speaker or to none; the widened sentence is compared as it would be stored, so text that follows a
+copy of it is outside it. A run of sentences joins quotations the agreement rule left with the user and sentences the
+widening rule judged, with their closing marks and the whitespace between them, so the joined statement holds no such
+text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its
+proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's
+`lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part
+of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of
+the message attributes to another speaker or to none, and fits 2,048 bytes together with the quotation; any other `lead`
+is dropped. An extractor's answer names neither: a `stands_alone` or `lead` member of an extraction proposal is read as
+absent, whatever value it holds. The rationale's `model` names the model of the extraction that completed the source,
+for a statement a reading named as for any other fact. A `speaker` on a proposal of an assistant source is stored in the
+same way and changes nothing. The attribution is a model's reading and can be wrong in either direction: a quotation of
+the user's own read as `other` stays on explicit search, and words the user passed on read as `user` are approved when
+they also pass the structure check and the lifetime check. For the user this means that a rule or a correction counts as
+the user's from a paragraph of plain prose, whatever other paragraphs, lists or fences stand beside it. As a list item,
+a quoted line or a heading, inside a fence or text a harness puts into the message (a file Pi wraps), or on a line that
+touches such a fence or text, it is kept for explicit search unless it repeats a fact the store holds, is not delivered
+as a statement of its own, and corrects nothing; a reading (above) can judge otherwise of a list that is the whole
+message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
+text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block
+with the label `User stated:` and its exact words, and a later statement of the user replaces it (below). A proposal of
+a user source may carry `lifetime`, the extractor's class of how long the statement holds: `lasting`, a rule,
+preference, convention, decision, constraint, or stable fact that still guides a different task in a later session;
+`request`, an instruction the turn at hand answers, such as an edit, a specification of the thing being built, steering,
+or an instruction for one occasion; `current_work`, work the user leaves open beyond the turn at hand, such as a goal, a
+plan, or work deferred to a later session; `status`, what happened or is observed, and general talk about people,
+careers, the organisation, or teamwork that leaves the work on the project nothing to follow; or `unsettled`, a matter
+the user leaves undecided. A value outside these five is a schema defect of its source's decision, and a `lifetime`
+given as `null` reads as absent. The class withholds approval and grants none: the user's statement, as the rule above
+defines it, is eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_work`, or absent. For each
+eligible statement that capture writes as a fact, the approving attempt writes a statement record in the
+`user-statements` domain, an `adr_accepted` decision admitted as explicit user text, and then admits the fact on that
+approval; the statement is approved, and the Kernel serves it on automatic surfaces, once the Kernel accepts both the
+record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the
+statement up, by its text without its label, edge whitespace, and closing end marks, among the statement records of the
+project. An approved fact of the same text, lead and delivery class makes it write no fact. A fact of that kind the user
+rejected or quarantined makes it a fact that is stored `rejected` in turn, with no statement record, and that no surface
+serves. Where the lookup does not read the project's records within one second, finds more than 1,024 of the texts the
+message states, or finds one whose fact later facts replaced more than 16 times over, and has met neither, the statement
+is stored as a labeled memory for explicit search with no statement record, it contests nothing, and
+`decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. The bounds of that
+lookup are these. A statement whose stored plan names `replaces` or `also_replaces` is not looked up, so a correction in
+the words of a fact that was rejected or quarantined can be approved; the session review looks up the sentence that it
+would write in every case. A statement without a `lead` matches the words under any `lead`, and one with a `lead`
+matches that one alone. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
+as well and matches both delivery classes, so in the words of such a fact it is stored `rejected` and not for explicit
+search. The mark counts as the store holds it, whoever had the right to set it. A user's statement whose `lifetime` is
+`request` or `status` is stored as a labeled memory for explicit search under the rules of every labeled memory; it has
+no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
+and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live
+work in progress: a later session needs the work an earlier session left open, so the statement stays eligible for
+delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends it (below), within the
+bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
+source whose plan is frozen contesting a fact served on `auto_inject`, after the links of its source and its batch are
+settled (below), is an instruction for one occasion: it is stored with `lifetime` `request`, and the contest rule
+(below) shows it on the line of the fact it contests under that rule's conditions. A `current_work` fact frozen with no
+such contest, because it names none, contests only labeled facts, or another fact of its source or batch holds the
+contest, keeps its class. A frozen plan carries plan version 3, which names the classes and the speaker of each
+quotation as this section defines them. A plan of another version meets the recoveries above in publication's order:
+frozen bytes that do not decode are `invalid_preparation`; a decoded plan whose receipt the Kernel holds for the same
+source and the same frozen bytes replays it, which completes its source; a receipt for the source under other bytes
+completes it too and writes nothing; and a decoded plan with no receipt is refused as invalid input
+(`kernel_write_refused`), so a class an earlier build froze, and a statement an earlier build would approve by a rule
+that read its quotation marks, is never written under these rules. A captured fact's rationale holds the class under
+`lifetime` when its proposal carried one. When proposals of one source that share a category and quotation freeze as one
+fact, that fact carries the class that holds longest among the proposals joined into it, in the order `lasting`,
+`unsettled`, `current_work`, `request`, `status`, and no class when one of them carried none; the rule above for a
+`current_work` fact frozen contesting a fact served on `auto_inject` applies to the joined fact. A class on a proposal
+of an assistant source is stored in the same way and changes nothing: such a fact is never the user's statement. Capture
+and the session review (below) are the writers of the `user-statements` domain: a `kernel.commit` operation that names
+it is refused as `invalid_input`; an `erase_decision` changes rows of the domain as Section 7.16 states. The statement
+record capture writes has the user message it quotes as its source: source kind `user`, source id
+`memory_capture_statement:` followed by the first 32 hexadecimal digits of the capture source's identity, revision 1;
+the session review's statement records carry their own source id, stated with the session review later in this section.
+The Kernel bounds the authority-bearing accepted decisions of one source lineage at 64 and one batch proposes at most 64
+memories, so the statements of one message fit its lineage and the number of live statements in a project has no
+ceiling; a statement leaves when a correction supersedes or retires it, or an erase retires it (Section 7.16). When the
+Kernel's admission policy refuses a statement record, or the admission that rests on it, the same frozen plan commits
+again with each eligible statement it writes as a labeled memory for explicit search and with no statement record, and
+`decisions_approval_refused` counts each statement so written. An eligible statement that duplicates an approved fact
+adds no fact of its own in either attempt and stays uncounted. A labeled correction replaces no approved fact that
+outlives its task: each such fact the plan names as a replacement stays live and served on `auto_inject` beside the
+labeled correction, contested by it (below), and as a replacement the labeled commit supersedes or retires only a named
+fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending
+it needs no approval. Every other captured fact remains labeled model inference for explicit search, not human approval
+or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
+excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
+`user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
+`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with three
+exceptions, may still record a contest through the fact it duplicates, and can settle a contest when it is the user's
+word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent,
+under the conditions below (both below): a user's statement that duplicates a memory the Kernel does not serve as
+approved, such as an assistant's report or a memory the host memory tool wrote, is recorded as its own fact with its
+statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the
+duplicated memory stays, and the new fact's rationale names it under `restates`; a statement whose `lifetime` is
+`current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status`
+writes no fact when the memory it duplicates is a fact capture wrote under the `User stated` or the `Relayed text` label
+whose rationale holds the same `quote`, so a repeat of such a statement leaves one fact on explicit search. Another
+exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words
+that an agent's note already holds: a quotation of a user source that is not a statement, whose `speaker` is `user`,
+whose `lifetime` is `lasting` or absent, which is not a question (a quotation ending in `?`), which names no contest,
+whose plan replaces and retires nothing, and whose duplicate is a live, project-scoped memory decision on the host
+memory tool's `eidnara_memory` source lineage that the Kernel does not serve as approved, is stored as its own labeled
+fact for explicit search, with no statement record, no `restates`, and no automatic delivery, and the note stays. A
+repeat of the quotation that names the user's kept fact as its duplicate writes nothing, since that fact is capture's;
+one that names the note again is kept again, so the host does not merge repeats of a quotation across facts. A later
+source of the same batch that retires the note leaves a kept fact of an earlier source in place where that fact
+committed first; an earlier source that freezes after the retiring plan has committed in the pass writes the user's own
+words without the `duplicate_of`, as the rules above write a quotation that names no duplicate. The rule reads the
+stored lineage, not who wrote a revision: a tool revision or merge of a fact capture wrote keeps capture's lineage and
+is treated as capture's fact. The `restates` name records which memory the extractor matched and carries no Kernel
+dependency. A memory is served as approved when it is visible, not labeled, on `explicit_search`; a fact reclassified as
+sensitive stays approved there while `auto_inject` hides it, so a repeat of it writes nothing; a labeled memory is
+unapproved whatever its class, so a user's statement of one served as sensitive is recorded. A stored plan of a user
+source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_replaces` beside no `replaces`, is
+refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
+again. The `<project-memory>` block of a session's m0 holds the live, project-scoped, positive-category facts visible on
+`auto_inject`, selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
+and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0:
+one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
+has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
+The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
+message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
+without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
+beginning. Where one of the first two does not end and a tag of the profile stands in m0, the plugin writes nothing, and
+neither where m0 ends as the memory does and has no beginning of one, or where m0 is one placeholder, as the store keeps
+it for a text that no scan could read. What an earlier build wrote into that file stays there. The scan of one summary
+can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`, stands below its heading, with at most
+the line of what later summaries correct behind it. Where a response has a `boundary`, both plugins decline the pass if
+m0 or m1 is that placeholder or has it below each heading, if the `<session-history>` of m0 opens and does not close, or
+if m1 can hold summaries that it does not tell, as below. The OpenCode plugin takes the response as it is where the
+harness's own messages are too long for the model. Where m1 is one placeholder, neither plugin sends `transform.ack` or
+`transform.nack` for its `note_deliveries`. The `<session-history>` of m0 holds the summaries that the history budget
+leaves room for. Where it leaves out one or more that the response's `boundary` covers, its first line names their
+messages: `Messages 1-330 have no summary here.` Up to three ranges are named, joined by `, ` and ` and `. Of more it
+names the first, the last and the count of those between. A range goes from the first message of the first summary that
+is left out to the last of the last one beside it. An archive has no summary and is named too. The budget counts the
+line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
+a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
+text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
+correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
+notes follow them. The daemon escapes what stands in these two blocks, and not the text of a note, which can hold the
+same tags. So the plugins read the two at their places alone, and take a closing tag for theirs only where what m1 has
+there follows it: the opening of `<new-history_segments>` behind `<memory-updates>`, and behind that block the changed
+profile, the notes or the end of m1. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
+into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
+placeholder or has it below each heading, m1 can hold summaries that this text would not tell, and the plugin writes
+neither m0 nor m1. Each summary in m0 and in that block begins with a line `## <first>-<last> · `, the numbers of its
+messages, and the daemon indents such a line inside one. By these numbers the plugin finds a text of an earlier build in
+the session file that lacks a summary, and writes it once more. A change of the block's revision is a project-memory
+epoch. Under native fold authority, a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps that
+m0 as composed across an epoch while memory stays injected, the session stays in the project m0 was composed for, and
+the pass's own read still shows every line m0's block rendered for a stored object. The `HARD` that composes m0 records
+that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
+and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
+it; a `NAMED_FILES` line's digest covers its path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
+enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
+keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
+the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
+read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
+stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
+minute of a statement, so a restore that changes only a minute that ends the statement's own text keeps m0. A file is
+held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
+session's record of it is unhidden at normal sensitivity within the read's caps, the path is among the 32 the read
+checks, and it names a regular file of the project. A newer use of a listed file therefore keeps m0, whose line keeps
+the session count, last-use day and last-change clause it was composed with until its next `HARD`. Every pass with an
+available read checks a listed inventory against that read, whether or not the block's revision moved. The component
+reads of one read share its pinned commit, and a kernel restore that completes between them withholds the read; a daemon
+restart, whose reopened kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that holds no kernel
+memory. The first pass that keeps m0 across a changed revision or a pending state-sync epoch answers
+`project_memory_epoch: "held"` (Section 7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
+refreshes m1. A hold queues nothing: the next `HARD`, such as one of a render-configuration change, the idle TTL, or the
+first render after a fold-authority change resets the session, shows what its own read selects. A memory that another
+session adds while m0 is held reaches this session at that next `HARD`. Turning memory off by a route's configuration, a
+move to another project, a withheld read of an m0 that holds kernel memory, and an inventory line the pass's read does
+not show, such as a fact the read's caps push out or a file line of a read that cannot open the project root, rebuild m0
+at the next pass as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of higher priority names it.
+A pass on a route that names another principal than the route of the pass that composed m0 (Section 7.2), that names one
+where that route named none, or that names none where it named one, rebuilds m0 in the same way under either fold
+authority, also where its read shows every line of m0; where memory is not injected and m0 was composed from no read, it
+changes nothing, and a pass that must defer the `HARD` serves m0 without its `<project-memory>` block and answers no
+`project_memory`.
+A pass that carries `memory_enabled` as `false` (Section 7.10.3) turns memory off at that pass: it rebuilds m0 without
+memory as `HARD` for the same reason, and a later pass that carries `false` meets that m0 and rebuilds nothing for it.
+On a route whose memory is on, a pass that carries `true`, or no member, behind one that carried `false` meets an m0
+that holds no memory and was composed from no read: while automatic injection is on, the first such pass whose read is
+served rebuilds m0 as `HARD` with the project's memory, and a withheld read leaves m0 as it is until then. The first
+pass of a route opened with memory on does the same behind a route of the session opened with memory off. An m0 with no
+readable inventory, such as one a build before the inventory composed or one an earlier build stored, rebuilds once at
+the next pass on every additive profile, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
+that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a `HARD`
+or a `SOFT`, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
+it had already held one. A pending state-sync epoch waits for an available read. Every other profile, and a session
+under Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch. The agent guidance says that a line
+of the block which opens with a `mem_` id names an `eidnara_memory` handle, and that a line which opens with a number
+names none and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their ids, to
+confirm before using one. The lasting facts judged `episode` are selected after the other lasting facts, each group
+newest first, and a fact with no judgement or judged `standing` keeps its place among the others; the rendered order of
+the selected facts is the same either way. A block that holds every lasting fact is the same with and without
+judgements. Under a budget that leaves a lasting fact out, a judgement written between two passes can change which facts
+the later pass selects, and with them the block's revision. A judgement is one labeled decision of kind `standing_mark`
+in the Kernel domain `block-order`, scoped to the project, with source kind `block_order_judge`, whose summary is the
+fact's id and whose rationale holds `source` (`block_order`), `mark` (`standing` or `episode`), and `model`. Its id is
+`bom_` and 32 hexadecimal digits derived from the project and the fact's id, its decision id has the prefix `bod_`, and
+it is no handle of `eidnara_memory`. A judgement is written once: a fact that holds one keeps it, and a fact that
+replaces another inherits none and is asked about under the rules of the capture section. A pass reads the newest rows
+of the domain under the read's row and byte bounds at the commit it reads the facts at, takes a judgement from each that
+carries the source kind `block_order_judge`, and a failed read of them withholds the composition. The domain's own row
+takes the id `domain:block-order`. In a store where another row holds that id, which a caller could write before the id
+was reserved, it takes the first of `bor_0` to `bor_7` that the registry holds no row for, live or invalidated. A store
+that holds no live row of the domain and a row under every one of the nine ids refuses each write of judgements, and the
+run that asked ends with nothing recorded. A store that holds another decision under the decision id of a judgement,
+which a caller could store before the `bod_` prefix was reserved, refuses the write of each reply that names that fact:
+the run ends at that reply, and the writes of its earlier replies stay. The daemon alone writes and changes the domain:
+a `kernel.commit` operation that names `block-order`, that writes a new row under the id prefixes `bom_`, `bod_`, or
+`bor_` or the id `domain:block-order`, or that replaces, retires, or marks one of the domain's rows in the bound
+project, is refused as `invalid_input` (an operation that reaches its target lookup answers `not_found` for a target in
+another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
+those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
+none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
+its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the project's sessions,
+that they hold what was said or recorded there, and that conventions kept in the repository's files stay in those files.
+The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
+read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
+and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
+fact's id and a colon. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
+`eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
+in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then
+adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
+returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
+another memory. The budget charges each numbered line its text without the number, its line break apart, and the tokens
+of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
+the numbers it renders are the numbers it charged. The frame is charged with the added sentence. A numbered block writes
+no id, so its trim also admits a row only while the ids of the rows it serves, each with 32 bytes of overhead, stay
+within 512 KiB together, the bytes a block of ids could hold; a row past that is skipped before its tokens are charged
+and stays out of the block and the served set. The handle enters the block's revision, which digests a numbered row's id
+and its text apart, so a `NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of the
+later build. A session of another harness, such as a host that serves only the daemon's tool facade, whose
+`eidnara_search` reads session history and notes, keeps the ids. Ids are unchanged everywhere else: the served set,
+use-outcome records, judging, and search. The summarizer's block renders the handle of the read that chose its facts,
+the pass's read or the summarizer's own facts-only read under the same handle, so it is no longer than the trim allowed
+for; the summarizer names no memory by its id. A numbered block's own last line says where the ids are. A session's own
+facts are judged before the bounds of the newest 8,192 facts and 8 MiB apply, so they take no place from another
+session's facts. The read loads at most eight pages of that size, the payloads of up to 64 MiB of a session's own newer
+facts and of work in progress past its bounds (below); past that it stops, keeps the facts it had selected, and leaves
+the older facts out of the block. A fact whose stored payload alone passes 8 MiB is left unloaded and ends the read the
+same way. The block's first element, when the project has a beginning and a governed markdown file committed after it,
+is
+`<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">`:
+at most three paths, newest commit first, each the path and the day of that commit, and none of the file's text. A path
+is a markdown file at the repository root or one level under `docs/`, whose name the named-file recorder would store as
+written and that passes the named-file path check below. One compose reads at most 256 entries of the root and of
+`docs/` and asks history about the 56 such paths changed on disk last (a checkout or a pull sets that time; ties by
+path), so a document past either cap is not listed. A project with no memory row and no named-file row lists nothing;
+the beginning is the oldest such row, and this build writes none. A read of the file does not clear the line. The next
+element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the agent then used. Each
+transform pass of a primary Pi session whose configuration permits memory capture, and whose request carries the empty
+`working_directory` (the session works in the project root), is observed before its window is resolved. The observation
+reads the last message of the user and the rows after it. A message of the user is a row that Pi gives the user role: a
+prompt the user types, a template the user invokes, or a prompt an extension sends in the user's name; the daemon's own
+synthetic and summary rows, which another harness's window can hold under the user role, are none. The rows before that
+message show nothing, since a fork copies its parent's rows into a session of another id. A window that a suffix follows
+(Section 7.10.3) shows nothing either: its last message of the user is not the session's last. A message whose text
+parts hold more than 64 KiB together names no file. A text part names files when it is text someone typed, by one of the
+tests the summarizer's lift evidence applies to a user message (that evidence also reads the row's `userTyped` and
+`typedLine`, neither of which the recorder reads): a part that opens with a marker the transform reads as injected by a
+plugin, such as `[SYSTEM DIRECTIVE:` or a whole `<system-reminder>` element, and the text the Pi codec gives a bash
+execution, name nothing and count toward the 64 KiB. A prompt an extension sends with no such marker reads as the
+user's. Each typed text part is read up to its first `<` that an ASCII letter or a `/` follows, where a tag opens: a
+block another writer adds to a message, such as an attached file or a hint, opens with a tag, so the text after it, the
+sender's included, names no file. From that text the daemon takes the runs of ASCII letters, digits, and `._-/+@` that
+hold a `.` or a `/` once the periods that end them are dropped, and reads the first 32 distinct ones, each as one path:
+the run as written, or, for a run that opens with Pi's file-reference mark `@`, the run without that one character, as
+Pi's `read` opens it, so `@docs/a.md` names `docs/a.md` and `@@scope/pkg.json` names `@scope/pkg.json`. A path is held
+relative to the project root: a relative path is taken without its leading `./` marks, an absolute path that opens with
+the root as the daemon spells it and one `/`, which a root that ends with `/` supplies itself, as the root `/` does, is
+taken relative to it, and the result names a file when it is at most 256 bytes of those characters and passes the
+confined-path rules (at most 16 components, none of them empty, `.`, `..`, or `.git` or `.eidnara` in any letter case).
+The daemon normalizes nothing, and a `read` argument that holds another character names no file, so a root spelled with
+another character admits relative paths alone. A call after the message uses a named file when it is a call of Pi's
+`read` whose `path` argument, read without one leading `@` as Pi opens it, names the file, or a call of Pi's `bash`
+whose `command` names the file in one of its first 256 such runs, read as written with their periods, and when the
+call's id is the id of no other call after the message and of exactly one result, which follows the call, is text, JSON,
+or content that carries no error, and whose Pi row states the outcome: its `isError` is the boolean `false` and its
+`content` is an array. A result whose row holds no `isError`, or one of another type, shows no use. The Pi codec decodes
+such a row as a result that carries no error, as text or as content by what its `content` holds, so the window holds it
+as it holds any result. An id here is the one the row itself holds, item suffix included: a call part's string `id`,
+else its string `callId`, and a result row's string `toolCallId`. A call or a result whose row holds no such string
+shows no use; the window holds it under an id the codec makes, subject to the tool pairing rule of Section 7.10. The
+`bash` match is one of spelling: a path the command line names in a comment, or after a `cd`, matches as the same path
+elsewhere in the line does. A file the turn also edits is used the same way. When the pass's transform has succeeded,
+the first eight observed paths that the daemon does not hold as recorded for the session, that are regular files beneath
+the project root, reached through no symbolic link or mount point, and that the Kernel's durable-text redaction leaves
+as written, are offered to a tracked background write that the reply does not wait for, which takes them except in the
+cases named below. The same path check applies when recording a named file, choosing a previously recorded file for the
+block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `openat2` returns `ENOSYS`, `EPERM`,
+`EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly in the project root. It needs the daemon
+host's trusted kernel procfs view of the calling thread to establish that the file is on the root descriptor's mount. It
+refuses symbolic links, reads only the held inode, and withholds a file whose confinement it cannot establish. A pass
+whose transform the daemon refuses offers nothing. Each path is recorded once for the session: one labeled decision of
+kind `named_file_use` in the Kernel domain `named-files`, scoped to the project, with source kind `named_file_recorder`,
+whose summary is the path and whose rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of
+the pass. Its id derives from the project, the session, and the path, so a second write replays the first and leaves its
+time. A session records 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256
+sessions that recorded a path last and until it restarts; a path the store already holds for the session then takes one
+of a pass's eight places once more, and its write replays. At most four passes' records are written at once, a write
+that waits for its turn among them. A write that finds the Kernel ready takes the gate that capture's publications and
+`session.delete` take. Once it holds the gate, the paths of the pass share one five-second deadline for the Kernel's
+writer and are committed one by one: a path whose commit that deadline ends or the Kernel refuses stays unrecorded, the
+paths committed before it stay recorded, and the paths after it are tried under the same deadline. A pass that finds
+four being written, a pass observed before a `session.delete` that its write follows, also when the delete ends partway,
+a session id the redaction would rewrite, a project root that cannot be opened, a Kernel that is unavailable, and a
+daemon that is shutting down record nothing; a later pass that shows the same use is observed and written under the same
+rules. The records hold no text of a file. The domain's own row takes the id `domain:named-files`. In a store where
+another row holds that id, which a caller could write before the id was reserved, it takes the first of `nfd_0` to
+`nfd_7` that the registry holds no row for, live or invalidated; the older rows stay as they are, the records name the
+domain by `named-files` whichever id its row has, and a store that holds no live row of the domain and a row under every
+one of the nine ids refuses each named-file write. The daemon alone writes and changes the domain: a `kernel.commit`
+operation that names `named-files`, that writes a row under the id prefixes `nfu_`, `dnf_`, or `nfd_`, the id
+`domain:named-files`, or an id under the attestation verifier's prefixes (`verattest:`, `verattestdec:`, `verwitness:`,
+`verwitnessobj:`), or that replaces, retires, or marks one of the domain's rows in the bound project, is refused as
+`invalid_input` (an operation that reaches its target lookup answers `not_found` for a target in another project, as for
+an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of those ids, or whose
+artifact names the domain, the source kind `named_file_recorder`, or the verifier's source kind `verifier`; a path
+leaves the element a pass composes when its file does, and a pass that serves the m0 of an earlier pass serves that
+pass's element. The search projection publishes none of the records, so `eidnara_search` ranks none, and a `kernel.read`
+page returns them with `domain_id` `named-files`. A pass reads the newest records under the read's row and byte bounds,
+counts the ones the recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
+number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
+to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is
-`<path> (the agent used it in <n> earlier session(s), last on <date>; last changed <time>)`,
-the date being the UTC day of `used_ms`; it carries no id, and the record's
-id is no handle of `eidnara_memory`. The clause after `; last changed` says
-when the file last changed, as the composing pass reads it. The pass reads
-the file through one descriptor: its status and, when it holds at most
-256 KiB, its bytes, with one byte more that shows a file that grew, and
-its status again; a larger file is read no further than its first status.
-A reading whose two statuses differ in inode, link count, size, or
-modification or change time, or whose bytes are not as many as the status
-states, is taken once more; a write that leaves all of those as they were
-goes unseen. A file
-whose bytes no reading holds whole, one that does not open for reading or
-whose reading failed that comparison twice, keeps its line with the modification time of
-one status taken then, and a path that then names no regular file has no
-line. These reads of the listed files have no deadline, as the pass's
-reads of the project's documents have none. When the project root is the work tree of the SHA-1 Git repository
-that opens there, HEAD names a commit, and the tree of that commit
-holds a regular or executable blob at the path that the file's bytes hash
-to, the clause is the committer time of the commit that gave the file
-those bytes, as a UTC minute (`2026-03-01T09:30Z`): the walk goes from HEAD
-to the first parent that holds the same blob, as `git log` simplifies the
-history of one file, and ends at the commit none of whose parents holds
-it. A walk reads at most 256 parents. A walk that would read a 257th, and
-one that meets a tree of HEAD's commit, a parent commit, or a parent's
-tree that it cannot read whole, as a shallow clone has, gives no time, and
-the clause reads `at a time the read history does not show`; a commit
-whose committer line states no time that parses is one the walk cannot
-read. Any other file reads `<time> on disk`, the modification
-time its reading took: a file HEAD holds no blob for, a file edited since
-its commit, a larger file, a file whose bytes no reading held whole, a
-file whose checkout filters change its bytes,
-and a file of a project whose root is the work tree of no repository that
-opens there (a directory beneath a repository's root, and the root of a
-repository whose configuration names another work tree, among them) or
-whose HEAD names no commit the read takes. The commit time is chosen over the modification time because a
-clone or a checkout writes the file anew and leaves the commit time as it
-is; both times are shown as their sources hold them, a time ahead of the
-daemon's clock included, and a time outside the years 0000 to 9999 reads
-`at an unknown time`. No pass reads the repository. One thread of the
-daemon, the reader, takes every pass's question and keeps the answers,
-and reads no repository itself: for each question a worker thread reads
-HEAD as capture's head observation reads it, checks that the repository's
-work tree is the directory the pass opened, and reads each commit and tree
-through the attestation verifier's object reader, which takes an object
-only when its bytes hash to its id. A worker reads the repository's own
-files (HEAD, references, configuration, and object and pack files) as
-those two readers read them for capture and for verification, with the
-bounds and the file mappings they have there: a file of the repository
-that is truncated while it is mapped raises `SIGBUS` in the daemon, as it
-does during capture's read. What this design bounds is the parents of a
-walk, the time a worker works for a pass, the workers left waiting on a
-read, and the answers kept. A pass waits at most half a second for its
-answers in all, in its first unit and holding that unit: the `NAMED_FILES`
-ask and the `CHANGED_DOCS` ask of one pass share one deadline, started at
-the first real question, and the second waits only for what is left. The
-pass then shows the files' modification times. The reader takes up no question whose pass has
-stopped waiting. Its worker works on the question until half a second
-after its pass stops waiting, so a walk that needs longer than the wait
-settles for the next pass: it checks that time before it opens the
-repository and before each object it reads, and gives each file's walk an
-equal share of the time left, so a walk that time ends dates nothing and
-leaves the files after it their own time. The reader waits for the worker
-a quarter second past that and then takes the worker's answers in. None of
-these times cancels a repository call that blocks: a worker held by one,
-as a pipe where `HEAD`, a loose reference, or a linked work tree's HEAD
-should be holds it, or a file system that stops answering, is left parked
-in the read, and what it finds when the read returns is dropped. A root
-with a parked worker gets no worker, and its questions are answered with
-no commit time, until the worker returns; while four workers are parked,
-no root gets one, so at most four workers exist at once and the daemon
-holds at most five such threads with the reader. A worker's heap is
-declared as an estimate, not a bound: four times the object allocation
-limit for the object it reads and its decode, and 64 KiB for the
-repository's metadata. gix limits each object and nothing in aggregate, so
-the parser's vectors, the decode buffers of a pack and of the fallback
-store, delta tables, repository freelists, a second repository a walk or a
-resize opens, and the metadata (its parsed configuration, its HEAD and
-reference text, its alternates and pack lists) grow with the repository
-with no byte cap, as they did for the daemon's single history reader of
-earlier builds; a repository whose content needs more holds more than its
-estimate while its worker runs or stays parked. Four questions wait in a queue beside the one
-the reader works on, a pass that finds the queue full asks nothing, and
-the reader takes one question at a time: from the moment it starts a
-worker that blocks, it waits for it up to a second and a quarter (the
-pass's half second, the worker's half second, and the quarter second),
-and in that time a pass of another root can spend its own wait in the
-queue and show modification times; a later pass of that root is read. The
-reader keeps the answers that a HEAD settles, which are a commit time, a
-path HEAD holds other bytes or nothing for, and a walk the parent bound
-ended, for the path and the blob, for the 64 project roots answered at a
-HEAD commit last and 64 paths of each, while the root is the same
-directory at the same HEAD commit; an answer an unreadable object gave is
-read again. A question at an unchanged HEAD therefore costs its worker the
-read of HEAD and of the work tree's identity, and a walk for each path and
-blob no answer is kept for, and a HEAD that moved is read anew. The
-block's revision reads a line up to `; last changed`, and the budget
-charges every line up to there and then for one fixed clause, the form of
-the most tokens, so an edit or a commit of a listed file changes neither
-the rows a budget admits nor the revision, and folds no m0; the line a
-session holds is the one its last composition read. When the read lists a
-file, each fact that capture stored as the user's statement ends with
-` [<time>]`, the UTC minute of the commit that first recorded the
-statement, read from the commit log in one statement for the pass.
-Capture records a statement after the user made it, so
-the statement was made at that minute or before it, and a statement the
-user repeats later keeps the time of its first record; a time outside the
-years 0000 to 9999 reads `[at an unknown time]`. A
-statement shown with its contest already carries the day it was first
-recorded, as `stated <day>`, and takes no second mark, a statement whose
-commit the log holds no time for, or that names a commit later than the one
-that wrote its row, takes no mark and keeps its rendered line,
-the two-span line when its rationale holds a `lead`, the facts carry the
-mark also when the budget then admits no line of the element, and
-`eidnara_search` shows no such mark. A summarizer
-that fires on a pass whose read serves it holds the facts as that read
-rendered them, the times and the contest marks included; a summarizer read
-that no pass read serves lists no file and so carries no such time. The
-daemon's clock dates a record and a committer's clock dates a commit, so
-two machines whose clocks disagree can order a record and a commit made
-within that disagreement the other way. The element is charged first, to an
-eighth of `memory.injection_budget_tokens`: it holds the longest leading run
-of the lines that fits that share with its tags, the other facts are then
-selected against the rest of the budget, and the element is absent when no
-line fits. Its `note` says that a message of the user named the files, that
-the agent read them or named them in a command it ran, that the paths are relative
-to the project root, that each file existed when the block was composed,
-that memory holds none of their content, that a line ends with when the
-file last changed, which is its last commit's time or, marked on disk, its
-modification time, which a checkout also sets, that a `User stated` line
-that ends with a time in square brackets was recorded then, at or after
-the user made it, and what the times order: a statement made after a
-file's last change is newer than the file, and a file committed after a
-statement was recorded is newer than the statement in the lines changed
-since then. A pass that re-renders m0
-composes the element anew; a pass that serves the m0 of an earlier pass
-serves that pass's list. The block the summarizer's prompt carries holds no
-`NAMED_FILES` element: a summarizer that fires on a pass whose read serves it
-holds the facts that read selected beside the element, and a summarizer
-read that no pass read serves, the wrapup's among them, selects the facts
-with no share of the budget set aside for files. Live work in
-progress renders after the categories in one element,
-`<CURRENT_WORK note="...">`, whose `note` states that its lines are work the
-user left open in earlier sessions that no later statement of the user ended,
-that they set no standing rule, and that the repository shows whether one is
-finished; its lines are newest first by the commit that first recorded each
-statement, so a contest, which supersedes the fact it marks, leaves a
-statement's place among the statements of other commits that the read
-returned as it was; statements of one commit are in fact-id order, which
-follows the fact's current id. A contested line of it is rendered
-as any contested statement is. The read counts work in progress
-against bounds of its own, a quarter of the read's row and byte bounds, each
-rounded down and the row bound at least one,
-taken in the read's order, which is by the commit that wrote each fact's
-current row, so the other facts keep the whole of the read's row and byte
-bounds, and they are selected first, against the token budget the
-`NAMED_FILES` element left. The
-read ends for a session when one of the other facts is refused at those
-bounds, so the element holds work in progress the read judged before that
-fact, and the
-eight-page limit above counts every fact the read judges, work in progress
-past its bounds among them. The
-element then takes the newest
-live work in progress, in order, until one statement exceeds the element's
-budget, which is the smaller of a quarter of
-`memory.injection_budget_tokens` and the tokens the other facts left; that
-statement and every older one are left out, so the element holds one
-unbroken newest run and older work in progress leaves the block as newer
-work is stated. The share is a quarter for two reasons. The element has to
-hold a statement of the largest size capture stores, 2,048 bytes, which is
-about 700 tokens when the statement is paths and identifiers at three bytes
-a token, with room for a few sentence-sized statements beside it; an eighth
-of the default 4,000 tokens holds less than that one statement. And work in
-progress is short-lived text that a later session may find finished, so it
-is held to a minor part of the block however little else the block holds: a
-half would let it reach 2,000 tokens of every request at the default
-budget. A selection that leaves out one of the other
-facts or live work in progress is made again against the budget less the
-charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both
-of its lines, each charged as the selection charges a line. The files, the
-other facts, and the work in progress are selected against that smaller
-budget by the rules above, the eighth and the quarter taken of it, and the
-element follows them as the last element of the block, so the element is
-paid for inside `memory.injection_budget_tokens`. Its `note` states that
-the memory holds entries the block leaves out for room and that
-`eidnara_search` returns them. The element holds the line `further
-statements of the user` when the second selection left out one of the other
-facts and the line `further work the user left open` when it left out work
-in progress, in that order. A line of it carries no id: it names no stored
-object and is no handle of `eidnara_memory`. A second selection that admits
-no file, no fact, and no work in progress delivers the block selected
-against the whole budget, which carries no element. A second selection
-that leaves out none of the other facts and no work in progress is
-delivered as selected and carries no element; it arises only when the
-smaller eighth holds fewer file lines than the first selection's. The
-element's lines enter the block's revision in their order, and the served
-set a use-outcome record names leaves them out. A block that gains the
-element, loses it, or changes its lines is therefore a block of another
-revision, which the passes act on as on any other change of the block's
-revision; a block delivered as the first selection, with its rows as
-before and no element, keeps its revision. The note's statement about
-`eidnara_search` holds where the tool of that name searches the project's
-memory, as the tool of the Pi and OpenCode plugins does; the daemon's
-facade of that name searches history segments and notes. The summarizer's
-block carries the element its read composed, as its last element or its
-only one. A block that leaves out none of the other facts and no work in
-progress holds no such element.
-The extractor's reference memories are ranked from two bounded reads
-at one snapshot: the newest facts on `explicit_search`, and the facts served
-on `auto_inject` in the plain newest window and in the delivery of each
-session whose messages the batch holds; a fact older than every window is
-not offered. A user message may correct earlier facts, and only
-the user's statement may replace a fact served on `auto_inject`: its fact
-supersedes the captured fact it `replaces` (which must share its category
-and at least one content word), retires each further fact it names
-in `also_replaces` (each must share the replaced fact's category and at
-least half of its distinct content words, of which it must have at least
-one; a content word is a run of letters and digits of three or more
-characters, or of two that hold a digit, other than common English function
-words) and a replaced
-memory the host memory tool wrote, and
-retires the statement record of each fact it removes; no surface serves a
-superseded or retired fact. When a capture-owned fact that a correction
-supersedes or retires, as its `replaces` target or one of its `also_replaces`
-targets, names a memory under `restates`, that memory is retired with it if it
-is live, belongs to the project, was written by capture or the host memory
-tool, is not served as approved on `explicit_search`, has no current
-`rejected` or `quarantined` mark of its own, and states the replaced fact:
-each of the two holds at least half of the other's distinct content words. A memory that holds the
-fact among several others is kept, and one with a few more words is retired
-whole. The extractor is offered at most 64 reference memories. In this
-comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`
-is true. No runtime setting or Cargo feature selects the encoding. The
-daemon selects and trims the same reference set as the canonical build and
-may send `m1`, `m2`, and so on as the reference memories' `id` strings
-instead of their object ids.
-A model names those ids in `replaces`, `also_replaces`, `contests` and
-`duplicate_of` as usual. The rows keep their order, category, text and policy
-flags. The canonical ids, source revisions and creation commit numbers stay
-with the daemon. An ordinal names a row only in the work item of the lease
-being answered. A submission for an expired or different lease cannot use
-a later lease's map. Only the offered ordinal strings name targets in a
-compact reply. Other strings are unknown targets, subject to the usual link
-checks below. Accepted links
-are restored to canonical ids before freezing the plan; later publication
-checks the original revision fences and never resolves an ordinal again.
-If a redacted source message or an offered row's content contains an offered
-object id or proposed ordinal verbatim, the daemon keeps the canonical form
-for the entire request. A literal name in the text then cannot acquire a new
-meaning from an ordinal. This check involves only the selected references;
-it does not look up other objects. The daemon also retains the canonical
-form for an empty set, if an offered id collides with an ordinal, or if
-encoding would not shrink the prompt. At issue, each offered object id as a
-JSON string must fit one of 384 equal shares, or the entire request keeps
-canonical ids. Together the shares take at most one output budget (128 KiB)
-and no more than the 512 KiB plan limit minus the canonical prompt, 128 KiB
-for metadata, and two copies of each possible quotation. For each copy the
-daemon reserves the smaller of the source's raw byte length and the 2,048-byte
-quotation limit, plus all of the source's JSON escape overhead and both
-string delimiters. It uses the largest such charge among the batch's sources.
-This reserve covers the extraction before optional failure lines and pasted
-blocks. The store still checks the actual size and secrets at freeze.
-No nonce or lease token enters the model text. The
-system instructions, source message ids, work envelope and durable plan
-format are unchanged.
+`<path> (the agent used it in <n> earlier session(s), last on <date>; last changed <time>)`, the date being the UTC day
+of `used_ms`; it carries no id, and the record's id is no handle of `eidnara_memory`. The clause after `; last changed`
+says when the file last changed, as the composing pass reads it. The pass reads the file through one descriptor: its
+status and, when it holds at most 256 KiB, its bytes, with one byte more that shows a file that grew, and its status
+again; a larger file is read no further than its first status. A reading whose two statuses differ in inode, link count,
+size, or modification or change time, or whose bytes are not as many as the status states, is taken once more; a write
+that leaves all of those as they were goes unseen. A file whose bytes no reading holds whole, one that does not open for
+reading or whose reading failed that comparison twice, keeps its line with the modification time of one status taken
+then, and a path that then names no regular file has no line. These reads of the listed files have no deadline, as the
+pass's reads of the project's documents have none. When the project root is the work tree of the SHA-1 Git repository
+that opens there, HEAD names a commit, and the tree of that commit holds a regular or executable blob at the path that
+the file's bytes hash to, the clause is the committer time of the commit that gave the file those bytes, as a UTC minute
+(`2026-03-01T09:30Z`): the walk goes from HEAD to the first parent that holds the same blob, as `git log` simplifies the
+history of one file, and ends at the commit none of whose parents holds it. A walk reads at most 256 parents. A walk
+that would read a 257th, and one that meets a tree of HEAD's commit, a parent commit, or a parent's tree that it cannot
+read whole, as a shallow clone has, gives no time, and the clause reads `at a time the read history does not show`; a
+commit whose committer line states no time that parses is one the walk cannot read. Any other file reads
+`<time> on disk`, the modification time its reading took: a file HEAD holds no blob for, a file edited since its commit,
+a larger file, a file whose bytes no reading held whole, a file whose checkout filters change its bytes, and a file of a
+project whose root is the work tree of no repository that opens there (a directory beneath a repository's root, and the
+root of a repository whose configuration names another work tree, among them) or whose HEAD names no commit the read
+takes. The commit time is chosen over the modification time because a clone or a checkout writes the file anew and
+leaves the commit time as it is; both times are shown as their sources hold them, a time ahead of the daemon's clock
+included, and a time outside the years 0000 to 9999 reads `at an unknown time`. No pass reads the repository. One thread
+of the daemon, the reader, takes every pass's question and keeps the answers, and reads no repository itself: for each
+question a worker thread reads HEAD as capture's head observation reads it, checks that the repository's work tree is
+the directory the pass opened, and reads each commit and tree through the attestation verifier's object reader, which
+takes an object only when its bytes hash to its id. A worker reads the repository's own files (HEAD, references,
+configuration, and object and pack files) as those two readers read them for capture and for verification, with the
+bounds and the file mappings they have there: a file of the repository that is truncated while it is mapped raises
+`SIGBUS` in the daemon, as it does during capture's read. What this design bounds is the parents of a walk, the time a
+worker works for a pass, the workers left waiting on a read, and the answers kept. A pass waits at most half a second
+for its answers in all, in its first unit and holding that unit: the `NAMED_FILES` ask and the `CHANGED_DOCS` ask of one
+pass share one deadline, started at the first real question, and the second waits only for what is left. The pass then
+shows the files' modification times. The reader takes up no question whose pass has stopped waiting. Its worker works on
+the question until half a second after its pass stops waiting, so a walk that needs longer than the wait settles for the
+next pass: it checks that time before it opens the repository and before each object it reads, and gives each file's
+walk an equal share of the time left, so a walk that time ends dates nothing and leaves the files after it their own
+time. The reader waits for the worker a quarter second past that and then takes the worker's answers in. None of these
+times cancels a repository call that blocks: a worker held by one, as a pipe where `HEAD`, a loose reference, or a
+linked work tree's HEAD should be holds it, or a file system that stops answering, is left parked in the read, and what
+it finds when the read returns is dropped. A root with a parked worker gets no worker, and its questions are answered
+with no commit time, until the worker returns; while four workers are parked, no root gets one, so at most four workers
+exist at once and the daemon holds at most five such threads with the reader. A worker's heap is declared as an
+estimate, not a bound: four times the object allocation limit for the object it reads and its decode, and 64 KiB for the
+repository's metadata. gix limits each object and nothing in aggregate, so the parser's vectors, the decode buffers of a
+pack and of the fallback store, delta tables, repository freelists, a second repository a walk or a resize opens, and
+the metadata (its parsed configuration, its HEAD and reference text, its alternates and pack lists) grow with the
+repository with no byte cap, as they did for the daemon's single history reader of earlier builds; a repository whose
+content needs more holds more than its estimate while its worker runs or stays parked. Four questions wait in a queue
+beside the one the reader works on, a pass that finds the queue full asks nothing, and the reader takes one question at
+a time: from the moment it starts a worker that blocks, it waits for it up to a second and a quarter (the pass's half
+second, the worker's half second, and the quarter second), and in that time a pass of another root can spend its own
+wait in the queue and show modification times; a later pass of that root is read. The reader keeps the answers that a
+HEAD settles, which are a commit time, a path HEAD holds other bytes or nothing for, and a walk the parent bound ended,
+for the path and the blob, for the 64 project roots answered at a HEAD commit last and 64 paths of each, while the root
+is the same directory at the same HEAD commit; an answer an unreadable object gave is read again. A question at an
+unchanged HEAD therefore costs its worker the read of HEAD and of the work tree's identity, and a walk for each path and
+blob no answer is kept for, and a HEAD that moved is read anew. The block's revision reads a line up to
+`; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
+tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
+m0; the line a session holds is the one its last composition read. When the read lists a file, each fact that capture
+stored as the user's statement ends with ` [<time>]`, the UTC minute of the commit that first recorded the statement,
+read from the commit log in one statement for the pass. Capture records a statement after the user made it, so the
+statement was made at that minute or before it, and a statement the user repeats later keeps the time of its first
+record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A statement shown with its contest already
+carries the day it was first recorded, as `stated <day>`, and takes no second mark, a statement whose commit the log
+holds no time for, or that names a commit later than the one that wrote its row, takes no mark and keeps its rendered
+line, the two-span line when its rationale holds a `lead`, the facts carry the mark also when the budget then admits no
+line of the element, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
+holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
+read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
+commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
+way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
+the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
+element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
+them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
+block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
+its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a `User stated` line
+that ends with a time in square brackets was recorded then, at or after the user made it, and what the times order: a
+statement made after a file's last change is newer than the file, and a file committed after a statement was recorded is
+newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
+that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
+`NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
+the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
+the budget set aside for files. Live work in progress renders after the categories in one element,
+`<CURRENT_WORK note="...">`, whose `note` states that its lines are work the user left open in earlier sessions that no
+later statement of the user ended, that they set no standing rule, and that the repository shows whether one is
+finished; its lines are newest first by the commit that first recorded each statement, so a contest, which supersedes
+the fact it marks, leaves a statement's place among the statements of other commits that the read returned as it was;
+statements of one commit are in fact-id order, which follows the fact's current id. A contested line of it is rendered
+as any contested statement is. The read counts work in progress against bounds of its own, a quarter of the read's row
+and byte bounds, each rounded down and the row bound at least one, taken in the read's order, which is by the commit
+that wrote each fact's current row, so the other facts keep the whole of the read's row and byte bounds, and they are
+selected first, against the token budget the `NAMED_FILES` element left. The read ends for a session when one of the
+other facts is refused at those bounds, so the element holds work in progress the read judged before that fact, and the
+eight-page limit above counts every fact the read judges, work in progress past its bounds among them. The element then
+takes the newest live work in progress, in order, until one statement exceeds the element's budget, which is the smaller
+of a quarter of `memory.injection_budget_tokens` and the tokens the other facts left; that statement and every older one
+are left out, so the element holds one unbroken newest run and older work in progress leaves the block as newer work is
+stated. The share is a quarter for two reasons. The element has to hold a statement of the largest size capture stores,
+2,048 bytes, which is about 700 tokens when the statement is paths and identifiers at three bytes a token, with room for
+a few sentence-sized statements beside it; an eighth of the default 4,000 tokens holds less than that one statement. And
+work in progress is short-lived text that a later session may find finished, so it is held to a minor part of the block
+however little else the block holds: a half would let it reach 2,000 tokens of every request at the default budget. A
+selection that leaves out one of the other facts or live work in progress is made again against the budget less the
+charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
+charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
+rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
+the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+block leaves out for room and that `eidnara_search` returns them. The element holds the line
+`further statements of the user` when the second selection left out one of the other facts and the line
+`further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
+no stored object and is no handle of `eidnara_memory`. A second selection that admits no file, no fact, and no work in
+progress delivers the block selected against the whole budget, which carries no element. A second selection that leaves
+out none of the other facts and no work in progress is delivered as selected and carries no element; it arises only when
+the smaller eighth holds fewer file lines than the first selection's. The element's lines enter the block's revision in
+their order, and the served set a use-outcome record names leaves them out. A block that gains the element, loses it, or
+changes its lines is therefore a block of another revision, which the passes act on as on any other change of the
+block's revision; a block delivered as the first selection, with its rows as before and no element, keeps its revision.
+The note's statement about `eidnara_search` holds where the tool of that name searches the project's memory, as the tool
+of the Pi and OpenCode plugins does; the daemon's facade of that name searches history segments and notes. The
+summarizer's block carries the element its read composed, as its last element or its only one. A block that leaves out
+none of the other facts and no work in progress holds no such element. The extractor's reference memories are ranked
+from two bounded reads at one snapshot: the newest facts on `explicit_search`, and the facts served on `auto_inject` in
+the plain newest window and in the delivery of each session whose messages the batch holds; a fact older than every
+window is not offered. A user message may correct earlier facts, and only the user's statement may replace a fact served
+on `auto_inject`: its fact supersedes the captured fact it `replaces` (which must share its category and at least one
+content word), retires each further fact it names in `also_replaces` (each must share the replaced fact's category and
+at least half of its distinct content words, of which it must have at least one; a content word is a run of letters and
+digits of three or more characters, or of two that hold a digit, other than common English function words) and a
+replaced memory the host memory tool wrote, and retires the statement record of each fact it removes; no surface serves
+a superseded or retired fact. When a capture-owned fact that a correction supersedes or retires, as its `replaces`
+target or one of its `also_replaces` targets, names a memory under `restates`, that memory is retired with it if it is
+live, belongs to the project, was written by capture or the host memory tool, is not served as approved on
+`explicit_search`, has no current `rejected` or `quarantined` mark of its own, and states the replaced fact: each of the
+two holds at least half of the other's distinct content words. A memory that holds the fact among several others is
+kept, and one with a few more words is retired whole. The extractor is offered at most 64 reference memories. In this
+comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES` is true. No runtime setting or Cargo feature
+selects the encoding. The daemon selects and trims the same reference set as the canonical build and may send `m1`,
+`m2`, and so on as the reference memories' `id` strings instead of their object ids. A model names those ids in
+`replaces`, `also_replaces`, `contests` and `duplicate_of` as usual. The rows keep their order, category, text and
+policy flags. The canonical ids, source revisions and creation commit numbers stay with the daemon. An ordinal names a
+row only in the work item of the lease being answered. A submission for an expired or different lease cannot use a later
+lease's map. Only the offered ordinal strings name targets in a compact reply. Other strings are unknown targets,
+subject to the usual link checks below. Accepted links are restored to canonical ids before freezing the plan; later
+publication checks the original revision fences and never resolves an ordinal again. If a redacted source message or an
+offered row's content contains an offered object id or proposed ordinal verbatim, the daemon keeps the canonical form
+for the entire request. A literal name in the text then cannot acquire a new meaning from an ordinal. This check
+involves only the selected references; it does not look up other objects. The daemon also retains the canonical form for
+an empty set, if an offered id collides with an ordinal, or if encoding would not shrink the prompt. At issue, each
+offered object id as a JSON string must fit one of 384 equal shares, or the entire request keeps canonical ids. Together
+the shares take at most one output budget (128 KiB) and no more than the 512 KiB plan limit minus the canonical prompt,
+128 KiB for metadata, and two copies of each possible quotation. For each copy the daemon reserves the smaller of the
+source's raw byte length and the 2,048-byte quotation limit, plus all of the source's JSON escape overhead and both
+string delimiters. It uses the largest such charge among the batch's sources. This reserve covers the extraction before
+optional failure lines and pasted blocks. The store still checks the actual size and secrets at freeze. No nonce or
+lease token enters the model text. The system instructions, source message ids, work envelope and durable plan format
+are unchanged.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
@@ -3493,8 +3269,11 @@ block's rule for a fact id, or `Changed (<effect>)` for a record without a
 string `memory`; a `changed_by` without one of the two effects and a string
 `session` and `message` renders no line. Both search routes build a result
 from the fact's row as `explicit_search` serves it, so they render one
-class and state for a fact, and neither route selects facts by class or by
-approval. Only a later statement of the user whose
+class and state for a fact, and neither route selects facts by class. Which of
+the matching facts a result holds, and in what order, is each route's own: the
+plugins' own scan can leave out a fact that serves with a label for one that
+serves with no label, and the daemon's route returns no fact marked stale. Only
+a later statement of the user whose
 `lifetime` is `lasting`, `unsettled`, or absent
 can settle a contest: a user statement that replaces the contested fact ends it
 once the Kernel accepts its statement record and the admission that rests on
@@ -3544,13 +3323,20 @@ where its row, byte or page caps left out a memory that the session could receiv
 withdrawn memory can stay in a block of a project that is over those caps. The files of
 the `NAMED_FILES` element are no memories, so one that left the list changes nothing. A
 block whose list of memories did not fit the session's state stands as long as the
-session has its project and its delivery. A session with no such block on its first pass
-gets none later, also where that pass's read was withheld, which `project_memory` then
+session has its project, its principal and its delivery. A session with no such block
+on its first pass gets none later, also where that pass's read was withheld, which
+`project_memory` then
 reports, and a pass with `memory.enabled` or `memory.auto_inject.enabled` off removes it
 for good. The block is stored with the project it was composed for: a pass of another
 project removes it and composes that project's in its place, or serves none where its
 read has none. So does a pass that finds a block without a project, as an earlier build
-stored it. A session that was served as the user's own before it was marked holds a
+stored it. The block is also stored with the principal that the route of the composing
+pass named (Section 7.2), or with none: a pass on a route that names another principal,
+that names one where that route named none, or that names none where it named one,
+removes the block and composes the block of its own read in its place, also where that
+read shows every memory of the stored block, or serves none where its read has none or
+was withheld.
+A session that was served as the user's own before it was marked holds a
 second message, or a history that stands for messages. Its first marked pass resets it as
 Section 7.10.4 describes, its reductions with it, and is then its first pass. Session deletion
 fences publication and removes queued sources; committed memories remain
@@ -3559,7 +3345,8 @@ model work continues after them until the harness shuts down. Shutdown closes
 the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
-claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
+claimed. Pi's status line shows pending or unconfirmed capture, or names the
+model that Pi does not have or reports no credential for; OpenCode warns
 only when a checkpoint or drain fails, and of a failed extraction, whose
 sources the daemon gives out again, at the third since a drain of the project
 last ended with no work left. Both tell of sources given up (`given_up`,
@@ -4017,7 +3804,7 @@ task limit, the entry of judged executions, and the fence of `session.delete`
 follow the session id, as the session lane of section 7.10 does. One session
 id routed under two project roots has one task at a time and one entry of
 1,024 judged executions for both roots: a pass under either root that finds
-the task of the other running hands off nothing, and a `session.delete` on a
+the task of the other running hands off nothing, and a `session.delete` served on a
 route of either root retires the handed-off tasks of both, whose results a
 later pass of each root judges. A fact, its id, the count of 64, and the name
 of a judged execution carry the project, so each root's facts stand in its own
@@ -4162,7 +3949,7 @@ An `ok` response carries:
 | `operations` | the recipe |
 | `boundary` | the next allowed coverage boundary, `{"mid", "sequence"}` as `transform.boundary` lists it, or `null` when the session holds no coverage. During a deferred revert it is the surviving earlier row or `null` where none is proved. The consumer declares it on its next pass. A consumer that sent `null` and did not get this answer does not know what is in use, so it sends `null` again, and the daemon looks at each message from the first one on. An error answer can stand behind a commit, so a request that the daemon answered with an error goes out once more without a boundary. Only where a window from the first message does not fit a request, or the daemon answers it with an error twice, does the consumer walk the anchors (Section 7.10.2) |
 | `boundary_id`, `reconcile_pending`, `version`, `row_version`, `surface_state`, `committed` | the session's state after the pass |
-| `project_memory` | what the session's `<project-memory>` block was composed from: `{"kind": "canonical", "known_as_of", "truncated", "revision"}`, or `{"kind": "withheld", "state"}` when the Kernel read was not served and no block was composed. `state` is the outcome key of that Kernel read, such as `abstained` or `unavailable:store_starting`, and while no block is composed it is that of the latest pass. `unavailable:store_unsupported` says that this build cannot use the Kernel store, and `unavailable:store_unavailable` that the store could not be opened or read; a consumer tells its user once for each of the two. A store that did not open keeps its value until the daemon starts again. `unavailable:store_unavailable` can also be the answer of a single read that failed while the store is open, which can pass by the next request; `state` does not tell that read from an open that failed. Absent before the first composition, and with memory or automatic injection off. A session marked `is_subagent` that Eidnara folds composes no later block where its first pass had none (Section 7.9): while it holds none, the value is the `withheld` form for a pass whose read was withheld, and is absent for one whose read was served |
+| `project_memory` | what the session's `<project-memory>` block was composed from: `{"kind": "canonical", "known_as_of", "truncated", "revision"}`, or `{"kind": "withheld", "state"}` when the Kernel read was not served and no block was composed. `state` is the outcome key of that Kernel read, such as `abstained` or `unavailable:store_starting`, and while no block is composed it is that of the latest pass. `unavailable:store_unsupported` says that this build cannot use the Kernel store, and `unavailable:store_unavailable` that the store could not be opened or read; a consumer tells its user once for each of the two. A store that did not open keeps its value until the daemon starts again. `unavailable:store_unavailable` can also be the answer of a single read that failed while the store is open, which can pass by the next request; `state` does not tell that read from an open that failed. Absent before the first composition, and with memory or automatic injection off. It is absent too on a pass that must defer the `HARD` of a changed principal (Section 7.9) and, once such a pass has answered `committed` as `true`, on each later pass of any route until a pass rebuilds m0. A session marked `is_subagent` that Eidnara folds composes no later block where its first pass had none (Section 7.9): while it holds none, the value is the `withheld` form for a pass whose read was withheld, and is absent for one whose read was served |
 | `served_from`, `materialize_reason`, `first_divergence`, `timings`, `project_memory_epoch`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
 
 No response member carries a message ordinal.
@@ -4460,13 +4247,10 @@ joined by ` […] ` where both do, as `said` in
 masks in a decision's kind and its two texts what the secret scanner of the
 running build finds, each by itself: an earlier build stored what its own
 scanner did not know. So do the page
-of history segments of `session.status`, the row snapshots of `mirror.pull`,
-whose `content_hash` stays that of the stored row, the content and the condition
+of history segments of `session.status`, the content and the condition
 of the note that `note.evaluation.next` hands out, and the notes that
 `eidnara_note` reads; a text whose scan fails is one placeholder there. A hash
-agrees with the texts beside it. In a row of `mirror.pull` where a note's
-`surface_condition`, `compiled_check`, `manifest_json` or `check_cron` is masked,
-the last three and the `check_hash` that was made from all four are null. The
+agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. An `update` of `eidnara_note` compares a content or
@@ -4774,11 +4558,11 @@ Transport never parses routed application bodies. Handler `Response(Vec<u8>)` be
 
 Client sends pure-header `Cancel` with target route and correlation. If request is pending, host requests task cancellation and emits exactly one terminal `Error{code:"cancelled"}` when cancellation wins. If work already terminated, Cancel is a no-op. Cancellation is best effort: without an observed terminal, caller outcome remains `outcome_unknown`.
 
-For the Context component's `kernel.commit` write (not preview), `memory.capture`, and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, source, or staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist, and earlier sources in a capture batch stay enqueued. So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself. Capture stops before starting another source transaction. Its look at the user's own file (Section 7.9) stands ahead of the gate and is not ended: a cancelled capture waits for it, up to two seconds, and for the store where the look has a mark to keep.
+For the Context component's `kernel.commit` write (not preview) and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, or no staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist. So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself.
 
-For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, the look of a capture at the user's file, and settlement after a failed COMMIT. After a `kernel.commit` COMMIT failure, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
+For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, and settlement after a failed COMMIT. After a `kernel.commit` COMMIT failure, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
 
-For `session.delete`, `kernel.artifact.ingest.finish`, `review.accept`, the memory classifier's `run_task`, and `search.lifecycle.rebuild`, `.recover`, and `.abandon`, cancellation stops waiting for the answer, not the submitted store work. Its effects can appear after `cancelled`. Reconcile through the operation's own receipt or status rules; neither class permits generic replay. Cancellation behavior for reads is unchanged.
+For `memory.capture`, `session.delete`, `kernel.artifact.ingest.finish`, `review.accept`, the memory classifier's `run_task`, and `search.lifecycle.rebuild`, `.recover`, and `.abandon`, cancellation stops waiting for the answer, not the submitted store work. Its effects can appear after `cancelled`. Reconcile through the operation's own receipt or status rules; neither class permits generic replay. A capture goes on because a harness that ends cancels what it has just handed in, and no other one hands that in for it; behind the deletion of its session it stores nothing. Cancellation behavior for reads is unchanged.
 
 ### 9.3 Liveness and health
 
@@ -4955,6 +4739,9 @@ The host gives the settings to two children: the harness of a model call, as the
 
 A managed `start` names its Eidnara payload with `--payload-manifest-digest`. The launcher refuses a running host whose connection file holds another wire word than the launcher's own, or none, with `incompatible_daemon` ahead of authentication (Section 4.1). After authentication and version compatibility,
 the launcher refuses a different running payload with `native_payload_invalid` before it considers adding a runner.
+`probe` takes the digest too, and the command line's `status` and `doctor` give it their own: a daemon that is
+otherwise healthy and runs another payload is `native_payload_invalid` with the state `running` there, and its report
+stands beside that.
 The production inputs lock governs whether a missing runner can be added after admission; it does not replace the payload check.
 
 The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness whose closure cannot be copied, or that the launcher may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.

@@ -2,10 +2,10 @@
 //! and capabilities are ignored, and each unknown word decodes to its documented fallback.
 
 use portable_contract::{
-    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer,
-    FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Operation, Provenance, ReachAnswer,
-    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request, Scope,
-    SourceReport, choose_version, decode_answer,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
+    EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
+    Operation, Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome,
+    Refusal, Request, Scope, SourceReport, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -551,6 +551,7 @@ fn the_variants_that_only_unknown_words_decode_to_are_never_encoded() {
     assert!(serde_json::to_string(&Gap::Unrecognized).is_err());
     assert!(serde_json::to_string(&Scope::Unrecognized).is_err());
     assert!(serde_json::to_string(&ReachOutcome::Unrecognized).is_err());
+    assert!(serde_json::to_string(&EndOutcome::Unrecognized).is_err());
     let unknown_gap: FindAnswer = decoded(
         r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}]}"#,
     );
@@ -629,6 +630,63 @@ fn reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() 
             None,
             "{line}"
         );
+    }
+}
+
+/// `end` answers its two outcomes and `malformed_request`; every other outcome, `reached` among them, and every other
+/// refusal, each word of Bind's among them, reads as unknown.
+#[test]
+fn end_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() {
+    let answered = |outcome| EndAnswer {
+        request_id: Some("h-2".to_owned()),
+        body: EndBody::Answered { outcome },
+    };
+    for (word, outcome) in [("ended", EndOutcome::Ended), ("denied", EndOutcome::Denied)] {
+        let line = format!(r#"{{"request_id":"h-2","outcome":"{word}"}}"#);
+        assert_eq!(round_trip::<EndAnswer>(&line), answered(outcome));
+    }
+    let refused = |refusal| EndBody::Refused { refusal };
+    for id in [r#""request_id":"h-2","#, ""] {
+        let answer: EndAnswer = round_trip(&format!(r#"{{{id}"refusal":"malformed_request"}}"#));
+        assert_eq!(answer.request_id.is_some(), !id.is_empty());
+        assert_eq!(answer.body, refused(Refusal::MalformedRequest));
+    }
+    // A provider that answers an `end` with a word of Bind's or of a `reach`'s gets an error and writes no line.
+    for refusal in [
+        Refusal::AlreadyBound,
+        Refusal::UnsupportedVersion,
+        Refusal::DirectoryUnresolved,
+        Refusal::ReservedPathPresent,
+        Refusal::DaemonUnreachable,
+        Refusal::DaemonBusy,
+    ] {
+        let line = serde_json::to_string(&refused(refusal));
+        assert!(line.is_err(), "{refusal:?}");
+    }
+    for outcome in [r#""reached""#, r#""unavailable""#, "0", "null"] {
+        let line = format!(r#"{{"request_id":"h-2","outcome":{outcome}}}"#);
+        let unknown = answered(EndOutcome::Unrecognized);
+        assert_eq!(decoded::<EndAnswer>(&line), unknown, "{line}");
+        let derived: EndAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, unknown, "{line}");
+    }
+    for word in [
+        "already_bound",
+        "unsupported_version",
+        "directory_unresolved",
+        "reserved_path_present",
+        "daemon_unreachable",
+        "daemon_busy",
+        "quota",
+    ] {
+        let line = format!(r#"{{"request_id":"h-2","outcome":"ended","refusal":"{word}"}}"#);
+        let answer: EndAnswer = decoded(&line);
+        assert_eq!(answer.body, refused(Refusal::Unrecognized), "{line}");
+        let derived: EndAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, answer, "{line}");
+    }
+    for line in [r#"{"request_id":"h-2"}"#, r#"{"outcome":"ended"}"#] {
+        assert_eq!(decode_answer::<EndAnswer>(line.as_bytes()), None, "{line}");
     }
 }
 
@@ -737,6 +795,7 @@ fn unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_t
             r#"{"request_id":"h-1","refusal":"daemon_busy"<M>}"#,
             extra,
         );
+        reads_as_without::<EndAnswer>(r#"{"request_id":"h-2","outcome":"ended"<M>}"#, extra);
     }
 }
 
@@ -974,7 +1033,9 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
 }
 
 /// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as an
-/// absent one, a broken `applies_to` would say that the record applies to the whole workspace.
+/// absent one, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no step of
+/// the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a name or
+/// for the provenance: one that took its default for an optional member would read it as absent.
 #[test]
 fn a_provenance_with_a_name_of_no_value_does_not_decode() {
     let longest = "n".repeat(256);
@@ -988,19 +1049,35 @@ fn a_provenance_with_a_name_of_no_value_does_not_decode() {
             (r#"["alice"]"#.to_owned(), false),
         ] {
             let members = format!(r#""scope":"workspace","{name}":{value}"#);
-            let found = found_with(&format!(r#","provenance":{{{members}}}"#));
-            let found = decode_answer::<FindAnswer>(found.as_bytes());
-            let read = decode_answer::<ReadAnswer>(content_with(&members).as_bytes());
+            let lines = (
+                found_with(&format!(r#","provenance":{{{members}}}"#)),
+                content_with(&members),
+            );
+            let found = decode_answer::<FindAnswer>(lines.0.as_bytes());
+            let read = decode_answer::<ReadAnswer>(lines.1.as_bytes());
             assert_eq!(
                 (found.is_some(), read.is_some()),
                 (decodes, decodes),
                 "{members}"
             );
+            let derived = (
+                serde_json::from_str::<FindAnswer>(&lines.0).ok(),
+                serde_json::from_str::<ReadAnswer>(&lines.1).ok(),
+            );
+            if decodes {
+                assert_eq!(derived, (found, read), "{members}");
+            } else if value == "null" {
+                assert_eq!(derived, (None, None), "{members}");
+            }
         }
     }
     for provenance in ["null", "7", "[]", "{}", r#"{"author":"alice"}"#] {
         let line = found_with(&format!(r#","provenance":{provenance}"#));
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        if provenance == "null" {
+            let derived = serde_json::from_str::<FindAnswer>(&line).ok();
+            assert_eq!(derived, None, "{line}");
+        }
     }
 }
 
@@ -1011,6 +1088,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut lines = 0;
     let mut bound = 0;
     let mut reached = 0;
+    let mut ended = 0;
     let mut asked = None;
     let mut refused = Vec::new();
     for line in document.lines() {
@@ -1031,6 +1109,7 @@ fn each_example_line_of_the_document_decodes() {
             let find: FindAnswer = decoded(line);
             let read: ReadAnswer = decoded(line);
             let reach: ReachAnswer = decoded(line);
+            let end: EndAnswer = decoded(line);
             let word = Refusal::MalformedRequest;
             assert_eq!(
                 bind.body,
@@ -1046,6 +1125,8 @@ fn each_example_line_of_the_document_decodes() {
             assert_eq!(find.request_id, bind.request_id, "{line}");
             assert_eq!(read.request_id, bind.request_id, "{line}");
             assert_eq!(reach.request_id, bind.request_id, "{line}");
+            assert_eq!(end.body, EndBody::Refused { refusal: word }, "{line}");
+            assert_eq!(end.request_id, bind.request_id, "{line}");
             if bind.request_id.is_some() {
                 let read = matches!(&asked, Some(Request::Read(read)) if bind.request_id.as_ref() == Some(&read.request_id));
                 assert!(read, "{line} refuses the Read example");
@@ -1069,13 +1150,21 @@ fn each_example_line_of_the_document_decodes() {
                     assert_eq!(answer.body, ReachBody::Answered { outcome }, "{line}");
                     reached += 1;
                 }
+                Some(Request::End(request)) => {
+                    let answer: EndAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    let outcome = EndOutcome::Ended;
+                    assert_eq!(answer.body, EndBody::Answered { outcome }, "{line}");
+                    ended += 1;
+                }
                 other => panic!("{line} answers {other:?}, which has no arm here"),
             }
         }
     }
-    assert_eq!(lines, 7, "the document's example lines");
+    assert_eq!(lines, 9, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");
+    assert_eq!(ended, 1, "the document's answer to an `end`");
     assert_eq!(
         refused,
         [Some("r-7".to_owned()), None],

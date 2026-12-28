@@ -47,4 +47,9 @@ pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] = &[
         "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29",
         include_str!("../../../release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json"),
     ),
+    (
+        "pi",
+        "216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555",
+        include_str!("../../../release/harness-closures/pi-linux-x64-1.12.0-node-24.24.0.json"),
+    ),
 ];
