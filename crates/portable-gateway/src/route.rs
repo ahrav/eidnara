@@ -620,6 +620,7 @@ impl Route {
             project_root: root.to_path_buf(),
             harness: HARNESS.to_owned(),
             session: session.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
