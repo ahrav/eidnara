@@ -2136,7 +2136,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "context size has been exceeded",
     ];
     // Bedrock names: ThrottlingException, ServiceUnavailableException, InternalServerException, ModelErrorException, ModelTimeoutException, ModelNotReadyException.
-    const TRANSIENT: [&str; 16] = [
+    const TRANSIENT: [&str; 28] = [
         "rate limit",
         "rate_limit",
         "overloaded",
@@ -2153,6 +2153,20 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "bad gateway",
         "modelerrorexception",
         "modelnotreadyexception",
+        "modelstreamerrorexception",
+        // Pi's words for the exception above.
+        "model stream error",
+        // An answer that has begun ends with an error that has no status. These are the words that the providers have for one of their own.
+        "server_error",
+        "the server had an error",
+        "api_error",
+        "internal error",
+        "resourceexhausted",
+        "resource_exhausted",
+        "high demand",
+        "at capacity",
+        "retry your request",
+        "try your request again",
     ];
     const TRANSIENT_CODES: [&str; 3] = ["429", "503", "529"];
     const SERVER_ERROR_CODES: [&str; 3] = ["500", "502", "504"];
@@ -2192,7 +2206,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
 
 /// Whether a harness's error text tells of a connection to the provider that failed or broke off, which is no refusal by the provider. A part of the answer can have come. It does not change the error's class.
 pub(crate) fn names_lost_connection(text: &str) -> bool {
-    const LOST: [&str; 18] = [
+    const LOST: [&str; 27] = [
         "connection error",
         "connection reset",
         "unable to connect",
@@ -2208,6 +2222,16 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "etimedout",
         "enotfound",
         "eai_again",
+        "connection refused",
+        "connection closed",
+        "connection lost",
+        "epipe",
+        "econnaborted",
+        "stream was interrupted",
+        // Node.js on an HTTP/2 stream that the other side ended, or whose session was gone before the request, and what Bedrock's client makes of it.
+        "stream closed with error code",
+        "pending stream has been canceled",
+        "http2 request did not get a response",
         // Pi's words, for each of its providers, where a stream ends without its last event.
         "stream ended without",
         "stream ended before",
@@ -2220,7 +2244,8 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
 
 /// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
 pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
-    const UNREACHED: [&str; 5] = [
+    const UNREACHED: [&str; 6] = [
+        "connection refused",
         "unable to connect",
         "econnrefused",
         "connect etimedout",
@@ -6425,6 +6450,27 @@ mod tests {
                 Transient,
             ),
             ("AI_APICallError: Bad Gateway", Transient),
+            // Within an answer that has begun, as Pi hands them on: OpenAI's, Anthropic's, Bedrock's and Google's.
+            (
+                "server_error: The server had an error while processing your request.",
+                Transient,
+            ),
+            (
+                r#"{"type":"error","error":{"type":"api_error","message":"Unable to complete this request right now."}}"#,
+                Transient,
+            ),
+            (
+                "Model stream error: The model could not go on. Try your request again.",
+                Transient,
+            ),
+            ("Internal error encountered.", Transient),
+            // OpenCode's words for a fault of its own, of which nobody knows whether it passes.
+            ("Unexpected server error", Permanent),
+            // An account that is empty stays so, whatever is asked.
+            (
+                "insufficient_quota: You exceeded your current quota, please check your plan and billing details.",
+                Permanent,
+            ),
             ("provider returned status 500", Transient),
             ("upstream error (502)", Transient),
             ("HTTP 504: gateway request failed", Transient),

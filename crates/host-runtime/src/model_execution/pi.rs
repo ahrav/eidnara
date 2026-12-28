@@ -1569,6 +1569,11 @@ mod tests {
             "fetch failed",
             "terminated",
             "read ECONNRESET",
+            "write EPIPE",
+            "Connection closed.",
+            "Stream closed with error code NGHTTP2_INTERNAL_ERROR",
+            "The pending stream has been canceled (caused by: )",
+            "http2 request did not get a response",
             "other side closed",
             "Provider finish_reason: network_error",
             // What each provider of Pi 1.10.0 writes where its stream ends early.
