@@ -2463,8 +2463,8 @@ async fn a_moved_end_in_a_first_window_without_the_summary_loses_no_message() {
 }
 
 /// Where the daemon does not fold, no stored segment is rendered. So a `null` window is not cut, though it shows
-/// the ends of two of them, and one that shows no end resets nothing. The host here applied no answer: it sends
-/// its array again, or another one that holds no covered message.
+/// the ends of two of them, and one that shows no end resets nothing. The host here applied no answer and
+/// offers no earlier output: it sends its array again, or another one that holds no message of a stored segment.
 #[tokio::test(flavor = "current_thread")]
 async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored_segments() {
     let whole = ["m1", "m2", "m3", "m4", "m5", "m6"];
@@ -2473,40 +2473,40 @@ async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored
         ..default_test_config()
     };
     for (state, config) in [
-        ("native", fold_authority_handler_tests::native_config()),
+        ("no model", fold_authority_handler_tests::native_config()),
         ("compaction off", compaction_off),
     ] {
         for next in [&whole[..], &["x1", "x2"]] {
+            let case = format!("{state}, {next:?}");
             let (handler, store, dir) = handler_for("no-fold-authority");
             let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
-            bound.config = DaemonConfig {
-                temporal_awareness: false,
-                inject_docs: false,
-                ..config.clone()
-            };
+            bound.config = config.clone();
             handler.bind_route(test_route(7), bound);
             store
                 .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
                 .unwrap();
             let first = call(&handler, body(&whole, Value::Null)).await;
-            assert_eq!(first["committed"], true, "{state}: {first}");
-            assert!(first["operations"].is_array(), "{state}: {first}");
+            assert_eq!(first["committed"], true, "{case}: {first}");
+            assert!(first["operations"].is_array(), "{case}: {first}");
             let before = durable(&store);
-            assert_eq!(before.1.eidnara_folds, Some(false), "{state}");
-            assert_eq!(before.2.len(), 2, "{state}");
+            assert_eq!(before.1.eidnara_folds, Some(false), "{case}");
+            assert_eq!(before.2.len(), 2, "{case}");
 
-            let served = call(&handler, body(next, Value::Null)).await;
-            assert_eq!(served["status"], "ok", "{state}: {served}");
-            assert_eq!(served["boundary"], Value::Null, "{state}: {served}");
-            assert_eq!(served_mids(&served), next, "{state}: {served}");
+            let mut unapplied = body(next, Value::Null);
+            unapplied["previous_output_revision"] = Value::Null;
+            let served = call(&handler, unapplied.clone()).await;
+            assert_eq!(served["status"], "ok", "{case}: {served}");
+            assert_eq!(served.get("boundary"), Some(&Value::Null), "{case}");
+            assert_eq!(served_mids(&served), next, "{case}");
+            assert!(previous_keeps(&served).is_empty(), "{case}: {served}");
             let after = durable(&store);
-            assert_eq!(after.2, before.2, "{state}");
-            assert_eq!(after.1.revert_epoch, before.1.revert_epoch, "{state}");
+            assert_eq!(after.2, before.2, "{case}");
+            assert_eq!(after.1.revert_epoch, before.1.revert_epoch, "{case}");
 
-            let repeated = call(&handler, body(next, Value::Null)).await;
-            assert_eq!(repeated["boundary"], Value::Null, "{state}: {repeated}");
-            assert_eq!(served_mids(&repeated), next, "{state}: {repeated}");
-            assert_eq!(durable(&store), after, "{state}: a pass sent again");
+            let repeated = call(&handler, unapplied).await;
+            assert_eq!(repeated.get("boundary"), Some(&Value::Null), "{case}");
+            assert_eq!(served_mids(&repeated), next, "{case}");
+            assert_eq!(durable(&store), after, "{case}: a pass sent again");
         }
     }
 }
