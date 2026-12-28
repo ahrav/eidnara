@@ -260,6 +260,24 @@ fn a_project_batch_refuses_a_row_whose_tables_disagree() {
     assert_eq!(torn, Err(KernelError::CorruptCanonicalRow));
 }
 
+/// A scope whose terms name two projects, which no writer stores, makes neither the owner of its rows.
+#[test]
+fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    raw.execute_batch(
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+         VALUES('scope-own',1,'project','exact','another')",
+    )
+    .unwrap();
+    let damaged = batch(&store, &project, "damaged");
+    assert_eq!(damaged, Err(KernelError::CorruptCanonicalRow));
+    let kept =
+        "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%because 0%'";
+    assert_eq!(inspect_i64(directory.path(), kept), 1);
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();

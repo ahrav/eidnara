@@ -693,6 +693,21 @@ impl Envelope<'_> {
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
+        // One matching term is no proof: a damaged scope can name a second project, whose rows no batch may take.
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(
+                "SELECT DISTINCT scope_id FROM scope_term
+                 WHERE dimension='project' AND operator='exact' AND exact_value=?1",
+            )
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
             .query(params![project.digest(), marker, remediated])
