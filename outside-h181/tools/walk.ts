@@ -149,3 +149,44 @@ export async function walk(gw: Gw, handle: string, options: WalkOptions = {}): P
     stats.ms = performance.now() - started;
     return { records, stats };
 }
+
+/**
+ * The same walk by the `list` prototype of seat h181 (a gateway of the seat's branch, a binding whose Bind listed
+ * `list`): pages of keys in the store's own order, then one Read a key.
+ */
+export async function walkByList(gw: Gw, handle: string, limit = 256, source = "memory"): Promise<{ records: Map<string, Rec>; stats: WalkStats & { lists: number; listMs: number } }> {
+    const started = performance.now();
+    const records = new Map<string, Rec>();
+    const stats = { finds: 0, reads: 0, saturated: 0, outcomes: {} as Record<string, number>, readOutcomes: {} as Record<string, number>, ms: 0, findMs: 0, readMs: 0, byPhase: {}, budgetEnded: false, lists: 0, listMs: 0 };
+    let after: string | undefined;
+    for (;;) {
+        const at = performance.now();
+        const { answer } = await gw.call("list", { handle, limit, deadline_ms: 5000, ...(after === undefined ? {} : { after }) });
+        stats.listMs += performance.now() - at;
+        stats.lists += 1;
+        const word = String(answer.outcome ?? answer.refusal);
+        stats.outcomes[word] = (stats.outcomes[word] ?? 0) + 1;
+        if (answer.outcome !== "listed") throw new Error(`list answered ${JSON.stringify(answer).slice(0, 200)}`);
+        for (const entry of answer.records as Array<{ key: string; revision: number; label?: string }>) {
+            if (records.has(entry.key)) {
+                stats.outcomes.repeated = (stats.outcomes.repeated ?? 0) + 1;
+                continue;
+            }
+            records.set(entry.key, { key: entry.key, revision: entry.revision, find_label: entry.label, via: "list" });
+        }
+        if (typeof answer.next !== "string") break;
+        after = answer.next;
+    }
+    for (const rec of records.values()) {
+        const at = performance.now();
+        const { raw, answer } = await gw.call("read", { handle, source, key: rec.key, revision: rec.revision, deadline_ms: 5000 });
+        stats.readMs += performance.now() - at;
+        stats.reads += 1;
+        rec.outcome = String(answer.outcome ?? answer.refusal);
+        stats.readOutcomes[rec.outcome] = (stats.readOutcomes[rec.outcome] ?? 0) + 1;
+        rec.read = answer;
+        rec.raw = raw;
+    }
+    stats.ms = performance.now() - started;
+    return { records, stats };
+}

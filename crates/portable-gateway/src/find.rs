@@ -265,6 +265,11 @@ impl Page {
 
     /// Whether the page is whole, holds no row and stands at `seq`. At 0 it is the page of a route whose memory
     /// is off, or of a store ahead of its first commit.
+    /// The state the page was read at, for the list prototype of seat h181.
+    pub(crate) fn as_of(&self) -> u64 {
+        self.known_as_of
+    }
+
     fn is_empty_at(&self, seq: u64) -> bool {
         self.known_as_of == seq && self.rows.is_empty() && !self.truncated && self.next.is_none()
     }
@@ -313,7 +318,7 @@ impl Page {
 
     /// Where a scan that asked for the page behind `after` reads on: the position the page answers, where it is its
     /// last row's, or a commit of the snapshot older than that row's with no object, and stands behind `after`.
-    fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
+    pub(crate) fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
         let next = self.next.as_ref()?;
         let (seq, id) = (next.created_commit_seq, next.object_id.as_str());
         let last = self.rows.last().map(|row| &row.object);

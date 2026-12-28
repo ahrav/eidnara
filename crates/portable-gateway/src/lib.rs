@@ -173,6 +173,7 @@
 mod erase;
 mod find;
 mod identity;
+mod list;
 mod read;
 mod route;
 mod seed;
@@ -352,6 +353,8 @@ pub struct Binding<D: Daemon = Wire> {
     served: Vec<Operation>,
     /// Whether Bind's `operations` listed `reach`.
     lists_reach: bool,
+    /// Whether Bind's `operations` listed `list`, for the list prototype of seat h181.
+    lists_list: bool,
     /// Whether Bind's `operations` listed `write`, for the write prototype of seat h175.
     lists_write: bool,
     /// The memory switch as the binding's route was opened with it, once a write has read it.
@@ -640,6 +643,7 @@ impl<D: Daemon> Gateway<D> {
             sources: request.sources.clone(),
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
+            lists_list: request.operations.iter().any(|word| word == list::LIST),
             lists_write: request.operations.iter().any(|word| word == write::WRITE),
             memory_on: None,
             project_root,

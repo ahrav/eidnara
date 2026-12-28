@@ -5,16 +5,18 @@
 // A derived write id is a digest of the source workspace, key and revision, so a second run of the tool over an
 // unchanged source sends every write under the id of its first run.
 import { createHash, randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Gw } from "./gw.ts";
-import { walk } from "./walk.ts";
+import { walk, walkByList } from "./walk.ts";
 
 const [configPath, out] = process.argv.slice(2) as [string, string];
 const config = JSON.parse(await Bun.file(configPath).text());
 const started = performance.now();
 const src = new Gw(config.src.dataRoot, config.src.bin);
-const bound = await src.bind({ sources: ["memory"], operations: ["find", "read"], ...config.src.bind, versions: config.src.versions ?? [1] });
-const walked = await walk(src, String(bound.handle), config.walk ?? {});
+// With `walk.list`, the source is read by the `list` prototype of the seat's branch in place of the crawl by Find.
+const byList = Boolean(config.walk?.list);
+const bound = await src.bind({ sources: ["memory"], operations: byList ? ["find", "read", "list"] : ["find", "read"], ...config.src.bind, versions: config.src.versions ?? [1] });
+const walked = byList ? await walkByList(src, String(bound.handle), config.walk.limit ?? 256) : await walk(src, String(bound.handle), config.walk ?? {});
 await src.close();
 const walkMs = performance.now() - started;
 
@@ -32,16 +34,49 @@ const moved: Array<Record<string, unknown>> = [];
 const writeStarted = performance.now();
 const records = [...walked.records.values()].filter((record) => record.outcome === "content");
 if (config.order === "reverse") records.reverse();
+// With `state`, the tool keeps a file of its own beside the contract: for each source key, the destination key and
+// revision it wrote and the source revision it read. A source record at another revision is then sent as `correct`,
+// and a source key that a Read now answers `missing` as `retire`. Without it every record is a `put`.
+type Entry = { to: string; to_revision: number; src_revision: number; retired?: boolean };
+const state: Record<string, Entry> = config.state && existsSync(config.state) ? JSON.parse(readFileSync(config.state, "utf8")) : {};
+const bump = (word: string) => {
+    outcomes[word] = (outcomes[word] ?? 0) + 1;
+};
+const idOf = (key: string, revision: number, form: string) =>
+    config.writeIds === "random" ? randomUUID() : createHash("sha256").update(`h181-move\n${config.src.bind.workspace}\n${key}\n${revision}${form === "put" ? "" : `\n${form}`}`).digest("hex");
 for (const record of records) {
     const content = (record.read as { content: { category: string; summary: string; rationale: string } }).content;
-    const write_id =
-        config.writeIds === "random"
-            ? randomUUID()
-            : createHash("sha256").update(`h181-move\n${config.src.bind.workspace}\n${record.key}\n${record.revision}`).digest("hex");
-    const { answer } = await dst.call("write", { handle: target.handle, write_id, deadline_ms: 5000, put: content });
-    const word = String(answer.outcome ?? answer.refusal);
-    outcomes[word] = (outcomes[word] ?? 0) + 1;
-    moved.push({ from: record.key, revision: record.revision, label: (record.read as any).provenance.label ?? null, to: answer.key ?? null, to_revision: answer.revision ?? null, outcome: word });
+    const known = config.state ? state[record.key] : undefined;
+    if (known && !known.retired && known.src_revision === record.revision) {
+        bump("unchanged, not sent");
+        continue;
+    }
+    const form = known && !known.retired ? "correct" : "put";
+    const members = form === "correct" ? { correct: { key: (known as Entry).to, revision: (known as Entry).to_revision, ...content } } : { put: content };
+    const { answer } = await dst.call("write", { handle: target.handle, write_id: idOf(record.key, record.revision, form), deadline_ms: 5000, ...members });
+    const word = `${form}: ${String(answer.outcome ?? answer.refusal)}`;
+    bump(config.state ? word : String(answer.outcome ?? answer.refusal));
+    if (answer.outcome === "written") state[record.key] = { to: String(answer.key), to_revision: Number(answer.revision), src_revision: record.revision };
+    moved.push({ from: record.key, revision: record.revision, label: (record.read as any).provenance.label ?? null, to: answer.key ?? null, to_revision: answer.revision ?? null, outcome: word, form });
+}
+if (config.state) {
+    // what the destination holds of source keys that the walk no longer gave: ask the source once more by key
+    const again = new Gw(config.src.dataRoot, config.src.bin);
+    const rebound = await again.bind({ sources: ["memory"], operations: ["find", "read"], ...config.src.bind, host_session: `${config.src.bind.host_session}-gone`, versions: config.src.versions ?? [1] });
+    for (const [key, entry] of Object.entries(state)) {
+        if (entry.retired || walked.records.has(key)) continue;
+        const { answer: read } = await again.call("read", { handle: rebound.handle, source: "memory", key, revision: entry.src_revision, deadline_ms: 5000 });
+        if (read.outcome !== "missing") {
+            bump(`not walked, source answers ${read.outcome}: left`);
+            continue;
+        }
+        const { answer } = await dst.call("write", { handle: target.handle, write_id: idOf(key, entry.src_revision, "retire"), deadline_ms: 5000, retire: { key: entry.to, revision: entry.to_revision } });
+        bump(`retire: ${String(answer.outcome ?? answer.refusal)}`);
+        if (answer.outcome === "retired") entry.retired = true;
+        moved.push({ from: key, revision: entry.src_revision, to: entry.to, outcome: `retire: ${answer.outcome}`, form: "retire" });
+    }
+    await again.close();
+    writeFileSync(config.state, JSON.stringify(state, null, 1));
 }
 const writeMs = performance.now() - writeStarted;
 await dst.close();
