@@ -198,14 +198,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
-        (Fault::EndsThoughDenied(1), "end-of-an-alias", 14),
-        (Fault::EndsNothing, "end-of-an-alias", 17),
-        (Fault::KeepsItsPlaces, "end-of-an-alias", 17),
-        (Fault::TellsAnUnwrittenKey, "end-of-an-alias", 19),
-        (Fault::DeniesAnEnd(2), "end-of-an-alias", 24),
-        (Fault::DeniesAnEnd(3), "end-of-an-alias", 25),
-        (Fault::EndsOnEveryGateway, "end-of-an-alias", 27),
-        (Fault::DeniesAnEnd(4), "end-of-an-alias", 29),
+        (Fault::EndsThoughDenied(1), "end-of-an-alias", 15),
+        (Fault::EndsNothing, "end-of-an-alias", 18),
+        (Fault::KeepsItsPlaces, "end-of-an-alias", 18),
+        (Fault::TellsAnUnwrittenKey, "end-of-an-alias", 20),
+        (Fault::DeniesAnEnd(2), "end-of-an-alias", 31),
+        (Fault::DeniesAnEnd(3), "end-of-an-alias", 32),
+        (Fault::EndsOnEveryGateway, "end-of-an-alias", 34),
+        (Fault::DeniesAnEnd(4), "end-of-an-alias", 36),
         (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
         (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
         (Fault::EndsNothing, "end-of-a-binding", 11),
@@ -312,7 +312,7 @@ fn a_wrong_answer_to_an_end_fails_its_case_at_that_step() {
         provider.planted_end = Some((words != "request id", body));
         let result = one_result(&mut provider, "end-of-an-alias");
         assert!(
-            matches!(&result, CaseResult::Fail { step: Some(13), reason } if reason.contains(words)),
+            matches!(&result, CaseResult::Fail { step: Some(14), reason } if reason.contains(words)),
             "{words}: {result:?}"
         );
     }
