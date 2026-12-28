@@ -544,6 +544,21 @@
     },
     {
       "quote": "Keep the tidewatch pager rota in the file ROTA.md."
+    },
+    {
+      "quote": "Never deploy quillpress on a Friday."
+    },
+    {
+      "quote": "Keep the quillpress pager rota in the file ROTA.md."
+    },
+    {
+      "quote": "Log every harborlight deploy in the file DEPLOYS.md."
+    },
+    {
+      "quote": "Sign every harborlight release with the key named heron."
+    },
+    {
+      "quote": "Keep the harborlight build cache under the folder named mussel."
     }
   ],
   "reviews": [],

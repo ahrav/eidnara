@@ -538,6 +538,12 @@
     },
     {
       "quote": "Keep the tidewatch pager rota in the file ROTA.md."
+    },
+    {
+      "quote": "Never deploy quillpress on a Friday."
+    },
+    {
+      "quote": "Keep the quillpress pager rota in the file ROTA.md."
     }
   ],
   "reviews": [],

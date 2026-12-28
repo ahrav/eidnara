@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Never deploy quillpress on a Friday.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 197)                                                                        2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 2.5s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 9 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories      31, 1 by search alone
+                                                                                                               Count of  …ome/mara/work/quillpress
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             ~/work/quillpress:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h212.vXi7qf/m1/home/mara/work/quillpress               3.0K (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

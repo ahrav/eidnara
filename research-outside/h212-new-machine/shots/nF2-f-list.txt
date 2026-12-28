@@ -1,0 +1,42 @@
+
+ Understood. (scripted answer 34)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+
+  Disposition active -> rejected, by explicit_reject on mem_8c681fdc047d2673c8481e3bd8c6f3d1
+  The memory's text stays in the store and is hidden from every read while the memory is rejected.
+  To take it back, run:
+  /eidnara-memory-mark mark_stale mem_8c681fdc047d2673c8481e3bd8c6f3d1
+  Once that is applied, state the rule again. A rule stored again has a new id.
+  The command is refused when this memory has no valid approval.
+  Another copy of the same words that you took out can still hold them back.
+  Receipt #648.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Which file holds the harbour chart code
+
+ Understood. (scripted answer 35)
+
+ Warning: You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:
+ /eidnara-memory-mark mark_stale mem_8c681fdc047d2673c8481e3bd8c6f3d1
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  No memory of /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/harborlight has "heron". A rejected memory is not listed, and one that a correction
+  replaced can be missing as well.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/harborlight (main)
+↑6.0k ↓20 $0.007 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

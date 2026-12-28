@@ -621,3 +621,47 @@
 20:54:05 mkessler e5 nE5-list typed: /eidnara-memory-mark list
 20:54:38 mkessler shell 157-new-stop typed: eidnara daemon stop; eidnara daemon status
 20:54:39 rig: variants E, E2, E3 ended; the walk's data home is back; old paths absent
+20:59:36 rig: variant O: old machine on; OpenCode 1.19.6 set up there by eidnara setup --harness opencode
+21:00:31 mara oc typed: opencode (in ~/work/quillpress; memory.auto_capture is false in the user file)
+21:00:55 mara oc oO-e1 typed: Never deploy quillpress on a Friday.
+21:01:06 mara oc oO-e1 seq=402
+21:01:06 mara oc oO-e2 typed: Keep the quillpress pager rota in the file ROTA.md.
+21:01:15 mara oc oO-e2 seq=403
+21:01:40 mara shell 160-old-stop typed: eidnara daemon stop; eidnara daemon status
+21:01:41 rig: variant O2: the new machine with a fresh data home but for OpenCode's own directory, copied from the old machine (its sessions); a clone of quillpress at the old path; OpenCode set up by eidnara setup
+21:02:16 mkessler oc typed: opencode -c (in the clone at the old path; fresh Eidnara store; OpenCode's own directory carried)
+21:03:25 mkessler oc nO-oc-q typed: Which file holds the quill press code
+21:03:41 mkessler oc nO-oc-q seq=76
+21:04:01 mkessler oc nO-oc-list typed: /eidnara-memory-mark list
+21:04:28 mkessler shell 162-new-stop typed: eidnara daemon stop; eidnara daemon status
+21:04:29 rig: variant O ended; the walk's data home is back; old paths absent
+21:06:30 rig: variant F: one machine, one folder (~/src/harborlight), no move: a rule typed, marked stale, then the session forked in the same folder
+21:06:43 mkessler sX nF-x1 typed: Log every harborlight deploy in the file DEPLOYS.md.
+21:06:52 mkessler sX nF-x1 seq=78
+21:06:52 mkessler sX nF-find typed: /eidnara-memory-mark list DEPLOYS
+21:06:56 mkessler sX nF-stale typed: /eidnara-memory-mark mark_stale mem_7c2f50267e227bbcf12bd42b9e309421
+21:07:08 mkessler sF typed: pi --model ... --fork <that session's file> (in the same folder)
+21:07:22 mkessler sF nF-f-q typed: Which file holds the harbour chart code
+21:07:35 mkessler sF nF-f-q seq=80
+21:07:38 mkessler sF nF-f-list typed: /eidnara-memory-mark list DEPLOYS
+21:09:01 mkessler sY nF2-y1 typed: Sign every harborlight release with the key named heron.
+21:09:10 mkessler sY nF2-y1 seq=82
+21:09:10 mkessler sY nF2-find typed: /eidnara-memory-mark list heron
+21:09:15 mkessler sY nF2-reject typed: /eidnara-memory-mark explicit_reject mem_8c681fdc047d2673c8481e3bd8c6f3d1
+21:09:26 mkessler sG typed: pi --model ... --fork <the session of the rejected rule> (in the same folder)
+21:09:40 mkessler sG nF2-f-q typed: Which file holds the harbour chart code
+21:09:53 mkessler sG nF2-f-q seq=84
+21:09:56 mkessler sG nF2-f-list typed: /eidnara-memory-mark list heron
+21:11:59 mkessler sZ nF3-z1 typed: Keep the harborlight build cache under the folder named mussel.
+21:12:08 mkessler sZ nF3-z1 seq=86
+21:12:08 mkessler sZ nF3-find typed: /eidnara-memory-mark list mussel
+21:12:12 mkessler sZ nF3-stale typed: /eidnara-memory-mark mark_stale mem_1f1853933add4f95876cddf8c6bc02fd
+21:12:20 mkessler sZ nF3-z2 typed: Which file holds the harbour chart code
+21:12:27 mkessler sZ nF3-z2 seq=88
+21:12:27 mkessler sZ nF3-fork typed: /fork
+21:12:43 mkessler sZ nF3-fork-pick typed: Enter (Message 2 of 2), then the question sent again
+21:13:02 mkessler sZ nF3-f-list typed: /eidnara-memory-mark list mussel
+21:13:31 mkessler sZ2 typed: pi --model ... -c (the fork made by /fork, opened again in a new process)
+21:13:45 mkessler sZ2 nF3-c-q typed: Which test covers the harbour chart
+21:13:58 mkessler sZ2 nF3-c-q seq=92
+21:14:01 mkessler sZ2 nF3-c-list typed: /eidnara-memory-mark list mussel

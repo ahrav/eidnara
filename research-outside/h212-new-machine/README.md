@@ -24,7 +24,7 @@ x86_64 Linux. This branch is cut from the seat's checkout (`ec3143933`) for the 
 - `runs/`: what each surface said, numbered by task: `0x` the old machine before the move; `1x` install and task 1;
   `2x` to `9x` tasks 2 to 9; `10x` to `12x` the variants (a whole copy of the root, a copy from a running daemon, the
   carried sessions, `drop-waiting all`); `13x` to `14x` the fork behind a stale mark, a correction and a rejection, across
-  two machines and on one; `15x` the evening with capture off.
+  two machines and on one; `15x` the evening with capture off; `16x` the same evening in OpenCode.
 - `shots/`: what each terminal showed (tmux captures), and `typed.log`, every typed line with its time and each change
   the rig made between cells (lines that begin `rig:`).
 - `proxy-mara/`, `proxy-mkessler/`: `connects.jsonl` (every CONNECT with its verdict), `model-requests.digest.jsonl`
@@ -42,6 +42,6 @@ one machine was walked the other's home was renamed away; `typed.log` says when.
 
 ## Limits
 
-One run on one host, each cell once; Pi for every cell, OpenCode not opened. The model is a script: the files show what
+One run on one host, each cell once; Pi for every cell of the nine tasks, OpenCode 1.19.6 for one cell (`runs/16x`). The model is a script: the files show what
 reached a request, what was stored and what each surface said, not what an agent did with it. Both machines are one
 operating-system user. No clock was changed. The paths in these files are the seat's scratch paths.
