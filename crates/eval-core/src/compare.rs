@@ -20,6 +20,8 @@ use crate::ledger::{Stage, StageKind};
 use crate::statistics::CensorReason;
 
 /// A working value: no run has yet shown how long a row grows.
+/// [`parse_comparison_record`] applies this limit to each line; [`parse_comparison_manifest`]
+/// applies it to the whole text.
 pub const MAX_COMPARISON_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,8 +69,7 @@ pub struct FixedInputs {
     pub budget: FixedBudget,
 }
 
-/// The digest decides whether two records agree; `value` is there for a reader and is compared
-/// with nothing, the digest included.
+/// [`cell_agreement`] compares `digest` alone. `value` provides a human-readable representation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FixedInput {
@@ -173,7 +174,6 @@ pub struct ComparisonRow {
     pub prompt_digest: String,
     pub answer: Option<String>,
     pub censored: Option<CensorReason>,
-    /// For a censored task its deadline.
     pub elapsed_ms: u64,
     pub model_calls: Vec<ComparedModelCall>,
     pub tool_calls: Vec<ComparedToolCall>,
@@ -291,6 +291,8 @@ pub struct ComparisonRefused {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComparisonFault {
     LineOverBound,
+    /// The parser reports `NotJson` for malformed JSON or a parser limit violation, including a
+    /// number outside the `f64` range.
     NotJson,
     UnknownMember,
     MissingMember,
@@ -317,25 +319,37 @@ fn lower_hex_digest<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
         .ok_or_else(|| D::Error::custom("not a lower-hex SHA-256 digest"))
 }
 
+/// [`parse_comparison_manifest`] enforces the byte limit and performs the write-back check.
 pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, ComparisonRefused> {
     parse_row(0, text)
 }
 
+/// [`parse_comparison_record`] rejects each line over [`MAX_COMPARISON_LINE_BYTES`] before parsing
+/// it. It rejects a repeated `task`, mixed `upkeep` kinds, and a falling `processor_ms`.
 pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, ComparisonRefused> {
     let mut lines = text.split_terminator('\n');
     let head: ComparisonHead = parse_row(0, lines.next().unwrap_or_default())?;
+    let deadline_ms = head.fixed.budget.task_budgets.hard_deadline_ms;
+    let mut tasks = BTreeSet::new();
     let mut rows: Vec<ComparisonRow> = Vec::new();
-    for (index, line) in lines.enumerate() {
+    // The first row past the head's count is enough to refuse the record.
+    for (index, line) in lines.enumerate().take(head.tasks.saturating_add(1)) {
         let row: ComparisonRow = parse_row(index + 1, line)?;
-        if rows.iter().any(|earlier| earlier.task == row.task) {
-            return Err(refused(index + 1, Some("task"), ComparisonFault::Value));
-        }
-        let kind = discriminant(&row.upkeep);
-        if rows
-            .first()
-            .is_some_and(|first| discriminant(&first.upkeep) != kind)
-        {
-            return Err(refused(index + 1, Some("upkeep"), ComparisonFault::Value));
+        let before = &rows.last().unwrap_or(&row).upkeep;
+        let at_deadline = row.censored == Some(CensorReason::HardDeadlineMs);
+        let falls = matches!(
+            (before, &row.upkeep),
+            (Upkeep::Index { processor_ms: before, .. }, Upkeep::Index { processor_ms, .. })
+                if processor_ms < before
+        );
+        let faults = [
+            ("task", !tasks.insert(row.task.clone())),
+            ("elapsed_ms", at_deadline && row.elapsed_ms != deadline_ms),
+            ("upkeep", discriminant(before) != discriminant(&row.upkeep)),
+            ("processor_ms", falls),
+        ];
+        if let Some((member, _)) = faults.into_iter().find(|(_, fault)| *fault) {
+            return Err(refused(index + 1, Some(member), ComparisonFault::Value));
         }
         rows.push(row);
     }
@@ -363,12 +377,13 @@ fn parse_row<T: DeserializeOwned + Serialize>(
     let given: Value =
         serde_json::from_str(text).map_err(|_| refused(row, None, ComparisonFault::NotJson))?;
     let parsed: T = serde_json::from_str(text).map_err(|error| {
-        // The messages for an unknown and a missing member open with its name. Another can repeat
-        // a value, so its text is dropped and the member is found from where the parser stopped.
+        // `serde` puts the field name in its unknown, missing, and duplicate field messages. Other
+        // messages can quote a value.
         let message = error.to_string();
         let fault = match message.split(" field `").next() {
             Some("unknown") => ComparisonFault::UnknownMember,
             Some("missing") => ComparisonFault::MissingMember,
+            Some("duplicate") => ComparisonFault::Value,
             _ => return refused(row, member_at(text, &error), ComparisonFault::Value),
         };
         refused(row, message.split('`').nth(1), fault)
@@ -406,7 +421,7 @@ fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
             (b'"', None) => string_start = Some(at + 1),
             (b'"', Some(start)) => {
                 string_start = None;
-                if text[at + 1..].trim_start().starts_with(':')
+                if text[at + 1..end].trim_start().starts_with(':')
                     && let Some(name) = names.last_mut()
                 {
                     *name = Some(&text[start..at]);
@@ -474,7 +489,6 @@ pub struct TokensCost {
     pub tokens_out: u64,
 }
 
-/// A censored row stays in the count at its deadline.
 pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
     let attempts: Vec<Attempt> = rows
         .iter()
@@ -516,6 +530,7 @@ pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
 /// What the means cost to keep over `rows`, in the order they were lived: the last row's
 /// readings, each of which stands for the rows before it too, and the sum of the product's
 /// calls. `None` where there is no row to read.
+/// The `product_calls` sum saturates at `u64::MAX` on overflow, yielding a lower bound.
 pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
     let mut last = rows.last()?.upkeep.clone();
     if let Upkeep::Index { product_calls, .. } = &mut last {

@@ -4681,13 +4681,14 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 ### The record of a run
 
 `compare.rs` holds the form of what a run leaves in its directory and four scores
-of cost. It reads text and names no file. Every type is closed: a reader refuses
-a member that the form does not name. No driver writes a run's directory yet and
-no shell reads one; the invented run under
+of cost. It reads text and names no file. Every object of the form is closed: a
+reader refuses a member that the form does not name. No driver writes a run's
+directory yet and no shell reads one; the invented run under
 `crates/eval-core/testdata/compare/run-invented/` holds the form until they do
 (#2027).
 
-`manifest.json` states what the run was asked to do:
+`manifest.json` states what the run was asked to do
+(`parse_comparison_manifest`):
 
 | Member | Holds |
 | --- | --- |
@@ -4700,33 +4701,43 @@ no shell reads one; the invented run under
 | `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled. |
 | `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
 
-`fixed` states what is held equal. `time` (the dates, the pace, and the
-deadlines), `permissions` (the workspace, the principal, the sandbox, and the
-tools offered), `evidence` (the workflow and the project), and `model` (the
-identifier and settings of every model called) are each a lower-hex SHA-256
-`digest` with an optional `value` for a person to read; no reader checks one
-against the other. `budget` holds the `task_budgets` and the
-`context_window_tokens`. The manifest states what the run was asked to hold; a
-record's head states its own cell's inputs, and those are the ones that records
-are compared by. No reader compares the manifest's with a head's, since a fresh
-and an aged project can differ in `time` and in `evidence`.
+`fixed` states what is held equal. `time` (the commit date, the pace between
+turns, the gap between sessions, and the history and task deadlines),
+`permissions` (the workspace, the principal, the sandbox, and the tools offered
+to each means), `evidence` (the workflow and the project), and `model` (the
+identifier and settings configured for the harness's calls and for the product's
+own, whether or not a means makes them) are each a lower-hex SHA-256 `digest`
+with an optional `value` for a person to read. The `value` is open: it holds any
+JSON but null, a name that stands twice in it is read as its last, and no reader
+checks its members or holds it against the digest. `budget` holds the
+`task_budgets` and the `context_window_tokens`. The manifest states what the run
+was asked to hold; a record's head states its own cell's inputs, and those are
+the ones that records are compared by. No reader compares the manifest's with a
+head's, since a fresh and an aged project can differ in `time` and in `evidence`.
 
 A `*.jsonl` file beside the manifest is the record of one harness, means,
-workflow, and age. Its first line is the head: `schema`
-(`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`, `fixed`, and
-`tasks`, the count of lines that follow, so that a file cut short is refused.
-Each later line is one task, named once:
+workflow, and age (`parse_comparison_record`). Its first line is the head:
+`schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
+`fixed`, and `tasks`, the count of lines that follow, so that a file cut short is
+refused. Each later line is one task, named once, and the lines stand in the
+order in which the tasks were lived, since the last one holds the final readings
+of the upkeep:
 
 | Member | Holds |
 | --- | --- |
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
-| `elapsed_ms` | The time taken; for a censored task, its deadline. |
-| `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. |
+| `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
+| `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. A figure that never arrived, as when a deadline cuts a call off, stands as 0. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: a writer states `none` for the harness alone and never for a reading that failed, and no reader holds the kind against the head's `means`. |
+
+A writer reads the stages and the upkeep of a task once the daemon has finished
+the work that the task caused, and leaves that wait out of `elapsed_ms`. No
+reader can tell that it did: a capture read too early looks like one that held
+nothing.
 
 A null `answer` or `censored` is written out, and an optional member that has no
 value is left out: a line whose members and values are not those that it writes
@@ -4738,25 +4749,47 @@ for the [stage ledger](#stage-ledger), with `capture` as the one source.
 
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
-read, and repeats no value. A line that is not JSON, that escapes half of a
-surrogate pair, or that is an array has no member to name. A record's line, or a
-manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is refused before it is
-parsed.
+read, and repeats no value. A wrong `sha256` or `reason` in the manifest's `build`
+is named by the last member there. No member is named for a line that is not JSON,
+that holds a number past the range of an `f64`, nests past the parser's limit, or
+escapes half of a surrogate pair, or that spells a whole row as an array. A
+record's line, or a whole manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
+refused before it is parsed.
+
+Beside the form of each line, a record is refused by its row and member for
+
+- a `task` that an earlier row names;
+- an `elapsed_ms` other than the head's `hard_deadline_ms`, on a row that this
+  deadline censored. A completed row at or past the deadline, and a row that
+  another budget censored with less than that budget used, are read as they stand:
+  a turn can end while its deadline fires, and the form does not say which calls
+  a budget counted;
+- a second kind of `upkeep`;
+- a `processor_ms` below the row before it, since the reading is a running total.
+  This catches a counter that was seen to fall, and neither every restart of the
+  daemon nor every wrong order of the lines;
+- `tasks`, at row 0, where the count of rows differs. The reader takes one row
+  past the count at most, and a fault of a row that it takes is named first.
 
 `cell_agreement` takes the records of one cell. It refuses two whose heads differ
-in a fixed input, or in the harness, the workflow, or the age, by that member's
-name, and two whose prompts for one task differ, or of which one lacks the task,
-by the task.
+in the `digest` of `time`, `permissions`, `evidence`, or `model`, in the `budget`
+as a whole, or in the harness, the workflow, or the age, by that member's name.
+Two records under one digest agree whatever `value` either states. It refuses two
+whose prompts for one task differ, or of which one lacks the task, by the task.
 
-The four scores of cost are functions of a record's rows:
+The four scores of cost are functions of a record's rows. A sum past `u64` stays
+at `u64::MAX`, which is then a lower bound:
 
 - **Latency** (`latency_cost`): a `LatencySummary` with one attempt a row. A
-  censored task stays in the count at its deadline.
+  censored task stays in the count at its `elapsed_ms`.
 - **Calls** (`calls_cost`): the harness's own model calls, and the tool calls. The
   product's model calls are upkeep.
 - **Tokens** (`tokens_cost`): over the harness's calls, `tokens_in` is input plus
-  cache read plus cache write, and `tokens_out` is output.
+  cache read plus cache write, and `tokens_out` is output. A call that was cut off
+  makes both a lower bound.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
-  time is a running total; and the sum of the rows' `product_calls`. The harness
-  alone reads `none`, which is not a zero.
+  time is a running total; and the sum of the rows' `product_calls`. Work that
+  ends after the last reading is in no score. The harness alone reads `none`,
+  which is not a zero. A record with no rows has no upkeep score, which is not
+  `none` either.
