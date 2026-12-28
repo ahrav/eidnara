@@ -2277,12 +2277,13 @@ in the daemon after a harness exits; unfinished sources await a later connected
 harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
-reads to finish. OpenCode tries it once for each session, without waiting
-either: as it creates the session, as its terminal names one that is opened
-again, or at the first prompt of `opencode run`. Such a call names no `model`.
-Print and JSON runs skip only these opening attempts. The normal drains at each
-prompt and after each run still apply. A judging run that a drained `next`
-started (above) is the daemon's own and can outlive the harness that called.
+reads to finish. Print and JSON runs skip only these opening attempts. The
+normal drains at each prompt and after each run still apply. OpenCode tries the
+queue once for each session of the user's own, without waiting either: as it creates
+the session, as its terminal names one that is opened again, or at the first
+prompt of `opencode run`. That call names no `model`. A judging run that
+a drained `next` started (above) is the daemon's own and can outlive the harness
+that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
