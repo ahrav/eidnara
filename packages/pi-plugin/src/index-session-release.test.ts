@@ -259,16 +259,18 @@ describe("a memory list under way when Pi leaves its session", () => {
             });
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
-        const reads: string[] = [];
+        const calls: Array<[sessionId: string, method: string]> = [];
         let signal: AbortSignal | undefined;
-        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read") return { state: "ready" };
-                reads.push(request.sessionId);
+                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                    return { state: "ready" };
+                }
+                calls.push([request.sessionId, request.method]);
                 signal = request.signal;
                 const reply = kernel.reply(request);
-                await onRead(request.sessionId);
+                await onReply(request.sessionId);
                 return reply;
             },
         );
@@ -278,17 +280,27 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
-            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
             expect(answered).toHaveBeenCalledTimes(1);
-            onRead = (sessionId) =>
-                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
-            await list("list", contextOf("ses-leaves"));
-            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
-            expect(answered).toHaveBeenCalledTimes(1);
-            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
-            expect(signal?.aborted).toBe(true);
+            for (const endsAt of [1, 2, 3]) {
+                const before = calls.length;
+                const session = `ses-leaves-${endsAt}`;
+                onReply = async (sessionId) => {
+                    if (calls.length - before === endsAt) {
+                        await beforeSwitch({ reason: "resume" }, contextOf(sessionId));
+                    }
+                };
+                await list("list", contextOf(session));
+                expect(calls.slice(before)).toStrictEqual(
+                    methods.slice(0, endsAt).map((method) => [session, method]),
+                );
+                expect(answered).toHaveBeenCalledTimes(1);
+                // The runtime goes on; it is the command's signal that ends.
+                expect(signal?.aborted).toBe(true);
+            }
         } finally {
             call.mockRestore();
         }

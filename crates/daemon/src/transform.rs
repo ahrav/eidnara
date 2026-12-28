@@ -633,6 +633,9 @@ pub struct ProducerContext<'a> {
     /// Rows delayed by `wrapup_active` become eligible after latch release.
     pub wrapup_active: bool,
     pub(crate) derived: Option<&'a DerivedState>,
+    /// What an earlier run of this pass has as [`TransformWithProjection::edited_mids`]. That run stored the new content, so
+    /// this one compares it with itself and sees no edit.
+    pub(crate) edited_before: Option<&'a BTreeSet<String>>,
     #[cfg(test)]
     pub injected_reductions: Vec<ReductionDecision>,
 }
@@ -1969,6 +1972,8 @@ pub struct TransformWithProjection {
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
     pub(crate) froze_composition: bool,
+    /// The messages that this run saw edited.
+    pub(crate) edited_mids: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3563,6 +3568,7 @@ fn lineage_protocol_passthrough(
         derived: None,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse::passthrough(
             req.messages
                 .iter()
@@ -4203,6 +4209,7 @@ fn apply_additive_only(
         derived: None,
         boundary_read_error: None,
         froze_composition,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -5535,7 +5542,7 @@ fn apply_once(
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
     }
     let unit_mint_started_at = Instant::now();
-    let new_strip_units = new_frozen_strip_units(
+    let mut new_strip_units = new_frozen_strip_units(
         &loaded.core,
         req,
         &tag_numbers,
@@ -5543,6 +5550,15 @@ fn apply_once(
         is_bust_pass,
         lineage_anchor_mid,
     );
+    // This pass serves the texts of an edited message as they are, in each of its runs, so a later one cuts and shortens
+    // them.
+    let mut edited = identity_enforcement.edited();
+    edited.extend(ctx.edited_before.into_iter().flatten().map(String::as_str));
+    let is_of_an_edit = |unit: &FrozenUnit| {
+        frozen_key_target(&unit.key).is_some_and(|(mid, _)| edited.contains(mid))
+    };
+    new_strip_units
+        .retain(|unit| !(unit.key.starts_with("strip:system_injected") && is_of_an_edit(unit)));
     timings.unit_mint = elapsed_ms(unit_mint_started_at);
     let terse_text_compression_started_at = Instant::now();
     let terse_text_compression_age_basis_tag = if is_bust_pass && req.terse_text_compression_enabled
@@ -5566,13 +5582,7 @@ fn apply_once(
         is_bust_pass,
         terse_text_compression_age_basis_tag,
     );
-    // This pass serves an edited text as it is, so a later one shortens it anew.
-    new_terse_text_compression_units.retain(|unit| {
-        let target = frozen_key_target(&unit.key);
-        let mut let_go =
-            (identity_enforcement.outdated_units.iter()).filter_map(|key| frozen_key_target(key));
-        !let_go.any(|of| target.is_some_and(|(mid, block)| of == (mid, block) || of == (mid, None)))
-    });
+    new_terse_text_compression_units.retain(|unit| !is_of_an_edit(unit));
     timings.terse_text_compression = elapsed_ms(terse_text_compression_started_at);
     if loaded.meta.soft_refresh_pending && is_bust_pass {
         meta.soft_refresh_pending = false;
@@ -6791,6 +6801,11 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
         lineage_anchor_mid: lineage_anchor_mid.map(str::to_string),
+        edited_mids: identity_enforcement
+            .edited()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -8837,6 +8852,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         derived,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response,
     }
 }
@@ -12089,77 +12105,6 @@ pub(crate) fn is_system_injected_text(text: &str) -> bool {
         || opens_with_injection_marker(text)
 }
 
-fn system_reminder_regex() -> &'static regex::Regex {
-    static SYSTEM_REMINDER: OnceLock<regex::Regex> = OnceLock::new();
-    SYSTEM_REMINDER
-        .get_or_init(|| regex::Regex::new(r"(?is)<system-reminder>.*?</system-reminder>").unwrap())
-}
-
-fn next_oh_my_directive(text: &str, from: usize) -> Option<usize> {
-    [
-        "[SYSTEM DIRECTIVE: OH-MY-OPENCODE",
-        "[SYSTEM DIRECTIVE: OH-MY-CLAUDE",
-    ]
-    .iter()
-    .filter_map(|marker| text[from..].find(marker).map(|offset| from + offset))
-    .min()
-}
-
-fn directive_block_end(text: &str, body_start: usize) -> usize {
-    let mut search_from = body_start;
-    while let Some(offset) = text[search_from..].find("\n\n") {
-        let boundary = search_from + offset;
-        let after_boundary = &text[boundary + 2..];
-        let next_non_whitespace = after_boundary.trim_start().chars().next();
-        if !matches!(next_non_whitespace, Some('-' | '*')) {
-            return boundary;
-        }
-        search_from = boundary + 2;
-    }
-    text.len()
-}
-
-fn strip_system_injection(text: &str) -> Option<String> {
-    let has_injection = SYSTEM_INJECTION_MARKERS
-        .iter()
-        .any(|marker| text.contains(marker))
-        || system_reminder_regex().is_match(text);
-    if !has_injection {
-        return None;
-    }
-
-    let mut cleaned = system_reminder_regex().replace_all(text, "").into_owned();
-    cleaned = cleaned.replace("<!-- OMO_INTERNAL_INITIATOR -->", "");
-
-    let mut search_from = 0;
-    while let Some(start) = next_oh_my_directive(&cleaned, search_from) {
-        let Some(close_offset) = cleaned[start..].find(']') else {
-            search_from = start + 1;
-            continue;
-        };
-        let body_start = start + close_offset + 1;
-        let end = directive_block_end(&cleaned, body_start);
-        cleaned.replace_range(start..end, "");
-        search_from = start;
-    }
-
-    for marker in SYSTEM_INJECTION_MARKERS {
-        if marker.starts_with("<!-- ") || marker.starts_with("[SYSTEM DIRECTIVE") {
-            continue;
-        }
-        let Some(start) = cleaned.find(marker) else {
-            continue;
-        };
-        let end = cleaned[start + marker.len()..]
-            .find("\n\n")
-            .map(|offset| start + marker.len() + offset)
-            .unwrap_or(cleaned.len());
-        cleaned.replace_range(start..end, "");
-    }
-
-    Some(cleaned.trim().to_string())
-}
-
 fn is_dropped_placeholder_block(block: &WireBlock) -> bool {
     matches!(
         block.kind(),
@@ -12175,6 +12120,7 @@ fn has_text_or_reasoning_block(block: &WireBlock) -> bool {
     )
 }
 
+/// Whether a message holds nothing but whole reminders.
 fn whole_system_injected(blocks: &[WireBlock]) -> bool {
     let mut has_content = false;
     for block in blocks {
@@ -12185,7 +12131,8 @@ fn whole_system_injected(blocks: &[WireBlock]) -> bool {
             return false;
         };
         has_content = true;
-        if !is_system_injected_text(text) {
+        let left = crate::chunk_text::without_whole_reminders(text);
+        if left.is_none_or(|left| !left.is_empty()) {
             return false;
         }
     }
@@ -12342,28 +12289,37 @@ fn new_frozen_strip_units(
             has_assistant_response = true;
         }
         if index < protected_start {
-            if message.ck.role != "user" && whole_system_injected(blocks) {
-                let unit = strip_unit("system_injected", &message.mid, &sentinel);
-                if !existing_keys.contains(unit.key.as_str()) {
-                    units.insert(unit.key.clone(), unit);
-                }
-            } else {
+            let whole = strip_unit("system_injected", &message.mid, &sentinel);
+            // A message that was cut whole stays so, and its texts are not read again.
+            let is_cut = existing_keys.contains(whole.key.as_str());
+            if !is_cut && message.ck.role != "user" && whole_system_injected(blocks) {
+                units.insert(whole.key.clone(), whole);
+            } else if !is_cut {
                 for (block_index, block) in blocks.iter().enumerate() {
                     let wire::BlockKind::Text { text } = block.kind() else {
                         continue;
                     };
-                    let Some(cleaned) = strip_system_injection(text) else {
-                        continue;
-                    };
-                    if cleaned == *text {
+                    // A cut that is stored stays as it was made: the provider has it in its cache.
+                    let target = format!("{}#{block_index}", message.mid);
+                    let key = format!("strip:system_injected_block:{target}");
+                    // What an editor attached is the user's own file.
+                    if existing_keys.contains(key.as_str())
+                        || crate::chunk_text::is_attached_by_an_editor(block)
+                    {
                         continue;
                     }
-                    let target = format!("{}#{block_index}", message.mid);
-                    let unit = strip_unit("system_injected_block", &target, &cleaned);
-                    // The store refuses a longer one, and with it the pass, so the block goes out as it was sent.
-                    if !existing_keys.contains(unit.key.as_str())
-                        && crate::m0_compose::has_room_in_the_store(&cleaned)
-                    {
+                    // What the store refuses, or keeps with a mask, would take words of the user along.
+                    let is_kept_whole = |cleaned: &String| {
+                        crate::m0_compose::kept_by_the_store(cleaned)
+                            .is_ok_and(|masks| masks.is_empty())
+                    };
+                    let cleaned = crate::chunk_text::without_whole_reminders(text);
+                    if let Some(mut cleaned) = cleaned.filter(is_kept_whole) {
+                        // An empty text of the user can cost its message the turn, and two answers would meet.
+                        if cleaned.is_empty() && message.ck.role == "user" {
+                            cleaned.push_str("[dropped]");
+                        }
+                        let unit = strip_unit("system_injected_block", &target, &cleaned);
                         units.insert(unit.key.clone(), unit);
                     }
                 }
@@ -15392,13 +15348,305 @@ pub(crate) mod tests {
         let replay = run(&store, &request, &spine());
         assert_eq!(replay.action, "SOFT+");
         assert_eq!(tail_bytes(&replay, "mixed-injection"), unit.frozen_payload);
+    }
 
-        for marker in [
-            "Unstable background agent appears idle",
-            "**THE SUBAGENT JUST CLAIMED THIS TASK IS DONE.",
-        ] {
-            let source = format!("authored\n\n{marker}\ntransport details");
-            assert_eq!(strip_system_injection(&source).as_deref(), Some("authored"));
+    /// A plugin can post a prompt that holds nothing but its own text. The strip leaves nothing of it, and the turn
+    /// stays all the same, so that no two answers meet. The rule is one for each such text, whatever stands beside it and
+    /// whoever serves the model. With and without the tool whose tags stand ahead of each text.
+    #[test]
+    fn a_users_message_of_which_the_strip_leaves_nothing_keeps_its_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LINES: &str = "\n<system-reminder>\nGo on.\n\n- one\n</system-reminder>\n";
+        const DROPPED: &str = "[dropped]";
+        let mixed = format!("Fix it.\n\n{POSTED}");
+        // The name, the texts of the message, whether a picture stands beside them, and the texts that are served.
+        type Case<'a> = (&'a str, &'a [&'a str], bool, &'a [&'a str]);
+        let cases: [Case<'_>; 6] = [
+            ("a reminder", &[POSTED], false, &[DROPPED]),
+            ("one of several lines", &[LINES], false, &[DROPPED]),
+            ("two", &[POSTED, LINES], false, &[DROPPED; 2]),
+            (
+                "words beside",
+                &["Fix it.", POSTED],
+                false,
+                &["Fix it.", DROPPED],
+            ),
+            ("a picture beside", &[POSTED], true, &[DROPPED]),
+            ("words in it", &[mixed.as_str()], false, &["Fix it."]),
+        ];
+        for (name, texts, has_picture, expected) in cases {
+            // The second takes empty content.
+            for provider in [None, Some("anthropic")] {
+                for tool_present in [false, true] {
+                    let case = format!("{name}, {provider:?}, tool {tool_present}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let store = store(dir.path());
+                    let mut posted = wire_item("user", "posted", 3, texts);
+                    if has_picture {
+                        let picture = wire::MediaBlock {
+                            kind: wire::MediaKind::Image,
+                            media_type: "image/png".to_string(),
+                            filename: None,
+                            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+                        };
+                        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+                        posted.ck.content_mut().push(picture);
+                    }
+                    let messages = vec![
+                        wire_item("user", "asked", 1, &["Begin."]),
+                        wire_item("assistant", "first", 2, &["I began."]),
+                        posted,
+                        wire_item("assistant", "second", 4, &["I went on."]),
+                        wire_item("user", "last", 5, &["Thanks."]),
+                    ];
+                    let mut request = cc_req("emptied-turn", "cfg0", messages);
+                    request.provider_id = provider.map(str::to_string);
+                    request.protected_tags = 0;
+                    request.tool_present = tool_present;
+
+                    let bust = run(&store, &request, &spine());
+                    assert_eq!(bust.action, "HARD", "{case}");
+                    let replay = run(&store, &request, &spine());
+                    for served in [&bust, &replay] {
+                        let live: Vec<_> = served
+                            .messages()
+                            .iter()
+                            .filter(|message| !message.meta.synthetic)
+                            .collect();
+                        let roles: Vec<_> = live.iter().map(|m| m.role.as_str()).collect();
+                        assert_eq!(
+                            roles,
+                            ["user", "assistant", "user", "assistant", "user"],
+                            "{case}"
+                        );
+                        let left: Vec<_> = live[2]
+                            .content()
+                            .iter()
+                            .filter_map(|block| match block.kind() {
+                                wire::BlockKind::Text { text } => Some(tag_stripped_text(text)),
+                                _ => None,
+                            })
+                            .collect();
+                        assert_eq!(left, expected, "{case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A provider that takes empty content gets a picture no more once it was answered. So a text beside it that the strip
+    /// emptied cannot count on it for the turn, in the same pass or in a later one.
+    #[test]
+    fn a_plugins_text_beside_a_picture_that_is_cleared_keeps_the_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut posted = wire_item("user", "posted", 1, &[POSTED]);
+        let picture = wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+        posted.ck.content_mut().push(picture);
+        let answer = wire_item("assistant", "answer", 2, &["I saw it."]);
+        let mut request = req("picture-beside", "cfg0", vec![posted, answer]);
+        request.provider_id = Some("anthropic".to_string());
+        request.protected_tags = 0;
+
+        for pass in ["bust", "replay"] {
+            let served = run(&store, &request, &spine());
+            let posted = (served.messages().iter())
+                .find(|message| !message.meta.synthetic && message.role == "user")
+                .unwrap();
+            let texts: Vec<_> = (posted.content().iter())
+                .map(|block| match block.kind() {
+                    wire::BlockKind::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts, [Some("[dropped]"), Some("")], "{pass}");
+        }
+    }
+
+    /// OpenCode leaves an empty text out, and a user's message with nothing in it. So the row that goes back to it keeps a
+    /// text, and beside that its file. What an editor attached goes back as it came, with its mark or by its name alone.
+    #[test]
+    fn a_row_of_opencodes_differs_by_the_reminder_alone() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LOG: &str = "<system-reminder>\nretry\n</system-reminder>\nPort 4321.";
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let url = "data:application/pdf;base64,JVBERi0xLjQK";
+        let file = json!({ "type": "file", "mime": "application/pdf", "url": url });
+        let mut attached = text(LOG);
+        attached["metadata"] = json!({ "eidnara-attachment": true });
+        let named = text(&format!("[/repo/[CI] Output.log]\n\n{LOG}"));
+        // The id of the row, its parts, and its parts when they go back.
+        let rows = [
+            ("alone", vec![text(POSTED)], vec![text("[dropped]")]),
+            (
+                "a-file",
+                vec![text(POSTED), file.clone()],
+                vec![text("[dropped]"), file],
+            ),
+            ("typed", vec![text(LOG)], vec![text("Port 4321.")]),
+            ("attached", vec![attached.clone()], vec![attached]),
+            ("named", vec![named.clone()], vec![named]),
+        ];
+        let row = |id: &str, parts: &[serde_json::Value]| {
+            let info = json!({ "id": id, "role": "user" });
+            json!({ "info": info, "parts": parts })
+        };
+        let mut natives = Vec::new();
+        for (id, sent, _) in &rows {
+            natives.push(row(id, sent));
+            let answer = json!({ "id": format!("{id}-answer"), "role": "assistant" });
+            natives.push(json!({ "info": answer, "parts": [text("Done.")] }));
+        }
+        let decoded = crate::codec::decode_opencode(&natives);
+        let sidecar = decoded.sidecar;
+        let mut request = opencode_req("opencode-rows", "cfg0", decoded.messages);
+        request.protected_tags = 0;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        for pass in ["cut", "replay"] {
+            let served = run(&store, &request, &spine());
+            let messages: Vec<_> = (served.messages().iter())
+                .map(|message| message.deref().clone())
+                .collect();
+            let session = Some("opencode-rows");
+            let encoded =
+                crate::codec::encode_opencode_with_session(&messages, &sidecar, session, None);
+            for (id, _, left) in &rows {
+                let served = encoded.iter().find(|row| row["info"]["id"] == *id);
+                assert_eq!(served, Some(&row(id, left)), "{pass}, {id}");
+            }
+        }
+    }
+
+    /// A cut is made once and stays as it was made, also one of a build that cut words of the user, and also behind a head
+    /// that is written anew. A text of which the store would keep something else, or nothing for its length, is sent whole.
+    #[test]
+    fn a_cut_is_made_once_and_only_where_the_store_keeps_it_whole() {
+        const REMINDER: &str = "<system-reminder>x</system-reminder>";
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let plain = format!("Use tabs.\n\n{REMINDER}");
+        let secret = format!("Use password=hunter-two there.\n\n{REMINDER}");
+        let words = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let long = format!("Use tabs.\n\n<system-reminder>{words}</system-reminder>");
+        let asked = |cfg: &str| {
+            let messages = vec![
+                wire_item("user", "old", 1, &[&plain]),
+                wire_item("user", "emptied", 2, &[&plain]),
+                wire_item("user", "new", 3, &[&plain]),
+                wire_item("user", "masked", 4, &[&secret]),
+                wire_item("user", "long", 5, &[&long]),
+            ];
+            let mut request = req("cut-once", cfg, messages);
+            request.protected_tags = 0;
+            request
+        };
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.project_memory = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        transform(&store, &asked("cfg0"), &ctx).unwrap();
+        let mut loaded = store.load("cut-once").unwrap();
+        for unit in &mut loaded.core.frozen_units {
+            match unit.key.as_str() {
+                "strip:system_injected_block:old#0" => unit.frozen_payload = "Use".to_string(),
+                "strip:system_injected_block:emptied#0" => unit.frozen_payload = String::new(),
+                _ => {}
+            }
+        }
+        store
+            .commit("cut-once", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+
+        let quiet = transform(&store, &asked("cfg0"), &ctx).unwrap();
+        assert_ne!(quiet.action, "HARD");
+        ctx.project_memory = canonical_read(10, &[("mem_rule", "PROJECT_RULES", "Second rule.")]);
+        let new_head = transform(&store, &asked("cfg1"), &ctx).unwrap();
+        assert_eq!(new_head.action, "HARD");
+        for served in [quiet, new_head] {
+            assert_eq!(tail_bytes(&served, "old"), "Use");
+            assert_eq!(tail_bytes(&served, "emptied"), "");
+            assert_eq!(tail_bytes(&served, "new"), "Use tabs.");
+            assert_eq!(tail_bytes(&served, "masked"), secret);
+            assert!(tail_bytes(&served, "long") == long);
+        }
+    }
+
+    /// The pass that sees the edit of a text serves it as it is, with the plugin's words in it, also where that pass writes
+    /// the request anew, and also where nothing had been cut of it before. A later one cuts it, and a text beside it that is
+    /// as it was keeps its cut.
+    #[test]
+    fn an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit() {
+        let noted = |said: &str| format!("{said}\n\n<system-reminder>x</system-reminder>");
+        for is_new_head in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let session = format!("cut-anew-{is_new_head}");
+            store
+                .replace_history_segments(&session, &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let request = |cfg: &str, said: &str| {
+                let posted = format!("<system-reminder>{said}</system-reminder>");
+                let grown = match said {
+                    "Use tabs." => "Plain.".to_string(),
+                    _ => noted("Plain."),
+                };
+                let messages = vec![
+                    item("anchor", 1, "covered"),
+                    wire_item("user", "asked", 2, &[&noted(said), &noted("Beside it.")]),
+                    wire_item("assistant", "posted", 3, &[&posted]),
+                    wire_item("assistant", "answer", 4, &["Done."]),
+                    wire_item("user", "grown", 5, &[&grown]),
+                    wire_item("user", "last", 6, &["Thanks."]),
+                ];
+                let mut request = req(&session, cfg, messages);
+                request.protected_tags = 0;
+                request
+            };
+            let served = |cfg: &str, said: &str| {
+                let response = run(&store, &request(cfg, said), &spine());
+                let texts = |id: &str| -> Vec<String> {
+                    let mut messages = response.messages().iter();
+                    let message = messages
+                        .find(|message| message.meta.harness_id.as_deref() == Some(id))
+                        .unwrap();
+                    (message.content().iter())
+                        .map(|block| first_block_text(block).unwrap().to_string())
+                        .collect()
+                };
+                let asked = [texts("asked"), texts("grown")].concat();
+                (response.action.clone(), asked, texts("posted"))
+            };
+            let sentinel = provider_sentinel_text(&request("cfg0", ""));
+            let is_cut = |said: &str, served: &(String, Vec<String>, Vec<String>)| {
+                assert_eq!(served.1, [said, "Beside it.", "Plain."], "{is_new_head}");
+                assert_eq!(served.2, [sentinel.as_str()], "{is_new_head}");
+            };
+            for _ in 0..2 {
+                is_cut("Use tabs.", &served("cfg0", "Use tabs."));
+            }
+
+            let cfg = if is_new_head { "cfg1" } else { "cfg0" };
+            store.arm_soft_refresh(&session).unwrap();
+            let edited = served(cfg, "Use spaces.");
+            assert_eq!(edited.0 == "HARD", is_new_head, "{}", edited.0);
+            assert_eq!(
+                edited.1,
+                [
+                    noted("Use spaces."),
+                    "Beside it.".to_string(),
+                    noted("Plain.")
+                ]
+            );
+            assert_eq!(edited.2, ["<system-reminder>Use spaces.</system-reminder>"]);
+
+            store.arm_soft_refresh(&session).unwrap();
+            is_cut("Use spaces.", &served(cfg, "Use spaces."));
         }
     }
 
@@ -15788,6 +16036,7 @@ pub(crate) mod tests {
             history_summarizer_active: false,
             wrapup_active: false,
             derived: None,
+            edited_before: None,
             injected_reductions: Vec::new(),
         }
     }
@@ -31926,11 +32175,18 @@ pub(crate) mod tests {
     #[test]
     fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
         let long = terse_text_compression_test_source("the new words");
-        for (name, edit, on_a_bust) in [
-            ("quiet", long.as_str(), false),
-            ("bust", long.as_str(), true),
-            ("quiet-short", "the new words", false),
-            ("bust-short", "the new words", true),
+        for (name, first, edit, on_a_bust) in [
+            ("quiet", None, long.as_str(), false),
+            ("bust", None, long.as_str(), true),
+            ("quiet-short", None, "the new words", false),
+            ("bust-short", None, "the new words", true),
+            // No unit stands for the message, so none is outdated by the edit.
+            (
+                "bust-from-short",
+                Some("the old words"),
+                long.as_str(),
+                true,
+            ),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -31942,8 +32198,8 @@ pub(crate) mod tests {
                 let mut messages = vec![item("anchor", 1, "covered")];
                 messages.extend((2..=6).map(|ordinal| {
                     let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
-                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
-                    item(&format!("m{ordinal}"), ordinal, text)
+                    let second = edited.or(first).filter(|_| ordinal == 2);
+                    item(&format!("m{ordinal}"), ordinal, second.unwrap_or(&old))
                 }));
                 let mut request = req(&session, "cfg", messages);
                 request.terse_text_compression_enabled = true;
@@ -31958,8 +32214,10 @@ pub(crate) mod tests {
             run(&store, &request(None), &spine());
             store.arm_soft_refresh(&session).unwrap();
             let bust = run(&store, &request(None), &spine());
-            let old = unit().expect("enabling state: the old text is shortened");
-            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+            let old = unit().map(|unit| unit.frozen_payload);
+            assert_eq!(old.is_some(), first.is_none(), "enabling state: {name}");
+            let served = old.as_deref().or(first).unwrap();
+            assert_eq!(tail_bytes(&bust, "m2"), served, "{name}");
 
             if on_a_bust {
                 store.arm_soft_refresh(&session).unwrap();
@@ -32902,7 +33160,10 @@ pub(crate) mod tests {
                         )
                     })
                     .unwrap();
-                assert_eq!(found > 0, line != stored, "{}: {found}", case.name);
+                // A cut of the user's text that the store would mask is not made: the text goes out as it was sent.
+                let is_left_whole = case.name.starts_with("user text");
+                let kept = if is_left_whole { line } else { stored };
+                assert_eq!(found > 0, line != kept, "{}: {found}", case.name);
                 ctx.injected_reductions = Vec::new();
                 let replay = transform(&store, &request, &ctx).unwrap();
                 assert_eq!(replay.action, "SOFT+", "{}", case.name);
@@ -32916,7 +33177,7 @@ pub(crate) mod tests {
                     );
                 }
                 let later = served_bytes(&replay);
-                assert!(later.contains(stored), "{}: {later}", case.name);
+                assert!(later.contains(kept), "{}: {later}", case.name);
                 if served_bytes(&freezing) != later {
                     differing.push(case.name);
                 }

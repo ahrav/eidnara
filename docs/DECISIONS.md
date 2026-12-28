@@ -508,12 +508,14 @@ repository.
   The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
 - Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
-  change the text a user's message is served with. An answer the user typed into the host's question tool is a tool
-  result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
-  user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
-  text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
-  reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
-  bring a reminder of room that cannot be won.
+  change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
+  `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
+  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
+  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
+  covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
+  includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
+  won.
 - Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
   `absent_target_pending_row_survives_subset_pass`,
   `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
@@ -2526,3 +2528,40 @@ exception and no precedent.
   `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
   `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+
+### D116. An older message loses whole reminders of the harness and of plugins, and nothing else
+
+- State: in force with the pull request that adds this entry.
+- Choice: ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes
+  each whole `<system-reminder>` out, for the session's own model. It does so where a request's beginning is written
+  anew, while Eidnara folds, and in no subagent's session. Every other request repeats the cuts that stand. Its opening
+  tag begins a line and its closing tag ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder
+  costs tokens, and a word of the user that is missing can be a rule.
+- What leaves a doubt, so that the whole text stays: a code fence, a line that opens like another tag, or a first line
+  in square brackets, since the text can hold a paste or a file; tags of reminders that do not come in plain pairs; and
+  a text of which the store would keep something else than was cut, as one with a secret in it, or one that is too long.
+  What an editor attached is not looked at.
+- What was before: a reminder, a directive and six known notices were cut wherever they stood. "Why do I see [EDIT
+  ERROR - IMMEDIATE ACTION REQUIRED] here? From now on use tabs." was sent as "Why do I see" from then on.
+- A cut is stored and stays as it was made. So the provider's cache holds, and a word that an earlier build cut does not
+  come back in that session. Where a message is edited, the cut of the edited text goes, and the pass that sees the edit
+  makes no new one in the message.
+- Rejected: to cut the directives and notices of plugins by their first words. Two forms were written, and reviews found
+  the user's words cut in both: such a text has no end of its own, so nothing tells it from what the user typed below.
+  To make the old cuts anew behind a new head: a review found four faults in that.
+- How often: no marker stands in 534 texts that people typed. With one laid into each of them by ten forms, a word of
+  the user went in 2,671 of 5,340 by the rule of before and in none by this one. That count was made outside of the
+  repository, by a copy of the two rules in TypeScript, and no test here repeats it.
+- Known limits: a user of a plugin that posts directives and notices pays for them until a summary takes their messages.
+  What stands between the two tags of a reminder that the user pasted bare goes with them. A harness can wrap what its
+  user types while the agent works into a whole reminder, and that goes too, as it did by the rule of before. By their
+  public sources Claude Code does so, which asks Eidnara for tools alone, and OpenCode did until June 2026; its release
+  1.19.6 does not. Before a harness that wraps gets folds, this rule has to be looked at anew.
+- The plugin takes the same blocks out of what it hands in for memory. The two read some texts that nobody types in two
+  ways: a closing tag spelled with a long s, which the daemon alone takes for one, a marker inside of a reminder that
+  stands within a line, and a notice that is no directive with such a reminder in it.
+- Evidence: `an_older_message_loses_a_whole_reminder_and_nothing_else` and `a_notice_ends_where_the_plugin_ends_it` in
+  `crates/daemon/src/chunk_text.rs`; `a_cut_is_made_once_and_only_where_the_store_keeps_it_whole`,
+  `a_row_of_opencodes_differs_by_the_reminder_alone` and
+  `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
+  `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
