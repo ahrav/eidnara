@@ -12,7 +12,6 @@ use super::{
     ObservationWriteOutcome, RetirementOutcome,
 };
 use crate::CachedSql;
-use crate::cas::{forgotten_address, is_forgotten_address};
 use crate::envelope::{Envelope, ObjectRow, PendingChange};
 use crate::object_write::{
     insert_registry, invalidate, map_write_error, record_fields, record_registry_fields,
@@ -735,10 +734,10 @@ impl Envelope<'_> {
             if live {
                 return Err(KernelError::Conflict);
             }
-            if is_forgotten_address(&digest) {
+            if crate::is_forgotten_address(&digest) {
                 return Ok(false);
             }
-            let address = forgotten_address(object_id);
+            let address = crate::cas::forgotten_address(object_id);
             // The digits stand in the payload's JSON as they are, once as the artifact's and once as the payload's id.
             envelope
                 .tx
