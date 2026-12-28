@@ -657,9 +657,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
-        const connection = client.connectionIdentity();
         const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
+        // Behind the read, which is sent again by itself where the connection changed under it.
+        const connection = client.connectionIdentity();
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
         const nowMs = Date.now();
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));

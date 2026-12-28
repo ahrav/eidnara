@@ -489,6 +489,7 @@ async function withNewestVersions(
         const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
         // `kept` stays empty where the pass is refused.
         let kept: typeof asked = [];
+        let isNewestShown = false;
         const newest = await searchPass({
             ...pass,
             query,
@@ -503,12 +504,13 @@ async function withNewestVersions(
                 const notes = kept
                     .filter(([, head]) => places.has(head))
                     .map(([id, head]) => earlierVersionText(id, head));
+                isNewestShown = notes.length > 0;
                 if (note && kept.length === asked.length) notes.push(note);
                 const shown = results.filter(({ objectId }) => places.has(objectId));
                 return pass.completeFrom(shown, notes.join("\n"));
             },
         });
-        if (newest.status === "complete") best = kept.length > 0 ? newest : answer;
+        if (newest.status === "complete") best = isNewestShown ? newest : answer;
         if (kept.length === asked.length) break;
         asked = kept;
     }

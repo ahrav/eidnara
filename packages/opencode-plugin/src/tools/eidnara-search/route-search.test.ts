@@ -1632,6 +1632,54 @@ describe("eidnara_search through the fused route", () => {
             expect(await firstOf(11, 1)).toEqual({ first: id(11), saysOf1: true });
         });
 
+        it("answers as before where the limit leaves no place for a newest version", async () => {
+            const { kernel, run } = revised(3);
+            for (const n of [1, 2]) {
+                const summary = `Kept name ${n}.`;
+                kernel.seedDecision({ object_id: id(n), decision_kind: "NAMING", summary });
+            }
+            const inOrder = ranksLive(kernel);
+            kernel.routeReply = ({ query }) =>
+                inOrder({ query: String(query).split(" ").reverse().join(" ") });
+            const query = (...asked: number[]) => run({ query: asked.map(id).join(" "), limit: 1 });
+            const [found, live] = [await query(1, 2, 3), await query(1, 2)];
+            if (found.status !== "complete" || live.status !== "complete") throw new Error();
+            expect(found.delivered).toEqual(live.delivered);
+            expect(found.delivered).toMatchObject([{ objectId: id(2), score: 1 }]);
+        });
+
+        it("shows no newest version that is hidden ahead of the last pass", async () => {
+            const { kernel, run } = revised(1, 2);
+            const hide = (n: number) => {
+                const head = kernel.objects.get(id(n));
+                if (head) head.sensitivity = "secret";
+            };
+            hide(12);
+            let rankings = 0;
+            kernel.routeReply = (body) => {
+                rankings += 1;
+                if (rankings === 3) hide(11);
+                return ranksLive(kernel)(body);
+            };
+            const query = `${id(1)} ${id(2)}`;
+            const both = await run({ query });
+            expect(rankings).toBe(3);
+            expect(both.text).toStartWith(`No results found for "${query}" in the memories of `);
+        });
+
+        it("answers a caller that cancels behind a pass that served every id", async () => {
+            const { transport, run } = revised(1);
+            const controller = new AbortController();
+            const reply = transport.call.bind(transport);
+            transport.call = async (args) => {
+                const answer = await reply(args);
+                if (args.method === "kernel.read") controller.abort();
+                return answer;
+            };
+            const served = await run({ query: id(11) }, controller.signal);
+            expect(served.text).toContain("New name 1.");
+        });
+
         it("leaves out a warning that expires while its row is read", async () => {
             try {
                 for (const ranked of [true, false]) {

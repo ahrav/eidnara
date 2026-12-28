@@ -644,16 +644,31 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         }
     });
 
-    test("a lookup on another connection says nothing of a head that the first read served", async () => {
+    test.each([
+        [1, [note("1", "2")], []],
+        // The lookup went to another daemon than the one that served the head.
+        [2, undefined, [id("1")]],
+    ])("a connection that changes with reply %i decides whether a lookup counts", async (changesAt, notes, missing) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
-        const connectionIdentity = () => String(transport.calls.length > 0);
+        const connectionIdentity = () => String(transport.calls.length >= changesAt);
         Object.assign(transport, { connectionIdentity });
         const reply = await get(client, "1", "2");
         expect(idsOf(reply)).toEqual([id("2")]);
-        expect(reply.notes).toBeUndefined();
-        expect(reply.missingObjectIds).toEqual([id("1")]);
+        expect(reply.notes).toEqual(notes);
+        expect(reply.missingObjectIds).toEqual(missing);
+    });
+
+    test("a caller that cancels behind a read that served every id still gets the memory", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        const controller = new AbortController();
+        const reply = transport.call.bind(transport);
+        transport.call = async (args) => reply(args).finally(() => controller.abort());
+        const args = { objectIds: [id("1")] };
+        const text = await run(client, "get", args, "call-get-served", controller.signal);
+        expect(idsOf(JSON.parse(text))).toEqual([id("1")]);
     });
 
     test.each([2, 3])("a caller that cancels at reply %i is told so", async (endsAt) => {
