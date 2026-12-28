@@ -162,7 +162,7 @@ describe("deletions the daemon has not confirmed", () => {
     });
 
     it("gives a deletion up at once that the daemon answers is another project's", async () => {
-        const refused = "this session's context lineage belongs to another project root";
+        const refused = "this session is not open on this route; start a new session.";
         const client = daemon(async (sessionId) => {
             if (sessionId === "another")
                 throw new HostCallError("terminal", refused, "session_unresolved");

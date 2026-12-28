@@ -1065,8 +1065,9 @@ const SESSION_STATUS_HISTORY_SEGMENT_PAGE_LIMIT: usize = 50;
 const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 =
     history_summarizer::HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS;
 const SESSION_UNRESOLVED_MESSAGE: &str = "session unresolved; launch Claude Code through the Eidnara wrapper so eidnara_* can bind to this conversation";
-/// D32: a session whose transform lineage belongs to another project root is refused on this one.
-const CROSS_ROOT_LINEAGE_MESSAGE: &str = "this session's context lineage belongs to another project root; start a new session in this directory.";
+/// D32: a session with transform lineage on another root alone is refused on this one. The words say nothing of what stands elsewhere.
+const CROSS_ROOT_LINEAGE_MESSAGE: &str =
+    "this session is not open on this route; start a new session.";
 const OPENCODE_HARNESS: &str = "opencode";
 /// Pi binds routes with its own session id; its transform lineage follows the same rule as OpenCode's.
 const PI_HARNESS: &str = "pi";
@@ -18501,7 +18502,7 @@ fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
     mcp_text_result(message.into(), true)
 }
 
-/// The refusal for a session whose transform lineage belongs to another project root.
+/// The refusal for a session whose transform lineage is on another root alone.
 fn cross_root_lineage_error() -> PreparedOutcome {
     PreparedOutcome::Error {
         code: "session_unresolved".to_string(),
@@ -39932,7 +39933,8 @@ mod tests {
     }
 
     /// What the wire document (Section 7.2) says a route is answered whose session has lineage under another root alone. Written out from the document, so that a changed constant shows.
-    const ANOTHER_ROOTS_SESSION: &str = "session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.";
+    const ANOTHER_ROOTS_SESSION: &str =
+        "session_unresolved: this session is not open on this route; start a new session.";
 
     /// A session `ses` with one accepted transform and two history segments at a first root, where route 7 is bound, and a route 8 under the same session id at a second root.
     async fn session_routed_at_a_second_root()

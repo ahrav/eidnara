@@ -375,8 +375,7 @@ export async function openPiSession(
     };
 }
 
-export const CROSS_ROOT =
-    "this session's context lineage belongs to another project root; start a new session in this directory.";
+export const CROSS_ROOT = "this session is not open on this route; start a new session.";
 
 export function noteCall(
     client: { call(args: Record<string, unknown>): Promise<unknown> },
