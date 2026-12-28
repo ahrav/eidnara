@@ -2440,8 +2440,8 @@ message is admitted as untrusted repository text in the same way, and a block pu
 member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
 that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no
 `"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs
-only when `source_capture.enabled` and `memory.enabled` both permit it, and a session marked `is_subagent`, or
-one whose route names a principal, never captures. The configured repository documents are the user-only `project_docs.files` list (default
+only when `source_capture.enabled` and `memory.enabled` both permit it; no pass marked `is_subagent` captures, and no
+pass whose route names a principal (Section 7.2) captures. The configured repository documents are the user-only `project_docs.files` list (default
 `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
 under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored with a
 warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate three
