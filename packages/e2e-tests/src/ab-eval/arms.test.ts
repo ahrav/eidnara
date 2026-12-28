@@ -212,6 +212,10 @@ describe("host liveness", () => {
             turn("0:2");
             await request("bash", "keyed_search");
             expect(() => arm.assertAlive("0:2")).toThrow("turn 0:2 offered no keyed_lookup");
+            // An error behind a request says nothing for the turn: the request had its tools or it had not.
+            expect(() => arm.assertAlive("0:2", "timeout")).toThrow(
+                "turn 0:2 offered no keyed_lookup",
+            );
             turn("0:1");
             await request("bash", "keyed_lookup", "keyed_search");
             // A subagent of the harness can have fewer tools than the agent that started it.
@@ -233,6 +237,44 @@ describe("host liveness", () => {
         expect(() => new DeadHarnessArm(armSpec("pi-off"), ctx).assertAlive("0:1")).toThrow(
             /harness.*0:1/,
         );
+    });
+});
+
+describe("an arm's gateways", () => {
+    it("both forward to the upstream of the arm's context", async () => {
+        const sent: unknown[] = [];
+        const arm = new FailingTeardownArm(armSpec("pi-off"), {
+            root: "/nonexistent/arm",
+            resultsDir: "/nonexistent/results",
+            workdir: "/nonexistent/work",
+            sandboxDir: "",
+            enforceWindow: false,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+            upstream: async (command) => {
+                sent.push(command.input.messages);
+                return { usage: { inputTokens: 1 } };
+            },
+        });
+        // A request that offers no `bash` is no call of the agent, so a gateway forwards it.
+        const forward = async (gateway: Arm["main"], said: string) => {
+            const messages = [{ role: "user", content: [{ text: said }] }];
+            const response = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({ messages }),
+            });
+            expect(response.status).toBe(200);
+            return messages;
+        };
+        try {
+            await arm.start();
+            const main = await forward(arm.main, "An invented call of the main gateway.");
+            const closure = await forward(arm.closure, "An invented call of the closure gateway.");
+            expect(sent).toEqual([main, closure]);
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+        }
     });
 });
 

@@ -19,9 +19,10 @@ const reason = node.ok ? "" : node.reason;
 const REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const USER = "Say hello to the invented project.";
 
-/** Where Pi reads its tool servers, and what the server is given behind its own path. */
+/** Where Pi reads its tool servers, and the command it is given for the log's. */
 const CONFIG = "home/.pi/agent/mcp.json";
-const serverArgs = (given: any) => given.mcpServers.keyed.args.slice(1);
+const serverCommand = ({ mcpServers }: any) => [mcpServers.keyed.command, ...mcpServers.keyed.args];
+const SERVER = join(import.meta.dir, "../src/ab-eval/keyed-server.ts");
 
 describe.skipIf(!node.ok)("the keyed arm of Pi", () => {
     it("offers the two tools in its first call and logs the turn it lived", async () => {
@@ -46,9 +47,10 @@ describe.skipIf(!node.ok)("the keyed arm of Pi", () => {
         try {
             await arm.start();
             await arm.openSession(0);
-            // The harness is given the directory of this arm's log.
+            // The harness is given the Bun that runs the driver by its path, since an arm's PATH need hold none,
+            // the server's file and the directory of this arm's log.
             const given = JSON.parse(readFileSync(join(root, CONFIG), "utf8"));
-            expect(serverArgs(given)).toEqual([join(root, "keyed")]);
+            expect(serverCommand(given)).toEqual([process.execPath, SERVER, join(root, "keyed")]);
             const live = async (key: string, user: string, steps: ScriptedStep[]) => {
                 const turn = { index: 0, kind: "filler" as const, user, steps, factIds: [] };
                 arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + 120_000 });

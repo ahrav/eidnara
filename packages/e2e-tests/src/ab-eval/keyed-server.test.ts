@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, type KeyedRow } from "./keyed-log";
@@ -33,14 +33,18 @@ describe("keyed server", () => {
         }
     }
 
-    /** Each request reaches the server in two writes, as a long one does. */
+    /**
+     * Each request reaches the server in two writes, as a long one does. The second starts inside the request's first
+     * character of two bytes where it has one, and else at its twenty-first byte.
+     */
     async function request(method: string, params: unknown = {}): Promise<any> {
         const id = ++ids;
-        const line = `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
-        server.stdin.write(line.slice(0, 20));
+        const line = Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        const at = line.indexOf(0xc3) + 1 || 20;
+        server.stdin.write(line.subarray(0, at));
         await server.stdin.flush();
         await Bun.sleep(5);
-        server.stdin.write(line.slice(20));
+        server.stdin.write(line.subarray(at));
         await server.stdin.flush();
         const reply = JSON.parse((await replies.next()).value as string);
         expect(reply).toMatchObject({ jsonrpc: "2.0", id });
@@ -155,6 +159,15 @@ describe("keyed server", () => {
         writeFileSync(turns, log);
     });
 
+    it("reads a query's character that two writes split", async () => {
+        const log = readFileSync(turns, "utf8");
+        // The letter stands inside its word: a search for a garbled one finds nothing.
+        appendRow(turns, row("4:0", 0, "A naïve remark."));
+        const { text } = await call("search", { query: "naïve" });
+        expect(JSON.parse(text).map((hit: any) => hit.id)).toEqual(["4:0"]);
+        writeFileSync(turns, log);
+    });
+
     it("answers a call over a log that is gone or torn as a failed one, and serves on", async () => {
         const before = calls().length;
         const log = readFileSync(turns, "utf8");
@@ -189,6 +202,32 @@ describe("keyed server", () => {
             { env: {}, stdin: "ignore", stderr: "ignore" },
         );
         expect(exitCode).toBe(1);
+    });
+
+    it("gives a call no answer where its line cannot be written, and makes no call log anew", () => {
+        const lone = mkdtempSync(join(tmpdir(), "keyed-server-"));
+        const log = join(lone, "calls.jsonl");
+        for (const file of ["turns.jsonl", "calls.jsonl"]) writeFileSync(join(lone, file), "");
+        appendRow(join(lone, "turns.jsonl"), ROWS[1] as KeyedRow);
+        const params = { name: "lookup", arguments: { id: "0:1" } };
+        const asked = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params })}\n`;
+        const serve = () => {
+            const { exitCode, stdout } = Bun.spawnSync(
+                [process.execPath, join(import.meta.dir, "keyed-server.ts"), lone],
+                { env: {}, stdin: Buffer.from(asked), stderr: "ignore" },
+            );
+            return { exitCode, replies: stdout.toString().split("\n").filter(Boolean).length };
+        };
+        try {
+            // Beside its call log the server answers this call, writes its line and ends with its input.
+            expect(serve()).toEqual({ exitCode: 0, replies: 1 });
+            expect(readJsonl<{ key: string }>(log).map((line) => line.key)).toEqual([LOOKUP_KEY]);
+            rmSync(log);
+            expect(serve()).toEqual({ exitCode: 1, replies: 0 });
+            expect(existsSync(log)).toBe(false);
+        } finally {
+            rmSync(lone, { recursive: true, force: true });
+        }
     });
 
     it("refuses arguments of another kind, goes on serving, and logs the refused call", async () => {

@@ -18,9 +18,10 @@ import { pinnedOpencodeOnPath } from "../src/bedrock-peer/harness-runtime";
 const opencode = pinnedOpencodeOnPath();
 const USER = "Say hello to the invented project.";
 
-/** Where OpenCode reads its tool servers, and what the server is given behind the Bun and its own path. */
+/** Where OpenCode reads its tool servers, and the command it is given for the log's. */
 const CONFIG = "home/config/opencode.json";
-const serverArgs = (given: any) => given.mcp.keyed.command.slice(2);
+const serverCommand = (given: any) => given.mcp.keyed.command;
+const SERVER = join(import.meta.dir, "../src/ab-eval/keyed-server.ts");
 
 async function* titled() {
     yield { messageStart: { role: "assistant" } };
@@ -55,9 +56,10 @@ describe.skipIf(!opencode.ok)("the keyed arm of OpenCode", () => {
         try {
             await arm.start();
             await arm.openSession(0);
-            // The harness is given the directory of this arm's log.
+            // The harness is given the Bun that runs the driver by its path, since an arm's PATH need hold none,
+            // the server's file and the directory of this arm's log.
             const given = JSON.parse(readFileSync(join(root, CONFIG), "utf8"));
-            expect(serverArgs(given)).toEqual([join(root, "keyed")]);
+            expect(serverCommand(given)).toEqual([process.execPath, SERVER, join(root, "keyed")]);
             const live = async (key: string, user: string, steps: ScriptedStep[]) => {
                 const turn = { index: 0, kind: "filler" as const, user, steps, factIds: [] };
                 arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + 120_000 });

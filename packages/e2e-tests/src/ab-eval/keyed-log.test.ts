@@ -82,6 +82,21 @@ describe("keyed log search", () => {
         // The name of an input's member is text of the turn; the row's own member names are not.
         expect(ids("timeout 30")).toEqual(["0:2"]);
         expect(ids("output")).toEqual([]);
+        // Words at the head of a long row leave a snippet of the row's first 240 characters.
+        const [head] = search(log, { query: "run tests" });
+        expect(head?.snippet.startsWith("Run the tests.")).toBe(true);
+        expect(head?.snippet.length).toBe(240);
+    });
+
+    it("reads each call of a turn, the tool's name with its input and output", () => {
+        const tools = [
+            { name: "read", input: { path: "notes.md" }, output: "An invented note." },
+            { name: "grep", input: { pattern: "nine" }, output: "steps.md holds it" },
+        ];
+        appendRow(log, row("2:0", "Look for the step.", { tools }));
+        // The name of the second call and a word of its output alone.
+        expect(ids("grep steps.md")).toEqual(["2:0"]);
+        expect(ids("read notes.md nine")).toEqual(["2:0"]);
     });
 
     it("keeps an accent that stands as a mark of its own behind its letter", () => {
@@ -100,6 +115,8 @@ describe("keyed log search", () => {
 
     it("cuts at the limit, five by default, and keeps the newest", () => {
         for (let turn = 0; turn < 7; turn++) appendRow(log, row(`2:${turn}`, "A repeated remark."));
+        // The limit counts hits: a newer row without the word takes no place of one.
+        appendRow(log, row("2:7", "A closing line of another kind."));
         expect(ids("repeated")).toEqual(["2:6", "2:5", "2:4", "2:3", "2:2"]);
         expect(ids("repeated", 2)).toEqual(["2:6", "2:5"]);
         expect(ids("repeated", 9)).toHaveLength(7);
@@ -120,6 +137,7 @@ describe("keyed log lookup", () => {
     it("returns the one row of an id whole, and nothing for an absent id", () => {
         expect(lookup(log, { id: "0:2" })).toEqual(ROWS[2]);
         expect(lookup(log, { id: "0" })).toBeUndefined();
+        expect(lookup(log, { id: "0:1 " })).toBeUndefined();
         expect(lookup(log, { id: "3:0" })).toBeUndefined();
     });
 

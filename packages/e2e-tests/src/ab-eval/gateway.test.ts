@@ -721,10 +721,17 @@ describe("what a request offers and what its turn did", () => {
             ];
             await main(last);
             await main(last);
+            const exchanges = [
+                { name: "bash", input: { command: "ls" }, output: "one\ntwo" },
+                { name: "read", input: {}, output: "third" },
+            ];
+            // Two requests that hold the same exchanges say them once.
+            const lived = { turn: "0:1", offered: ["bash", "keyed_lookup"], exchanges };
             const title = [{ role: "user", content: text("An invented second turn.") }];
             await send("converse", { system: text("You are a title generator."), messages: title });
             // The title call goes to the upstream, offers nothing and leaves the turn's exchanges.
             expect(forwarded).toEqual([title]);
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
             expect(records.map((r) => [r.caller, r.status, r.toolsOffered, r.inputTokens])).toEqual(
                 [
                     ["main_scripted", 200, ["bash", "keyed_lookup"], 0],
@@ -733,10 +740,11 @@ describe("what a request offers and what its turn did", () => {
                     ["title", 200, [], 3],
                 ],
             );
-            const exchanges = [
-                { name: "bash", input: { command: "ls" }, output: "one\ntwo" },
-                { name: "read", input: {}, output: "third" },
-            ];
+            // So does a compaction, whose request holds the prompt and nothing the turn did behind it.
+            const summarizer = text("You are a context summarization assistant.");
+            await send("converse", { system: summarizer, messages: earlier });
+            expect(records.at(-1)?.caller).toBe("native_compaction");
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
             const asked = "An invented second turn.";
             const go = { role: "user", content: text("Continue if you have next steps.") };
             const child = [
@@ -748,13 +756,8 @@ describe("what a request offers and what its turn did", () => {
             // prompt and one that goes on behind it: each leaves the turn's record as it was.
             for (const messages of [child, earlier.slice(0, 3), [go], [...last, go]]) {
                 await main(messages);
+                expect(gateway.mainTurn("0:1")).toEqual(lived);
             }
-            // Two requests that hold the same exchanges say them once.
-            expect(gateway.mainTurn("0:1")).toEqual({
-                turn: "0:1",
-                offered: ["bash", "keyed_lookup"],
-                exchanges,
-            });
             // A turn that made no request has nothing, whatever the turn ahead of it did.
             expect(gateway.mainTurn("0:2")).toBeUndefined();
             // A probe's record names the tools its turn has used by then, and its own turn starts anew.
@@ -764,9 +767,10 @@ describe("what a request offers and what its turn did", () => {
                 probe: { answer: "41000" },
                 deadlineAt: Date.now() + 10_000,
             };
+            // A user message whose only text is empty starts no turn, so the tools ahead of it are the turn's.
             await send("converse", {
                 system: text("You are a coding agent."),
-                messages: last,
+                messages: [...last, { role: "user", content: text("") }],
                 toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
             });
             expect(records.at(-1)?.toolsUsed).toEqual(["bash", "read"]);
@@ -799,6 +803,22 @@ describe("what a request offers and what its turn did", () => {
             ]);
             expect(gateway.mainTurn("0:3")?.exchanges).toEqual([
                 { name: "read", input: {}, output: 'seen\n{"code":"E-1"}' },
+            ]);
+            // A prompt that an earlier turn had word for word starts its turn at its newest place, and a call
+            // whose result has not come back has an empty output.
+            gateway.scope = {
+                key: "0:4",
+                turn: turn("An invented first turn."),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            await main([
+                ...last,
+                { role: "user", content: text("An invented first turn.") },
+                { role: "assistant", content: [use("t5", "bash", { command: "pwd" })] },
+            ]);
+            expect(gateway.mainTurn("0:4")?.exchanges).toEqual([
+                { name: "bash", input: { command: "pwd" }, output: "" },
             ]);
         } finally {
             rmSync(dumpDir, { recursive: true, force: true });

@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readFileSync,
     rmSync,
+    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -51,7 +52,13 @@ function run(
     });
 }
 
-/** A harness of the test: each prompt sends the request that a turn with a call of `bash` and one of `search` ends on. */
+/** What `bash` puts out behind its first line: more than the log holds of one output. */
+const LONG = "x".repeat(17_000);
+
+/**
+ * A harness of the test: each prompt sends the request that a turn with a call of `bash` and one of each tool of the
+ * log ends on.
+ */
 class PlantedArm extends Arm {
     offers = ["bash", "mcp__keyed__lookup", "mcp__keyed__search"];
     /** What the results hold of the call log as each session closes. */
@@ -65,11 +72,16 @@ class PlantedArm extends Arm {
         const uses = [
             { toolUse: { toolUseId: "t1", name: "bash", input } },
             { toolUse: { toolUseId: "t2", name: "mcp__keyed__search", input: { query: user } } },
+            { toolUse: { toolUseId: "t3", name: "mcp__keyed__lookup", input: { id: "0:0" } } },
         ];
+        const seen = [{ json: { seen: `by ${user}` } }, { text: LONG }];
         const results = [
-            { toolResult: { toolUseId: "t1", content: [{ json: { seen: `by ${user}` } }] } },
+            { toolResult: { toolUseId: "t1", content: seen } },
             { toolResult: { toolUseId: "t2", content: [{ text: "a copy of a logged turn" }] } },
+            { toolResult: { toolUseId: "t3", content: [{ text: "a copy of the first turn" }] } },
         ];
+        // A harness whose tool server did not start goes on with its own tools.
+        const offers = user === "bare" ? ["bash"] : this.offers;
         const response = await fetch(`${this.main.http1Url}/model/x/converse-stream`, {
             method: "POST",
             body: JSON.stringify({
@@ -78,7 +90,7 @@ class PlantedArm extends Arm {
                     { role: "assistant", content: uses },
                     { role: "user", content: results },
                 ],
-                toolConfig: { tools: this.offers.map((offer) => ({ toolSpec: { name: offer } })) },
+                toolConfig: { tools: offers.map((offer) => ({ toolSpec: { name: offer } })) },
             }),
         });
         expect(response.status).toBe(200);
@@ -158,17 +170,19 @@ describe("the driver of an arm", () => {
         const { root, outDir, world, arm } = planted(name, ...prompts);
         // An arm that keeps no log goes on without the two tools.
         if (name === "pi-off") arm.offers = ["bash"];
+        // The log holds the first 16 KiB of an output: the result's first line, a line break and the rest in `x`.
+        const cut = (head: string) => `${head}\n${"x".repeat(16_383 - Buffer.byteLength(head))}`;
         const lived = (id: string, session: number, index: number, user: string) => ({
             id,
             session,
             turn: index,
             user,
-            // What the arm's own search returned is not logged again.
+            // What the arm's own search and lookup returned is not logged again.
             tools: [
                 {
                     name: "bash",
                     input: { command: "cat invented.txt" },
-                    output: `{"seen":"by ${user}"}`,
+                    output: cut(`{"seen":"by ${user}"}`),
                 },
             ],
             answer: `answer to ${user}`,
@@ -188,6 +202,8 @@ describe("the driver of an arm", () => {
             const keyed = name === "pi-keyed";
             expect(readJsonl<unknown>(join(root, "keyed/turns.jsonl"))).toEqual(keyed ? rows : []);
             expect(existsSync(join(root, "keyed"))).toBe(keyed);
+            // The directory of the two logs is closed to group and other.
+            if (keyed) expect(statSync(join(root, "keyed")).mode & 0o777).toBe(0o700);
             const sessions = readJsonl<{ disk: { keyedLog: number } }>(
                 join(outDir, "sessions.jsonl"),
             );
@@ -219,6 +235,20 @@ describe("the driver of an arm", () => {
             await expect(runArm(arm, world, opts, outDir)).rejects.toThrow("ENOENT");
             await arm.stop();
             expect(existsSync(join(root, "keyed/turns.jsonl"))).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("ends a keyed arm at a turn that was offered no tool of its log, and logs no row of it", async () => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "bare", "beta"]);
+        try {
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow(
+                "turn 0:1 offered no mcp__keyed__lookup, mcp__keyed__search",
+            );
+            await arm.stop();
+            const rows = readJsonl<{ id: string }>(join(root, "keyed/turns.jsonl"));
+            expect(rows.map((row) => row.id)).toEqual(["0:0"]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
