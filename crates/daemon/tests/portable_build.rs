@@ -43,8 +43,8 @@ use portable_conformance::{
     ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
     ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
     Refusal, SourceReport,
 };
@@ -1312,7 +1312,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), writes a second line with its
+/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
+/// with status 1 at once (`ends`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -1375,6 +1376,7 @@ case "$1" in
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
+        ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
@@ -2284,6 +2286,27 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
+    // An `end` of a source that no `reach` mapped closes no route, so it gives no leave to end; one of the binding does.
+    for (source, leave) in [(Some("north".to_owned()), false), (None, true)] {
+        let (_recorded, mut provider) = bound("ends");
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("the store goes down");
+        let end = sent(EndRequest {
+            request_id: "e".to_owned(),
+            handle: "h-1".to_owned(),
+            source: source.clone(),
+        });
+        provider.end("g", &end).expect("the gateway answers");
+        let next = provider.find("g", &find());
+        let refused =
+            (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
+        assert_eq!(
+            (next.is_ok(), refused),
+            (leave, !leave),
+            "{source:?}: {next:?}"
+        );
+    }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
     let (_recorded, mut provider) = bound("hold");
     provider
