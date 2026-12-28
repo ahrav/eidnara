@@ -25,6 +25,7 @@ import {
     type Parsed,
     type PreviewPayload,
     parseCandidatesResponse,
+    parseChainHeads,
     parseCommitResponse,
     parsePreviewResponse,
     parseQueryResponse,
@@ -644,15 +645,7 @@ export class KernelClient {
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        const deadline = this.deadline(args);
-        if (!(deadline instanceof Deadline)) return { state: deadline };
-        const { result } = await this.call(
-            "kernel.chain",
-            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
-            { signal: args.signal, deadline, reissuable: true },
-            (raw) => parseStaleMarks(raw, args.objectIds),
-        );
-        return result;
+        return await this.chain(args, parseStaleMarks);
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
@@ -949,5 +942,28 @@ export class KernelClient {
             ...args,
             operations: [{ op: "retire_decision", object_id: objectId }],
         });
+    }
+
+    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. The daemon tells one that a surface hides as it tells a served one, so a caller names a head only where its own read serves it. */
+    async chainHeads(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {
+        return await this.chain(args, parseChainHeads);
+    }
+
+    /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
+    private async chain<P>(
+        args: CallOptions & { objectIds: readonly string[] },
+        parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+    ): Promise<KernelResult<P>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parse(raw, args.objectIds),
+        );
+        return result;
     }
 }

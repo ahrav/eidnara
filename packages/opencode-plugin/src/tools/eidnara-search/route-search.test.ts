@@ -310,7 +310,7 @@ describe("eidnara_search through the fused route", () => {
         transport.calls.length = 0;
         const atLimit = Array.from({ length: ROUTE_MAX_SELECTORS }, (_, n) => id(n + 10)).join(" ");
         await run({ query: atLimit });
-        expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
+        expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
         transport.calls.length = 0;
         const many = Array.from({ length: ROUTE_MAX_SELECTORS + 1 }, (_, n) => id(n + 10)).join(
             " ",
@@ -1496,5 +1496,93 @@ describe("eidnara_search through the fused route", () => {
         expect(rankedUnder).toEqual(["first", "second"]);
         // The second ranking has what the first left of the one route budget.
         expect(budgets[1] ?? Infinity).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS - 35);
+    });
+
+    describe("a query that names an earlier version", () => {
+        /** `id(n)` corrected by `id(n + 10)`, for each of `firsts`. */
+        function revised(...firsts: number[]) {
+            const opened = harness();
+            const { kernel } = opened;
+            const rule = { decision_kind: "NAMING", labeled: false };
+            for (const n of firsts) {
+                kernel.seedDecision({ ...rule, object_id: id(n), summary: `Old name ${n}.` });
+                const summary = `New name ${n}.`;
+                kernel.seedCorrection(id(n), { ...rule, object_id: id(n + 10), summary });
+            }
+            const lookups = () =>
+                opened.transport.calls
+                    .filter(({ method }) => method === "kernel.chain")
+                    .map(({ body }) => (body as { ids: string[] }).ids);
+            return { ...opened, lookups };
+        }
+        /** A ranking that holds each live version that the query names by its id, also one that no read serves. */
+        const ranksLive = (kernel: FakeKernel) => (body: Record<string, unknown>) =>
+            fused(
+                String(body.query)
+                    .split(" ")
+                    .map((selector) => selector.replace("id:", ""))
+                    .filter((object) => kernel.objects.get(object)?.invalidated_commit_seq === null)
+                    .map((object) => ({
+                        object,
+                        revision: kernel.objects.get(object)?.source_revision,
+                        lanes: ["exact"],
+                    })),
+            );
+        const sentence = (n: number) =>
+            `${id(n)} is an earlier version of ${id(n + 10)}; this answer is for the newest.`;
+
+        it("makes one lookup behind the ranked route and behind the filtered read", async () => {
+            for (const ranked of [true, false]) {
+                const { kernel, run, lookups } = revised(1);
+                if (ranked) kernel.routeReply = ranksLive(kernel);
+                const found = await run({ query: id(1) });
+                if (found.status !== "complete") throw new Error(found.text);
+                expect(found.text).toStartWith(sentence(1));
+                expect(found.text).toContain(`Found 1 result for "${id(1)}":`);
+                expect(found.delivered).toMatchObject([
+                    {
+                        objectId: id(11),
+                        content: "New name 1.",
+                        matchType: ranked ? "fused" : "exact",
+                    },
+                ]);
+                expect(lookups()).toEqual([[id(1)]]);
+
+                await run({ query: id(11) });
+                expect(lookups()).toHaveLength(1);
+            }
+        });
+
+        it("keeps the places of the ids, and shows a newest version that is named twice once", async () => {
+            const { kernel, run, lookups } = revised(1);
+            kernel.seedDecision({
+                object_id: id(5),
+                decision_kind: "NAMING",
+                summary: "Kept name.",
+            });
+            const third = { object_id: id(21), decision_kind: "NAMING", summary: "Third name." };
+            kernel.seedCorrection(id(11), third);
+            const found = await run({ query: [id(1), id(5), id(11), id(21)].join(" ") });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.delivered.map(({ objectId }) => objectId)).toEqual([id(21), id(5)]);
+            for (const earlier of [id(1), id(11)])
+                expect(found.text).toContain(`${earlier} is an earlier version of ${id(21)};`);
+            expect(lookups()).toEqual([[id(1), id(11)]]);
+        });
+
+        it("tells nothing of a newest version that is hidden, beside one that is served", async () => {
+            for (const ranked of [true, false]) {
+                const { kernel, run } = revised(1, 2);
+                const hidden = kernel.objects.get(id(12));
+                if (hidden) hidden.sensitivity = "secret";
+                if (ranked) kernel.routeReply = ranksLive(kernel);
+                const both = await run({ query: `${id(1)} ${id(2)}` });
+                expect(both.text).toContain(sentence(1));
+                expect(both.text).toContain("New name 1.");
+                expect(both.text).not.toContain(id(12));
+                expect(both.text).not.toContain("New name 2.");
+                expect(both.text).not.toContain("after ranking");
+            }
+        });
     });
 });

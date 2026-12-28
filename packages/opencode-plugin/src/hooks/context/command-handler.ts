@@ -31,11 +31,11 @@ import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
     type MemoryListRequest,
+    memoryMarkAnswer,
     parseMemoryListArgs,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
-    formatMemoryMarkOutcome,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_CONFIRM_FLAG,
@@ -519,7 +519,8 @@ async function executeMemoryMark(
     }
     if (!deps.kernelClient) {
         const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
-        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
+        const outcome = { kind: "refused", step: "preview", state } as const;
+        return (await memoryMarkAnswer({ outcome, args: parsed.args })).text;
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
@@ -536,11 +537,11 @@ async function executeMemoryMark(
         isCancelled: isSessionDeleted,
         signal,
     });
+    const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    const answer = formatMemoryMarkOutcome(outcome, parsed.args);
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
-    return "open" in outcome ? answer : withRunForm(answer);
+    return "open" in outcome ? answered.text : withRunForm(answered.text);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {

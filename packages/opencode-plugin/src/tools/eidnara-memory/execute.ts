@@ -5,6 +5,7 @@
  * `executeEidnaraMemory`, so both harnesses produce byte-identical results.
  */
 
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
     type CommitResult,
     type DecisionSpecInput,
@@ -591,6 +592,26 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
     });
 }
 
+/** The served rows that stand for the asked `earlierIds` in a `get`, and the head that each of these ids leads to. A head that `served` holds is not read again. */
+async function readNewestVersions(
+    client: KernelClient,
+    earlierIds: readonly string[],
+    served: ReadonlySet<string>,
+    nowMs: number,
+    signal?: AbortSignal,
+): Promise<{ rows: ReadRow[]; heads: [string, string][] }> {
+    const heads = [...(await newestVersions(client, earlierIds, signal))];
+    const unread = new Set(heads.map(([, head]) => head).filter((head) => !served.has(head)));
+    const read = unread.size > 0 ? await readMemoryRows(client, signal, [...unread]) : undefined;
+    const rows = read?.ok
+        ? read.rows.filter(
+              (row) => unread.has(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
+          )
+        : [];
+    const shown = new Set([...served, ...rows.map((row) => row.object.object_id)]);
+    return { rows, heads: heads.filter(([, head]) => shown.has(head)) };
+}
+
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, action, identity, actor, sourceKind, signal } = input;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
@@ -645,6 +666,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
         );
         const foundIds = new Set(found.map((row) => row.object.object_id));
+        const unread = wanted.filter((id) => !returnedIds.has(id));
+        const newest = await readNewestVersions(client, unread, foundIds, nowMs, signal);
+        found.push(...newest.rows);
+        for (const [id] of newest.heads) foundIds.add(id);
+        const notes = newest.heads.map(([id, head]) => earlierVersionText(id, head));
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
         const packed = packMemoryViews(found, memoryView);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
@@ -655,6 +681,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const absent = notServed.filter((id) => !returnedIds.has(id));
         let remainingBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+            (notes.length > 0 ? serializedBytes({ notes }) : 0) -
             packed.views.reduce((total, view) => total + serializedBytes(view), 0);
         const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
         remainingBytes -= missing.usedBytes;
@@ -666,6 +693,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             action,
             knownAsOf: read.knownAsOf,
             memories: packed.views,
+            ...(notes.length > 0 ? { notes } : {}),
             ...(elidedObjectIds.length > 0
                 ? {
                       elidedObjectIds,

@@ -1,0 +1,106 @@
+import { describe, expect, it } from "bun:test";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import { KernelClient } from "@eidnara/opencode/shared/kernel-client";
+import type { FakeKernelTransport } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
+import {
+    answersFor,
+    commitsSent,
+    type Doors,
+    EARLIER,
+    EARLIER_ID_ROWS,
+    NEWEST,
+    PROJECT,
+    revisedOnce,
+    SENTENCE,
+} from "@eidnara/opencode/testing/earlier-id-table";
+import { createFakePi, fakeContext } from "../__tests__/test-utils";
+import { createEidnaraMemoryTool } from "../tools/eidnara-memory";
+import { createEidnaraSearchTool } from "../tools/eidnara-search";
+import { registerEidnaraMemoryMarkCommand } from "./eidnara-memory-mark";
+import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
+
+/** `entries` holds what the session file holds of each answer, and `mode` is the one that Pi runs in. */
+function doorsOf(
+    transport: FakeKernelTransport,
+    mode: "tui" | "rpc" | "json" = "tui",
+    entries: string[] = [],
+): Doors {
+    const kernelClient = (scope: { sessionId: string; projectRoot: string }) =>
+        new KernelClient({ transport, enabled: true, ...scope });
+    const fake = createFakePi();
+    let answer = "";
+    const pi = {
+        ...fake.pi,
+        appendEntry: (_type: string, data: CtxStatusEntryData) => {
+            entries.push(JSON.stringify(data));
+            answer = shownEntryText(data);
+        },
+    };
+    registerEidnaraMemoryMarkCommand(pi as unknown as ExtensionAPI, {
+        daemon: { moduleClient: { call: async () => ({}) } },
+        drawsEntries: true,
+        kernelClient,
+        lifetimes: createCommandLifetimes(),
+        projectRoot: () => PROJECT,
+    });
+    const base = fakeContext("ses-doors", PROJECT);
+    const notify = (text: string) => {
+        answer = text;
+    };
+    const ctx = { ...base, mode, hasUI: mode !== "json", ui: { ...base.ui, notify } };
+    const command = fake.commands.get("eidnara-memory-mark") as {
+        handler: (args: string, ctx: unknown) => Promise<void>;
+    };
+    const deps = { kernelClient, resolveProjectPath: () => "git:project" };
+    const textOf = async (tool: { execute: unknown }, args: Record<string, unknown>) => {
+        const execute = tool.execute as (...call: unknown[]) => Promise<{
+            content: { text?: string }[];
+        }>;
+        return (await execute("call", args, undefined, undefined, ctx)).content[0]?.text ?? "";
+    };
+    return {
+        // The heading's mark is Pi's.
+        command: async (words) => {
+            await command.handler(words, ctx);
+            return answer.replace(/^## /, "");
+        },
+        search: (query) => textOf(createEidnaraSearchTool(deps), { query }),
+        get: (...objectIds) => textOf(createEidnaraMemoryTool(deps), { action: "get", objectIds }),
+    };
+}
+
+describe("an_earlier_id_at_each_door", () => {
+    it.each(EARLIER_ID_ROWS)("Pi: %s", async (_kind, open, answers) => {
+        expect(await answersFor(doorsOf(open()), EARLIER)).toEqual(answers);
+    });
+});
+
+describe("a_mark_under_an_earlier_id_writes_nothing", () => {
+    it.each(["", " --yes"])("Pi: mark_stale ID%s", async (flag) => {
+        const transport = revisedOnce();
+        const answer = await doorsOf(transport).command(`mark_stale ${EARLIER}${flag}`);
+        expect(commitsSent(transport)).toEqual([true]);
+        expect(transport.kernel.receipts.size).toBe(0);
+        expect(answer).toContain(SENTENCE);
+        expect(answer.split("\n")).toContain(`/eidnara-memory-mark mark_stale ${NEWEST}`);
+    });
+
+    it.each([
+        "tui",
+        "rpc",
+        "json",
+    ] as const)("Pi: the session keeps none of the memory's text: %s", async (mode) => {
+        const entries: string[] = [];
+        const doors = doorsOf(revisedOnce(), mode, entries);
+        const answer = await doors.command(`mark_stale ${EARLIER}`);
+        // The events of the JSON mode are its only output, and each entry is one.
+        expect(answer.includes("Run clippy with --locked.")).toBe(mode !== "json");
+        expect(entries).toHaveLength(mode === "rpc" ? 0 : 1);
+        for (const entry of entries) {
+            expect(entry).toContain(SENTENCE);
+            expect(entry).toContain(`/eidnara-memory-mark mark_stale ${NEWEST}`);
+            expect(entry).not.toContain("clippy");
+        }
+    });
+});

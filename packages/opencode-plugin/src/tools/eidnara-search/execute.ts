@@ -6,6 +6,7 @@
  */
 
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import { getErrorMessage } from "../../shared/error-message";
 import { Deadline } from "../../shared/host-client";
 import {
@@ -297,11 +298,11 @@ export async function executeEidnaraSearch(
     };
     // A search only reads. A daemon connection that another request's failure replaced during a pass leaves that pass with requests answered by two connections, or by none, and the pass is refused. The search then runs once more, on the live connection.
     const connection = client.connectionIdentity();
-    const first = await searchPass(pass);
-    if (first.status === "invalid" && client.connectionIdentity() !== connection) {
-        return withSummaries(await searchPass(pass));
+    let answer = await searchPass(pass);
+    if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
+        answer = await searchPass(pass);
     }
-    return withSummaries(first);
+    return withSummaries(await withNewestVersions(pass, answer));
 }
 
 /** What one pass of a search reads with. Both passes of a search rank inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
@@ -463,4 +464,43 @@ function canonicalTipNote(state: MemoryState): string | undefined {
         return "Memory: a search consumer is behind recent changes. These results are read from the canonical tip and include them.";
     }
     return `Memory: ${renderToolStateText(state)} Results are read from the canonical tip.`;
+}
+
+/**
+ * `answer`, or for a query of ids that names earlier versions of memories the answer of one more pass, which reads their
+ * newest versions in their place and says so. A pass can say of a memory that it could not be read, so where one leaves
+ * out a newest version, the last pass is one that did not ask for it, and a hidden memory is not told of.
+ */
+async function withNewestVersions(
+    pass: SearchPass,
+    answer: EidnaraSearchExecution,
+): Promise<EidnaraSearchExecution> {
+    const { ids } = pass;
+    if (ids === null || answer.status !== "complete") return answer;
+    const found = idsOf(answer);
+    const unfound = ids.filter((id) => !found.has(id));
+    let heads = await newestVersions(pass.client, unfound, pass.toolContext.abort);
+    while (heads.size > 0) {
+        const query = [...new Set(ids.map((id) => heads.get(id) ?? id))];
+        const sentences = [...heads].map(([id, head]) => earlierVersionText(id, head));
+        const newest = await searchPass({
+            ...pass,
+            query: query.join(" "),
+            ids: query,
+            snapshotQuery: query.join(" "),
+            completeFrom: (results, note) =>
+                pass.completeFrom(results, [...sentences, ...(note ? [note] : [])].join("\n")),
+        });
+        const served = idsOf(newest);
+        const kept = new Map([...heads].filter(([, head]) => served.has(head)));
+        if (kept.size === heads.size) return newest;
+        heads = kept;
+    }
+    return answer;
+}
+
+/** The memories that a pass ranked, also those that its text has no room for. */
+function idsOf(answer: EidnaraSearchExecution): ReadonlySet<string> {
+    const ranked = answer.status === "complete" ? answer.prePack : [];
+    return new Set(ranked.map((result) => result.objectId));
 }

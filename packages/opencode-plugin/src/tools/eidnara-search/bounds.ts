@@ -83,7 +83,7 @@ export function countQueryAtoms(query: string): number {
     return splitQueryOperands(query).length;
 }
 
-const OBJECT_ID = /^mem_[0-9a-f]{32}$/;
+export const OBJECT_ID = /^mem_[0-9a-f]{32}$/;
 const OBJECT_ID_AT_COMMIT = /^(mem_[0-9a-f]{32})@\d+$/;
 
 /** A whole query of bare ids or legacy `id@commit` tokens, deduplicated in request order. */

@@ -581,6 +581,9 @@ describe("renderMemoryList", () => {
 
     test("asks the daemon nothing more once its signal ends, between two reads and inside one", async () => {
         const h = harness();
+        h.capture(5, "User stated: Use tabs.", false);
+        const summary = "User stated: Use spaces.";
+        h.kernel.seedCorrection(id(5), { object_id: id(6), decision_kind: "NAMING", summary });
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "Assistant reported: The port is 80.", true);
         const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
@@ -591,7 +594,7 @@ describe("renderMemoryList", () => {
         h.kernel.filteredReadRowCap = 1;
         const reply = h.transport.call.bind(h.transport);
         /** The reads of a list whose signal ends while the read of this number is answered. */
-        const reads = async (endsAt: number) => {
+        const reads = async (endsAt: number, asked = "") => {
             const lifetime = new AbortController();
             const before = h.transport.calls.length;
             h.transport.call = async (args) => {
@@ -599,12 +602,15 @@ describe("renderMemoryList", () => {
                 if (h.transport.calls.length - before === endsAt) lifetime.abort();
                 return answer;
             };
-            const page = await h.list("", undefined, { signal: lifetime.signal });
+            const page = await h.list(asked, undefined, { signal: lifetime.signal });
             return [page.split("\n")[0], h.transport.calls.length - before];
         };
         expect(await reads(1)).toEqual(["cancelled", 1]);
         expect(await reads(2)).toEqual(["cancelled", 2]);
         expect(await reads(0)).toEqual([expect.stringContaining("2+ memories of "), 4]);
+        // The second request asks for the newest version of the id, and the third would read it.
+        expect(await reads(2, `list ${id(5)}`)).toEqual(["cancelled", 2]);
+        expect(await reads(0, `list ${id(5)}`)).toEqual([expect.stringContaining(id(6)), 3]);
     });
 
     test("shows a long text of several lines as one short line", async () => {

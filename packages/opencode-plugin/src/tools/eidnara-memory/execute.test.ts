@@ -534,6 +534,41 @@ describe("executeEidnaraMemory", () => {
     });
 });
 
+describe("executeEidnaraMemory get of an earlier version", () => {
+    const id = (digit: string) => `mem_${digit.repeat(32)}`;
+    const note = (earlier: string, newest: string) =>
+        `${id(earlier)} is an earlier version of ${id(newest)}; this answer is for the newest.`;
+
+    test("one lookup and one read answer for every id, and what stays unserved is missing", async () => {
+        const { kernel, transport, client } = harness();
+        const seed = (digit: string) => ({
+            object_id: id(digit),
+            decision_kind: "ARCHITECTURE",
+            summary: `Version ${digit}.`,
+        });
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedCorrection(id("2"), seed("3"));
+        kernel.seedDecision(seed("4"));
+        kernel.seedCorrection(id("4"), { ...seed("5"), disposition: "rejected" });
+        kernel.seedDecision(seed("6"));
+        kernel.seedCorrection(id("6"), seed("7"));
+
+        // The newest version of 6 is asked for beside it, and so is a memory that nothing corrected.
+        const objectIds = ["1", "2", "4", "6", "7", "9"].map(id);
+        const reply = JSON.parse(await run(client, "get", { objectIds }, "call-get-earlier"));
+        expect(reply.memories.map((memory: { objectId: string }) => memory.objectId)).toEqual([
+            id("7"),
+            id("3"),
+        ]);
+        expect(reply.notes).toEqual([note("1", "3"), note("2", "3"), note("6", "7")]);
+        expect(reply.missingObjectIds).toEqual([id("4"), id("9")]);
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+        expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
+        expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
+    });
+});
+
 describe("executeEidnaraMemory get expiry", () => {
     test("get reads an expired anti-memory as missing, like list and search do", async () => {
         const { kernel, client } = harness();

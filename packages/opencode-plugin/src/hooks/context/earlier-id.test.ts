@@ -1,0 +1,131 @@
+import { describe, expect, test } from "bun:test";
+import { HostCallError } from "../../shared/host-client/errors";
+import { KernelClient } from "../../shared/kernel-client";
+import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { answerOf } from "../../testing/command-answer";
+import {
+    answersFor,
+    commitsSent,
+    type Doors,
+    EARLIER,
+    EARLIER_ID_ROWS,
+    NEWEST,
+    PROJECT,
+    revisedOnce,
+    SENTENCE,
+} from "../../testing/earlier-id-table";
+import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
+import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
+import { createEidnaraCommandHandler } from "./command-handler";
+
+function doorsOf(transport: FakeKernelTransport): Doors {
+    const kernelClient = (scope: { sessionId: string; projectRoot: string }) =>
+        new KernelClient({ transport, enabled: true, ...scope });
+    const handler = createEidnaraCommandHandler({
+        moduleClient: { call: async () => ({ ok: true }) },
+        isSubagentSession: () => false,
+        showToast: () => undefined,
+        researcherOffText: "",
+        kernelClient,
+        namedProjectRoot: async () => PROJECT,
+    });
+    const deps = { kernelClient, resolveProjectPath: () => "git:project" };
+    const tools = { ...createEidnaraSearchTools(deps), ...createEidnaraMemoryTools(deps) };
+    const call = async (name: string, args: Record<string, unknown>) => {
+        const context = { sessionID: "ses-doors", directory: PROJECT, callID: "call" };
+        return String(await tools[name]?.execute(args as never, context as never));
+    };
+    return {
+        command: (words) =>
+            answerOf(
+                handler["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-doors", arguments: words },
+                    { parts: [{ type: "text", text: "" }] },
+                    {},
+                ),
+            ),
+        search: (query) => call("eidnara_search", { query }),
+        get: (...objectIds) => call("eidnara_memory", { action: "get", objectIds }),
+    };
+}
+
+const lookups = (transport: FakeKernelTransport) =>
+    transport.methods().filter((method) => method === "kernel.chain").length;
+
+describe("an_earlier_id_at_each_door", () => {
+    test.each(EARLIER_ID_ROWS)("OpenCode: %s", async (_kind, open, answers) => {
+        expect(await answersFor(doorsOf(open()), EARLIER)).toEqual(answers);
+    });
+
+    test("OpenCode: a daemon that is away", async () => {
+        const transport = revisedOnce();
+        transport.failWith = new Error("the daemon went");
+        const never = `mem_${"f".repeat(32)}`;
+        const asked = JSON.stringify(await answersFor(doorsOf(transport), EARLIER));
+        const missed = JSON.stringify(await answersFor(doorsOf(transport), never));
+        expect(asked).toBe(missed.replaceAll(never, EARLIER));
+        expect(lookups(transport)).toBe(0);
+    });
+
+    test("a door whose read serves the id asks for no other version", async () => {
+        const transport = revisedOnce();
+        const answers = await answersFor(doorsOf(transport), NEWEST);
+        for (const answer of Object.values(answers)) {
+            expect(answer).toContain("Run clippy with --locked.");
+            expect(answer).not.toContain("earlier version");
+        }
+        expect(lookups(transport)).toBe(0);
+    });
+});
+
+describe("a_mark_under_an_earlier_id_writes_nothing", () => {
+    const evidence = "--evidence ev:1";
+    test.each([
+        ["mark_stale", ""],
+        ["mark_stale", " --yes"],
+        ["mark_disputed", ` ${evidence} --yes`],
+    ])("OpenCode: %s ID%s", async (event, flags) => {
+        const transport = revisedOnce();
+        const answer = await doorsOf(transport).command(`${event} ${EARLIER}${flags}`);
+        expect(commitsSent(transport)).toEqual([true]);
+        expect(transport.kernel.receipts.size).toBe(0);
+        expect(answer).toContain(SENTENCE);
+        const line = `${event} ${NEWEST}${flags.includes(evidence) ? ` ${evidence}` : ""}`;
+        expect(answer.split("\n")).toContain(`/eidnara-memory-mark ${line}`);
+    });
+
+    test("a dispute whose evidence is unknown is refused as it is, and calls no memory its own earlier version", async () => {
+        const transport = revisedOnce();
+        // The daemon answers an unknown evidence id with the word that it has for an unknown memory.
+        transport.kernel.nextCommitState = { kind: "invalid", reason: "not_found" };
+        const words = `mark_disputed ${NEWEST} ${evidence}`;
+        expect(await doorsOf(transport).command(words)).toStartWith(
+            "Eidnara Memory: Preview Refused\n\nThe named object does not exist,",
+        );
+    });
+
+    test("a mark whose first send was lost says so, and does not say that nothing was written", async () => {
+        const transport = revisedOnce();
+        const { kernel } = transport;
+        const doors = doorsOf(transport);
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            if (call.method !== "kernel.commit" || (call.body as { preview?: true }).preview)
+                return reply(call);
+            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        };
+        await doors.command(`mark_stale ${NEWEST} --yes`);
+        kernel.reply = reply;
+        const summary = "Run clippy last.";
+        const third = {
+            object_id: `mem_${"4".repeat(32)}`,
+            decision_kind: "PROJECT_RULES",
+            summary,
+        };
+        kernel.seedCorrection(NEWEST, { ...third, projectRoot: PROJECT });
+        const answer = await doors.command(`mark_stale ${NEWEST} --yes`);
+        expect(answer).toStartWith("Eidnara Memory: Outcome Unknown\n\n");
+        expect(answer).toContain(`\n/eidnara-memory-mark list ${NEWEST}\n`);
+        expect(answer).not.toContain("Nothing was written");
+    });
+});

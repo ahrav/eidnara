@@ -9,6 +9,7 @@ import {
     memoryResultFromRow,
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { earlierVersionText, newestVersions } from "./earlier-version";
 import {
     isAvailable,
     isMemoryDecisionRow,
@@ -20,7 +21,14 @@ import {
     stateKey,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
+import {
+    commandLine,
+    formatMemoryMarkOutcome,
+    MEMORY_MARK_COMMAND,
+    type MemoryMarkArgs,
+    type MemoryMarkOutcome,
+    markableId,
+} from "./memory-mark-command";
 import { ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
@@ -166,6 +174,53 @@ export async function listedMemory(
     return listedRow(row, result);
 }
 
+/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+async function listedNewest(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<{ newestId: string; sentence: string; listed: string } | undefined> {
+    const newestId = (await newestVersions(client, [objectId], signal)).get(objectId);
+    if (newestId === undefined) return undefined;
+    const listed = await listedMemory(client, newestId, signal);
+    if (listed === undefined) return undefined;
+    return { newestId, sentence: earlierVersionText(objectId, newestId), listed };
+}
+
+/**
+ * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
+ * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
+ *
+ * `stored` is the answer without the memory's text, where `text` quotes one, for a session that is exported and shared.
+ */
+export async function memoryMarkAnswer({
+    client,
+    outcome,
+    args,
+    signal,
+}: {
+    /** Absent where the plugin reads memory as off, and nothing is looked up then. */
+    client?: KernelClient;
+    outcome: MemoryMarkOutcome;
+    args: MemoryMarkArgs;
+    signal?: AbortSignal;
+}): Promise<{ text: string; stored?: string }> {
+    const isUnknownId =
+        outcome.kind === "refused" &&
+        outcome.step === "preview" &&
+        // An earlier send of the mark can have been applied, which its own answer says.
+        outcome.open === undefined &&
+        stateKey(outcome.state) === "invalid:not_found";
+    const newest =
+        client && isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
+    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
+    const { newestId, sentence, listed } = newest;
+    const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
+    const line = commandLine({ ...args, objectId: newestId });
+    const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
+    return { text: `${head}\n${listed}\n\n${rest}`, stored: `${head}\n\n${rest}` };
+}
+
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
@@ -215,6 +270,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
+    const [word = "", ...more] = request.words;
+    if (found.length === 0 && more.length === 0) {
+        const newest = await listedNewest(client, word, input.signal);
+        if (input.signal?.aborted) return undefined;
+        if (newest !== undefined) return `${newest.sentence}\n${newest.listed}`;
+    }
     if (found.length === 0 && read.truncated) {
         // The rows read are the newest of every kind, so an older memory may exist.
         const wanted = request.words.length === 0 ? "" : ` with "${words}"`;
