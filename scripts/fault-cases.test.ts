@@ -75,7 +75,7 @@ function evidenceFaults(evidence: string, runs: string): string[] {
     const named = rest.join("::");
     if (named === "") return fixtureFaults(source);
     if (!path.endsWith(".rs")) return titleFaults(path, source, named);
-    const [name = "", probe] = named.split("#");
+    const [, name = named, probe] = /^(\w+)#(.+)$/.exec(named) ?? [];
     const hasProbe = probe === undefined || source.includes(`"${probe}"`);
     return [...rustFaults(source, name, runs), ...(hasProbe ? [] : [`its case file has no probe ${probe}`])];
 }
@@ -155,9 +155,9 @@ test.each([
     ["a closer of no known form", row("disabled", "-", "none", "A gap.", "later"), PAIR],
     ["a closer with no gap", row("replay", TITLE, "gates", "-", "#1"), PAIR],
     ["no job and no gap", row("replay", TITLE, "none"), "no job runs it and it names no gap"],
-    ["a unit that differs from the findings", row("replay", `${CASE_1}#1.1`, "gates", "A gap.", "U2"), UNITS],
+    ["a unit that differs from the findings", row("replay", `${CASE_1}#1.1`, "gates", "A gap since 1.5.", "U2"), UNITS],
     ["a unit too many", row("replay", CASE_1, "gates", "Probe 1.1 is open.", "U1,U2"), UNITS],
-    ["a unit too few", row("replay", CASE_1, "gates", "Probes 1.1 and 1.5 are open.", "U1"), UNITS],
+    ["a unit too few", row("replay", "-", "none", "Probes 1.1 and 1.5 are open.", "U1"), UNITS],
     [
         "a gap whose probe has no finding",
         row("replay", CASE_1, "gates", "Probes 1.1 and 1.6 are open.", "U1"),

@@ -1,7 +1,7 @@
 # The fault cases of the evaluation: for each, the standing tests that exercise it, or the gap with what closes it.
 # `scripts/fault-cases.test.ts` holds this file against the tree. It fails on a test, a title, a fixture or a probe that
 # is gone, on a case whose rows are all `scripted` or `none`, and on a gap with no closer. It does not run the named
-# tests. The change that closes a gap edits the row; the holder sees a missed edit where the closer is a unit.
+# tests. The change that closes a gap edits the row; the holder sees a missed edit where the row names a probe.
 #
 # Six fields with a tab between:
 #   case       one of the eight words that the holder lists.
@@ -12,7 +12,8 @@
 #              fixture that the scripted provider and the real build run. `scripted`: that provider alone. `none`: no
 #              job.
 #   exercises  what the test does to the product, from its body.
-#   gap        what the row leaves open, or `-`. Each probe it names is written out, none within a range.
+#   gap        what the row leaves open, or `-`. A gap that names probes holds the word `probe` or `probes` and
+#              writes each one out, none within a range.
 #   closes     what closes the gap, or `-`: units of issue #1622, an issue, or #2027 with the name of its change. Where
 #              the row names probes, the units that `crates/daemon/tests/portable_isolation/findings.tsv` gives them.
 crossed-identities	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	gates	Two users bind one workspace, then a workspace each, then share a project in a plugin: the second looks for the first's note or rule.	The answers of probes 1.2, 1.3, 1.4 and 1.8 are not the ones isolation requires.	U8,U9
