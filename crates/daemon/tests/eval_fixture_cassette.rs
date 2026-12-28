@@ -344,6 +344,7 @@ fn the_fixture_answers_a_summarizer_prompt_in_the_validators_document() {
         aliases: Default::default(),
         present_ordinals: (1..=12).collect(),
         tool_only_ranges: Vec::new(),
+        tool_only_ordinals: Vec::new(),
         completed_tool_arcs: Vec::new(),
     };
     let validated = validate_history_summarizer_output(

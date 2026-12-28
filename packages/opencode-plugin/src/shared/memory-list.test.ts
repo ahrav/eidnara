@@ -8,11 +8,12 @@ import {
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { KernelClient } from "./kernel-client";
-import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
+import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
+    countMemories,
     listedMemory,
     parseMemoryListArgs,
     renderMemoryList,
@@ -44,6 +45,15 @@ function harness(enabled = true, projectRoot = PROJECT) {
             rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...rationale }),
             source_id: "memory_capture",
         });
+    const byTool = (n: number, summary: string, labeled = true, decision_kind = "PROJECT_RULES") =>
+        kernel.seedDecision({
+            object_id: id(n),
+            projectRoot,
+            decision_kind,
+            summary,
+            labeled,
+            source_id: "eidnara_memory",
+        });
     const answer = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
         const request = parseMemoryListArgs(args);
         if (!request) throw new Error(`not a list: ${args}`);
@@ -52,8 +62,40 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, client, capture, answer, list };
+    return { kernel, transport, client, capture, byTool, answer, list };
 }
+
+describe("countMemories", () => {
+    test("counts apart what no new session begins with, as the list marks it", async () => {
+        const { kernel, capture, list } = harness();
+        const counts = (begins = true) =>
+            countMemories(kernel.snapshot("explicit_search").rows, Date.now(), begins);
+        expect(counts()).toEqual({ memoryCount: 0 });
+        capture(1, "Use tabs.", false);
+        expect(counts()).toEqual({ memoryCount: 1 });
+        // A rule out of a list is stored labeled, for the search.
+        capture(2, "Never edit an applied migration.", true);
+        for (const [n, expiresAt] of [
+            [3, Date.now() + 60_000],
+            [4, 1],
+        ] as const) {
+            kernel.seedDecision({
+                object_id: id(n),
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({
+                    trigger: "asked to bypass the daemon",
+                    rejectedStrategy: "write straight to the store",
+                    rejectionReason: "the daemon owns commit ordering",
+                    expiresAt,
+                }),
+            });
+        }
+        expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2 });
+        // Nor does a new session begin with the first one where the user's file turns that off.
+        expect(counts(false)).toEqual({ memoryCount: 3, memoryBySearchAlone: 3 });
+        expect((await list()).match(/not in block/g)).toHaveLength(2);
+    });
+});
 
 /** The listed ids, in order. */
 const ids = (page: string) => [...page.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
@@ -91,6 +133,7 @@ describe("listedMemory", () => {
                 rejectedStrategy: "Redis",
                 rejectionReason: "split ownership",
             }),
+            source_id: "memory_capture",
         });
         const page = await h.list("", undefined, { pageRows: 10 });
         expect(ids(page)).toHaveLength(4);
@@ -142,6 +185,7 @@ describe("listedMemory", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Hidden.",
                 labeled: false,
+                source_id: "memory_capture",
                 ...hidden,
             });
         h.capture(7, "User stated: Shown.", false);
@@ -271,6 +315,114 @@ describe("renderMemoryList", () => {
             const page = await h.list();
             expect(ids(page)).toEqual([id(2), id(1)]);
             expect(page).not.toContain("This checkout was made");
+        } finally {
+            tree.remove();
+        }
+    });
+
+    test("the_list_says_why_a_tool_written_row_is_not_in_the_block", async () => {
+        const reason = " (written with the memory tool; a search finds it)";
+        const legend =
+            "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).";
+        const h = harness();
+        h.capture(1, "Assistant reported: The limit is 500.", true);
+        h.capture(2, "User stated: Always run clippy.", false);
+        // Neither row is labeled, so the tool's lineage is not what keeps the second one out.
+        h.byTool(3, "Use tabs.", false);
+        h.byTool(4, "The build fails.", false, "PASTED_TEXT");
+        const without = await h.list();
+        expect(without).toContain("  not in block: Assistant reported: The limit is 500.");
+        expect(without).toContain("  not in block: The build fails.");
+        expect(without).toContain("  block: Use tabs.");
+        expect(without).not.toContain("memory tool");
+
+        h.byTool(5, "Cut releases on Tuesdays.");
+        const row = `- ${id(5)}\n  not in block${reason}: Cut releases on Tuesdays.`;
+        const page = (await h.list()).split("\n");
+        expect(page.join("\n")).toContain(row);
+        // The reason stands on that row alone, and the legend once, behind the rows.
+        expect(page.filter((line) => line.includes(reason))).toHaveLength(1);
+        expect(page.filter((line) => line === legend)).toHaveLength(1);
+        expect(page.indexOf(legend)).toBeGreaterThan(page.lastIndexOf(`- ${id(1)}`) + 1);
+        // A page without such a row has no legend for it, also where another page holds one.
+        expect(await h.list("list clippy")).not.toContain("memory tool");
+        expect(await h.list("list 1", undefined, { pageRows: 2 })).not.toContain("memory tool");
+        // The page that holds the row has both, also a later page and a page of a search by words.
+        for (const held of [
+            await h.list("list 2", undefined, { pageRows: 2 }),
+            await h.list("list tuesdays"),
+        ]) {
+            expect(held).toContain(`${row}\n`);
+            expect(held.split("\n").filter((line) => line === legend)).toHaveLength(1);
+        }
+        expect(await h.list("list 3", undefined, { pageRows: 2 })).not.toContain("memory tool");
+        // A mark's confirmation names the row as the list does, and a rejected approach has the reason as well.
+        h.transport.calls.length = 0;
+        expect(await listedMemory(h.client, id(5))).toBe(row);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        const rejected = renderAntiMemoryContent({
+            trigger: "caching",
+            rejectedStrategy: "Redis",
+            rejectionReason: "split ownership",
+        });
+        h.byTool(6, rejected, true, ANTI_MEMORY_CATEGORY);
+        expect(await listedMemory(h.client, id(6))).toBe(
+            `- ${id(6)}\n  not in block${reason}: Rejected approach: Redis`,
+        );
+    });
+
+    test("gives no reason for a row of the memory tool that is marked stale, or that no answer says is not", async () => {
+        const h = harness();
+        h.byTool(1, "Cut releases on Tuesdays.");
+        h.byTool(2, "Use tabs.");
+        expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
+        // The lookup has its two seconds, less what the call spent ahead of it, and no more.
+        expect(h.transport.calls[1]?.timeoutMs).toBeLessThanOrEqual(2_000);
+        expect(h.transport.calls[1]?.timeoutMs).toBeGreaterThan(1_000);
+        const marked = await h.client.commit({
+            actor: "user",
+            cause: "mark",
+            operationId: "mark-1",
+            operations: [{ op: "disposition", object_id: id(1), event: "mark_stale" }],
+        });
+        expect(marked.state.kind).toBe("available");
+        // The ranked search returns no stale memory, so the reason would not hold of it.
+        const row = `- ${id(1)}\n  not in block: Cut releases on Tuesdays.`;
+        const page = await h.list();
+        expect(page).toContain(row);
+        expect(page.match(/a search finds it/g)).toHaveLength(1);
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+        expect(await h.list("list releases")).not.toContain("memory tool");
+
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            call.method === "kernel.chain"
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        const unread = await h.list();
+        expect(unread).toContain(`- ${id(2)}\n  not in block: Use tabs.`);
+        expect(unread).not.toContain("memory tool");
+    });
+
+    test("gives no reason below a checkout's root, where the session's search goes by the checkout", async () => {
+        const tree = checkoutTree();
+        try {
+            const found = " (written with the memory tool; a search finds it)";
+            for (const [root, reason] of [
+                [tree.first, found],
+                [tree.plain, found],
+                [tree.below, ""],
+            ] as const) {
+                const h = harness(true, root);
+                h.byTool(1, "Use tabs.");
+                const row = `- ${id(1)}\n  not in block${reason}: Use tabs.`;
+                expect(await listedMemory(h.client, id(1))).toBe(row);
+                const page = await h.list();
+                expect(page).toContain(`${row}\n`);
+                expect(page.includes("memory tool is kept for search")).toBe(reason === found);
+            }
         } finally {
             tree.remove();
         }
@@ -508,7 +660,12 @@ describe("renderMemoryList", () => {
         const h = harness();
         const stored = ["my rule", "-dash", "42", "id:x", "mem_1"];
         for (const object_id of stored)
-            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary: "Rule." });
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "Rule.",
+                source_id: "memory_capture",
+            });
         const listed = ids(await h.list());
         expect(listed).toHaveLength(stored.length);
         const taken = listed.map((word) => parseMemoryMarkArgs(`mark_stale ${word}`));
@@ -521,7 +678,12 @@ describe("renderMemoryList", () => {
     test("finds an id as it is stored and as it is listed, and pages for a number that stands alone", async () => {
         const h = harness();
         const seed = (object_id: string, summary: string) =>
-            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                source_id: "memory_capture",
+            });
         for (const object_id of ["café", "id:rule", "42"]) seed(object_id, "Always run clippy.");
         for (let n = 1; n <= 5; n += 1) seed(`mem_${n}`, "Use tabs.");
         for (const [word, listed] of [
@@ -553,7 +715,8 @@ describe("renderMemoryList", () => {
         const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
         h.capture(3, "User stated: The limit is 300.", false, contest(1));
         h.capture(4, "User stated: The port is 90.", false, contest(2));
-        h.kernel.readRowCap = 2;
+        h.byTool(5, "Use tabs.");
+        h.kernel.readRowCap = 3;
         // Two contesting memories do not fit in one reply, so each is asked for by itself.
         h.kernel.filteredReadRowCap = 1;
         const reply = h.transport.call.bind(h.transport);
@@ -571,7 +734,21 @@ describe("renderMemoryList", () => {
         };
         expect(await reads(1)).toEqual(["cancelled", 1]);
         expect(await reads(2)).toEqual(["cancelled", 2]);
-        expect(await reads(0)).toEqual([expect.stringContaining("2+ memories of "), 4]);
+        // The last call asks whether the memory tool's row is marked stale.
+        expect(await reads(4)).toEqual(["cancelled", 4]);
+        expect(await reads(5)).toEqual(["cancelled", 5]);
+        expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 5]);
+
+        // Nor does a mark's confirmation ask it behind the read in which its signal ended.
+        const ended = new AbortController();
+        h.transport.calls.length = 0;
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            ended.abort();
+            return answer;
+        };
+        await listedMemory(h.client, id(5), ended.signal);
+        expect(h.transport.methods()).toEqual(["kernel.read"]);
     });
 
     test("shows a long text of several lines as one short line", async () => {

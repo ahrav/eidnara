@@ -528,7 +528,6 @@ pub fn opencode_units_within(
             if let Some(id) = part.get("id").and_then(Value::as_str)
                 && !is_blank(comment)
                 && !has_marker_kind(part.get("metadata"))
-                && !comment.trim().is_empty()
                 && is_young(&message_revision)
                 && !kept.keep(session.message_unit(
                     &format!("opencode-line-comment#{}", part_key(id)),

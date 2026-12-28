@@ -28,7 +28,7 @@ use std::process::Stdio;
 
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle, RouteIdentity};
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
 
 const CHILD: &str = "EIDNARA_TEST_CAPTURE_MODEL_FAULTS_CHILD";
 const MODEL: &str = "test/model";
@@ -174,7 +174,7 @@ async fn submit(daemon: &KernelDaemon, work: &Value, end: End) -> Value {
         }
         End::Whole => {
             submit["model"] = work["model"].clone();
-            submit["output"] = whole_answer(work);
+            submit["output"] = json!(whole_answer(work));
         }
         End::Unreported => unreachable!("nobody submits a call that is never reported"),
     }
@@ -202,25 +202,6 @@ async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
     let stated = format!("User stated: {statement}");
     let memories = memories(daemon).await;
     memories.iter().filter(|memory| **memory == stated).count()
-}
-
-/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
-fn whole_answer(work: &Value) -> Value {
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let decisions: Vec<Value> = prompt["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| {
-            json!({"message_id": message["id"], "memories": [{
-                "category": "PROJECT_RULES",
-                "content": message["text"],
-                "quote": message["text"],
-                "speaker": "user",
-            }]})
-        })
-        .collect();
-    json!(json!({"version": 1, "decisions": decisions}).to_string())
 }
 
 /// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
@@ -515,6 +496,7 @@ async fn bind_second(daemon: &KernelDaemon) -> RouteHandle {
         project_root: daemon.project().to_path_buf(),
         harness: "pi".to_owned(),
         session: SECOND.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),

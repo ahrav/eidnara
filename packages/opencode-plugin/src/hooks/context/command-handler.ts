@@ -60,6 +60,7 @@ import {
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -157,6 +158,8 @@ const FAILED_HEADING = /: Failed$|^Eidnara \w+: Unavailable$/;
 interface ReplyDeps {
     /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
     showToast?: (toast: TuiToast) => void;
+    /** Leaves a toast that our own terminal shows its time, ahead of the notices that wait for their turn. */
+    holdScreen?: (forMs: number | undefined) => void;
     /** The configured `toast_duration_ms`. At 0 our terminal shows no toast. */
     toastDurationMs?: number;
     isSessionDeleted?: (sessionId: string) => boolean;
@@ -193,7 +196,7 @@ interface LostPrompt {
  */
 function reply(
     deps: ReplyDeps,
-    target: { command: string; sessionId: string },
+    target: { command: string; sessionId: string; isPassing?: boolean },
     text: string,
     dialog?: ReplyDialog,
     lost?: LostPrompt,
@@ -209,12 +212,14 @@ function reply(
     const action = dialog === "status" ? "show-status-dialog" : "show-result-dialog";
     const variant = FAILED_HEADING.test(title) ? "error" : "info";
     if (lost) deps.showToast?.({ title, message: lost.notice, variant });
+    if (toast) deps.holdScreen?.(deps.toastDurationMs);
     answerSession({
         command,
         sessionId,
         type: toast ? "toast" : "action",
         payload: toast ? { ...toast } : { action, title, message },
         prompt: lost?.text,
+        isPassing: target.isPassing,
         onUnshown: (waits) => {
             if (lost) return;
             const next = waits ? " The next terminal that opens its session shows it." : "";
@@ -228,10 +233,17 @@ function reply(
     throwSentinel(command, `${title}\n\n${message}`);
 }
 
-/** Says that a command is at work. The toast is progress and no answer, so none waits for a terminal that comes later. */
-function announce(deps: ReplyDeps, sessionId: string, title: string, message: string): void {
-    const toast = { title, message, variant: "info" } as const;
-    if (!notifySession("toast", { ...toast }, sessionId)) deps.showToast?.(toast);
+/** Says how a command goes on. The toast is progress and no answer, so none waits for a terminal that comes later. */
+function announce(
+    deps: ReplyDeps,
+    sessionId: string,
+    title: string,
+    message: string,
+    variant: "info" | "warning" = "info",
+): void {
+    const toast = { title, message, variant };
+    if (notifySession("toast", { ...toast }, sessionId)) deps.holdScreen?.(deps.toastDurationMs);
+    else deps.showToast?.(toast);
 }
 
 class SessionDeletedDuringCommandError extends Error {}
@@ -425,13 +437,14 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    const augmentation = context_researcherResult
-        ? `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`
-        : undefined;
-    if (context_researcherResult) {
+    const augmentation =
+        context_researcherResult.kind === "found"
+            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            : undefined;
+    if (context_researcherResult.kind === "found") {
         sessionLog(
             sessionId,
-            `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
+            `/eidnara-aug: context_researcher returned ${context_researcherResult.text.length} chars`,
         );
     } else {
         sessionLog(
@@ -466,6 +479,15 @@ async function executeAugmentation(
         reply(deps, target, text, "text", { text: prompt, notice });
     }
 
+    // Behind the send, which has words of its own where it fails.
+    if (context_researcherResult.kind === "failed")
+        announce(
+            deps,
+            sessionId,
+            "/eidnara-aug",
+            "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+            "warning",
+        );
     // An earlier reply that still waits would tell the user to send again what has gone out now.
     dropGivenBackPrompt(target.command, sessionId, prompt);
     throwSentinel(target.command);
@@ -590,8 +612,12 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    memoryOffUnread?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
+    /** What a notice said of the session's requests, as long as it holds. */
+    standingNotice?: (sessionId: string) => string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
@@ -763,7 +789,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     if (deps.refusedForLength?.(sessionId))
                         result += deps.foldsNothing?.(sessionId)
                             ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
-                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
+                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -783,12 +809,17 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             session_id: sessionId,
                             looks: true,
                         },
-                        undefined,
+                        statusTimeoutMs(deps.moduleClient, sessionId),
                         projectRoot,
                     );
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     sessionLog(sessionId, "rust session.status failed:", error);
+                    // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
+                    if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
+                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
+                    }
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;
@@ -860,6 +891,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [
+                    deps.memoryOffUnread,
+                    deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice),
                 ].filter((text) => text !== undefined);

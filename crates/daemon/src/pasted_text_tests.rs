@@ -305,6 +305,13 @@ async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
         [format!("User stated: {rule}")],
         "a later session's block holds the rule and no pasted block"
     );
+    // The one rule is judged, since it does not fit the session's block.
+    let binding = capture_binding(&project, "pi");
+    let config = DaemonConfig {
+        memory_budget_tokens: 1.0,
+        ..binding.config.clone()
+    };
+    handler.bind_route(test_route(7), SessionBinding { config, ..binding });
     let next =
         json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
     assert_eq!(

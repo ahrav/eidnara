@@ -13,6 +13,7 @@ import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/contex
 import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
+    refusedNotice,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
@@ -27,10 +28,19 @@ import { createTestAgentSession, type TestAgentSession } from "../__tests__/agen
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { NOTE_LEFT_OUT } from "./pi-changed-context";
 import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
+
+const refusedFor = (cause: "form" | "changed" | "half") =>
+    refusedNotice(
+        { kind: "declined", servedLastApplied: false, refusedFor: cause },
+        "pi",
+    ) as string;
+const FORM_NOTICE = refusedFor("form");
+const isAnswer = (message: Json) => message.role !== "user";
 
 const saved = {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -38,6 +48,7 @@ const saved = {
 };
 let root: string;
 let harness: TestAgentSession | undefined;
+let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
@@ -57,12 +68,15 @@ function writeUserConfig(config: Json): void {
 
 function unresolvedProject(): string {
     const project = join(root, "unresolved");
+    // A checkout of its own, so that no entry above the scratch directory makes another one the project.
+    mkdirSync(join(project, ".git"), { recursive: true });
     mkdirSync(join(project, ".eidnara"), { recursive: true });
     writeFileSync(join(project, ".eidnara", "eidnara.jsonc"), "{ not json");
     return project;
 }
 
 beforeEach(() => {
+    serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -73,6 +87,7 @@ beforeEach(() => {
 afterEach(async () => {
     await harness?.dispose();
     harness = undefined;
+    serves.mockRestore();
     __test.clearPiEidnaraActive();
     __setProjectIdentityTestHooks({});
     for (const [key, value] of Object.entries(saved)) {
@@ -359,6 +374,7 @@ describe("Pi context handler in compaction-off mode", () => {
             }
         };
         const unresolved = unresolvedProject();
+        mkdirSync(join(root, ".git"));
 
         writeUserConfig(CHAIN);
         const foldingProject = await firstPass(root);
@@ -379,7 +395,16 @@ describe("Pi context handler in compaction-off mode", () => {
             Object.fromEntries(Object.entries(sent).filter(([key]) => !perSession.has(key)));
         expect(Object.keys(withdrawnProject).sort()).toEqual(Object.keys(foldingProject).sort());
         expect(Object.keys(compactionOff).sort()).toEqual(Object.keys(foldingProject).sort());
-        expect(shared(withdrawnProject)).toEqual(shared(foldingProject));
+        // That project's file gives no object, which turns memory and the search hint off besides.
+        expect(shared(withdrawnProject)).toEqual({
+            ...shared(foldingProject),
+            auto_search_enabled: false,
+            memory_enabled: false,
+        });
+        expect(shared(foldingProject)).toMatchObject({
+            auto_search_enabled: true,
+            memory_enabled: true,
+        });
         expect(shared(compactionOff)).toEqual(shared(foldingProject));
         const capabilities = (sent: Json) => [sent.tool_present, sent.todo_tool_present];
         expect(capabilities(foldingProject)).toEqual([true, true]);
@@ -720,6 +745,177 @@ describe("Pi context handler in compaction-off mode", () => {
             }
             showPendingStartNotices(other as never);
             expect(told(elsewhere)).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
+        writeUserConfig(CHAIN);
+        let failure: string | undefined;
+        const { call } = daemon((body) => {
+            if (!failure) return keepWindow(body);
+            throw new HostCallError("terminal", "refused", failure);
+        });
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        // Without an answer of the daemon the status is a text and no dialog.
+        call.mockImplementation(async (input) => {
+            if (input.method === "session.status") throw new Error("no answer");
+            return answers(input as unknown as Json);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager } = harness;
+            const status = async () => {
+                await session.prompt("/eidnara-status");
+                const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
+                return String(entry.data?.text);
+            };
+            const form = "unrecognized_request_shape";
+            for (const [prompt, code, times, isSaid] of [
+                ["first", form, 0, false],
+                ["second", form, 1, true],
+                ["third", form, 1, true],
+                ["fourth", "transform_failed", 1, false],
+                ["fifth", form, 1, false],
+                ["sixth", form, 1, true],
+                ["seventh", undefined, 1, false],
+            ] as const) {
+                failure = code;
+                await session.prompt(prompt);
+                expect(notices.filter((notice) => notice === FORM_NOTICE)).toHaveLength(times);
+                expect((await status()).includes(FORM_NOTICE)).toBe(isSaid);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a way out that the notice names and that does not lead out.
+    it("goes on with memory and summaries once /tree has left a message with half of a character behind", async () => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon((body) => {
+            // The daemon's JSON has no half of a character, so it refuses each request that holds one.
+            if (/\\ud83d/.test(JSON.stringify(body)))
+                throw new HostCallError("terminal", "refused", "bad_request");
+            return keepWindow(body);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const { session, sessionManager, requests } = harness;
+            await session.prompt("before it");
+            const before = sessionManager.getLeafId() as string;
+            await session.prompt("cut in two: \ud83d");
+            await session.prompt("behind it");
+            expect(notices.filter((notice) => notice === refusedFor("half"))).toHaveLength(1);
+            await session.navigateTree(before, { summarize: false });
+            const passes = transforms.length;
+            await session.prompt("on the other branch");
+            expect(transforms).toHaveLength(passes + 1);
+            expect(rowsOf(transforms.at(-1) as Json).map(({ message }) => message.role)).toEqual([
+                "user",
+                "assistant",
+                "user",
+            ]);
+            expect(served(requests.at(-1)).join()).not.toContain("cut in two");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps memory and summaries behind plan mode, as Pi's own example takes its lines out of ten requests", async () => {
+        writeUserConfig(CHAIN);
+        const example = import.meta
+            .resolve("@earendil-works/pi-coding-agent")
+            .replace(/\/dist\/.*$/, "/examples/extensions/plan-mode/index.ts");
+        const { default: planMode } = (await import(example)) as {
+            default: ExtensionFactory;
+        };
+        const { call, transforms } = daemon(keepWindow);
+        const theme = { fg: (_color: string, text: string) => text };
+        const ui = {
+            notify() {},
+            setStatus() {},
+            setWidget() {},
+            select: async () => undefined,
+            theme,
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [planMode, eidnaraPiExtension],
+                ui: ui as never,
+            });
+            const { session, requests } = harness;
+            await session.prompt("/plan");
+            await session.prompt("prompt 0");
+            expect(served(requests.at(-1)).join()).toContain("[PLAN MODE ACTIVE]");
+            await session.prompt("/plan");
+            for (let at = 1; at <= 10; at += 1) {
+                await session.prompt(`prompt ${at}`);
+                const texts = served(requests.at(-1));
+                expect(texts.join()).not.toContain("[PLAN MODE ACTIVE]");
+                expect(texts.filter((text) => text.startsWith("prompt "))).toEqual(
+                    Array.from({ length: at + 1 }, (_, before) => `prompt ${before}`),
+                );
+                const rows = rowsOf(transforms.at(-1) as Json);
+                expect(transforms).toHaveLength(at + 1);
+                expect(JSON.stringify(rows)).not.toContain("[PLAN MODE ACTIVE]");
+                expect(JSON.stringify(rows).split(JSON.stringify(NOTE_LEFT_OUT))).toHaveLength(2);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects silence where the daemon is asked for nothing any more, and a word that outlasts the extension's change.
+    it.each([
+        ["takes the user's lines out", (messages: Json[]) => messages.filter(isAnswer)],
+        ["sends the first line twice", (messages: Json[]) => [...messages, { ...messages[0] }]],
+        ["takes the oldest line out", (messages: Json[]) => messages.slice(1)],
+    ])("says in a session that another extension changes it, where one %s", async (_, change) => {
+        writeUserConfig(CHAIN);
+        let isChanged = true;
+        const other: ExtensionFactory = (pi) => {
+            pi.on("context", ({ messages }) =>
+                isChanged
+                    ? { messages: change(messages as unknown as Json[]) as never }
+                    : undefined,
+            );
+        };
+        const { call } = daemon(keepWindow);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [other, eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const told = () => notices.filter((notice) => notice === refusedFor("changed")).length;
+            const times: number[] = [];
+            for (const prompt of ["first", "second", "third", "fourth"]) {
+                await harness.session.prompt(prompt);
+                times.push(told());
+            }
+            // Of the first request nothing is left but the prompt itself, where the user's lines are gone.
+            expect(times.at(-1)).toBe(1);
+            expect(times.indexOf(1)).toBeGreaterThan(0);
+            expect(notices).not.toContain(FORM_NOTICE);
+            isChanged = false;
+            await harness.session.prompt("fifth");
+            expect(told()).toBe(1);
         } finally {
             call.mockRestore();
         }

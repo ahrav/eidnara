@@ -96,6 +96,8 @@ export interface DecisionSpecInput {
     source_id: string;
     source_revision: number;
     sensitivity?: Sensitivity;
+    /** Whether the route's principal alone reads the row. The daemon refuses it on a route that names none; a successor carries what its predecessor did. */
+    principal_only?: boolean;
 }
 
 /** A repository file at a git object id: the `evidence_ref` a dispute may cite. The daemon validates both fields. */
@@ -638,11 +640,11 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. The answer only adds to rows that are read already, so a caller that names no deadline waits 2 s for it at most. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        const deadline = this.deadline(args);
+        const deadline = this.deadline({ deadlineMs: args.deadlineMs ?? 2_000 });
         if (!(deadline instanceof Deadline)) return { state: deadline };
         const { result } = await this.call(
             "kernel.chain",
@@ -802,7 +804,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }

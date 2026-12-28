@@ -16,6 +16,9 @@
 
 #[path = "support/cargo_build.rs"]
 mod cargo_build;
+#[allow(dead_code)]
+#[path = "support/data_files.rs"]
+mod data_files;
 #[path = "support/data_root.rs"]
 mod data_root;
 #[allow(dead_code)]
@@ -43,9 +46,10 @@ use portable_conformance::{
     ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1014,6 +1018,87 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
     );
 }
 
+/// What a gateway answered behind its exit is judged by what its binding allowed: with the store down, one that ended
+/// behind its answer has no word left, and the provider gives `unavailable` for what the binding reached alone. A source
+/// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
+/// `denied`, and a malformed line of each kind stays malformed ahead of all of them.
+#[test]
+fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "gone1")]);
+    provider.open(None).expect("the launcher starts");
+    provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let down = provider.set_store(&StoreState::Unavailable);
+    down.expect("the store goes down");
+    let find = |handle: &str| {
+        let sources = ["memory", "north", "host_records"];
+        sent(FindRequest {
+            request_id: "f".to_owned(),
+            handle: handle.to_owned(),
+            query: "kilo".to_owned(),
+            sources: sources.map(str::to_owned).to_vec(),
+            limit: 1,
+            deadline_ms: 1000,
+            candidates: None,
+        })
+    };
+    let read = sent(ReadRequest {
+        request_id: "r".to_owned(),
+        handle: "h-1".to_owned(),
+        source: "memory".to_owned(),
+        key: "a-key".to_owned(),
+        revision: 1,
+        deadline_ms: 1000,
+    });
+    let entry = ReachSource {
+        source: "north".to_owned(),
+        workspace: "ws-b".to_owned(),
+        directory: None,
+        existing_project: false,
+    };
+    let reach = sent(ReachRequest {
+        request_id: "m".to_owned(),
+        handle: "h-1".to_owned(),
+        sources: vec![entry],
+    });
+    provider
+        .find("g", &find("h-1"))
+        .expect("the gateway answers");
+    let mut coverages = |handle: &str| {
+        let answer = provider.find("g", &find(handle)).expect("a Find");
+        let FindBody::Found { sources, .. } = answer.body else {
+            panic!("the Find is refused");
+        };
+        sources.into_iter().map(|report| report.coverage)
+    };
+    let denied = [Coverage::Denied, Coverage::Denied];
+    assert!(coverages("h-1").eq([Coverage::Unavailable].into_iter().chain(denied)));
+    assert!(coverages("h-2").eq([Coverage::Denied].into_iter().chain(denied)));
+    let answer = provider.read("g", &read).expect("a Read").body;
+    assert_eq!(answer, ReadBody::Answered(ReadOutcome::Denied));
+    let answer = provider.reach("g", &reach).expect("a `reach`").body;
+    let outcome = ReachOutcome::Denied;
+    assert_eq!(answer, ReachBody::Answered { outcome });
+
+    let refusal = Refusal::MalformedRequest;
+    let extra = || serde_json::Map::from_iter([("end".to_owned(), Value::from(true))]);
+    let mut find = find("h-1");
+    find.extra = extra();
+    let answer = provider.find("g", &find).expect("a Find");
+    assert_eq!(answer.request_id.as_deref(), Some("f"));
+    assert_eq!(answer.body, FindBody::Refused { refusal });
+    let extra = extra();
+    let read = Sent { extra, ..read };
+    let answer = provider.read("g", &read).expect("a Read");
+    assert_eq!(answer.request_id.as_deref(), Some("r"));
+    assert_eq!(answer.body, ReadBody::Refused { refusal });
+    let mut reach = reach;
+    reach.request.sources[0].source = "memory".to_owned();
+    let answer = provider.reach("g", &reach).expect("a `reach`");
+    assert_eq!(answer.request_id.as_deref(), Some("m"));
+    assert_eq!(answer.body, ReachBody::Refused { refusal });
+}
+
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
 const UNMET: &str = r#"{"name": "unmet", "capability": {"source": "memory", "operation": "find"}, "steps": [
     {"workspace": {"name": "a"}},
@@ -1230,7 +1315,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), writes a second line with its
+/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
+/// with status 1 at once (`ends`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -1293,6 +1379,7 @@ case "$1" in
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
+        ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
@@ -2202,6 +2289,27 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
+    // An `end` of a source that no `reach` mapped closes no route, so it gives no leave to end; one of the binding does.
+    for (source, leave) in [(Some("north".to_owned()), false), (None, true)] {
+        let (_recorded, mut provider) = bound("ends");
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("the store goes down");
+        let end = sent(EndRequest {
+            request_id: "e".to_owned(),
+            handle: "h-1".to_owned(),
+            source: source.clone(),
+        });
+        provider.end("g", &end).expect("the gateway answers");
+        let next = provider.find("g", &find());
+        let refused =
+            (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
+        assert_eq!(
+            (next.is_ok(), refused),
+            (leave, !leave),
+            "{source:?}: {next:?}"
+        );
+    }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
     let (_recorded, mut provider) = bound("hold");
     provider
@@ -3062,7 +3170,7 @@ fn every_reach_case_passes_on_a_real_build() {
 /// Version 2's cases, `fixtures-version-2` of the conformance crate.
 #[test]
 fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 10);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 14);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

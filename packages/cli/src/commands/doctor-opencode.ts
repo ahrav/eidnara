@@ -21,6 +21,7 @@ import {
     normalizeSummarizerChain,
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
+import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import {
@@ -50,6 +51,7 @@ import {
     registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { endWithoutFailure } from "../lib/doctor-end";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -74,7 +76,12 @@ import {
 import { copiedRelease } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
+import {
+    keylessModelNotice,
+    uncallableModelWarning,
+    waitingExtractionWarning,
+    waitsWhileOffNotice,
+} from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageObservation,
@@ -383,16 +390,17 @@ export async function runDoctor(
     let failCount = 0;
     // Failures that a `--force` repair verifiably cleared; the exit code excludes them.
     let repairedCount = 0;
+    // The words are doctor's for Pi: a screen reader says no sign, and a search finds a word.
     const pass = (msg: string) => {
-        log.success(msg);
+        log.success(`PASS ${msg}`);
         passCount++;
     };
     const warn = (msg: string) => {
-        log.warn(msg);
+        log.warn(`WARN ${msg}`);
         warnCount++;
     };
     const fail = (msg: string) => {
-        log.error(msg);
+        log.error(`FAIL ${msg}`);
         failCount++;
     };
 
@@ -594,8 +602,10 @@ export async function runDoctor(
                 isProjectConfig: tier.isProjectConfig,
             }).text;
             checkNesting(substituted);
-            parseJsoncObject(substituted);
+            const { plain } = parseJsoncObject(substituted);
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
+            const withoutEffect = tier.isProjectConfig ? undefined : keysWithoutEffectText(plain);
+            if (withoutEffect !== undefined) warn(withoutEffect);
         } catch (err) {
             fail(
                 `Eidnara ${tier.label} ${fileName} ${failed}: ${err instanceof Error ? err.message : String(err)}`,
@@ -766,8 +776,12 @@ export async function runDoctor(
     log.info(describePastedText(loaded, inOpenCode));
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);
-    const keyless = keylessModelNotice(loaded?.config ?? {});
+    const waitsWhileOff = waitsWhileOffNotice(loaded, inOpenCode);
+    if (waitsWhileOff !== undefined) log.info(waitsWhileOff);
+    const keyless = keylessModelNotice(loaded?.config ?? {}, process.env, "OpenCode");
     if (keyless !== undefined) log.info(keyless);
+    const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
+    if (uncallable !== undefined) warn(uncallable);
 
     if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
         fail(
@@ -841,7 +855,7 @@ export async function runDoctor(
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);
     const unresolved = failCount - repairedCount;
     if (unresolved === 0 && fixed === 0) {
-        outro("Everything looks good! ✨");
+        outro(endWithoutFailure(warnCount, "Everything looks good! ✨"));
         return 0;
     }
     if (unresolved === 0) {

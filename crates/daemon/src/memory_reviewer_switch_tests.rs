@@ -91,6 +91,44 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    for (code, error, sent) in [
+        ("credential_unavailable", SendError::NotReady, false),
+        ("harness_unavailable", SendError::NotReady, false),
+        ("internal_error", SendError::Transport, true),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = Err(host_terminal_for_test(code));
+        state.start_errors.lock().unwrap().push_back(refusal);
+        let host = crate::memory_reviewer::host_execution::HostExecution::new(
+            Arc::new(TestProducerFactory { state }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let failed = host
+            .unwrap()
+            .complete(
+                "a session",
+                ("", "prompt"),
+                1,
+                deadline,
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+            )
+            .await;
+        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
+    }
+}
+
 struct Rig {
     config: DaemonConfig,
     handler: Handler,
@@ -737,6 +775,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
         [screen.session_id.clone(), first.session_id.clone()]
     );
     assert_eq!(rig.state.harnesses.lock().unwrap().as_slice(), ["pi", "pi"]);
+    rig.state.assert_stated_as("pi");
 
     let root = rig.project.to_string_lossy().to_string();
     let authority = rig
@@ -3360,6 +3399,119 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
+/// host refuses: for its key, also where it shows none, for an address that it does not state, or for one that it states
+/// though the daemon follows none. An older session of the same root that the host serves has the reviews, and an older
+/// binding of the same session has not, whichever of the two is open. A session that was held at its bind has them once the
+/// models that are named ask no provider that it is held for.
+///
+/// The plugin can state an address by the models alone that its configuration named. So of another model of a provider that
+/// had one named, nobody knows where the harness calls it: the session has no review by it until it binds anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    const GATEWAY: &str = "https://gateway.test";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let open = |channel: u16,
+                session: &str,
+                names: &DaemonConfig,
+                found: &RouteDifferences,
+                stated: &str| {
+        let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
+        identity.credential_fingerprints = [("openai".into(), channel.to_string())].into();
+        identity.provider_addresses = [("openai".into(), stated.into())].into();
+        if stated.is_empty() {
+            identity.provider_addresses.clear();
+        }
+        let loaded = (
+            Arc::new(names.clone()),
+            kernel_routes::ProjectBinding::new(&rig.project),
+        );
+        (rig.handler).bind_session(test_route(channel), identity, Some(found), loaded);
+    };
+    let reviewed_under = |names: &DaemonConfig| {
+        let projects = module_projects(&rig.store, &rig.handler.bindings, Some(names));
+        let review = projects.into_iter().find_map(|project| project.review)?;
+        review.credential_fingerprints["openai"].parse::<u16>().ok()
+    };
+    let close = |channel: u16| rig.handler.unbind_route(test_route(channel));
+    let clear = || rig.handler.bindings.lock().unwrap().clear();
+    let of = |model: &str| {
+        let mut names = switch_config(ReviewApply::Contest);
+        names.memory_reviewer.model = Some(model.to_string());
+        names.memory_reviewer.stage1_model = Some(model.to_string());
+        names
+    };
+    let (anthropic, openai) = (&of("anthropic/reviews"), &of("openai/reviews"));
+    let own = &RouteDifferences::default();
+    let key = |word| RouteDifferences {
+        credentials: [("openai", word)].into(),
+        ..RouteDifferences::default()
+    };
+    let unstated = &RouteDifferences {
+        addresses: [("openai", AddressDifference::AbsentOnRoute)].into(),
+        ..RouteDifferences::default()
+    };
+    for (found, stated) in [
+        (unstated, ""),
+        (&key(CredentialDifference::Differs), "not_moved"),
+        (&key(CredentialDifference::AbsentOnRoute), "not_moved"),
+        (own, GATEWAY),
+    ] {
+        let case = format!("{found:?}, {stated}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s2", anthropic, found, stated);
+        assert_eq!(reviewed_under(anthropic), Some(SECOND), "{case}");
+        assert_eq!(reviewed_under(openai), Some(FIRST), "{case}");
+        close(FIRST);
+        assert_eq!(reviewed_under(openai), None, "{case}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s1", anthropic, found, stated);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        close(SECOND);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        open(THIRD, "s3", anthropic, own, "not_moved");
+        assert_eq!(reviewed_under(openai), Some(THIRD), "{case}, one session");
+    }
+
+    clear();
+    open(FIRST, "s1", openai, unstated, "");
+    assert_eq!(reviewed_under(openai), None);
+    assert_eq!(reviewed_under(anthropic), Some(FIRST));
+
+    // The models of a chain count for the reviews as well, since the session is held for them. A model for stage 1 that nobody
+    // named is derived once the switch is on, and the bind ahead of that knew nothing of it.
+    let chained = &mut of("anthropic/reviews");
+    chained.model_chain = vec!["openai/chain".to_string()];
+    assert_eq!(reviewed_under(chained), None);
+    let on = &mut of("anthropic/claude-sonnet-5");
+    on.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    on.memory_reviewer.stage1_model = None;
+    let off = &mut on.clone();
+    off.memory_reviewer.enabled = false;
+    clear();
+    open(FIRST, "s1", off, own, "");
+    assert_eq!(reviewed_under(on), None);
+    on.memory_reviewer.review = crate::config::ReviewScope::Session;
+    assert_eq!(reviewed_under(on), Some(FIRST), "no first stage");
+    on.memory_reviewer.review = crate::config::ReviewScope::Memory;
+    open(SECOND, "s1", on, own, "");
+    assert_eq!(reviewed_under(on), Some(SECOND));
+
+    let other = &of("openai/other");
+    clear();
+    open(FIRST, "s1", openai, own, "not_moved");
+    assert_eq!(reviewed_under(openai), Some(FIRST));
+    assert_eq!(reviewed_under(other), None);
+    close(FIRST);
+    assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
+    assert_eq!(reviewed_under(other), None);
+    open(SECOND, "s1", other, own, "not_moved");
+    assert_eq!(reviewed_under(other), Some(SECOND));
+}
+
 /// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
@@ -3938,33 +4090,40 @@ async fn a_later_memory_past_the_first_walk_contests_the_statement() {
 /// A response the provider stopped itself settles the review on that request as the model declining: one request is made and the statement stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_the_provider_stopped_settles_the_review_on_one_request() {
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
-        .await;
-    rig.decides(&[FLAG]);
-    rig.state.await_results.lock().unwrap().push_back(Err(
-        HistorySummarizerProducerError::RunFailed {
-            run_id: "run".to_string(),
-            detail: host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE.to_string(),
-            classification: None,
-            class_field_present: false,
-        },
-    ));
-    assert_eq!(rig.drain().await, 1);
-    assert_eq!(rig.attempts().len(), 2);
-    let root = rig.project.to_string_lossy().to_string();
-    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-    assert_eq!(outcomes.outcomes.len(), 1);
-    assert!(!outcomes.outcomes[0].selected);
-    assert_eq!(
-        outcomes.outcomes[0].abstained_reason,
-        Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert_eq!(rig.drain().await, 0);
-    assert_eq!(rig.attempts().len(), 2);
-    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    use host_runtime::model_execution::backend;
+    for stopped in [
+        backend::PI_PROVIDER_STOP_MESSAGE,
+        backend::PI_CONTENT_FILTER_MESSAGE,
+        backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+    ] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.decides(&[FLAG]);
+        rig.state.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_string(),
+                detail: stopped.to_string(),
+                classification: None,
+                class_field_present: false,
+            },
+        ));
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.attempts().len(), 2);
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        assert!(!outcomes.outcomes[0].selected);
+        assert_eq!(
+            outcomes.outcomes[0].abstained_reason,
+            Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
+        );
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert_eq!(rig.drain().await, 0);
+        assert_eq!(rig.attempts().len(), 2);
+        assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    }
 }
 
 /// A classifier that fails spends the attempts of one job, whether the harness reports a failure code or returns answers outside the question types. Each failed request is one attempt, the project's other reviews stay queued for a later pass, and no chat request is made.

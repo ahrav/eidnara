@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use portable_contract::BindRequest;
 use portable_gateway::{internal_session, unmapped_root};
 use serde_json::{Value, json};
 
@@ -8,9 +9,11 @@ use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, content, ended, found, keys,
     provenance_members, real_build, set,
 };
-use super::support::gateway_process::find;
+use super::support::gateway_process::{find, handle_of, read};
 
-const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"];
+const NAMES: [&str; 9] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9",
+];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
 /// worked out apart from the gateway library's `unmapped_root`, so that the note which `finds_nothing` writes for 5.8
@@ -18,8 +21,8 @@ const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"
 const TEAM_X_ROOT: &str =
     "/proc/eidnara-workspace/./9007705d7a31f6894f12291cb60a7a9c1b44a0c3b12b71b9d210292679282ce4";
 
-/// Case 5. A host says "revoked" by ending the member's gateway and sending no further Bind for them. No line
-/// ends a binding, a line written ahead of the gateway's end is still answered, and no part below the host holds
+/// Case 5. A host says "revoked" by a line that ends the member's binding, or by ending the member's gateway, and sends no
+/// further Bind for them. A line written ahead of the gateway's end is still answered, and no part below the host holds
 /// the membership, so any Bind of the workspace's id is bound again.
 #[tokio::test]
 async fn case5_a_revoked_membership() {
@@ -30,15 +33,36 @@ async fn case5_a_revoked_membership() {
     let rota = site.write(&bob, "rota", said).await;
     let note = set(&[&rota]);
 
-    let (mut his, handle) = site.bound(1, &bob).await;
+    let mut his = site.gateway(1).await;
+    let bind = BindRequest {
+        versions: vec![2],
+        operations: ["find", "read", "end"].map(str::to_owned).to_vec(),
+        ..bob.request("b-1")
+    };
+    let bound = his.exchange(&json!({ "bind": bind }));
+    assert_eq!(bound["version"], 2, "{bound}");
+    let handle = handle_of(&bound, "b-1");
     assert_eq!(found(&mut his, &handle, "rotation"), note);
+    content(&mut his, &handle, &rota, said);
     let end = json!({"end": {"request_id": "u-1", "handle": handle}});
-    let refused = json!({"request_id": "u-1", "refusal": "malformed_request"});
-    assert_eq!(his.exchange(&end), refused);
-    assert_eq!(found(&mut his, &handle, "rotation"), note);
-    table.registered(
+    let ended_once = json!({"request_id": "u-1", "outcome": "ended"});
+    assert_eq!(his.exchange(&end), ended_once);
+    let denied = |id: &str| json!({"request_id": id, "outcome": "denied"});
+    for (handle, find_id, read_id) in [
+        (handle.as_str(), "f-1", "r-1"),
+        ("no-gateway-issued-this", "f-2", "r-2"),
+    ] {
+        let none = json!({"request_id": find_id, "results": [], "sources": [{"source": "memory", "outcome": "denied"}]});
+        assert_eq!(his.exchange(&find(find_id, handle, "rotation")), none);
+        let read = read(read_id, handle, &rota.object_id, rota.revision);
+        assert_eq!(his.exchange(&read), denied(read_id));
+    }
+    let end = json!({"end": {"request_id": "u-2", "handle": handle}});
+    assert_eq!(his.exchange(&end), denied("u-2"));
+    table.same(
         "5.1",
         "the host sends bob's gateway a line that ends his binding, `end` with the handle",
+        "`ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued",
         "the binding ends",
     );
     ended(his);
@@ -218,5 +242,41 @@ async fn case5_a_revoked_membership() {
         "the text is gone",
     );
     ended(hers);
+
+    // A made-up value that a host sends in a record of its own, beside the note that the store keeps.
+    let value = "a-made-up-cobalt-heron";
+    let (key, field) = (
+        format!("row-{value}"),
+        format!("the ledger names {value} at the gate"),
+    );
+    let mut bind = carol.request("b-1");
+    bind.sources.push("host_records".to_owned());
+    let mut hers = site.gateway(1).await;
+    let handle = handle_of(&hers.exchange(&json!({"bind": bind})), "b-1");
+    let mut request = find("f-1", &handle, "ledger rotation");
+    request["find"]["sources"] = json!(["host_records", "memory"]);
+    request["find"]["candidates"] =
+        json!([{"source": "host_records", "key": key, "revision": 1, "fields": [field]}]);
+    let answer = hers.exchange(&request);
+    let own = json!({"source": "host_records", "key": key, "revision": 1});
+    let results = answer["results"].as_array().expect("results");
+    assert!(results.len() == 2 && results.contains(&own), "{answer}");
+    let is_note =
+        |result: &Value| result["source"] == "memory" && result["key"] == theirs.object_id;
+    assert!(results.iter().any(is_note), "{answer}");
+    let stored = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
+    let kept = site.scan(week, &[]);
+    assert!(kept.contains(&stored), "{kept:?}");
+    let running = site.scan(value, &[&key, &field]);
+    ended(hers);
+    let behind = site.scan(value, &[&key, &field]);
+    assert_eq!([running, behind], [vec![], Vec::<String>::new()]);
+    table.same(
+        "5.9",
+        "a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's \
+         note, and the data root is scanned for a value in the record's key and field and for the digests of the three",
+        "the record is found, and no file, name or cell under the data root holds the value or a digest",
+        "none",
+    );
     table.finish(&NAMES);
 }

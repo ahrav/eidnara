@@ -10,6 +10,7 @@ mod deleted;
 mod failures;
 mod head;
 mod native;
+mod queue_health;
 mod reading;
 pub(crate) mod switch;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
+pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
@@ -43,7 +45,9 @@ use context_core::redaction::{
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -2619,7 +2623,7 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = consent.word();
+            let word = word_for_a_hand_in(&consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2805,8 +2809,8 @@ impl HandlerCore {
     /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
     /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
-    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
+    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
     pub(crate) fn capture_says(
         looked: Option<CaptureWord>,
@@ -2917,6 +2921,24 @@ struct CaptureWork {
 
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+
+/// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
+/// SQLite's lock.
+const HAND_IN_ASKS: usize = 3;
+
+/// The word for a hand-in of messages. The look takes the switch's mark from the store, and a write that waits for SQLite's
+/// lock keeps the store's one connection for up to five seconds, while a question waits for [`USER_FILE_ANSWERS`]. An open
+/// session hands in again what was turned away so. One that has ended does not, unless it is opened once more.
+fn word_for_a_hand_in(consent: &UserConsent<CaptureWord>) -> CaptureWord {
+    let mut word = consent.word();
+    for _ in 1..HAND_IN_ASKS {
+        if !matches!(word, CaptureWord::Unanswered) {
+            break;
+        }
+        word = consent.word();
+    }
+    word
+}
 
 /// The looks of one [`UserConsent`] at the user's file.
 struct Looks<Held, Answer> {
@@ -3083,7 +3105,9 @@ impl CaptureWork {
             project_root: self.binding.project_root.clone(),
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
+            provider_addresses: self.binding.provider_addresses.clone(),
             model: model.to_owned(),
+            rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
         });
     }
@@ -3124,7 +3148,8 @@ impl CaptureWork {
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
     /// model's answer, so they leave the model-failure allowance untouched.
-    /// Each source backs off by its own dispatch count.
+    /// Each source backs off by its own dispatch count. The code of a model failure can end a source, so it
+    /// stands in [`GIVEN_UP_ERRORS`].
     fn failed(&self, jobs: &[CaptureJob], code: &str, now: i64) -> Result<(), &'static str> {
         if self.cancel.is_cancelled() {
             return Ok(());
@@ -3133,6 +3158,7 @@ impl CaptureWork {
             code,
             "transport_unknown" | "provider_unavailable" | "store_failed" | "kernel_unavailable"
         );
+        debug_assert!(!model_failure || GIVEN_UP_ERRORS.contains(&code), "{code}");
         for job in jobs {
             let is_given_up = self
                 .store
@@ -3327,6 +3353,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
+            debug_assert!(GIVEN_UP_ERRORS.contains(&code), "{code}");
             report_abandoned_source(code);
         }
         Ok(match recovery {
@@ -3383,7 +3410,7 @@ enum Unpublished {
     /// The plan is released and the source is extracted again.
     Replan,
     /// The plan as frozen cannot commit until canonical state changes; one
-    /// dispatch is recorded under the code.
+    /// dispatch is recorded under the code, which stands in [`GIVEN_UP_ERRORS`].
     Refused(&'static str),
     /// The failure says nothing about the plan, which is kept and retried.
     Retained,
@@ -5286,7 +5313,7 @@ fn is_indented_code(line: &str) -> bool {
 
 /// How many columns of white space a line begins with, a tab reaching to the
 /// next multiple of four.
-fn indentation(line: &str) -> usize {
+pub(super) fn indentation(line: &str) -> usize {
     line.chars()
         .take_while(|ch| matches!(ch, ' ' | '\t'))
         .fold(0, |columns, ch| match ch {
@@ -5296,7 +5323,7 @@ fn indentation(line: &str) -> usize {
 }
 
 /// The run of backticks or tildes, three or more long, that opens a code fence.
-fn fence_opener(line: &str) -> Option<&str> {
+pub(super) fn fence_opener(line: &str) -> Option<&str> {
     let marker = line.chars().next().filter(|ch| matches!(ch, '`' | '~'))?;
     let run = &line[..line.find(|ch| ch != marker).unwrap_or(line.len())];
     (run.len() >= 3).then_some(run)
@@ -5365,7 +5392,7 @@ fn is_tag_element(line: &str) -> bool {
 /// nothing or whitespace and text up to its last `>`, which hold no other
 /// `<` or `>`, also inside quotes, and end in no `/`. Returns its name and
 /// whether it closes.
-fn tag_name(line: &str) -> Option<(&str, bool)> {
+pub(super) fn tag_name(line: &str) -> Option<(&str, bool)> {
     let inner = line.trim().strip_prefix('<')?.strip_suffix('>')?;
     let (inner, closing) = match inner.strip_prefix('/') {
         Some(rest) => (rest, true),
@@ -8343,7 +8370,7 @@ mod tests {
         assert_eq!(capture_retry_delay_ms(3), 8_000);
         assert_eq!(capture_retry_delay_ms(7), 128_000);
         assert_eq!(capture_retry_delay_ms(u32::MAX), 128_000);
-        // The queue reads a stored wait as over once it stands further ahead than the longest one.
+        // The queue reads a retry deadline as over once it stands further ahead than the longest one.
         assert_eq!(
             capture_retry_delay_ms(u32::MAX),
             memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS
@@ -16002,6 +16029,55 @@ mod tests {
             speaker: Some(Speaker::User),
             stands_alone: false,
             lead: None,
+        }
+    }
+
+    /// Capture's page of existing memories lists a memory that one principal alone reads for a binding that names that
+    /// principal and for no other, and so does the delivery read, its second one. A cap of one row is charged with no row
+    /// that the reader is not served: hers sorts ahead of the shared one. A drain hands the page the project alone.
+    #[test]
+    fn the_existing_memories_follow_the_reader_of_the_binding_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let text = "The lantern hangs at the harbor.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &project, text);
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        }];
+        let hers = ["object-hers", "object-shared"];
+        for (principal, all) in [
+            (None, &hers[1..]),
+            (Some("bob"), &hers[1..]),
+            (Some("alice"), &hers),
+        ] {
+            let reader = project.clone().read_by(principal);
+            for rows in [1, 1_000] {
+                let caps = (rows, 1 << 20);
+                let page = select_existing_memories(&kernel, &reader, &batch, &[None], caps);
+                let mut page: Vec<_> = page.unwrap().into_iter().map(|row| row.id).collect();
+                page.sort_unstable();
+                let (tip, session) = (kernel.tip().unwrap(), [Some("reader")]);
+                let served = crate::canonical_memory::read_other_sessions(
+                    &kernel, &reader, &session, tip, caps,
+                );
+                let served = served.unwrap();
+                let mut read: Vec<_> = served
+                    .rows
+                    .iter()
+                    .map(|row| &*row.object.object_id)
+                    .collect();
+                read.sort_unstable();
+                let expected = &all[..rows.min(all.len())];
+                assert!(
+                    page == expected && read == expected,
+                    "{principal:?} {page:?} {read:?}"
+                );
+                assert_eq!(served.truncated, all.len() > rows, "{principal:?}");
+            }
         }
     }
 

@@ -40,7 +40,8 @@ const DAEMON_STATUS: RustSessionStatus = {
 const fakePi = { getAllTools: () => [] } as never;
 
 function deps(kernelClient = fakeKernelResolver().kernelClient) {
-    return { kernelClient, projectIdentity: resolveProjectIdentity(process.cwd()) };
+    const projectIdentity = resolveProjectIdentity(process.cwd());
+    return { kernelClient, projectIdentity, beginsWithMemories: true };
 }
 
 function reservedWindowContext(sessionId: string) {
@@ -448,6 +449,23 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("renders why the session's requests are refused, ahead of the memory notice", async () => {
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows } = renderingContext("ses-status-refused", 80);
+            const standingNotice = "The requests of this session are refused.";
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), memoryNotice, standingNotice },
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect(text).toContain([standingNotice, memoryNotice].filter(Boolean).join(" "));
+        }
+    });
+
     it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
         const file = "/r/api/.eidnara/eidnara.jsonc";
         const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
@@ -661,15 +679,30 @@ describe("Pi status dialog", () => {
             object_id: `mem_${"1".repeat(32)}`,
             decision_kind: "NAMING",
             summary: "One memory.",
+            labeled: false,
         });
         const { ctx, text, reset } = renderingContext(sessionId, 90);
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 1 ");
+        expect(text()).toMatch(/· memories 1 {2,}/);
         expect(fake.transport.calls[0]?.body).toMatchObject({
             surface: "explicit_search",
             gated: true,
         });
+
+        fake.kernel.seedDecision({
+            object_id: `mem_${"4".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One out of a list.",
+            labeled: true,
+        });
+        reset();
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        expect(text()).toContain("· memories 2, 1 by search alone ");
+        reset();
+        const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
+        await showStatusDialog(fakePi, ctx as never, off);
+        expect(text()).toContain("· memories 2 by search alone ");
 
         fake.transport.fileExists = false;
         reset();
@@ -688,6 +721,7 @@ describe("Pi status dialog", () => {
                 object_id: `mem_${"3".repeat(32)}`,
                 decision_kind: "NAMING",
                 summary: "One memory.",
+                labeled: false,
             });
             fake.kernel.gatedSurfaceStates.set("explicit_search", state);
             const { ctx, text } = renderingContext(sessionId, 110);
@@ -699,6 +733,26 @@ describe("Pi status dialog", () => {
                 fake.transport.calls.map((call) => (call.body as { gated: boolean }).gated),
             ).toEqual([true, false]);
         }
+    });
+
+    it("shows the whole line of the counts at the width that Pi gives the dialog", async () => {
+        const fake = fakeKernelResolver();
+        for (const n of [1, 2, 3, 4])
+            fake.kernel.seedDecision({
+                object_id: `mem_${String(n).repeat(32)}`,
+                decision_kind: "NAMING",
+                summary: `Memory ${n}.`,
+                labeled: n === 4,
+            });
+        const state = { kind: "unavailable", reason: "no_required_consumer" } as const;
+        fake.kernel.gatedSurfaceStates.set("explicit_search", state);
+        const { ctx, text } = renderingContext("ses-status-narrow", 78);
+
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        const shown = text().replace(/[│\s]+/g, " ");
+        expect(shown).toContain(
+            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+        );
     });
 
     it("forwards the command's abort signal to the memory read", async () => {
@@ -849,7 +903,7 @@ describe("Pi status dialog", () => {
             for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
                 fake.kernel.seedDecision({ ...row, ...outside });
                 const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
-                expect(rows).toContain("Counts: 0 history_segments · memories 1");
+                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
                 expect(rows.join(" ")).not.toContain("This checkout was made");
             }
             fake.kernel.seedDecision(row);
