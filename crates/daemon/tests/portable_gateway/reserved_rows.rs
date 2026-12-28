@@ -9,14 +9,22 @@
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::{commit_request, ingest_begin_request, intent};
+use host_runtime::{RouteTarget, TargetKind};
 use kernel::{DomainSpec, KernelStore, Sensitivity};
-use portable_gateway::{seed, unmapped_root};
+use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, seed, seed_as, unmapped_root};
 use serde_json::{Value, json};
 
 use super::{
     ALPHA_ROOT, BETA_ROOT, BETA_SCOPE, Daemon, bind_request, insert_decision, memory_off, put,
-    request_json, scope_of, seeded,
+    read_request, request_json, route_identity, scope_of, seeded,
 };
+
+/// The id of the scope of the rows that `p-1` alone reads in `ws-beta`: [`BETA_SCOPE`], and `principal:` with
+/// `{ printf 'eidnara.principal.v1'; printf '\0\0\0\0\0\0\0\003'; printf 'p-1'; } | sha256sum`.
+const BETA_OWN_SCOPE: &str = concat!(
+    "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825",
+    ":principal:f258001786e35b2d9119c1a2fe4c68972711b11e91f9bf356338540f6411ebe3"
+);
 
 /// The daemon's answer to a decision under `object_id`, with `extra` in its spec, committed through a plugin's
 /// route of the workspace `ws-alpha`.
@@ -35,12 +43,16 @@ async fn written_under(daemon: &Daemon, object_id: &str, extra: Value) -> Value 
     answer
 }
 
-/// A workspace's first write stands whatever a route of another workspace committed before it. The control is a
-/// third workspace, which no row names and which writes behind the same commit.
+/// A workspace's first write stands whatever a route of another workspace committed before it, and so does the first
+/// note that a principal of the workspace writes for itself: the route named the id of the workspace's scope and the
+/// id of that principal's, which the note then stands under. The control is a third workspace, which no row names
+/// and which writes behind the same commits.
 #[tokio::test]
 async fn a_row_of_another_route_under_a_workspaces_scope_id_does_not_stop_its_first_write() {
     let daemon = Daemon::start().await;
-    written_under(&daemon, BETA_SCOPE, json!({})).await;
+    for id in [BETA_SCOPE, BETA_OWN_SCOPE] {
+        written_under(&daemon, id, json!({})).await;
+    }
     let config = daemon.config();
     let memory = put("m", "the first memory of the workspace");
     let control = seed(
@@ -55,6 +67,28 @@ async fn a_row_of_another_route_under_a_workspaces_scope_id_does_not_stop_its_fi
         first.is_ok(),
         "the workspace writes nothing behind another route's row: {first:?}"
     );
+    let own = SeedStatement::Put {
+        name: "m",
+        memory: SeedMemory::tool("DECISION", "the first note of the principal's own"),
+        writer: "p-1",
+    };
+    let request = bind_request("s", &[1], "ws-beta", "p-1");
+    let own = seed_as(&config, &request, &own, SeedStanding::Own).await;
+    let own = own.unwrap_or_else(|refused| {
+        panic!("the principal writes no note of its own behind another route's row: {refused:?}")
+    });
+    let beta = Path::new(BETA_ROOT);
+    let mut identity = route_identity(beta, "opencode", "reader");
+    identity.principal = Some("p-1".to_owned());
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = daemon.client.open_route(target, identity).await.unwrap();
+    let mut request = read_request(beta, "reader", "explicit_search", None);
+    request["object_ids"] = json!([own.object_id]);
+    let read = request_json(&daemon.client, route, request).await;
+    assert_eq!(read["rows"][0]["scope_id"], BETA_OWN_SCOPE, "{read}");
 }
 
 /// The answer to a row under a scope's id does not tell a workspace that has written from one that has not.
@@ -139,7 +173,9 @@ fn refused(reason: &str) -> Value {
 }
 
 /// Each commit that names a reserved id for a row of its own, and an artifact ingest that does, answers
-/// `invalid_input` whether a row holds the id as its object id or none does, and writes nothing. The held rows are laid
+/// `invalid_input` whether a row holds the id as its object id or none does, and writes nothing. A commit answers so
+/// through a plugin's route and through one of the harness `cli`, which the seeding function binds, for a row alone
+/// and for one behind a row that names no reserved id. The held rows are laid
 /// in the store ahead of the daemon's start, as a build that took them left them; the control is one more beside them,
 /// under an id that is not reserved, which the daemon knows as held. Each commit is sent under a key that the caller's
 /// first write has used, so the answer comes ahead of the receipt's look-up.
@@ -179,6 +215,7 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
 
     let (alpha, session) = (Path::new(ALPHA_ROOT), "plugin-session");
     let route = daemon.route(alpha, "opencode", session).await;
+    let seeding = daemon.route(alpha, "cli", session).await;
     let tip = daemon.tip().await;
     let begin = async |upload: &str, object_id: &str| {
         let mut begin = ingest_begin_request(alpha, session, upload, b"text", 1);
@@ -189,6 +226,14 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
     let begun = begin("upload", "free").await;
     assert_eq!(begun["state"]["kind"], "available", "{begun}");
     assert!(begun.get("received_pages").is_none(), "{begun}");
+    // The key is a used one through each route: a row under no reserved id is refused by its receipt.
+    for through in [route, seeding] {
+        let free = insert_decision("free", "a row", json!({}));
+        let answer = daemon
+            .commit_answer(through, alpha, session, "first", vec![free])
+            .await;
+        assert_eq!(answer, refused("operation_key_reused"));
+    }
     for id in RESERVED
         .iter()
         .flat_map(|prefix| ["held", "free"].map(|end| format!("{prefix}{end}")))
@@ -202,10 +247,19 @@ async fn a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest() {
             observation("free", &id),
         ] {
             let sent = operation.to_string();
-            let answer = daemon
-                .commit_answer(route, alpha, session, "first", vec![operation])
-                .await;
-            assert_eq!(answer, refused("invalid_input"), "{sent}");
+            let ahead = insert_decision("ahead", "a row", json!({}));
+            for (which, through) in [("a plugin's route", route), ("a cli route", seeding)] {
+                for operations in [
+                    vec![operation.clone()],
+                    vec![ahead.clone(), operation.clone()],
+                ] {
+                    let count = operations.len();
+                    let answer = daemon
+                        .commit_answer(through, alpha, session, "first", operations)
+                        .await;
+                    assert_eq!(answer, refused("invalid_input"), "{which}, {count}: {sent}");
+                }
+            }
         }
         assert_eq!(
             begin("another", &id).await,
