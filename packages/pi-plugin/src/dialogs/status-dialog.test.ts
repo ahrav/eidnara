@@ -13,7 +13,7 @@ import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
+import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -378,6 +378,46 @@ describe("Pi status dialog", () => {
             await refresh();
             expect(text()).toContain("Counts: 5 history_segments");
             expect(text()).toContain("HistorySummarizer: unknown");
+        } finally {
+            dispose();
+        }
+    });
+
+    it("says that the plugin reads memory as off, also where the daemon says that capture is off", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        let settings: Partial<StatusDialogDeps> = { memoryOff };
+        const { ctx, text, reset, refresh, dispose } = renderingContext("ses-off", 120, true);
+        let isGone = true;
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
+            if (isGone) throw new Error("the daemon is gone");
+            // The root changes back while the daemon answers. The settings were asked for ahead of the reads, so
+            // this refresh tells of one project, and the next one of the other.
+            settings = { memoryOff };
+            return { ...DAEMON_STATUS, capture: "on" };
+        });
+        const projectSettings = () => settings;
+        const opened = { ...deps(), ...settings, projectSettings };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
+        try {
+            expect(text()).toContain(memoryOff);
+            expect(text()).toContain("Automatic capture is off");
+            // The plugin knows it from its own load, so a read of the daemon that fails takes nothing away.
+            reset();
+            await refresh();
+            expect(text()).toContain("HistorySummarizer: unknown");
+            expect(text()).toContain(memoryOff);
+            // The project's root changed under the open dialog, to one whose memory is on.
+            settings = {
+                offersCapture: true,
+                memoryNotice: "No model reads yet.",
+                memoryOff: undefined,
+            };
+            isGone = false;
+            reset();
+            await refresh();
+            expect(text()).toContain("Capture is on");
+            expect(text()).toContain("No model reads yet.");
+            expect(text()).not.toContain("Memory is off");
         } finally {
             dispose();
         }

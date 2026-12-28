@@ -1,4 +1,4 @@
-import { leadsNowhere, readTierFile } from "@eidnara/opencode/config/fold-authority";
+import { checkNesting, leadsNowhere, readTierFile } from "@eidnara/opencode/config/fold-authority";
 import { type ShownSettings, shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
@@ -6,7 +6,7 @@ import { NO_TARGET } from "./paths";
 
 /**
  * Why the plugins take nothing from a configuration file of Eidnara: it cannot be opened or read, or it is larger than
- * they read, or it holds no valid JSONC object.
+ * they read, or it holds no valid JSONC object or one nested deeper than they read.
  */
 export type TierRefusal = "unreadable" | "syntax";
 
@@ -45,6 +45,7 @@ export function readConfigurationTier(path: string, tier: "user" | "project"): T
             : EMPTY;
     }
     try {
+        checkNesting(text);
         const written = parseConfigJsonc(text);
         if (!isRecord(written)) throw new Error("the top level is no JSON object");
         return { written, shown: shownSettings(written) };

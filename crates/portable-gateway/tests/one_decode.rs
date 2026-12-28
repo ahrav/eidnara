@@ -40,6 +40,38 @@ fn allocated<T>(work: impl FnOnce() -> T) -> (usize, T) {
     (bytes, answer)
 }
 
+/// The bytes a gateway with no binding allocates as it serves `line`, beside its line's buffer, and its log.
+fn served(line: &str) -> (usize, String) {
+    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    let runtime = runtime.expect("a runtime");
+    let mut gateway = Gateway::new(GatewayConfig::new("/nonexistent/connection.json"));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let (served, ended) =
+        allocated(|| runtime.block_on(serve(&mut gateway, line.as_bytes(), &mut output, &mut log)));
+    assert_eq!(ended.unwrap(), Served::Ended);
+    let log = String::from_utf8(log).unwrap();
+    (served.saturating_sub(MAX_LINE_BYTES), log)
+}
+
+/// A `reach` that decodes is decoded once: a gateway that checked the request as one built in code would copy its
+/// directories, encode them and decode them again.
+#[test]
+fn a_reach_is_decoded_once() {
+    let directory = "d".repeat(4_000);
+    let entry = |number: u32| {
+        format!(
+            r#"{{"source":"s{number}","workspace":"w{number}","directory":"/{directory}","existing_project":true}}"#
+        )
+    };
+    let entries = (0..16).map(entry).collect::<Vec<_>>().join(",");
+    let line = format!(r#"{{"reach":{{"request_id":"h-1","handle":"h","sources":[{entries}]}}}}"#);
+    let (one, request) = allocated(|| decode_request(line.as_bytes()));
+    assert!(request.is_ok() && one > 64_000, "{one}");
+    let (beside, log) = served(&line);
+    assert!(log.contains(r#""outcome":"denied""#), "{log}");
+    assert!(beside < one + one / 2, "{one} bytes, and {beside}");
+}
+
 /// A refused line is decoded once for its refusal and its fault: the typed decode's error quotes this line's value at
 /// six times its length, so a gateway that decoded the line again for the log would allocate those bytes twice. Beside
 /// one decode the gateway allocates its line's buffer, which holds the line bound.
@@ -53,16 +85,8 @@ fn a_refused_line_is_decoded_once_for_its_answer_and_its_log() {
     assert!(refused.is_err());
     assert!(one > 6 << 20, "the error quotes the value: {one}");
 
-    let runtime = tokio::runtime::Builder::new_current_thread().build();
-    let runtime = runtime.expect("a runtime");
-    let mut gateway = Gateway::new(GatewayConfig::new("/nonexistent/connection.json"));
-    let (mut output, mut log) = (Vec::new(), Vec::new());
-    let (served, ended) =
-        allocated(|| runtime.block_on(serve(&mut gateway, line.as_bytes(), &mut output, &mut log)));
-    assert_eq!(ended.unwrap(), Served::Ended);
-    let log = String::from_utf8(log).unwrap();
+    let (beside, log) = served(&line);
     assert!(log.contains(r#""fault":{"what":"wrong_type"}"#), "{log}");
-    let beside = served.saturating_sub(MAX_LINE_BYTES);
     assert!(
         (one..one + one / 2).contains(&beside),
         "one decode allocates {one} bytes, and the gateway {beside}"

@@ -58,6 +58,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -76,6 +77,10 @@ const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
 export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 /** The OpenCode release whose binary the daemon's harness closure pins. */
 export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
+
+/** What setup and doctor say of an OpenCode `version` other than the pinned release where the daemon has its copy of one. */
+export const goesOnWithCopy = (version: string, copied: string): string =>
+    `This is OpenCode ${version}. The daemon makes its own OpenCode model calls with its copy of OpenCode ${copied} from before.`;
 
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
@@ -127,7 +132,7 @@ export function addPluginToOpenCodeConfig(
     const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
     if (registeredElsewhere) {
         log.info(
-            "Eidnara is already registered by a project OpenCode config; not adding it globally.",
+            `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
     if (!existsAtCommit) {
@@ -586,12 +591,21 @@ export async function runSetup(
                 ? "OpenCode detected (its version could not be read)"
                 : `OpenCode ${version} detected`,
         );
+        const host = user.document.host;
+        const isOtherRelease =
+            version !== null &&
+            version !== QUALIFIED_OPENCODE_VERSION &&
+            compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
+        const copied = isOtherRelease
+            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
+            : undefined;
+        if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
                 : compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0
                   ? `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`
-                  : version !== QUALIFIED_OPENCODE_VERSION
+                  : isOtherRelease && copied === undefined
                     ? unpinnedOpenCodeMessage(version)
                     : undefined;
         if (versionWarning !== undefined) {
@@ -611,7 +625,7 @@ export async function runSetup(
     s.start("Fetching available models");
 
     // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
-    // names ours so, it is asked without its plugins. The entry itself is replaced further down.
+    // names ours so, it is asked without its plugins. An entry in the file that setup writes is replaced further down.
     const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     );
@@ -874,7 +888,7 @@ export async function runSetup(
                         pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
                     ),
                 );
-                log.success(`Plugin added to ${paths.opencodeConfig}`);
+                log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
                 log.info(describeCompactionWrite(hostCompaction));
 

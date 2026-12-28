@@ -12,6 +12,7 @@ import { setWindowOverlayPath } from "../shared/window-geometry";
 import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -24,10 +25,13 @@ import {
 import type { LoadOutcome } from "./load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -58,6 +62,7 @@ export type { LoadOutcome } from "./load-outcome";
 
 export interface EidnaraPluginConfig extends EidnaraConfig {
     disabled_hooks?: string[];
+    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -103,6 +108,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function failedLoad(
@@ -141,7 +148,7 @@ function loadConfigFileDetailed(
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
-        return { ...failed, ...optOutsBeside(beside) };
+        return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
     return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
@@ -153,12 +160,15 @@ function loadConfigTextDetailed(
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
+        checkNesting(rawText, 1);
         const screen = source === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath,
             isProjectConfig: source === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed: unknown = parseConfigJsonc(substituted.text, {
             onRejectedKey: (path) => rejectedKeyPaths.push([...path]),
@@ -529,21 +539,28 @@ export function sessionConfigRoot(directory: string): string {
 }
 
 /**
+ * The file of `directory` that is not the one at the checkout's `root`. The files are compared by the physical path of
+ * their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its own directory, so
+ * one that leads nowhere below a root that holds none is still the session's own.
+ */
+export function sessionOwnFile(directory: string, root: string): string | undefined {
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
+    return own === roots ? undefined : findTierFile(eidnaraProjectConfigBasePath(directory));
+}
+
+/**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
- * physical path of their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its
- * own directory, so one that leads nowhere below a root that holds none is still the session's own.
+ * where it is refused the plugin withdraws its fold authority, as the daemon does.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
-    const left = findTierFile(eidnaraProjectConfigBasePath(directory));
-    const [own, roots] = [directory, root].map(
-        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
-    );
-    if (left !== undefined && own !== roots) {
+    const left = sessionOwnFile(directory, root);
+    if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
@@ -604,14 +621,17 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
-        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
+        const switchWarnings = [
+            ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+            ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+        ];
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        const sanitizerWarnings = [...stripWarnings, ...switchWarnings, ...thresholdWarnings];
         projectSanitized = sanitizerWarnings.length > 0;
         for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);
@@ -644,6 +664,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
+    config.memoryOffSources = memoryOffSources(optOutTiers);
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.

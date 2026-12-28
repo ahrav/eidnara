@@ -22,7 +22,7 @@ Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
 current tree" and each reference of the form `file#name` name a definition of the
 current tree, a reference to a line of a `packages/`
-or `docs/` path names it at the merge of #1308 (`17207f324`), and every
+or `docs/` path names it in the current tree, and every
 other line reference names the snapshot. The historical discovery notes keep
 the sources of their time.
 
@@ -33,9 +33,10 @@ the sources of their time.
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
 `tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 25 of 36 keys
-to `UserOnly`, seven to `ProjectAllowed`, and four to `ProjectRaiseOnly`:
-`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`, and
-`memory.auto_capture`.
+to `UserOnly`, five to `ProjectAllowed`, and six to `ProjectRaiseOnly`:
+`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
+`memory.auto_capture`, `terse_text_compression.enabled`, and
+`terse_text_compression.min_chars`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
 examines each supplied project key. A user-only key warns without calling
@@ -49,7 +50,18 @@ from open to closed. In the current tree the predicates for `memory.enabled`,
 `memory.auto_promote` and `memory.auto_capture`
 (`crates/daemon/src/config.rs#tier_class`) require the switch to go from
 true to false, and a rejected value warns with "project tier
-may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The TypeScript
+may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicate for
+`terse_text_compression.enabled` is of that form and has that warning, over a
+default of false. The one for `terse_text_compression.min_chars` requires a
+higher value, and a lower one warns with "project tier may only raise it"
+(`crates/daemon/src/config.rs#RAISE_ONLY_REFUSAL`). The loaders hold both keys to
+the same through `constrainProjectTextCompression`
+(`packages/opencode-plugin/src/config/project-security.ts#constrainProjectTextCompression`),
+which also removes, with a warning, a project length that is no whole number
+from the user's own through 10000. The daemon differs for two of these: it
+reads a whole number above 10000 as 10000, and reads no value from one that is no
+whole number and stays silent. Neither shortens more than the user asked for.
+For the switches of memory the TypeScript
 loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
 (`packages/opencode-plugin/src/config/project-security.ts#constrainProjectMemorySwitches`), which
@@ -185,6 +197,14 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   switches" assert the agreeing-false row, a non-boolean project value over a
   user `false` (the loaders warn of the ignored value and of its form),
   both switches in one project block, and the opt-outs through schema recovery.
+- In the current tree, `a_project_turns_text_compression_off_and_not_on`
+  (`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) asserts six pairs of
+  the two tiers, among them no user tier with project `true`, which reads `false`
+  with the exact warning, and
+  `a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
+  (`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
+  asserts five project lengths over a user's 900. The loader tests of both
+  plugins assert the rule for their own merge.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the
@@ -233,7 +253,7 @@ claim; the current disposition follows them.
 - Sources examined: `config.rs:132-133` (both default `true`); the consumers,
   `inject_docs` gating the `<project-docs>` sub-block (`project_docs.rs` per the
   scope map at `:342`) and `temporal_awareness` gating the temporal gap overlay
-  (`transform.rs:8172-8206` `temporal_gap_prefix`).
+  (`crates/daemon/src/transform.rs:8251-8285` `temporal_gap_prefix`).
 - Findings: a project can only turn them off, which removes content rather than
   adding it. `inject_docs: false` from a project means the repository declines to
   have its own `ARCHITECTURE.md` and `STRUCTURE.md` injected, which is a coherent

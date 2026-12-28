@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +23,7 @@ import { getEidnaraStorageDir } from "./shared/data-path";
 import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import {
+    CONNECTION_FILE_ABSENT_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
@@ -166,6 +175,7 @@ describe("automatic startup notices", () => {
         obstacle?: string,
     ) => void;
     let tellNetwork: (notice: string) => void;
+    let reportAbsentFile: (file: string) => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -196,6 +206,7 @@ describe("automatic startup notices", () => {
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
+                reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -338,25 +349,26 @@ describe("automatic startup notices", () => {
             refuseStart("startup_timeout", "wait_and_retry", attempt);
         expect(toasts(sent)).toEqual([refusal]);
 
-        // The toast begins with how to stop the other daemon and ends with the result's remediation.
+        // The toast begins with how to replace the other daemon and names no other fix.
         refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
-        const stop = {
+        const replacement = {
             ...refusal,
             message:
-                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
-                "and open the harness again. " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
                 "If this comes back and you use two harnesses, install the same release for both.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
                 "The daemon that runs is not confirmed as this install's. " +
-                "It can be from before an upgrade. Suggested fix: reinstall eidnara.",
+                "It can be from before an upgrade.",
         };
-        expect(toasts(sent)).toEqual([refusal, stop]);
+        expect(toasts(sent)).toEqual([refusal, replacement]);
 
         await chatMessage(hooks, SESSION_ID);
         await runPastA3000MsTimer();
         await chatMessage(hooks, SESSION_ID);
 
-        expect(toasts(sent)).toEqual([refusal, stop]);
+        expect(toasts(sent)).toEqual([refusal, replacement]);
         expect(toasts(drainNotifications(0, "ses_later", { globalLastReceivedId: 0 }))).toEqual([]);
         expect(fake.list).not.toHaveBeenCalled();
         expect(fake.prompt).not.toHaveBeenCalled();
@@ -688,6 +700,10 @@ describe("automatic startup notices", () => {
             expect(await refused("ses_still_none")).toContain("Type /compact there");
             answered({ credentialDifferences: {} }, daemon, {});
             expect(await refused("ses_daemon_again")).toContain("Eidnara tries to make room");
+            reportAbsentFile("/srv/no-daemon.json");
+            expect(await refused("ses_no_file")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_file_again")).toContain("Eidnara tries to make room");
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
@@ -725,9 +741,10 @@ describe("automatic startup notices", () => {
                 tellNetwork(
                     "Eidnara's daemon was started with other network settings than this terminal: no proxy.",
                 );
+                reportAbsentFile("/srv/no-daemon.json");
                 const told = toasts(sent).map(({ message }) => String(message).includes(said));
-                // The last one is that of a start that a daemon came of.
-                expect([config, told]).toEqual([config, [false, unfolded, false, false]]);
+                // The fourth one is that of a start that a daemon came of.
+                expect([config, told]).toEqual([config, [false, unfolded, false, false, unfolded]]);
             } finally {
                 disconnect();
                 await disposeInstance(hooks, directory);
@@ -794,6 +811,14 @@ describe("automatic startup notices", () => {
         if (demandStart === undefined) throw new Error("the plugin configured no demand start");
         return demandStart;
     }
+
+    const status = (transport: moduleTransport.HostModuleTransport): Promise<unknown> =>
+        transport.call({
+            sessionId: SESSION_ID,
+            projectRoot: directory,
+            method: "session.status",
+            body: { method: "session.status" },
+        });
 
     const STARTED = { ok: true, reason: "started", remediation: null, checks: [] };
     const STORAGE_TOAST = {
@@ -892,6 +917,27 @@ describe("automatic startup notices", () => {
             for (let report = 0; report < 2; report++) demandStart.reportForeignDaemon?.();
             expect(toasts(sent).slice(2)).toEqual([
                 { ...STORAGE_TOAST, message: NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE },
+            ]);
+
+            // As long as the notice shows whole: the toast cuts behind 512 characters.
+            const connectionFile = join(
+                realpathSync(dataHome),
+                "d".repeat(Math.max(1, 230 - dataHome.length)),
+                "no-daemon.json",
+            );
+            for (let made = 0; made < 2; made++) {
+                const transport = new moduleTransport.HostModuleTransport({
+                    connectionFile,
+                    demandStart,
+                });
+                for (let call = 0; call < 2; call++)
+                    await expect(status(transport)).rejects.toThrow();
+            }
+            const message = `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`;
+            expect(toasts(sent).slice(3)).toEqual([{ ...STORAGE_TOAST, message }]);
+            expect(message.length).toBeGreaterThan(480);
+            expect(logLines(logErrorSpy, "is not there")).toEqual([
+                `[eidnara] ${CONNECTION_FILE_ABSENT_NOTICE}`,
             ]);
         } finally {
             policySpy.mockRestore();

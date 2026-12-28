@@ -131,7 +131,11 @@ describe("Pi project config resolves from the checkout root", () => {
         try {
             await beforeAgentStart(
                 { systemPromptOptions: {} },
-                { cwd: nested, sessionManager: { getSessionId: () => "ses-nested" } },
+                {
+                    cwd: nested,
+                    sessionManager: { getSessionId: () => "ses-nested" },
+                    ui: { setStatus: () => undefined },
+                },
             );
             expect(configLoadMessages(logSpy).some((m) => m.includes(configPath))).toBe(true);
         } finally {
@@ -179,7 +183,9 @@ describe("Pi names a settings file below the checkout root that it does not read
         };
         const statusText = async (cwd: string) => {
             const ctx = { ...fakeContext("ses-unread", cwd), hasUI: false };
+            const before = shown.length;
             await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(shown.length).toBe(before + 1);
             return shown.at(-1)?.text.split("\n") ?? [];
         };
         return { start, statusText };
@@ -259,5 +265,24 @@ describe("Pi names a settings file below the checkout root that it does not read
             expect(answer[0]).toBe("## Eidnara Status");
             expect(answer.join("\n")).not.toContain("is not read");
         }
+    });
+
+    // Rejects a load that throws out of the command, a footer that says nothing of such a root, the notice of the unread
+    // file in the refusal's place, and a refusal that stays once the file is put right.
+    it("a_refused_root_behind_a_change_of_directory_is_said_and_not_thrown", async () => {
+        const { start, statusText } = await runtimeIn(checkoutWithProjectConfig().root, true);
+        const { root, nested, configPath } = checkoutWithProjectConfig();
+        const file = turnMemoryOffIn(nested);
+        writeFileSync(configPath, JSON.stringify({ future_feature_flag: true }));
+        const refusal =
+            `Eidnara is off: Unknown Eidnara configuration key "future_feature_flag" in ${configPath}. ` +
+            "Remove or rename the key, or update Eidnara to a version that recognizes it.";
+        for (const cwd of [root, nested]) {
+            expect((await start(cwd)).key).toEqual([[MEMORY_STATUS_KEY, refusal]]);
+            expect(await statusText(cwd)).toEqual(["## Eidnara Status", "", refusal]);
+        }
+        writeFileSync(configPath, "{}");
+        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, undefined]]);
+        expect(await statusText(nested)).toContain(unread(file, configPath));
     });
 });

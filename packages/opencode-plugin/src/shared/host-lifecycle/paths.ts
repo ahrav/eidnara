@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
@@ -262,6 +262,21 @@ export function managedSubtreePath(dataRoot: string): string {
 /** The directory of the daemon's lifecycle record; the host's `lifecycle.rs` holds the name. */
 export function lifecycleDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), "lifecycle");
+}
+
+/**
+ * Whether an unfinished copy of the daemon's files lies in the store: one that a start still writes, or one that was
+ * cut off, which the next start removes ahead of all else. Which of the two it is only the launcher can tell. The
+ * directory is read whole on the calling thread, and holds a handful of names.
+ */
+export function holdsUnfinishedCopy(dataRoot: string): boolean {
+    try {
+        const names = readdirSync(path.join(lifecycleDirPath(dataRoot), "generations"));
+        return names.some((name) => /^tmp-[0-9a-f]{16}$/.test(name));
+    } catch {
+        // No store, or none that this user can read.
+        return false;
+    }
 }
 
 export function runtimeDirPath(dataRoot: string): string {

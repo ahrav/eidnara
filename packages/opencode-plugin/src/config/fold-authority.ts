@@ -1,10 +1,11 @@
 import { lstatSync } from "node:fs";
 
-import { visit } from "jsonc-parser";
+import { type JSONVisitor, visit } from "jsonc-parser";
 
 import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
@@ -227,6 +228,26 @@ export function screenProjectTier(rawText: string): ReturnType<typeof screenUser
     return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
 }
 
+/** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
+const MAX_TIER_NESTING = 127;
+
+/**
+ * Throws for a tier with more open containers than the daemon reads. A parse recurses in each of them, so this stands
+ * ahead of the first one and ends at the first container past the bound. OpenCode's own files have no such bound.
+ *
+ * A user's tier is counted a second time behind the replacement of its tokens, since a token outside a string can bring
+ * containers with it. The parser takes such a token's first brace for a container ahead of that: `tokenBraces`, 1 where a
+ * token can stand, lets it pass there, and the second count has the exact bound.
+ */
+export function checkNesting(tierText: string, tokenBraces = 0): void {
+    const opens: JSONVisitor["onObjectBegin"] = (_offset, _length, _line, _column, path) => {
+        // The path of a container has one part for each container around it.
+        if (path().length >= MAX_TIER_NESTING + tokenBraces)
+            throw new Error(`nested deeper than ${MAX_TIER_NESTING} levels`);
+    };
+    visit(tierText, { onObjectBegin: opens, onArrayBegin: opens });
+}
+
 export function screenUserTier(rawText: string): {
     text: string;
     rejections: string[];
@@ -312,10 +333,24 @@ export function foldAuthorityOf(load: {
     }
     if (cause !== undefined) return { kind: "native", reason: cause };
     if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
-        return { kind: "native", reason: "Eidnara compaction is turned off" };
+        return { kind: "native", reason: "compaction.enabled is false" };
     }
     const chain = normalizeSummarizerChain(load.config.history_summarizer);
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
+}
+
+/**
+ * Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. A refusal's reason holds the
+ * file's path, and these texts reach the log and Pi's session, so the path stays with the doctor, the notice at the
+ * start and the status' section "Fold Authority". The reason of a summarizer that is turned off names OpenCode, so here
+ * its key stands alone.
+ */
+export function compactionOffText({ kind, reason }: FoldAuthority): string | undefined {
+    if (kind === "eidnara") return undefined;
+    if (kind === "unresolved") return "the configuration is refused; see `eidnara doctor`";
+    if (reason.startsWith(SUMMARIZER_DISABLED)) return SUMMARIZER_DISABLED;
+    if (reason !== emptyChainCause({})) return reason;
+    return `${reason}; run \`eidnara setup\`, answer \`${CHOOSE_MODEL_ANSWER}\`, and restart`;
 }
 
 export function describeFoldAuthority(authority: FoldAuthority): string {

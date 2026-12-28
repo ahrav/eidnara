@@ -3,6 +3,7 @@ import os from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { eidnaraUserConfigBasePath } from "@eidnara/opencode/config/config-paths";
 import { findTierFile } from "@eidnara/opencode/config/fold-authority";
+import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 
 // ============================================================================
 // OpenCode paths
@@ -64,9 +65,8 @@ function configEntryPresent(path: string): boolean {
     }
 }
 
-export function detectConfigPaths(): ConfigPaths {
-    const configDir = getOpenCodeConfigDir();
-
+/** Setup writes to the directory that stands for `configDir` where none is given. */
+export function detectConfigPaths(configDir = getOpenCodeConfigDir()): ConfigPaths {
     let opencodeConfig: string;
     let opencodeConfigFormat: "json" | "jsonc" | "none";
     let tuiConfig: string;
@@ -110,6 +110,29 @@ export function detectConfigPaths(): ConfigPaths {
         tuiConfig,
         tuiConfigFormat,
     };
+}
+
+/**
+ * The files that `detectConfigPaths` picks in each user directory that OpenCode reads. They are `paths` alone, unless
+ * `OPENCODE_CONFIG_DIR` names a directory beside the person's own, in which case the person's files come first.
+ */
+export function userConfigPaths(paths: ConfigPaths): ConfigPaths[] {
+    const { own, named } = paths.configDir === "" ? {} : openCodeConfigDirs();
+    return own && named ? [detectConfigPaths(own), paths] : [paths];
+}
+
+/**
+ * The files called `name` that doctor looks into. Of two directories it looks into both siblings of each, as OpenCode
+ * does, and of one into the one that counts for setup.
+ */
+export function userConfigFiles(name: "opencode" | "tui", users: ConfigPaths[]) {
+    return users.flatMap((user) => {
+        const path = user[`${name}Config`];
+        const json = join(user.configDir, `${name}.json`);
+        const both = users.length > 1 && json !== path && configEntryPresent(json);
+        const file = { path, present: user[`${name}ConfigFormat`] !== "none" };
+        return both ? [{ path: json, present: true }, file] : [file];
+    });
 }
 
 // ============================================================================

@@ -144,6 +144,10 @@ fn main() {
             opencode_argv_env_stdin_contract,
         ),
         (
+            "opencode_google_child_gets_the_key_by_its_clients_name",
+            opencode_google_child_gets_the_key_by_its_clients_name,
+        ),
+        (
             "opencode_hostile_project_untouched",
             opencode_hostile_project_untouched,
         ),
@@ -456,6 +460,14 @@ fn main() {
         (
             "a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete",
             a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete,
+        ),
+        (
+            "opencode_refuses_a_run_timeout_that_no_clock_holds",
+            opencode_refuses_a_run_timeout_that_no_clock_holds,
+        ),
+        (
+            "pi_refuses_a_run_timeout_that_no_clock_holds",
+            pi_refuses_a_run_timeout_that_no_clock_holds,
         ),
     ];
     // cargo-nextest requires each `--list --format terse` output line to end in `: test`.
@@ -1191,15 +1203,19 @@ fn fixture_closure_uncached(
 }
 
 fn fixture_snapshot(extra: &[(&str, &str)]) -> EnvSnapshot {
-    let controls = serde_json::to_string(&serde_json::json!({
-        "credential": CREDENTIAL_SENTINEL,
-        "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
-    }))
-    .expect("fixture controls serialize");
+    // Each value names its row, so no provider's key equals another's.
+    let row = |name: &str| {
+        let controls = serde_json::json!({
+            "credential": CREDENTIAL_SENTINEL,
+            "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
+            "row": name,
+        });
+        (os(name), os(&controls.to_string()))
+    };
     let vars = vec![
-        (os("ANTHROPIC_API_KEY"), os(&controls)),
-        (os("GEMINI_API_KEY"), os(&controls)),
-        (os("OPENAI_API_KEY"), os(&controls)),
+        row("ANTHROPIC_API_KEY"),
+        row("GEMINI_API_KEY"),
+        row("OPENAI_API_KEY"),
         (os("EIDNARA_MODULE_ID"), os("host-identity")),
         (os("EIDNARA_LAUNCH_NONCE"), os("host-nonce")),
     ];
@@ -1344,6 +1360,14 @@ impl RunSetup {
 }
 
 fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend {
+    opencode_backend_with_limits(setup, extra, quick_limits())
+}
+
+fn opencode_backend_with_limits(
+    setup: &RunSetup,
+    extra: &[(&str, &str)],
+    limits: SubprocessLimits,
+) -> OpenCodeBackend {
     let closure = fixture_closure(setup, "opencode", &[]);
     OpenCodeBackend::with_limits(
         OpenCodeRuntime {
@@ -1352,7 +1376,7 @@ fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend
         },
         setup.snapshot(extra),
         state_root(),
-        quick_limits(),
+        limits,
     )
 }
 
@@ -1591,6 +1615,7 @@ fn opencode_argv_env_stdin_contract() {
         Some(CREDENTIAL_SENTINEL),
         "provider credentials from the startup snapshot must reach the child"
     );
+    assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"));
     assert!(!env.contains_key("EIDNARA_MODULE_ID"));
     assert!(!env.contains_key("EIDNARA_LAUNCH_NONCE"));
 
@@ -1619,6 +1644,44 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(
         setup.stats().get("core_limit_hard"),
         Some(&serde_json::Value::from(inherited))
+    );
+}
+
+fn opencode_google_child_gets_the_key_by_its_clients_name() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("from google"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let extra = [(TRANSCRIPT_FILE_ENV, &*transcript)];
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "google/gemini-test",
+        None,
+    );
+    let (terminal, _) = execute(&opencode_backend(&setup, &extra), run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    let env = setup.env();
+    // The fixture child writes the sentinel over the row's own name before it records.
+    assert_eq!(
+        env.get("GEMINI_API_KEY").map(String::as_str),
+        Some(CREDENTIAL_SENTINEL)
+    );
+    let snapshot = setup.snapshot(&extra);
+    let (_, key) = snapshot
+        .vars()
+        .iter()
+        .find(|(name, _)| name == "GEMINI_API_KEY")
+        .expect("the snapshot's key");
+    assert_eq!(
+        env.get("GOOGLE_GENERATIVE_AI_API_KEY").map(String::as_str),
+        Some(key.to_str().expect("the key is text"))
     );
 }
 
@@ -1997,6 +2060,8 @@ fn pi_provider_alias_mapping() {
         assert!(!args.iter().any(|arg| arg == "--thinking"));
         // Without a system prompt no private prompt file is passed.
         assert!(!args.iter().any(|arg| arg == "--system-prompt"));
+        let env = setup.env();
+        assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"), "{model}");
     }
 }
 
@@ -4002,6 +4067,59 @@ fn timeout_reaps_leader_and_grandchild() {
     assert_eq!(error.class, ErrorClass::Transient);
     assert_leader_already_reaped(read_pid(&setup.out.path().join("leader.pid")));
     assert_process_gone(read_pid(&setup.out.path().join("grandchild.pid")));
+}
+
+/// Rejects an adapter that adds its run timeout to a clock ahead of the check that `run` makes: a timeout that no clock can hold is a panic there. The longest one that is allowed still starts the harness.
+fn assert_an_unholdable_timeout_is_refused(
+    harness: Harness,
+    model: &str,
+    start: impl Fn(&RunSetup, SubprocessLimits) -> Box<dyn LlmExecutionBackend>,
+) {
+    let longest = host_runtime::config::MAX_CONFIG_DURATION;
+    for run_timeout in [Duration::MAX, longest + Duration::from_nanos(1), longest] {
+        let setup = RunSetup::new();
+        let limits = SubprocessLimits {
+            run_timeout,
+            ..quick_limits()
+        };
+        let backend = start(&setup, limits);
+        let (terminal, _) = execute(
+            &*backend,
+            request(setup.project.path(), harness, model, None),
+        );
+        let started = setup.out.path().join("argv.json").exists();
+        assert_eq!(started, run_timeout == longest, "{run_timeout:?}");
+        if !started {
+            let error = failed(&terminal);
+            let refused = format!(
+                "{} backend run could not start (invalid input parameter)",
+                harness.as_str()
+            );
+            assert_eq!(error.message, refused);
+            assert_eq!(error.class, ErrorClass::Permanent);
+        }
+    }
+}
+
+fn opencode_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "anthropic/claude-test";
+    assert_an_unholdable_timeout_is_refused(Harness::OpenCode, model, |setup, limits| {
+        Box::new(opencode_backend_with_limits(setup, &[], limits))
+    });
+}
+
+/// The same for Pi, where the refused timeout is answered ahead of a model that Pi is known not to have.
+fn pi_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "openai/gpt-6";
+    assert_an_unholdable_timeout_is_refused(Harness::Pi, model, |setup, limits| {
+        let refused = RefusedModels::default();
+        let past = limits.run_timeout > host_runtime::config::MAX_CONFIG_DURATION;
+        if past && limits.run_timeout != Duration::MAX {
+            refused.record(model, "openai/other");
+        }
+        let backend = pi_backend_with_limits(setup, &[], Vec::new(), None, limits);
+        Box::new(backend.with_refused_models(refused))
+    });
 }
 
 fn pi_lingering_child_drained_after_terminal() {

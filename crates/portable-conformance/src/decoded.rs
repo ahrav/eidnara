@@ -1,8 +1,8 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, Coverage, FindAnswer, FindBody, Gap, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, decode_answer,
+    Answer, BindAnswer, BindBody, Coverage, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -79,6 +79,15 @@ impl StandIn for ReadAnswer {
                 provenance.scope = Scope::Workspace;
             }
             ReadBody::Answered(_) => {}
+        }
+    }
+}
+
+impl StandIn for ReachAnswer {
+    fn stand_in(&mut self) {
+        match &mut self.body {
+            ReachBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
+            ReachBody::Answered { outcome } => *outcome = ReachOutcome::Denied,
         }
     }
 }
@@ -306,6 +315,9 @@ mod tests {
         // A Read's refusal in a word of a later version has its place, as a Bind's and a Find's have theirs.
         let refused = r#"{"request_id":"r","refusal":"a_later_word"}"#;
         assert_eq!(said::<ReadAnswer>(refused), at("refusal"));
+        assert_eq!(said::<ReachAnswer>(refused), at("refusal"));
+        let reached = r#"{"request_id":"r","outcome":"a_later_word"}"#;
+        assert_eq!(said::<ReachAnswer>(reached), at("outcome"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

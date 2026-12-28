@@ -583,3 +583,25 @@ fn a_reach_step_is_closed_and_its_line_holds_each_extra_member() {
         assert!(line(member).is_err(), "{member}");
     }
 }
+
+/// `host_records` is the contract's own source under version 2 too: a build lists it there, a Find asks it beside an
+/// alias and carries its candidates, and a case may need it of a Bind of version 2.
+#[test]
+fn a_find_of_version_2_carries_the_host_s_records_beside_an_alias() {
+    let mut bind = bind("g", &[2], "find reach", json!({"bound": {}}));
+    bind["bind"]["sources"] = json!(["memory", "host_records", "north"]);
+    let mut asks = find(
+        "north host_records",
+        r#"{"count": 2, "includes": ["in-b"], "sources": [
+            {"source": "north", "outcome": "complete", "freshness": "current"},
+            {"source": "host_records", "outcome": "complete", "freshness": "current"}]}"#,
+    );
+    asks[0]["find"]["candidates"] =
+        json!([{"source": "host_records", "key": "k", "revision": 1, "fields": ["delta"]}]);
+    let mut case = case([vec![bind, reach("north b", "reached")], asks].concat());
+    case.capability = Some(Needed {
+        source: "host_records".into(),
+        operation: Operation::Find,
+    });
+    assert!(passes(ScriptedProvider::both_versions(), case));
+}

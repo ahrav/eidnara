@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
@@ -30,10 +29,11 @@ export type StatusProjectSettings = Omit<
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
-        /** Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project. */
-        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings;
-        /** Why the chain was empty at the start; without it `compactionOff` comes from the switch. */
-        compactionOffCause?: string;
+        /**
+         * Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project.
+         * A text is why Eidnara is off in that project, and the whole answer.
+         */
+        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings | string;
     };
 
 export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStatusDeps): void {
@@ -49,11 +49,26 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 });
                 return;
             }
+            const settings = deps.resolveProjectSettings(ctx);
+            if (typeof settings === "string") {
+                sendCtxStatusMessage(pi, {
+                    title: "/eidnara-status",
+                    text: `## Eidnara Status\n\n${settings}`,
+                    level: "error",
+                });
+                return;
+            }
             const dialogDeps: StatusDialogDeps = {
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
-                ...deps.resolveProjectSettings(ctx),
+                ...settings,
+                // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
+                projectSettings: () => {
+                    const now = deps.resolveProjectSettings(ctx);
+                    if (typeof now === "string") throw new Error(now);
+                    return now;
+                },
             };
             const root = resolveProjectRootDirectory(ctx.cwd);
 
@@ -107,7 +122,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${deps.compactionOffCause ?? `${COMPACTION_ENABLED_PATH}: false`}). Pi's own compaction, if it is on, owns the context window.`,
+                        `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
@@ -141,6 +156,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) lines.push("", ...statusProjectLines(root, root));
                 const memory = [
+                    dialogDeps.storedMemoryOff,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);

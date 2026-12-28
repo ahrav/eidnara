@@ -13,6 +13,8 @@ use host_runtime::model_execution::backend::{
     BackendEvent, BackendRequest, BackendTerminal, EventSink, Harness, LlmExecutionBackend,
     SinkStatus,
 };
+use host_runtime::model_execution::config::MAX_PI_PROVIDER_EXTENSIONS;
+use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PI_CHILD_RUNTIME_ENV, PiBackend, PiRuntimeDescriptor};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
 use host_runtime::model_execution::subprocess::group_registry::StateRoot;
@@ -413,6 +415,79 @@ fn traversal_and_symlink_sources_are_rejected() {
             .materialize(&candidate, &BTreeSet::new())
             .expect_err("symlink refused")
             .detail(),
+        "source node is missing or insecure"
+    );
+}
+
+/// The manifest names each package of Pi under Pi, where `npm install -g` lays it. Pi's own installer lays it beside Pi.
+/// Its files are copied from there to the place under Pi in the copy. The one under Pi counts where there is one, a link
+/// is refused in either place, and so are other bytes.
+#[test]
+fn a_package_that_lies_beside_its_parent_is_copied_from_there() {
+    let (temp, source, mut candidate) = setup();
+    let provider = b"export const provider = 'a'".as_slice();
+    let nested = "node_modules/pi/node_modules/provider/a.js";
+    let nodes = &mut candidate.manifest.nodes;
+    let pinned = nodes
+        .iter_mut()
+        .find(|node| node.path == "node_modules/provider/a.js")
+        .expect("the provider's node");
+    pinned.path = nested.to_owned();
+    pinned.source_path = nested.to_owned();
+    candidate.manifest.extensions[0] = nested.to_owned();
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let refusal = || {
+        let refused = store.materialize(&candidate, &BTreeSet::new());
+        refused.expect_err("refused").detail().to_owned()
+    };
+
+    let beside = source.join("node_modules/provider/a.js");
+    std::fs::remove_file(&beside).expect("in neither place");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::write(&beside, b"export const provider = 'z'").expect("another provider");
+    assert_eq!(refusal(), "source node bytes diverge from manifest");
+    std::fs::write(&beside, provider).expect("the provider");
+
+    let under = source.join("node_modules/pi/node_modules");
+    let elsewhere = source.join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("provider")).expect("elsewhere");
+    std::fs::write(elsewhere.join("provider/a.js"), provider).expect("the provider elsewhere");
+    std::os::unix::fs::symlink(&elsewhere, &under).expect("link");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::remove_file(&under).expect("remove the link");
+    std::fs::rename(&elsewhere, &under).expect("a directory under Pi");
+    std::fs::write(source.join(nested), b"export const provider = 'z'").expect("another one");
+    assert_eq!(refusal(), "source node bytes diverge from manifest");
+
+    std::fs::remove_dir_all(&under).expect("nothing under Pi");
+    let right_bytes = source.join("right-bytes");
+    std::fs::rename(&beside, &right_bytes).expect("the provider elsewhere");
+    std::os::unix::fs::symlink(&right_bytes, &beside).expect("a link beside Pi");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::rename(&right_bytes, &beside).expect("the provider beside Pi");
+    let closure = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize from beside Pi");
+    let files = closure.path().join("files");
+    assert_eq!(
+        std::fs::read(files.join(nested)).expect("the copy"),
+        provider
+    );
+    assert!(!files.join("node_modules/provider/a.js").exists());
+
+    // `my-node_modules` is no `node_modules`, so nothing lies beside a package below it.
+    let mut lookalike = candidate.clone();
+    let nodes = &mut lookalike.manifest.nodes;
+    let pinned = nodes
+        .iter_mut()
+        .find(|node| node.path == nested)
+        .expect("the provider's node");
+    pinned.source_path = "my-node_modules/pi/node_modules/provider/a.js".to_owned();
+    std::fs::create_dir_all(source.join("my-node_modules/provider")).expect("a lookalike");
+    std::fs::write(source.join("my-node_modules/provider/a.js"), provider).expect("its file");
+    let refused = store.materialize(&lookalike, &BTreeSet::new());
+    assert_eq!(
+        refused.expect_err("refused").detail(),
         "source node is missing or insecure"
     );
 }
@@ -2666,6 +2741,93 @@ fn revalidate_resolving_hands_out_the_descriptors_it_verified() {
             .map(|error| error.detail()),
         Some("closure node hash diverges from manifest")
     );
+}
+
+/// The health of the host asks for a standing answer twice a minute. It goes by the inode, the size and the times of
+/// each file that was verified, so a change in place shows at once, and what only a whole verification sees shows once
+/// a call has made one. Behind a "no" each question is a whole verification, until one passes.
+#[test]
+fn a_standing_answer_goes_by_the_files_that_were_verified() {
+    const ENTRYPOINT: &str = "node_modules/pi/dist/cli.js";
+    let (temp, _source, candidate) = setup();
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let materialized = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize");
+    // Each backend holds a handle of its own, as in the daemon.
+    let handle = || std::sync::Arc::new(store.validate(materialized.digest()).expect("validate"));
+    let env = || EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
+    let state_root = || StateRoot::resolve(Some(temp.path())).expect("state root");
+    let opencode = OpenCodeBackend::new(
+        OpenCodeRuntime {
+            closure: handle(),
+            executable_node: "bin/node".to_owned(),
+        },
+        env(),
+        state_root(),
+    );
+    let pi_with = |provider_extension_nodes| {
+        PiBackend::new(
+            PiRuntimeDescriptor {
+                closure: handle(),
+                interpreter_node: "bin/node".to_owned(),
+                entrypoint_node: ENTRYPOINT.to_owned(),
+                provider_extension_nodes,
+            },
+            env(),
+            state_root(),
+        )
+    };
+    let pi = pi_with(Vec::new());
+    let backends: [(&dyn LlmExecutionBackend, Harness); 2] =
+        [(&opencode, Harness::OpenCode), (&pi, Harness::Pi)];
+    let files = materialized.path().join("files");
+    // No launch opens this one by its name.
+    let file = files.join("node_modules/pi/dist/helper.js");
+    let sound = std::fs::read(&file).expect("the helper");
+    let mut changed = sound.clone();
+    changed[0] ^= 1;
+    let changed_at = || {
+        let now = std::fs::metadata(&file).expect("the helper");
+        (now.ctime(), now.ctime_nsec())
+    };
+    // Two writes within one tick of the kernel's clock have the same time.
+    let write = |bytes: &[u8]| {
+        let before = changed_at();
+        while changed_at() == before {
+            std::fs::write(&file, bytes).expect("write in place");
+        }
+    };
+    let beside = files.join("beside");
+    let broken = Some("closure_incomplete");
+    for (backend, harness) in backends {
+        let standing = || backend.standing_reason(harness);
+        assert_eq!(standing(), None, "{harness:?}: as it was verified");
+        write(&changed);
+        assert_eq!(standing(), broken, "{harness:?}: changed in place");
+        write(&sound);
+        assert_eq!(standing(), None, "{harness:?}: verified anew");
+        std::fs::write(&beside, b"").expect("a file that no manifest lists");
+        assert_eq!(standing(), None, "{harness:?}: nothing was verified");
+        assert_eq!(backend.unavailable_reason(harness), broken, "{harness:?}");
+        assert_eq!(standing(), broken, "{harness:?}: a call has found it");
+        std::fs::remove_file(&beside).expect("it goes");
+        assert_eq!(standing(), None, "{harness:?}: verified anew");
+    }
+    // A run would refuse this one for its extensions, though each of them is in the closure.
+    let extension = "node_modules/provider/a.js".to_owned();
+    assert_eq!(
+        pi_with(vec![extension; MAX_PI_PROVIDER_EXTENSIONS + 1]).standing_reason(Harness::Pi),
+        Some("extension_budget_exceeded")
+    );
+    std::fs::rename(materialized.path(), temp.path().join("aside")).expect("the closure goes");
+    for (backend, harness) in backends {
+        assert_eq!(
+            backend.standing_reason(harness),
+            broken,
+            "{harness:?}: gone"
+        );
+    }
 }
 
 /// A node large enough for the pipelined hash validates when intact and fails on a one-byte change, like a small node.
