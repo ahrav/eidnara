@@ -2461,3 +2461,52 @@ async fn a_moved_end_in_a_first_window_without_the_summary_loses_no_message() {
     let behind = call(&handler, native_rows(&host[4..], Value::Null)).await;
     assert_eq!(native_served(&behind), ["m3", "m4", "m5", "m6", "m7", "m8"]);
 }
+
+/// Where the daemon does not fold, no stored segment is rendered. So a `null` window is not cut, though it shows
+/// the ends of two of them, and one that shows no end resets nothing. The host here applied no answer: it sends
+/// its array again, or another one that holds no covered message.
+#[tokio::test(flavor = "current_thread")]
+async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored_segments() {
+    let whole = ["m1", "m2", "m3", "m4", "m5", "m6"];
+    let compaction_off = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    for (state, config) in [
+        ("native", fold_authority_handler_tests::native_config()),
+        ("compaction off", compaction_off),
+    ] {
+        for next in [&whole[..], &["x1", "x2"]] {
+            let (handler, store, dir) = handler_for("no-fold-authority");
+            let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+            bound.config = DaemonConfig {
+                temporal_awareness: false,
+                inject_docs: false,
+                ..config.clone()
+            };
+            handler.bind_route(test_route(7), bound);
+            store
+                .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
+                .unwrap();
+            let first = call(&handler, body(&whole, Value::Null)).await;
+            assert_eq!(first["committed"], true, "{state}: {first}");
+            assert!(first["operations"].is_array(), "{state}: {first}");
+            let before = durable(&store);
+            assert_eq!(before.1.eidnara_folds, Some(false), "{state}");
+            assert_eq!(before.2.len(), 2, "{state}");
+
+            let served = call(&handler, body(next, Value::Null)).await;
+            assert_eq!(served["status"], "ok", "{state}: {served}");
+            assert_eq!(served["boundary"], Value::Null, "{state}: {served}");
+            assert_eq!(served_mids(&served), next, "{state}: {served}");
+            let after = durable(&store);
+            assert_eq!(after.2, before.2, "{state}");
+            assert_eq!(after.1.revert_epoch, before.1.revert_epoch, "{state}");
+
+            let repeated = call(&handler, body(next, Value::Null)).await;
+            assert_eq!(repeated["boundary"], Value::Null, "{state}: {repeated}");
+            assert_eq!(served_mids(&repeated), next, "{state}: {repeated}");
+            assert_eq!(durable(&store), after, "{state}: a pass sent again");
+        }
+    }
+}
