@@ -410,10 +410,15 @@ async fn nine_cut_answers_over_twelve_hours_of_one_daemon_abandon_a_typed_statem
 /// Nine calls end as `output_limit`.
 #[tokio::test]
 async fn nine_answers_cut_at_the_output_limit_abandon_a_typed_statement() {
-    if ran_in_a_child("nine_answers_cut_at_the_output_limit_abandon_a_typed_statement") {
+    if let Some(log) =
+        log_of_the_child("nine_answers_cut_at_the_output_limit_abandon_a_typed_statement")
+    {
+        let line = "daemon: memory capture source abandoned: output_limit";
+        assert_eq!(abandonments(&log), [line, END], "{log}");
         return;
     }
     nine_failures_abandon_the_statement(End::Reported("output_limit"), Some(3)).await;
+    end_the_log();
 }
 
 /// Nine answers hold the first bytes of a document and no more, submitted as the output.
