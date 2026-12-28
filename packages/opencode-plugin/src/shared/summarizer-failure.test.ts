@@ -274,10 +274,10 @@ describe("summarizerNotice", () => {
             ["anthropic/claude-haiku-4-5", "unusable_answer"],
         );
         expect(both).toBe(
-            "The last try to summarize this session failed. The provider of `openai/gpt-6` gave no answer in time, was busy, " +
-                "or is over a limit of your account. `anthropic/claude-haiku-4-5` gave no summary that Eidnara could " +
-                "use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara " +
-                "tries again by itself. Or choose another model with `eidnara setup`.",
+            "The last try to summarize this session failed. The provider of `openai/gpt-6` could not be reached, gave no " +
+                "answer in time, was busy, or is over a limit of your account. `anthropic/claude-haiku-4-5` gave no " +
+                "summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a " +
+                "content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.",
         );
     });
 

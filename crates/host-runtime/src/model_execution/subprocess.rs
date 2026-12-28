@@ -2218,12 +2218,22 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
     lower == "terminated" || LOST.iter().any(|needle| lower.contains(needle))
 }
 
-/// The message for an error whose text [`names_lost_connection`].
-pub(crate) fn connection_lost(harness: Harness) -> String {
-    format!(
-        "{} connection to the provider failed or broke off",
-        harness.as_str()
-    )
+/// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
+pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
+    const UNREACHED: [&str; 5] = [
+        "unable to connect",
+        "econnrefused",
+        "connect etimedout",
+        "enotfound",
+        "eai_again",
+    ];
+    let lower = text.to_ascii_lowercase();
+    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle)) {
+        super::backend::UNREACHED_DETAIL
+    } else {
+        " connection to the provider failed or broke off"
+    };
+    format!("{}{detail}", harness.as_str())
 }
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
