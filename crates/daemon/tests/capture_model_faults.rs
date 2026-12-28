@@ -438,6 +438,28 @@ async fn nine_answers_of_cut_text_abandon_a_typed_statement() {
     end_the_log();
 }
 
+/// The daemon records each oversized-prompt failure during `memory.capture.next`.
+#[tokio::test]
+async fn nine_claims_of_a_source_too_large_to_send_abandon_it() {
+    if let Some(log) = log_of_the_child("nine_claims_of_a_source_too_large_to_send_abandon_it") {
+        let line = "daemon: memory capture source abandoned: source_too_large";
+        assert_eq!(abandonments(&log), [line, END], "{log}");
+        return;
+    }
+    let daemon = start(None).await;
+    let mut offered = offer();
+    // JSON writes U+0001 as six bytes, so 48 KiB of it exceed the prompt's limit of 240 KiB.
+    offered["messages"][0]["text"] = json!("\u{1}".repeat(48 * 1024));
+    daemon.call(offered).await;
+    for claim in 1..=9 {
+        assert_eq!(next(&daemon).await["state"], "pending", "claim {claim}");
+        kernel::test_clock::step(PAST_THE_PAUSE_MS);
+    }
+    assert_eq!(next(&daemon).await["state"], "ready");
+    daemon.shutdown().await;
+    end_the_log();
+}
+
 /// The failure that abandons a statement leaves one line in the daemon's log, and none of the eight before it does.
 #[tokio::test]
 async fn the_ninth_failure_writes_one_line_and_no_earlier_one_does() {
