@@ -390,6 +390,47 @@ describe("what a route states of the addresses of its harness", () => {
         expect(statedOf("openai", { key: stored, options: { baseURL: GATEWAY } })).toEqual({});
     });
 
+    // OpenCode leaves these off its list. The daemon calls such a provider for summaries all the same.
+    it("is a provider as well that the user has only switched off in OpenCode", () => {
+        const env: Record<string, string | undefined> = { ...REGION };
+        const list = untouched().filter(({ id }) => id !== "openai" && id !== "anthropic");
+        const statedBy = (configuration: unknown, providers: readonly unknown[] = list) => {
+            const source = openCodeAddressSource(async () => {}, env);
+            source.configuredBy(configuration);
+            expect(stated("/a", source)).toEqual({});
+            source.found(providers, 1);
+            return stated("/a", source);
+        };
+        const listed = { google: NOT_MOVED, "amazon-bedrock": NOT_MOVED };
+        const both = { ...listed, openai: NOT_MOVED, anthropic: NOT_MOVED };
+        const own = (entry: object) => ({
+            disabled_providers: ["openai", "anthropic"],
+            provider: { openai: entry, mistral: {} },
+        });
+        for (const [configuration, expected] of [
+            [{ disabled_providers: ["openai", "anthropic", "mistral"] }, both],
+            [{ enabled_providers: ["google", "amazon-bedrock"] }, both],
+            [{ disabled_providers: ["openai"] }, { ...listed, openai: NOT_MOVED }],
+            // What the configuration says of it beside that is not on the list, so nobody can look at it.
+            [own({ options: { baseURL: GATEWAY } }), { ...listed, anthropic: NOT_MOVED }],
+            [own({ options: { headers: {} } }), { ...listed, anthropic: NOT_MOVED }],
+            [own({}), { ...listed, anthropic: NOT_MOVED }],
+            // Nobody switched it off, so it is missing for another reason.
+            [{}, listed],
+            [undefined, listed],
+            [{ disabled_providers: "openai", enabled_providers: {} }, listed],
+        ] as const)
+            expect([configuration, statedBy(configuration)]).toEqual([configuration, expected]);
+        // One that is on the list all the same goes by what stands there.
+        const moved = withOptions("openai", { baseURL: GATEWAY });
+        expect(statedBy({ disabled_providers: ["openai"] }, moved)).not.toHaveProperty("openai");
+        const unknown = [...list, { id: "openai", settings: {} }];
+        expect(statedBy({ disabled_providers: ["openai"] }, unknown)).toEqual(listed);
+        // The variable that its client asks for the address moves it as before.
+        env.OPENAI_BASE_URL = GATEWAY;
+        expect(statedBy({ disabled_providers: ["openai"] })).toEqual(listed);
+    });
+
     it("is each provider of which Pi's list has a model at an address", () => {
         const models = [
             { provider: "openai-codex", id: "a", baseUrl: "https://chatgpt.com/backend-api" },

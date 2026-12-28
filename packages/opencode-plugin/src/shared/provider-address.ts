@@ -199,6 +199,22 @@ const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutio
         hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
     );
 
+/**
+ * The providers that OpenCode's `configuration` switches off and says nothing else of. OpenCode leaves them off its list
+ * and calls none of them, so nothing of the user's names another address than the provider's own.
+ */
+function switchedOff(configuration: unknown): readonly ModelExecutionProvider[] {
+    const disabled = member(configuration, "disabled_providers");
+    const enabled = member(configuration, "enabled_providers");
+    const own = member(configuration, "provider");
+    return MODEL_EXECUTION_PROVIDERS.filter(
+        (provider) =>
+            member(own, provider) === undefined &&
+            ((Array.isArray(disabled) && disabled.includes(provider)) ||
+                (Array.isArray(enabled) && !enabled.includes(provider))),
+    );
+}
+
 /** The provider that the daemon knows by `name` of Pi's. */
 const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
     typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name)
@@ -286,8 +302,9 @@ export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
     /**
-     * The providers that the harness's list has in a form that shows where it calls them. Of any other one it is not known
-     * that it is called at its own address, and a source without this member knows it of none.
+     * The providers that the harness's list has in a form that shows where it calls them, and in OpenCode those that the
+     * user has only switched off. Of any other one it is not known that it is called at its own address, and a source
+     * without this member knows it of none.
      */
     readonly listed?: () => readonly ModelExecutionProvider[];
     /** The models that the daemon can be asked for as the user's file stands. Behind another list a route is opened anew. */
@@ -468,6 +485,7 @@ export function openCodeAddressSource(
     named: () => readonly string[] | undefined = () => undefined,
 ) {
     let answer: readonly unknown[] | undefined;
+    let off: readonly ModelExecutionProvider[] = [];
     let byVariable: MovedAddresses = {};
     let latest = 0;
     let isAsking = false;
@@ -487,6 +505,10 @@ export function openCodeAddressSource(
             answer = providers.length > 0 ? providers : undefined;
             if (answer) first.resolve();
         },
+        /** Takes OpenCode's own configuration, with the settings of every file that counts for the directory. */
+        configuredBy(configuration: unknown): void {
+            off = switchedOff(configuration);
+        },
         current(): MovedAddresses | undefined {
             if (answer === undefined) return undefined;
             const all = configured(answer, named());
@@ -498,7 +520,12 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
-        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
+        listed(): readonly ModelExecutionProvider[] {
+            const isListed = (provider: string) =>
+                answer?.some((entry) => member(entry, "id") === provider);
+            const unlisted = off.filter((provider) => !isListed(provider));
+            return [...listedInOpenCode(answer ?? []), ...unlisted];
+        },
         known: first.promise,
     };
 }

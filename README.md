@@ -618,7 +618,8 @@ What a fresh install does:
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
   key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
   and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
-  did. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
+  did. A provider that you have only switched off in OpenCode, by `disabled_providers` or `enabled_providers`, counts as
+  that; one of which OpenCode's configuration says anything else beside it does not. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
