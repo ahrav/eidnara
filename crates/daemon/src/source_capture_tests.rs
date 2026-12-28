@@ -5213,3 +5213,73 @@ async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
     assert_eq!(submit.await.unwrap(), "processed");
     settle(&handler).await;
 }
+
+/// The captures of [`publish_cited_sources`], with the claim consumer registered behind them, so that the collector may
+/// take what an expiry ends.
+async fn expiring_captures() -> (Handler, tempfile::TempDir, Arc<KernelStore>) {
+    let (handler, dir, project) = capture_handler(citing_config(true), true).await;
+    publish_cited_sources(&handler, &project).await;
+    let store = kernel_store(&handler);
+    crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+    (handler, dir, store)
+}
+
+/// Sweeps 31 days on, past every deadline of the captures, and runs the collector 45 days behind that.
+fn expire_and_collect(store: &KernelStore) -> kernel::CaptureExpiry {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
+    let past_deadline = now_ms() + 31 * DAY_MS;
+    let swept = store.expire_harness_captures(past_deadline).unwrap();
+    let collected = store.run_staging_maintenance(past_deadline + 45 * DAY_MS);
+    assert!(collected.unwrap().artifact_gc.reclaimed_objects > 0);
+    swept
+}
+
+/// Expiry during citation, the citation first: the deadline passes, a sweep and the collector run, and the bytes that
+/// the memory cites are still read, while an uncited capture of the same window is gone. It rejects a sweep that takes
+/// cited evidence, and one that keeps the row and lets the collector take its object.
+#[tokio::test]
+async fn a_capture_cited_ahead_of_its_expiry_is_still_read_behind_the_collector() {
+    let (handler, dir, store) = expiring_captures().await;
+    let uncited = message_evidence(&store)[&("pi-four".to_owned(), 0)].clone();
+    let quoted = capture_quotes(&handler, &CITED_SOURCES[..1], &CITED_QUOTES[..1]).await;
+    assert_eq!(quoted, "processed");
+    let swept = expire_and_collect(&store);
+    assert_eq!(swept.retained, 1);
+    assert!(swept.retired > 0);
+
+    let cited = captured_decisions(dir.path())["pi-one"].events[0].1.clone();
+    let read = |evidence_id: String, text: &str| {
+        store.read_artifact(&ArtifactHandle {
+            digest: kernel::source_identity::payload_id(text.as_bytes()),
+            evidence_id,
+        })
+    };
+    let text = CITED_SOURCES[0].1;
+    assert_eq!(read(cited.unwrap(), text).unwrap(), text.as_bytes());
+    let gone = read(uncited, "The build uses cargo.").unwrap_err();
+    assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
+}
+
+/// Expiry during citation, the sweep first: the memory commits uncited with the miss reason `descriptor_not_found`,
+/// whole in every other part, and nothing of it names the retired evidence. It rejects a publish that cites
+/// retired evidence, and one that fails or leaves half of its rows where the capture is gone.
+#[tokio::test]
+async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
+    let (handler, dir, store) = expiring_captures().await;
+    assert!(message_evidence(&store).contains_key(&("pi-one".to_owned(), 0)));
+    assert_eq!(expire_and_collect(&store).retained, 0);
+    let quoted = capture_quotes(&handler, &CITED_SOURCES[..1], &CITED_QUOTES[..1]).await;
+    assert_eq!(quoted, "processed");
+
+    let decisions = captured_decisions(dir.path());
+    assert_eq!(decisions.keys().collect::<Vec<_>>(), ["pi-one"]);
+    let memory = &decisions["pi-one"];
+    assert_eq!(memory.rationale["citation"], "descriptor_not_found");
+    assert_eq!(memory.rationale.get("citation_evidence"), None);
+    assert_eq!(memory.rationale["anchor"], "anchored");
+    assert!(anchor_oids(dir.path()).contains_key(memory.anchor_id.as_ref().unwrap()));
+    assert!(memory.events.is_empty());
+    assert_eq!(memory.evidence_id, None);
+    assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
+    assert_eq!(counter(&handler, "decisions_cited"), 0);
+}

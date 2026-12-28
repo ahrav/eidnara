@@ -1153,4 +1153,82 @@ mod tests {
              the same query with no history took {baseline}"
         );
     }
+
+    /// Expiry during citation: a memory cites a capture between the sweep's selection and its commit, and the capture's commit keeps it, with its bytes still read, while the commit of the one selected beside it retires that one. It rejects a sweep that goes by the citations of its selection: that one retires cited evidence, or has its commit refused.
+    #[test]
+    fn a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept() {
+        use crate::{DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec};
+        let root = tempfile::tempdir().unwrap();
+        let (store, _, _) = store_with_lapsing_capture(root.path());
+        let captures = ["cited", "uncited"].map(|id| {
+            store
+                .ingest_exact_artifact(ArtifactIngestRequest {
+                    intent: intent(id),
+                    payload: format!("captured words {id}").into_bytes(),
+                    evidence_id: id.to_string(),
+                    object_id: format!("{id}-object"),
+                    object_kind: "evidence".to_string(),
+                    domain_id: "domain".to_string(),
+                    source_kind: "messages".to_string(),
+                    source_id: id.to_string(),
+                    source_revision: 1,
+                    media_type: "text/plain".to_string(),
+                    retention_class: HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+                    retain_until: Some(NOW),
+                    asserted_sensitivity: Sensitivity::Sensitive,
+                    provider_egress: ProviderEgress::LocalOnly,
+                    provenance: None,
+                })
+                .unwrap()
+        });
+        let selected = {
+            let reader = store.lock_reader().unwrap();
+            super::expired_captures(&reader, &HARNESS_CAPTURES, NOW).unwrap()
+        };
+        assert_eq!(selected.len(), 2);
+        store
+            .commit(intent("cite"), |envelope| {
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: "memory".to_string(),
+                    object_id: "memory-object".to_string(),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: None,
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: "DECISION".to_string(),
+                    payload: DecisionPayload {
+                        summary: "a memory".to_string(),
+                        rationale: String::new(),
+                    },
+                    source_kind: "assistant".to_string(),
+                    source_id: "memory".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                envelope.append_decision_event(
+                    "memory",
+                    DecisionEventSpec {
+                        event_kind: "citation".to_string(),
+                        payload: DecisionEventPayload {
+                            summary: "cited".to_string(),
+                        },
+                        evidence_id: Some("cited".to_string()),
+                        recorded_at: NOW,
+                    },
+                )?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let committed = selected.iter().map(|(evidence, object)| {
+            let sweep = store.commit(intent(&format!("expire:{evidence}")), |envelope| {
+                retire_expired_capture(envelope, &HARNESS_CAPTURES, NOW, evidence, object)
+            });
+            sweep.unwrap().result
+        });
+        assert_eq!(committed.collect::<Vec<_>>(), ["retained", "retired"]);
+        let [cited, uncited] = captures.map(|capture| store.read_artifact(&capture));
+        assert_eq!(cited.unwrap(), b"captured words cited");
+        assert!(uncited.is_err());
+    }
 }
