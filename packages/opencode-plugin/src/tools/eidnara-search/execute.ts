@@ -28,6 +28,7 @@ import {
 import { SEARCH_SOURCES } from "./constants";
 import {
     type KernelMemorySearchResult,
+    NEWEST_WORDS,
     prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
@@ -173,9 +174,8 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: `Error: ${describeQueryBoundsViolation(preflight)}` };
     }
     const query = preflight.query;
-    if (!query) {
-        return { status: "invalid", text: "Error: 'query' is required." };
-    }
+    // No query asks for the newest memories of the project: what a session that takes work up asks first.
+    const newest = query === "";
     const sourcesError = invalidSourcesError((rawArgs as { sources?: unknown }).sources);
     if (sourcesError) {
         return { status: "invalid", text: sourcesError };
@@ -202,7 +202,7 @@ export async function executeEidnaraSearch(
     // The id of a memory is in no summary. All that an answer can hold are asked for, so that a short one can stand in for
     // a long one that finds no room.
     const summaries: Promise<FoundSummaries> =
-        deps.summaries && asks("session") && preflight.ids === null
+        deps.summaries && asks("session") && preflight.ids === null && !newest
             ? findSummaries(deps.summaries, {
                   sessionId: toolContext.sessionID,
                   projectRoot,
@@ -264,6 +264,12 @@ export async function executeEidnaraSearch(
             return tokenCountingUnavailable(error);
         }
     };
+    if (!asks("memory") && newest) {
+        return {
+            status: "invalid",
+            text: "Error: 'query' is required for the summaries of this session; without one the search returns the newest memories of the project, and 'sources' names no memory.",
+        };
+    }
     if (!asks("memory")) {
         const found = await summaries;
         if ("hasFailed" in found)
@@ -288,8 +294,10 @@ export async function executeEidnaraSearch(
         client,
         query,
         ids: preflight.ids,
-        snapshotQuery: preflight.ids === null ? prepareSnapshotWords(query) : query,
-        snapshotOnly: preflight.snapshotOnly,
+        snapshotQuery:
+            preflight.ids === null ? (newest ? NEWEST_WORDS : prepareSnapshotWords(query)) : query,
+        // The ranking route ranks against a query; the newest are read off the rows.
+        snapshotOnly: preflight.snapshotOnly || newest,
         limit,
         toolContext,
         completeFrom,
@@ -422,8 +430,8 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
             `Memory: unresolved object id${unresolvedObjectIds.length === 1 ? "" : "s"} (the daemon read stayed truncated): ${unresolvedObjectIds.join(", ")}`,
         );
     }
-    // The truncation note marks results as partial because unread memories may contain lexical matches.
-    if (memoryTruncated) {
+    // The truncation note marks results as partial because unread memories may contain lexical matches. The newest stand on the first page.
+    if (memoryTruncated && !(typeof snapshotQuery !== "string" && snapshotQuery.newest)) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
     // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.

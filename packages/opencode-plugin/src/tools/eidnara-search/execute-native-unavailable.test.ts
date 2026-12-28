@@ -85,11 +85,12 @@ describe("eidnara_search without native token counting", () => {
                 expect(report.unavailable.value.text).toContain("tokenizer_export_unavailable");
             }
 
-            // Query presence is validated without a token count.
-            expect(report.missingQuery).toEqual({
-                ok: true,
-                value: { status: "invalid", text: "Error: 'query' is required." },
-            });
+            // No query asks for the newest memories, and their text is bounded by the same count: refused, not delivered unbounded.
+            expect(report.missingQuery).toMatchObject({ ok: true, value: { status: "invalid" } });
+            if (report.missingQuery.ok) {
+                expect(report.missingQuery.value.text).toStartWith("Error:");
+                expect(report.missingQuery.value.text).toContain("token counting");
+            }
 
             // The output budget cannot be enforced, so the results are refused rather than delivered unbounded.
             expect(report.packing).toMatchObject({ ok: true, value: { status: "invalid" } });

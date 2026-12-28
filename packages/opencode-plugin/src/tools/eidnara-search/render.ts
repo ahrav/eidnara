@@ -236,10 +236,14 @@ export function packSearchResults(
 ): PackedSearchResults {
     const boundedQuery = boundDynamicField(query);
     const lead = preamble ? [preamble] : [];
+    // A search with no query asked for the newest memories, and its answer says so in place of an empty quotation.
+    const newest = query === "";
     if (results.length === 0) {
         const text = assemble([
             ...lead,
-            `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
+            newest
+                ? `No memories are kept for ${shownFilePath(projectRoot)}.`
+                : `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
         ]);
         return {
             text,
@@ -250,7 +254,9 @@ export function packSearchResults(
         };
     }
 
-    const header = `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundedQuery}":`;
+    const header = newest
+        ? `No query was given: the ${results.length} newest memor${results.length === 1 ? "y" : "ies"} of ${shownFilePath(projectRoot)}, newest first:`
+        : `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundedQuery}":`;
     const noticeFor = (omitted: number) =>
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
     const blocks: string[] = [];

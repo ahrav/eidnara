@@ -3,6 +3,7 @@ import {
     EIDNARA_SEARCH_DESCRIPTION,
     EIDNARA_SEARCH_TOOL_NAME,
     LIMIT_DESCRIPTION,
+    QUERY_DESCRIPTION,
     SEARCH_SOURCES,
 } from "./constants";
 import { executeEidnaraSearch } from "./execute";
@@ -16,12 +17,7 @@ export {
 } from "./execute";
 
 const eidnaraSearchArgsShape = {
-    query: tool.schema
-        .string()
-        .optional()
-        .describe(
-            "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
-        ),
+    query: tool.schema.string().optional().describe(QUERY_DESCRIPTION),
     limit: tool.schema.number().optional().describe(LIMIT_DESCRIPTION),
     sources: tool.schema
         .array(tool.schema.enum(SEARCH_SOURCES))

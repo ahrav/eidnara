@@ -641,14 +641,43 @@ describe("createEidnaraSearchTools", () => {
 });
 
 describe("executeEidnaraSearch", () => {
-    it("rejects a blank query as invalid with the same error text the tool returns", async () => {
-        const { deps } = kernelHarness();
+    // A search that wanted a word would find, for a session that takes work up in words of its own, only what shares them.
+    it("answers a blank query with the newest memories of the project, newest first, whatever they say", async () => {
+        const { kernel, deps } = kernelHarness();
+        seed(kernel, OBJECT_A, "the older one says alpha");
+        seed(kernel, OBJECT_B, "the newer one says beta");
         const tools = createEidnaraSearchTools(deps);
         const execution = await executeEidnaraSearch(deps, { query: "   " }, toolContext());
-        expect(execution.status).toBe("invalid");
-        expect(execution.text).toBe("Error: 'query' is required.");
+        expect(execution.status).toBe("complete");
+        expect(execution.text).toContain("No query was given: the 2 newest memories of ");
+        const older = execution.text.indexOf(`id=${OBJECT_A}`);
+        const newer = execution.text.indexOf(`id=${OBJECT_B}`);
+        expect(newer).toBeGreaterThan(-1);
+        expect(older).toBeGreaterThan(newer);
+        expect(execution.text).toContain("match=newest");
         expect(execution.text).toBe(
             String(await tools.eidnara_search.execute({ query: "   " }, toolContext())),
+        );
+    });
+
+    it("keeps the newest memories under the limit, and a query still finds by its words alone", async () => {
+        const { kernel, deps } = kernelHarness();
+        seedMany(kernel, 5, (index) => `memory number ${index}`);
+        const newest = await executeEidnaraSearch(deps, { limit: 2 }, toolContext());
+        expect(newest.text).toContain("the 2 newest memories of ");
+        expect(newest.text).toContain("memory number 4");
+        expect(newest.text).toContain("memory number 3");
+        expect(newest.text).not.toContain("memory number 2");
+        const asked = await executeEidnaraSearch(deps, { query: "zebra" }, toolContext());
+        expect(asked.text).toContain(`No results found for "zebra"`);
+    });
+
+    it("refuses no query where the summaries of the session alone are asked for", async () => {
+        const { deps } = kernelHarness();
+        const execution = await executeEidnaraSearch(deps, { sources: ["session"] }, toolContext());
+        expect(execution.status).toBe("invalid");
+        expect(execution.text).toStartWith(
+            "Error: 'query' is required for the summaries of this session",
         );
     });
 

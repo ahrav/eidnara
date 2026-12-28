@@ -2,6 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
     EIDNARA_SEARCH_DESCRIPTION,
     LIMIT_DESCRIPTION,
+    QUERY_DESCRIPTION,
     SEARCH_SOURCES,
 } from "@eidnara/opencode/tools/eidnara-search/constants";
 import { executeEidnaraSearch } from "@eidnara/opencode/tools/eidnara-search/execute";
@@ -20,8 +21,7 @@ const ParamsSchema = Type.Object(
     {
         query: Type.Optional(
             Type.String({
-                description:
-                    "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+                description: QUERY_DESCRIPTION,
             }),
         ),
         limit: Type.Optional(

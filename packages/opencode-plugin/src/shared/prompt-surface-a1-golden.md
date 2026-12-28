@@ -450,7 +450,7 @@ Memories created here are available through explicit search as labeled model inf
 ```
 Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 
-Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (`mem_<32hex>`) resolves those memories directly; a numeric id is ordinary search text.
+Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. When you take up work that an earlier session began, ask first with no query: the result is the newest memories of the project, whatever words they use. A query that is entirely memory object ids (`mem_<32hex>`) resolves those memories directly; a numeric id is ordinary search text.
 
 A result tagged `trust=[labeled]` is kept for search and has no line of its own in `<project-memory>`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.
 
@@ -462,7 +462,7 @@ Sources: memory — project memories served by the memory daemon; session — su
 ```json
 {
   "query": {
-    "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+    "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly. With no query the result is the newest memories of the project, newest first.",
     "type": "string"
   },
   "limit": {

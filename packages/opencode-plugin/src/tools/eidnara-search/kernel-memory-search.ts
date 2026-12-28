@@ -103,7 +103,7 @@ export interface AntiMemorySearchResult {
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
 
 /** How a result matched: `exact` for an object-id lookup, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
-export type KernelMemoryMatchType = "exact" | "lexical" | "fused";
+export type KernelMemoryMatchType = "exact" | "lexical" | "fused" | "newest";
 
 export type ChunkedObjectRead =
     | {
@@ -186,7 +186,12 @@ export async function readObjectRowsChunked(args: {
 export interface SnapshotWords {
     readonly terms: readonly string[];
     readonly total: number;
+    /** No word was asked for: the newest rows are the answer, whatever they say. */
+    readonly newest?: true;
 }
+
+/** What a search with no query reads with: the newest memories of the project, as a session that takes work up asks first. */
+export const NEWEST_WORDS: SnapshotWords = { terms: [], total: 0, newest: true };
 
 /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
 export function prepareSnapshotWords(query: string): SnapshotWords {
@@ -488,8 +493,9 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
-    const scored = rankLexicalRows(candidates, words.terms, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, "lexical"),
+    const newest = words.newest === true;
+    const scored = rankLexicalRows(candidates, words.terms, args.limit, args.stale, newest).map(
+        (entry) => memoryResultFromRow(entry.row, entry.score, newest ? "newest" : "lexical"),
     );
     return scored.length > 0 ? scored : null;
 }
@@ -503,15 +509,18 @@ function rankLexicalRows(
     terms: readonly string[],
     limit: number,
     stale: ReadonlySet<string> = new Set(),
+    newest = false,
 ): { row: ReadRow; score: number }[] {
-    if (terms.length === 0) return [];
+    if (terms.length === 0 && !newest) return [];
     return rows
         .map((row) => {
+            // With no word asked for every row stands at one score, so the order below is the commit order.
+            if (newest) return { row, score: 0 };
             const text = rowText(row).toLowerCase();
             const matched = terms.filter((term) => text.includes(term)).length;
             return { row, score: matched / terms.length };
         })
-        .filter((entry) => entry.score > 0)
+        .filter((entry) => newest || entry.score > 0)
         .sort(
             (left, right) =>
                 Number(stale.has(left.row.object.object_id)) -
@@ -571,10 +580,21 @@ const MAX_LABELED_ROWS = 64;
  * `MAX_LABELED_ROWS` labeled rows of better rank is not asked about, and it can lose its place where most of those
  * are marked stale or expire while the scan reads.
  */
-function retainRankedRows(rows: readonly ReadRow[], terms: readonly string[], limit: number) {
+function retainRankedRows(
+    rows: readonly ReadRow[],
+    terms: readonly string[],
+    limit: number,
+    newest = false,
+) {
     const room = { labeled: MAX_LABELED_ROWS, lasting: limit, expiring: limit };
     const kept: ReadRow[] = [];
-    for (const { row } of rankLexicalRows(rows, terms, Number.POSITIVE_INFINITY)) {
+    for (const { row } of rankLexicalRows(
+        rows,
+        terms,
+        Number.POSITIVE_INFINITY,
+        undefined,
+        newest,
+    )) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
         const group = row.labeled ? "labeled" : canExpire ? "expiring" : "lasting";
         if (room[group]-- > 0) kept.push(row);
@@ -621,8 +641,8 @@ export async function scanSnapshotForLexicalSearch(args: {
     deadline?: Deadline;
     maxPages?: number;
 }): Promise<SnapshotScan> {
-    const { terms } =
-        typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
+    const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
+    const { terms } = words;
     const nowMs = args.nowMs ?? Date.now();
     const deadline = args.deadline ?? Deadline.start(SNAPSHOT_SCAN_DEADLINE_MS);
     const maxPages = args.maxPages ?? MAX_SNAPSHOT_SCAN_PAGES;
@@ -661,7 +681,7 @@ export async function scanSnapshotForLexicalSearch(args: {
         if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
         knownAsOf = read.known_as_of;
         const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-        kept = retainRankedRows([...kept, ...candidates], terms, args.limit);
+        kept = retainRankedRows([...kept, ...candidates], terms, args.limit, words.newest === true);
         const last = read.rows.at(-1);
         if (!read.truncated || last === undefined || terms.length === 0) {
             return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };

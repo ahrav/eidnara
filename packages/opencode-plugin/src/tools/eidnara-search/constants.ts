@@ -3,6 +3,10 @@ export const EIDNARA_SEARCH_TOOL_NAME = "eidnara_search";
 /** `memory` is the project memories served by the memory daemon, `session` the summaries it stores of this session. */
 export const SEARCH_SOURCES = ["memory", "session"] as const;
 
+/** One text for the member in both harnesses. */
+export const QUERY_DESCRIPTION =
+    "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly. With no query the result is the newest memories of the project, newest first.";
+
 export const LIMIT_DESCRIPTION =
     "Maximum results to return, summaries of this session among them (default: 10 memories and 3 summaries)";
 
@@ -14,7 +18,7 @@ export const LABELED_ROW_NOTE = "(kept for search; no line of its own in <projec
 
 export const EIDNARA_SEARCH_DESCRIPTION = `Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 
-Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (\`mem_<32hex>\`) resolves those memories directly; a numeric id is ordinary search text.
+Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. When you take up work that an earlier session began, ask first with no query: the result is the newest memories of the project, whatever words they use. A query that is entirely memory object ids (\`mem_<32hex>\`) resolves those memories directly; a numeric id is ordinary search text.
 
 ${LABELED_RESULT_NOTE}
 
