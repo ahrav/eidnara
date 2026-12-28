@@ -954,6 +954,7 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: std::collections::BTreeMap::new(),
+                provider_addresses: Default::default(),
             },
         )
         .await

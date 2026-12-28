@@ -24,7 +24,7 @@ route's derivation, never from a stronger claim by the client.
   subject's; the Kernel refuses a request whose classes differ from the
   prior (`crates/kernel/src/admission.rs:288-294`).
 - The command sends `sourceKind: "user"`
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:327`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:399`).
 - The route stores `actor` and `cause` as sent; neither enters the class
   derivation (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:140-146`).
 
@@ -55,15 +55,15 @@ All constructed, the tool arm with #1161:
   the `user` dispute constructs a reporter class that differs from the
   subject's.
 - The command sends `source_kind: "user"` on preview and commit
-  (`memory-mark-command.test.ts:199`).
+  (`memory-mark-command.test.ts:313`).
 - The tool sends `source_kind: "assistant"` with `asserted_source_class`
   and `asserted_taint_class` both absent on preview and commit: `sends
   the evidence under the tool identity, actor, cause, and assistant source
   kind`
-  (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1376`)
+  (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1504`)
   for OpenCode and `files a dispute under agent:pi and the assistant
   source kind when allowed`
-  (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:449`) for Pi.
+  (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:454`) for Pi.
   `executeDispute` fixes the source kind
   (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:54`), so
   the tool cannot send `"user"`.

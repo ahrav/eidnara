@@ -191,10 +191,11 @@ sessions, and a long session keeps working inside its context window.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
-  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, as every answer of
-  this command does there, and in RPC mode it goes to a notification; neither adds an entry to the session. With
-  `--mode json` the event carries the rows, which also remain in the session. A list that an earlier version kept is
-  still in its session.
+  the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
+  standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
+  stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
+  entry to the session. With `--mode json` the event carries the rows, which also remain in the session. A list that an
+  earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the

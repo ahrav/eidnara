@@ -1,6 +1,6 @@
-import { readCredentialDifferences } from "./credential-differences";
+import { readAddressDifferences, readCredentialDifferences } from "./credential-differences";
 import { MODEL_EXECUTION_PROVIDERS } from "./credential-fingerprint";
-import type { CredentialDifferences, ModelExecutionProvider } from "./types";
+import type { AddressDifferences, CredentialDifferences, ModelExecutionProvider } from "./types";
 
 /** What the host answers about a route beside its handle. The route is bound whatever it says. */
 export interface RouteAnswer {
@@ -10,6 +10,8 @@ export interface RouteAnswer {
     readonly keyless?: readonly ModelExecutionProvider[];
     /** Why the host refuses every model call of the route's harness: it has no runner. Absent where it has one, or says nothing. */
     readonly harnessUnavailable?: string;
+    /** How what the route states of its harness's addresses stands to what the host keeps; absent where it compared none. */
+    readonly addressDifferences?: AddressDifferences;
 }
 
 /** The form of the contract's `harness_unavailable` subreasons, so that one of a later host is read as well. */
@@ -25,6 +27,7 @@ export function readRouteAnswer(
 ): RouteAnswer {
     const differences = answer.credential_differences;
     const credentialDifferences = readCredentialDifferences(differences);
+    const addressDifferences = readAddressDifferences(answer.address_differences);
     const reason = answer.harness_unavailable;
     const isKeyless = (provider: string) =>
         !Object.hasOwn(claims, provider) && !Object.hasOwn(Object(differences), provider);
@@ -35,6 +38,7 @@ export function readRouteAnswer(
                   credentialDifferences,
                   keyless: Object.freeze(MODEL_EXECUTION_PROVIDERS.filter(isKeyless)),
               }),
+        ...(addressDifferences === undefined ? {} : { addressDifferences }),
         ...(typeof reason === "string" && SUBREASON.test(reason)
             ? { harnessUnavailable: reason }
             : {}),

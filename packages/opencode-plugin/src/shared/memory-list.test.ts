@@ -11,7 +11,12 @@ import { KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
-import { BLOCK_CATEGORIES, parseMemoryListArgs, renderMemoryList } from "./memory-list";
+import {
+    BLOCK_CATEGORIES,
+    listedMemory,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
 
 const PROJECT = "/repo/project";
@@ -43,7 +48,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, capture, answer, list };
+    return { kernel, transport, client, capture, answer, list };
 }
 
 /** The listed ids, in order. */
@@ -63,6 +68,114 @@ describe("parseMemoryListArgs", () => {
         });
         expect(parseMemoryListArgs("mark_stale mem_1")).toBeUndefined();
         expect(parseMemoryListArgs("lists")).toBeUndefined();
+    });
+});
+
+describe("listedMemory", () => {
+    test("gives the lines that the list has for the memory, in one read of it, and writes nothing", async () => {
+        const h = harness();
+        h.capture(1, "Assistant reported: The limit is 500.", true);
+        h.capture(2, "User stated: The limit is 300.", false, {
+            contested_by: { memory: id(1), stated_seq: 1 },
+        });
+        h.capture(3, `User stated: ${"a long rule ".repeat(20)}`, false);
+        h.kernel.seedDecision({
+            object_id: id(4),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "caching",
+                rejectedStrategy: "Redis",
+                rejectionReason: "split ownership",
+            }),
+        });
+        const page = await h.list("", undefined, { pageRows: 10 });
+        expect(ids(page)).toHaveLength(4);
+        expect(page).toContain("  block, contested: User stated: The limit is 300.");
+        for (const listed of ids(page)) {
+            h.transport.calls.length = 0;
+            const lines = await listedMemory(h.client, listed as string);
+            expect(lines).toStartWith(`- ${listed}\n  `);
+            expect(`${page}\n`).toContain(`\n${lines}\n`);
+            expect(h.transport.calls[0]?.body).toMatchObject({
+                object_ids: [listed],
+                gated: false,
+            });
+            // What contests a rule is named in it alone, so it takes a read of its own.
+            const reads = lines?.includes("contested") ? 2 : 1;
+            expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+            // Neither read keeps a token, of the memory or of what contests it: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+            expect(h.client.tokens.size(PROJECT)).toBe(0);
+        }
+        expect(h.kernel.receipts.size).toBe(0);
+        // A read that keeps its tokens shows in the same place.
+        await h.client.read({ surface: "explicit_search", objectIds: [id(3)] });
+        expect(h.client.tokens.get(PROJECT, id(3))).toBeDefined();
+    });
+
+    test("gives nothing of a memory that the list hides, and nothing where the read fails", async () => {
+        const h = harness();
+        for (const [n, hidden] of [
+            [1, { disposition: "rejected" }],
+            [2, { disposition: "contradicted" }],
+            [3, { disposition: "quarantined" }],
+            [4, { projectRoot: "/repo/other" }],
+            [5, { sensitivity: "secret" }],
+            [
+                6,
+                {
+                    decision_kind: "REJECTED_APPROACH",
+                    summary: renderAntiMemoryContent({
+                        trigger: "t",
+                        rejectedStrategy: "s",
+                        rejectionReason: "r",
+                        expiresAt: Date.now() - 1,
+                    }),
+                },
+            ],
+        ] as const)
+            h.kernel.seedDecision({
+                object_id: id(n),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Hidden.",
+                labeled: false,
+                ...hidden,
+            });
+        h.capture(7, "User stated: Shown.", false);
+        expect(ids(await h.list("", undefined, { pageRows: 10 }))).toEqual([id(7)]);
+        for (const n of [1, 2, 3, 4, 5, 6, 8])
+            expect(await listedMemory(h.client, id(n)), id(n)).toBeUndefined();
+        expect(await listedMemory(h.client, id(7))).toContain("Shown.");
+        // A reply that holds another memory's row gives no line for the one that was named.
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            reply({ ...call, body: { ...(call.body as object), object_ids: [id(7)] } });
+        const other = await h.client.read({ surface: "explicit_search", objectIds: [id(8)] });
+        expect(other).toMatchObject({ rows: [{ object: { object_id: id(7) } }] });
+        expect(await listedMemory(h.client, id(8))).toBeUndefined();
+        h.transport.failWith = new Error("the daemon went");
+        expect(await listedMemory(h.client, id(7))).toBeUndefined();
+    });
+
+    test.each([
+        ["hidden", { visibility: "hidden", labeled: false }, {}],
+        ["secret", {}, { sensitivity: "secret" }],
+        ["labeled, with the flag of a visible one", { visibility: "labeled", labeled: false }, {}],
+    ])("gives nothing of a row whose own fields say that it is %s", async (_says, fields, object) => {
+        const h = harness();
+        h.capture(1, "User stated: Shown.", false);
+        expect(await listedMemory(h.client, id(1))).toContain("Shown.");
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            const answered = reply(call) as { rows?: { object: object }[] };
+            const rows = answered.rows?.map((row) => ({
+                ...row,
+                ...fields,
+                object: { ...row.object, ...object },
+            }));
+            return { ...answered, rows };
+        };
+        expect(await listedMemory(h.client, id(1))).toBeUndefined();
+        expect(await h.list()).not.toContain("Shown.");
     });
 });
 
@@ -131,6 +244,23 @@ describe("renderMemoryList", () => {
         } finally {
             tree.remove();
         }
+    });
+
+    test("says that no session is given the block's rows where the plugin loaded auto_inject as off", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Always run clippy.", false);
+        const page = await h.list();
+        const on =
+            '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+        expect(page).toContain(on);
+        expect(await h.list("", undefined, { autoInject: true })).toBe(page);
+        const off = await h.list("", undefined, { autoInject: false });
+        expect(off).toBe(
+            page.replace(
+                on,
+                '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.',
+            ),
+        );
     });
 
     test("calls a root whose .git entry is a file a project of its own, first behind the rows of a page", async () => {
@@ -278,6 +408,8 @@ describe("renderMemoryList", () => {
                 [undefined, null],
                 [[id(1)], snapshot],
             ]);
+            // The list keeps no token, of its rows or of what contests one.
+            expect(h.client.tokens.size(PROJECT)).toBe(0);
         });
     }
 

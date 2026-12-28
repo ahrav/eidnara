@@ -45,6 +45,7 @@ pub async fn plugin_route(client: &Client, workspace: &str, session: &str) -> Cl
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: Default::default(),
+        provider_addresses: Default::default(),
     };
     let target = RouteTarget {
         module_id: "context".to_owned(),
