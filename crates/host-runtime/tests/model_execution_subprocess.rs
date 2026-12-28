@@ -1633,18 +1633,17 @@ fn opencode_argv_env_stdin_contract() {
     );
 
     assert_eq!(setup.stdin(), PROMPT_SENTINEL.as_bytes());
+    // The child starts in the state root's shared working directory, so the system prompt OpenCode builds names one path on every run.
     let cwd = fs::read_to_string(setup.out.path().join("cwd.txt")).expect("cwd");
-    assert_eq!(PathBuf::from(cwd), private_dir);
+    assert_eq!(PathBuf::from(cwd), state_root().path().join("cwd"));
     assert_eq!(
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir)
     );
-    // An OpenCode child keeps the host's core-file limit, which shows the fixture reports the limit a child inherits.
-    let inherited = rustix::process::getrlimit(rustix::process::Resource::Core).maximum;
-    assert_eq!(
-        setup.stats().get("core_limit_hard"),
-        Some(&serde_json::Value::from(inherited))
-    );
+    // A crashing child writes no core file into the directory later runs start in.
+    let stats = setup.stats();
+    assert_eq!(stats["core_limit_soft"], 0);
+    assert_eq!(stats["core_limit_hard"], 0);
 }
 
 fn opencode_google_child_gets_the_key_by_its_clients_name() {
