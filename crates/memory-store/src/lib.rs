@@ -8351,7 +8351,7 @@ pub struct MemoryStore {
     row_memo: Mutex<RowMemo>,
     /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
-    /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
+    /// The caller's clock at the last capture prune; `None` until the first prune after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
@@ -8362,6 +8362,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_unread: Mutex<()>,
     /// The captured messages given up that no answer has named yet.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// See [`memory_capture::PlanCounts`].
+    pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
@@ -8832,6 +8834,7 @@ impl MemoryStore {
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
+            memory_capture_plan_counts: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]

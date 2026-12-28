@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
+import { createLiveSessionState } from "../hooks/context/live-session-state";
+import { registerRpcHandlers } from "../plugin/rpc-handlers";
 import { getEidnaraStorageDir } from "../shared/data-path";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { memoryOffNotice } from "../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
     __waitingAnswersForTests,
@@ -22,7 +26,7 @@ const SESSION = "ses_answers";
 /** Longer than the socket takes for its look at the route and at the open dialog. */
 const ONE_LOOK_MS = 1_200;
 
-type Read = () => Promise<Record<string, unknown>>;
+type Read = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type PaletteEntry = { name: string; run: () => void };
 
 const started: Array<() => void> = [];
@@ -214,6 +218,69 @@ describe("answers in OpenCode's terminal", () => {
         expect(texts).toEqual([
             { title: "Eidnara Status: Unavailable", message: UNCONFIRMED_DAEMON },
         ]);
+    });
+
+    test("the palette says what still holds where the daemon gives no status", async () => {
+        const directory = process.cwd();
+        const liveSessionState = createLiveSessionState();
+        const handlers = new Map<string, Read>();
+        const handle = (method: string, handler: Read) => handlers.set(method, handler);
+        const ends = new AbortController();
+        let failure = new Error("database busy");
+        const off = { kind: "native", reason: "history_summarizer.disable" } as const;
+        const unreadFile = { tier: "user", shownPath: "/u/eidnara.jsonc", unread: true } as const;
+        const config = {
+            ...EidnaraConfigSchema.parse({ memory: { enabled: false } }),
+            memoryOffSources: [unreadFile],
+        };
+        registerRpcHandlers({ handle } as unknown as EidnaraRpcServer, {
+            directory,
+            config,
+            admission: { status: "admitted" },
+            // OpenCode names the directory of this session alone.
+            client: {
+                session: {
+                    get: async ({ path: { id } }: { path: { id: string } }) => {
+                        if (id !== SESSION) throw new Error("the session is not named");
+                        return { data: { id, directory } };
+                    },
+                },
+            } as never,
+            liveSessionState,
+            rustModeModuleClient: { call: () => Promise.reject(failure) },
+            foldAuthority: { startup: off, readDisk: () => off, publish: () => undefined },
+            lifetime: ends.signal,
+        });
+        const detail = handlers.get("status-detail") ?? NOTHING_YET;
+        try {
+            const { screen, openStatus } = await terminal((params) => detail(params));
+            const shown = async () => {
+                texts.length = 0;
+                screen.dialog = false;
+                openStatus();
+                await waitFor(() => texts.length > 0, "the dialog of the palette's entry");
+                return texts.map(({ message }) => message.split("\n\n"));
+            };
+            const unread =
+                "The status could not be read. To check Eidnara's setup, run:\neidnara doctor";
+            const memoryOff = memoryOffNotice(config) ?? "";
+            expect(memoryOff).toContain("/u/eidnara.jsonc");
+            const compactionOff = "Compaction is disabled: history_summarizer.disable";
+            liveSessionState.standingNotices.set("ses_other", "Of another session.");
+            expect(await shown()).toEqual([[unread, memoryOff, compactionOff]]);
+
+            const standing = "This session goes on without its memory.";
+            liveSessionState.standingNotices.set(SESSION, standing);
+            expect(await shown()).toEqual([[unread, memoryOff, standing, compactionOff]]);
+
+            const code = "incompatible_daemon";
+            failure = Object.assign(new Error("a text"), { code, state: "running" });
+            const [[...lines] = []] = await shown();
+            expect(lines.splice(-3)).toEqual([memoryOff, standing, compactionOff]);
+            expect(lines.join("\n\n")).toBe(UNCONFIRMED_DAEMON);
+        } finally {
+            ends.abort();
+        }
     });
 
     test("a short answer is a toast, and a dialog where toasts are muted", async () => {

@@ -3,11 +3,11 @@
 //! frozen before the kernel commit, so recovery repeats identical operations.
 //! Completed rows retain their replay identity but release source/output bytes.
 //! Abandoned rows retain replay identity but are excluded from queue and quota counts.
-//! An enqueue that can expire sources also deletes each completed row whose enqueue, and each
-//! abandoned one whose abandonment, lay more than [`CAPTURE_REPLAY_RETENTION_MS`] back at the
-//! prune before it too.
+//! A prune, of an enqueue or of the daemon's pass, that can expire sources also deletes each
+//! completed row whose enqueue, and each abandoned one whose abandonment, lay more than
+//! [`CAPTURE_REPLAY_RETENTION_MS`] back at the prune before it too.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +34,7 @@ pub const MAX_PENDING_CAPTURE_PER_PROJECT: i64 = 1024;
 pub const MAX_PENDING_CAPTURE_TOTAL: i64 = 8192;
 /// The recorded model failures between two pauses of a source.
 pub const MAX_CAPTURE_FAILURES: u32 = 3;
-/// The recorded model failures that abandon a source, and the dispatches at
+/// The recorded model failures that abandon a source, and the plan count at
 /// which a refused or conflicting frozen plan abandons it.
 pub const MAX_CAPTURE_ATTEMPTS: u32 = 9;
 // The ninth failure ends a run of three, as each that pauses the source does, so
@@ -57,16 +57,16 @@ pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// Every `retry_at_ms` a caller passes stands at most this far ahead of its clock. The
 /// writers store it unchecked, and a window reads one further ahead as over.
 pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
-/// The age past which an enqueue that can expire sources deletes a replay identity, by
-/// the caller's clock at the prune before that enqueue: a completed source's from its
+/// The age past which a prune that can expire sources deletes a replay identity, by
+/// the caller's clock at the prune before that one: a completed source's from its
 /// first enqueue, an abandoned one's from its abandonment, so text dropped late is not
-/// queued anew when its transcript is offered again. The identity stays until such an
-/// enqueue runs or its session is deleted. A pending source is retained until it
+/// queued anew when its transcript is offered again. The identity stays until such a
+/// prune runs or its session is deleted. A pending source is retained until it
 /// finishes or expires.
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long a pending source that holds no frozen plan waits for extraction,
 /// measured from its first enqueue; a prune after that, by an enqueue of its own
-/// project and harness, abandons it with [`CAPTURE_EXPIRED_ERROR`]. A source
+/// project and harness or by the daemon's pass, abandons it with [`CAPTURE_EXPIRED_ERROR`]. A source
 /// waits while no summarizer chain is configured and while a non-model failure
 /// keeps retrying it. Seven days outlasts a weekend or a holiday before the
 /// user configures a chain or an outage clears. They count where a harness has asked
@@ -86,7 +86,7 @@ const CAPTURE_DROPPED: &str = "dropped_by_user";
 /// What a source keeps there that waited when an operator deleted its project's memory; no status counts it as failed
 /// either.
 const CAPTURE_PROJECT_DELETED: &str = "project_deleted";
-/// Enqueue prunes at most this often, in the caller's clock.
+/// The queue is pruned at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// The longest step of the caller's clock from one prune to the next at which the
 /// later one expires sources and deletes finished ones. Over a longer step the clock
@@ -179,9 +179,11 @@ const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED B
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
-/// The oldest pending sources that hold no frozen plan and were first queued before `?3`, where they are of the project
-/// `?1` and the harness `?2`, or before `?4`, where they are not.
-const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<iif(project=?1 AND harness=?2,?3,?4) ORDER BY created_at_ms,rowid LIMIT ?5";
+/// The oldest pending sources that hold no frozen plan and were first queued before `?2`, where the JSON array `?1` names
+/// their project and harness, or before `?3`, where it does not. The pending index only lists the rows, and each term is
+/// tested on the row itself. A row that a damaged index lists wrongly is left out: SQLite refuses to change one whose entry
+/// it does not find, and that would fail the prune for all the others.
+const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job.session_id,job.rowid FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL AND job.prepared_json IS NULL AND +job.project=listed.project AND +job.harness=listed.harness AND +job.created_at_ms=listed.created_at_ms AND job.created_at_ms<iif((job.project,job.harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY job.created_at_ms,job.rowid LIMIT ?4";
 /// How many sources that an expiry can drop wait in the queue of one project and harness, and since when, and how many
 /// of them, up to rowid ?4, are of another session than ?3. One statement, so that the parts do not come from two
 /// states of the queue.
@@ -209,9 +211,9 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 }
 
 /// Abandons up to [`MAX_CAPTURE_EXPIRY_BATCH`] pending sources that hold no
-/// frozen plan and were first queued more than `own_max_age_ms` before `now_ms`,
-/// where they are of `project` and `harness`, or more than
-/// [`CAPTURE_UNASKED_MAX_AGE_MS`] before it, where they are not, with the abandonment
+/// frozen plan and were first queued more than [`CAPTURE_UNPREPARED_MAX_AGE_MS`]
+/// before `now_ms`, where `at_work` holds their queue as one asked for an hour, or more
+/// than [`CAPTURE_UNASKED_MAX_AGE_MS`] before it, where it does not, with the abandonment
 /// write a failed dispatch makes: the text is cleared, the identity and
 /// [`CAPTURE_EXPIRED_ERROR`] stay, and the scan audit of the text is retired.
 /// A source that holds a frozen plan is left to the plan path. A reconciliation
@@ -219,29 +221,30 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 /// enqueue. An extraction that is out for an expired source stores nothing: each
 /// write it makes finds the row abandoned.
 ///
-/// Returns those that it abandoned.
+/// Returns those that it abandoned. One of a queue that `at_work` does not hold is elsewhere.
 fn expire_unprepared_captures(
     tx: &GuardedConn<'_>,
-    (project, harness): (&str, &str),
-    own_max_age_ms: i64,
+    at_work: &BTreeMap<(String, String), bool>,
     now_ms: i64,
 ) -> rusqlite::Result<Vec<ExpiredSource>> {
-    let [own, elsewhere] =
-        [own_max_age_ms, CAPTURE_UNASKED_MAX_AGE_MS].map(|age_ms| now_ms.saturating_sub(age_ms));
+    let [asked, unasked] = [CAPTURE_UNPREPARED_MAX_AGE_MS, CAPTURE_UNASKED_MAX_AGE_MS]
+        .map(|age_ms| now_ms.saturating_sub(age_ms));
+    let asked_an_hour = at_work.iter().filter(|(_, is_hour_old)| **is_hour_old);
+    let seven_day_queues: Vec<_> = asked_an_hour.map(|(queue, _)| queue).collect();
+    let seven_day_queues = serde_json::to_string(&seven_day_queues).expect("queues serialize");
     let jobs = {
         let mut statement = tx.prepare_cached(EXPIRED_SOURCES_SQL)?;
         statement
             .query_map(
-                params![project, harness, own, elsewhere, MAX_CAPTURE_EXPIRY_BATCH],
+                params![seven_day_queues, asked, unasked, MAX_CAPTURE_EXPIRY_BATCH],
                 |row| {
-                    let (of, job): (String, String) = (row.get(0)?, row.get(1)?);
-                    let asker: Asker = (row.get(2)?, row.get(3)?);
+                    let queue: (String, String) = (row.get(0)?, row.get(2)?);
                     let source = ExpiredSource {
-                        is_elsewhere: of != project || asker.0 != harness,
-                        asker,
+                        is_elsewhere: !at_work.contains_key(&queue),
+                        asker: (queue.1, row.get(3)?),
                         rowid: row.get(4)?,
                     };
-                    Ok((of, job, source))
+                    Ok((queue.0, row.get::<_, String>(1)?, source))
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?
@@ -268,7 +271,7 @@ fn unprepared_of_harness(
     Ok(waiting)
 }
 
-/// A prune that an enqueue runs.
+/// A prune that an enqueue or the daemon's pass runs.
 #[derive(Clone, Copy)]
 struct CapturePrune {
     /// The caller's clock less its reading at the prune before; `None` for the
@@ -303,6 +306,13 @@ impl CapturePrune {
     }
 }
 
+/// What a claimed prune took out.
+struct PrunedCaptures {
+    prune: CapturePrune,
+    expired: Vec<ExpiredSource>,
+    deleted: usize,
+}
+
 /// The sources given up since the user was last told of any. It lives with the open store: a
 /// process that ends with sources untold tells of them never.
 #[derive(Default)]
@@ -335,9 +345,24 @@ impl GivenUpCaptures {
 
 /// The queues, by project and harness, that a harness asks for work, each with the first and the last ask of the
 /// stretch that lasts: its asks since the store was opened, with no [`CAPTURE_ASKS_MAX_GAP_MS`] between two of them.
-/// What waited while the user was elsewhere is asked for behind the first messages that they type there again, so an
-/// enqueue of theirs drops it by the seven days only once such a stretch is as old as the interval of the prunes.
+/// What waited while the user was elsewhere is asked for behind the first messages that they type there again, so a
+/// prune drops it by the seven days only once such a stretch is as old as the interval of the prunes.
 pub(crate) type CaptureAsks = BTreeMap<(String, String), (i64, i64)>;
+
+/// The plan count of each waiting source, by its row: one for each plan the store took for it and one for each refused
+/// publication, since the store was opened. A plan that was frozen ahead of that has no count until it is refused: its
+/// first refusal sets the count to the source's dispatch count, that refusal included. A source that is completed or that a
+/// conflict, a refusal or a failure abandons leaves it; one that leaves the queue another way stays until a sweep.
+pub(crate) type PlanCounts = HashMap<i64, u32>;
+
+/// The bytes that `PlanCounts` retains at most. A sweep leaves it no more rows than can be pending, and the row that
+/// brought the sweep comes on top. The table holds the power of two of buckets of which seven in eight hold those rows,
+/// and grows once more where the places of removed rows fill it.
+pub const PLAN_COUNTS_RETAINED_BYTES_BOUND: usize = {
+    let rows = MAX_PENDING_CAPTURE_TOTAL as usize + 1;
+    let buckets = (rows * 8).div_ceil(7).next_power_of_two();
+    2 * buckets * (size_of::<(i64, u32)>() + 1) + 16
+};
 
 /// How many sources were given up, for one notice to the user.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -345,7 +370,8 @@ pub struct ToldGivenUp {
     pub sources: usize,
     /// How many of them expired while they waited for their own session, which was not seen to ask for them.
     pub unopened: usize,
-    /// How many others expired in another project than the one at work, or for the other harness.
+    /// How many others expired in another queue than the one at work, be it of another project, principal or harness, or by
+    /// the daemon's pass in a queue that no harness had asked for work within the day.
     pub elsewhere: usize,
 }
 
@@ -521,7 +547,7 @@ pub const GIVEN_UP_ERRORS: [&str; 8] = [
     "output_limit",
     "source_too_large",
     "extraction_failed",
-    // A frozen plan refused or in conflict at the dispatch limit.
+    // A frozen plan refused or in conflict at the cap of the plan count.
     "invalid_preparation",
     "kernel_write_refused",
     "reconciliation_conflict",
@@ -742,12 +768,13 @@ impl MemoryStore {
     pub fn restart_memory_capture_for_test(&self) {
         self.resume_memory_capture_after_open()
             .expect("the capture queue resumes");
+        self.plan_counts().clear();
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
     /// last time and hands its work out under one guard. The user's drop, the deletion of a session and the
     /// delete of a project's memory hold it for their one write. So each of them ends ahead of that question, or it comes
-    /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later enqueue. A source that a failed
+    /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
     /// Nobody holds it for longer than one write of the store. It is taken behind the daemon's capture commit gate, and
@@ -762,14 +789,14 @@ impl MemoryStore {
         matches!(tried, Err(TryLockError::WouldBlock))
     }
 
-    /// Claims the prune an enqueue runs: the first after the store opens, which drops
+    /// Claims the prune an enqueue or the daemon's pass runs: the first after the store opens, which drops
     /// nothing and leaves its reading for the next, and each one a whole interval from
     /// the last, by a clock that moved either way. The
     /// reading is kept before the write, so a failed transaction skips one interval
-    /// instead of retrying the prune on every enqueue.
+    /// instead of retrying the prune on every call.
     ///
     /// The caller has the store's connection. An expiry takes sources out unread, so where a claim is about to hand
-    /// one out ([`Self::hold_unread_captures`]) the prune is left to the next enqueue, and nobody waits here. A claim
+    /// one out ([`Self::hold_unread_captures`]) the prune is left to the next caller, and nobody waits here. A claim
     /// that begins to hold them from here on asks the queue behind the caller's write.
     fn claim_capture_prune(&self, now_ms: i64) -> Option<CapturePrune> {
         let mut last = self
@@ -797,12 +824,41 @@ impl MemoryStore {
         self.enqueue_memory_capture_fragment(source, BesideFragment::default(), now_ms)
     }
 
-    fn count_given_up_captures(&self, sources: usize) {
+    /// The plan counts. A write takes them inside its transaction, behind the store's connection, and changes them behind
+    /// its commit ahead of letting them go: no other caller then acts on a plan or a refusal that is committed and not
+    /// counted, and a write that does not commit counts nothing. Whoever has them asks for no connection.
+    fn plan_counts(&self) -> MutexGuard<'_, PlanCounts> {
+        (self.memory_capture_plan_counts.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Self::plan_counts`] for the write `tx`, which can count a plan or a refused publication of the source of `row`.
+    ///
+    /// Where the counts are at their bound and hold none of it, those of sources that wait no more go first. If the queue
+    /// cannot be read, the write ends with that error and every count stays.
+    fn plan_counts_with_a_place(
+        &self,
+        tx: &GuardedConn<'_>,
+        row: CaptureRow<'_>,
+    ) -> rusqlite::Result<MutexGuard<'_, PlanCounts>> {
+        let mut counts = self.plan_counts();
+        if counts.len() >= MAX_PENDING_CAPTURE_TOTAL as usize && !counts.contains_key(&row.rowid) {
+            let waiting = tx.prepare("SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<HashSet<i64>>>()?;
+            counts.retain(|rowid, _| waiting.contains(rowid));
+        }
+        Ok(counts)
+    }
+
+    /// Releases the plan count of the source of `row` and counts it as given up, behind the commit that abandoned it.
+    fn settle_given_up_capture(&self, row: CaptureRow<'_>, mut counts: MutexGuard<'_, PlanCounts>) {
+        counts.remove(&row.rowid);
+        drop(counts);
         self.memory_capture_given_up
             .lock()
             .expect("given up captures mutex")
             .count(ToldGivenUp {
-                sources,
+                sources: 1,
                 ..ToldGivenUp::default()
             });
     }
@@ -842,16 +898,73 @@ impl MemoryStore {
         asks
     }
 
-    /// The age at which an enqueue of `project` and `harness` drops an unread source of this queue.
-    fn own_unprepared_max_age_ms(&self, (project, harness): (&str, &str), now_ms: i64) -> i64 {
+    /// The queues at work, each with whether a harness has asked it for work for an hour, so that its unread sources are
+    /// dropped at [`CAPTURE_UNPREPARED_MAX_AGE_MS`]. To an enqueue that is its queue `own` alone, and to the daemon's
+    /// pass, which has none, each one whose stretch of asks lasts.
+    fn capture_queues_at_work(
+        &self,
+        own: Option<(&str, &str)>,
+        now_ms: i64,
+    ) -> BTreeMap<(String, String), bool> {
         let asks = self.capture_asks(now_ms);
-        let asked = asks.get(&(project.to_owned(), harness.to_owned()));
-        match asked {
-            Some((first, _)) if now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS => {
-                CAPTURE_UNPREPARED_MAX_AGE_MS
-            }
-            _ => CAPTURE_UNASKED_MAX_AGE_MS,
+        let is_hour_old =
+            |(first, _): &(i64, i64)| now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS;
+        let Some((project, harness)) = own else {
+            return (asks.iter())
+                .map(|(queue, ask)| (queue.clone(), is_hour_old(ask)))
+                .collect();
+        };
+        let queue = (project.to_owned(), harness.to_owned());
+        let asked_an_hour = asks.get(&queue).is_some_and(is_hour_old);
+        BTreeMap::from([(queue, asked_an_hour)])
+    }
+
+    /// Runs the hour's one prune where this call claims it. An enqueue names its queue as `own` and holds every other one
+    /// to the unasked age; the daemon's pass has none and holds each queue to its own age.
+    fn prune_captures(
+        &self,
+        tx: &GuardedConn<'_>,
+        own: Option<(&str, &str)>,
+        now_ms: i64,
+    ) -> rusqlite::Result<Option<PrunedCaptures>> {
+        let Some(prune) = self.claim_capture_prune(now_ms) else {
+            return Ok(None);
+        };
+        let (mut expired, mut deleted) = (Vec::new(), 0);
+        if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
+            let at_work = self.capture_queues_at_work(own, now_ms);
+            expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
+            // By the reading at the prune before, the earlier of the two: a clock that
+            // runs ahead at this one alone puts no identity past its age.
+            deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
         }
+        Ok(Some(PrunedCaptures {
+            prune,
+            expired,
+            deleted,
+        }))
+    }
+
+    /// Counts what a prune expired and writes its line: behind the commit, so neither names a drop that was rolled back.
+    fn tell_of_pruned_captures(&self, PrunedCaptures { prune, expired, .. }: &PrunedCaptures) {
+        self.count_expired_captures(expired);
+        prune.log(&mut std::io::stderr(), expired.len());
+    }
+
+    /// Prunes the queue for a caller with a clock and no source to queue, under the hour's claim that an enqueue takes too.
+    /// An enqueue holds its own queue alone to [`CAPTURE_UNPREPARED_MAX_AGE_MS`]. This holds every queue to it that a
+    /// harness has asked for an hour, and the others to [`CAPTURE_UNASKED_MAX_AGE_MS`]. Returns how many sources it expired,
+    /// at most 256, and finished rows it deleted: zero also where an enqueue or a sweep has pruned within the hour.
+    pub fn sweep_memory_captures(&self, now_ms: i64) -> Result<usize, MemoryStoreError> {
+        let write = PreparedWrite::new(DurableWriteFamily::MemoryCapture);
+        let pruned = write.execute(&self.inner, |tx| {
+            let pruned = self.prune_captures(tx.tx(), None, now_ms)?;
+            Ok(WriteDisposition::Applied(pruned))
+        })?;
+        Ok(pruned.map_or(0, |pruned| {
+            self.tell_of_pruned_captures(&pruned);
+            pruned.expired.len() + pruned.deleted
+        }))
     }
 
     /// How many sources, of every project, were given up since the last call that answered with a
@@ -925,22 +1038,10 @@ impl MemoryStore {
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
-        let mut prune = None;
-        let mut expired = Vec::new();
+        let mut pruned = None;
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            prune = self.claim_capture_prune(now_ms);
-            if let Some(CapturePrune {
-                step_ms: Some(step_ms),
-            }) = prune.filter(|prune| prune.expires())
-            {
-                let queue = (source.project, source.harness);
-                let own_max_age_ms = self.own_unprepared_max_age_ms(queue, now_ms);
-                expired = expire_unprepared_captures(tx, queue, own_max_age_ms, now_ms)?;
-                // By the reading at the prune before, the earlier of the two: a clock that
-                // runs ahead at this one alone puts no identity past its age.
-                prune_terminal_captures(tx, now_ms - step_ms)?;
-            }
+            pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
             // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
             for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
@@ -973,10 +1074,8 @@ impl MemoryStore {
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
-        // After the commit, so no line and no count names a drop that was rolled back.
-        self.count_expired_captures(&expired);
-        if let Some(prune) = prune {
-            prune.log(&mut std::io::stderr(), expired.len());
+        if let Some(pruned) = &pruned {
+            self.tell_of_pruned_captures(pruned);
         }
         if enqueued == Some(CaptureEnqueue::Full) {
             let refused = &self.memory_capture_since_open.refused;
@@ -1256,7 +1355,7 @@ impl MemoryStore {
 
     /// Takes back the dispatch that [`Self::begin_memory_capture_attempts`]
     /// recorded for a source of a batch that then went to no model, so that it
-    /// counts for nothing where a source is given up, and is due again at once.
+    /// counts for nothing in the source's retry delay, and is due again at once.
     pub fn withdraw_memory_capture_attempt(
         &self,
         row: CaptureRow<'_>,
@@ -1269,6 +1368,9 @@ impl MemoryStore {
 
     /// Freezes accepted output. Replays return the first frozen bytes, never
     /// replacing a possibly committed plan with a stochastic new response.
+    /// Each plan it stores raises the source's plan count, as each refused commit does
+    /// ([`Self::refuse_memory_capture_commit`]); an open store holds that count in memory, from zero for a source
+    /// whose plan it did not find frozen.
     pub fn prepare_memory_capture(
         &self,
         row: CaptureRow<'_>,
@@ -1292,16 +1394,20 @@ impl MemoryStore {
         // Redaction here would invalidate source quotations. Refuse instead of
         // storing output different from what the daemon validated.
         let output = write.identity("prepared_json", output)?;
-        write.execute(&self.inner, |tx| {
+        let (stored, counts) = write.execute(&self.inner, |tx| {
             let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=NULL,retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid])?;
             let stored = tx.tx().query_row("SELECT prepared_json FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL",params![row.project,row.job_id,row.rowid],|row| row.get(0)).optional()?.flatten();
             // A write that lost the race stored nothing, so it owes no audit.
             Ok(if changed == 1 {
-                WriteDisposition::Applied(stored)
+                WriteDisposition::Applied((stored, Some(self.plan_counts_with_a_place(tx.tx(), row)?)))
             } else {
-                WriteDisposition::Replay(stored)
+                WriteDisposition::Replay((stored, None))
             })
-        })
+        })?;
+        if let Some(mut counts) = counts {
+            *counts.entry(row.rowid).or_default() += 1;
+        }
+        Ok(stored)
     }
 
     /// The frozen plan a pending job holds and the job's dispatch count, in
@@ -1327,8 +1433,8 @@ impl MemoryStore {
     /// A rejected kernel transaction made no write. When the job still holds
     /// `frozen` at the dispatch count `attempts` the commit read beside it,
     /// its plan is released and the source is extracted again after
-    /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead. A conflict met at
-    /// [`MAX_CAPTURE_ATTEMPTS`] dispatches or more abandons the source, which releases
+    /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead. A conflict met at a
+    /// plan count of [`MAX_CAPTURE_ATTEMPTS`] or more abandons the source, which releases
     /// its text and keeps its identity and error. A committed source is immutable.
     pub fn retry_memory_capture_reconciliation(
         &self,
@@ -1337,21 +1443,27 @@ impl MemoryStore {
         retry_at_ms: i64,
         now_ms: i64,
     ) -> Result<CaptureRefusal, MemoryStoreError> {
-        let outcome = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let (outcome, counts) = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            let changed = tx.execute("UPDATE memory_capture_jobs SET prepared_json=NULL,last_error='reconciliation_conflict',retry_at_ms=?4 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND prepared_json=?3 AND attempts=?5 AND commit_seq IS NULL AND abandoned_at_ms IS NULL", params![row.project, row.job_id, frozen, retry_at_ms, attempts, row.rowid])?;
+            let counts = self.plan_counts();
+            let plans = counts.get(&row.rowid).copied().unwrap_or(0);
+            let abandoned_at_ms = (plans >= MAX_CAPTURE_ATTEMPTS).then_some(now_ms);
+            let changed = tx.execute("UPDATE memory_capture_jobs SET prepared_json=NULL,last_error='reconciliation_conflict',retry_at_ms=?4,abandoned_at_ms=?7,text=iif(?7 IS NULL,text,'') WHERE project=?1 AND job_id=?2 AND rowid=?6 AND prepared_json=?3 AND attempts=?5 AND commit_seq IS NULL AND abandoned_at_ms IS NULL", params![row.project, row.job_id, frozen, retry_at_ms, attempts, row.rowid, abandoned_at_ms])?;
             if changed == 0 {
-                return Ok(WriteDisposition::Applied(CaptureRefusal::Stale));
+                return Ok(WriteDisposition::Applied((CaptureRefusal::Stale, counts)));
             }
             retire_prepared_output_scans(tx, row.project, row.job_id)?;
-            let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts>=?4", params![row.project, row.job_id, now_ms, MAX_CAPTURE_ATTEMPTS])?;
-            if abandoned == 1 {
+            let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
-                return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
-            }
-            Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
+                CaptureRefusal::Abandoned
+            } else {
+                CaptureRefusal::Retried
+            };
+            Ok(WriteDisposition::Applied((outcome, counts)))
         })?;
-        self.count_given_up_captures(usize::from(outcome == CaptureRefusal::Abandoned));
+        if outcome == CaptureRefusal::Abandoned {
+            self.settle_given_up_capture(row, counts);
+        }
         Ok(outcome)
     }
 
@@ -1367,14 +1479,20 @@ impl MemoryStore {
                 "invalid capture commit sequence".into(),
             ));
         }
-        let completed = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let counts = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
             }
-            Ok(WriteDisposition::Applied(changed == 1))
+            Ok(WriteDisposition::Applied(
+                (changed == 1).then(|| self.plan_counts()),
+            ))
         })?;
+        let completed = counts.is_some();
+        if let Some(mut counts) = counts {
+            counts.remove(&row.rowid);
+        }
         let stored = &self.memory_capture_since_open.stored;
         stored.fetch_add(u64::from(completed), Ordering::Relaxed);
         Ok(completed)
@@ -1398,7 +1516,7 @@ impl MemoryStore {
         now_ms: i64,
     ) -> Result<bool, MemoryStoreError> {
         valid_error_code(code)?;
-        let is_given_up = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let counts = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?5=0 OR prepared_json IS NULL)",params![row.project,row.job_id,code,retry_at_ms, i64::from(model_failure),row.rowid])?;
             let mut is_given_up = false;
@@ -1412,9 +1530,14 @@ impl MemoryStore {
                 // rather than until the next open, so a long-lived writer recovers.
                 tx.execute("UPDATE memory_capture_jobs SET paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures%?4=0",params![row.project,row.job_id,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
             }
-            Ok(WriteDisposition::Applied(is_given_up))
+            Ok(WriteDisposition::Applied(
+                is_given_up.then(|| self.plan_counts()),
+            ))
         })?;
-        self.count_given_up_captures(usize::from(is_given_up));
+        let is_given_up = counts.is_some();
+        if let Some(counts) = counts {
+            self.settle_given_up_capture(row, counts);
+        }
         Ok(is_given_up)
     }
 
@@ -1486,9 +1609,13 @@ impl MemoryStore {
     /// dispatch count `attempts`, as one dispatch. The plan is tried again after
     /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead.
     /// The same plan meets the same refusal until canonical state changes, so
-    /// the refusal that brings the source's dispatches, those of the model
-    /// included, to [`MAX_CAPTURE_ATTEMPTS`] or more abandons it, which releases
-    /// its text and plan and keeps its identity and `code`. A job that holds
+    /// the refusal that brings the plan count to [`MAX_CAPTURE_ATTEMPTS`] or more
+    /// abandons the source, which releases its text and plan and keeps its identity
+    /// and `code`. A plan that the store found frozen when it was opened has no count: its
+    /// first refusal sets the count to the dispatch count, itself included, which every
+    /// dispatch and every refused publication raised in the store. So a plan that is
+    /// refused in every life of the daemon is ended, and each earlier dispatch of its
+    /// source, also one that stored no plan, then counts towards both bounds. A job that holds
     /// another plan, a later freeze of the same bytes, or none is left as it
     /// is.
     pub fn refuse_memory_capture_commit(
@@ -1500,20 +1627,28 @@ impl MemoryStore {
         now_ms: i64,
     ) -> Result<CaptureRefusal, MemoryStoreError> {
         valid_error_code(code)?;
-        let outcome = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let (outcome, mut counts) = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            let charged = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,attempts=attempts+1 WHERE project=?1 AND job_id=?2 AND rowid=?7 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts=?6",params![row.project,row.job_id,code,retry_at_ms,frozen,attempts,row.rowid])?;
+            let counts = self.plan_counts_with_a_place(tx, row)?;
+            let plans = counts.get(&row.rowid).copied().unwrap_or(attempts) + 1;
+            let abandoned_at_ms = (plans >= MAX_CAPTURE_ATTEMPTS).then_some(now_ms);
+            let charged = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,attempts=attempts+1,abandoned_at_ms=?8,text=iif(?8 IS NULL,text,''),prepared_json=iif(?8 IS NULL,prepared_json,NULL) WHERE project=?1 AND job_id=?2 AND rowid=?7 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts=?6",params![row.project,row.job_id,code,retry_at_ms,frozen,attempts,row.rowid,abandoned_at_ms])?;
             if charged == 0 {
-                return Ok(WriteDisposition::Applied(CaptureRefusal::Stale));
+                return Ok(WriteDisposition::Applied((CaptureRefusal::Stale, counts)));
             }
-            let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS,frozen])?;
-            if abandoned == 1 {
+            let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
-                return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
-            }
-            Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
+                CaptureRefusal::Abandoned
+            } else {
+                CaptureRefusal::Retried
+            };
+            Ok(WriteDisposition::Applied((outcome, counts)))
         })?;
-        self.count_given_up_captures(usize::from(outcome == CaptureRefusal::Abandoned));
+        match outcome {
+            CaptureRefusal::Retried => *counts.entry(row.rowid).or_insert(attempts) += 1,
+            CaptureRefusal::Abandoned => self.settle_given_up_capture(row, counts),
+            CaptureRefusal::Stale => {}
+        }
         Ok(outcome)
     }
 
@@ -1959,10 +2094,67 @@ mod tests {
         }
     }
 
+    /// Changes rows with `sql` while the schema does not hold the pending index, which then lists them as they were.
+    fn change_behind_the_pending_index(dir: &std::path::Path, sql: &str) {
+        // Each connection reads the schema that the one before it left.
+        for sql in [
+            "PRAGMA writable_schema=ON;
+             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
+             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';",
+            sql,
+            "PRAGMA writable_schema=ON;
+             INSERT INTO sqlite_schema SELECT * FROM taken;
+             DROP TABLE taken;",
+        ] {
+            rusqlite::Connection::open(dir.join("memory.sqlite"))
+                .unwrap()
+                .execute_batch(sql)
+                .unwrap();
+        }
+    }
+
+    /// The pending index still lists a finished source, one that was given up, one that is too young and one under the
+    /// project that it had. A sweep that took the index's word for them would fail on the first and give up the next two, and
+    /// one that took the last would fail on it. The finished one is old enough to be deleted behind that.
+    #[test]
+    fn a_sweep_expires_no_row_that_a_damaged_index_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids: Vec<String> = (0..5)
+            .map(|index| {
+                let source = numbered_source(index, "Keep this project fact.");
+                accepted(store.enqueue_memory_capture(source, 1).unwrap())
+            })
+            .collect();
+        let now = 31 * DAY_MS;
+        change_behind_the_pending_index(
+            dir.path(),
+            &format!(
+                "UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET abandoned_at_ms={now},text='',last_error='model_failed' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET created_at_ms={now} WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET project='/other' WHERE job_id='{}';",
+                ids[0], ids[1], ids[2], ids[3]
+            ),
+        );
+        assert_eq!(store.sweep_memory_captures(now).unwrap(), 0);
+        // One that expired and the finished one.
+        assert_eq!(store.sweep_memory_captures(now + HOUR_MS).unwrap(), 2);
+        let expired: Vec<String> = store
+            .with_conn_for_test(|conn| {
+                conn.prepare(
+                    "SELECT job_id FROM memory_capture_jobs WHERE last_error='source_expired' ORDER BY rowid",
+                )?
+                .query_map([], |row| row.get(0))?
+                .collect()
+            })
+            .unwrap();
+        assert_eq!(expired, ids[4..]);
+    }
+
     /// The pending index lists seven rows for the pair, and five of them no longer belong
     /// to it: two hold another project, one another harness, one a finished source and one
-    /// an abandoned one. The file is damaged by changing the rows while the schema does not
-    /// hold the index.
+    /// an abandoned one.
     #[test]
     fn a_window_returns_no_row_that_a_damaged_index_lists_for_the_pair() {
         let dir = tempfile::tempdir().unwrap();
@@ -1981,29 +2173,16 @@ mod tests {
             store.begin_memory_capture_attempt(*row, 0).unwrap();
             store.prepare_memory_capture(*row, "[]").unwrap();
         }
-        // Each connection reads the schema that the one before it left.
-        for sql in [
-            "PRAGMA writable_schema=ON;
-             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
-             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';"
-                .to_owned(),
-            format!(
+        change_behind_the_pending_index(
+            dir.path(),
+            &format!(
                 "UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
                  UPDATE memory_capture_jobs SET harness='opencode' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
                 ids[0], ids[2], ids[3], ids[4], ids[6]
             ),
-            "PRAGMA writable_schema=ON;
-             INSERT INTO sqlite_schema SELECT * FROM taken;
-             DROP TABLE taken;"
-                .to_owned(),
-        ] {
-            rusqlite::Connection::open(dir.path().join("memory.sqlite"))
-                .unwrap()
-                .execute_batch(&sql)
-                .unwrap();
-        }
+        );
         assert_eq!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -2054,27 +2233,37 @@ mod tests {
                 .unwrap(),
         );
         let row = store.capture_row_for_test("/project", &id);
-        // Whether the job is handed out at each edge of a wait of `longest_ms`.
-        let offered = |store: &MemoryStore, longest_ms: i64| {
+        // Whether the job of `row` is handed out at each edge of a wait of `longest_ms`.
+        let offered = |store: &MemoryStore, row: CaptureRow<'_>, longest_ms: i64| {
             [-1, 0, longest_ms - 1, longest_ms].map(|since_now_ms| {
                 let jobs = store
                     .pending_memory_captures("/project", "pi", NOW + since_now_ms)
                     .unwrap();
-                jobs.len() == 1
+                jobs.iter().any(|job| job.rowid == row.rowid)
             })
         };
         let held_between = [true, false, false, true];
-        // Three confirmed failures at `failed_at_ms`, which pause the source from then on. The
-        // count starts from none each time, since the ninth of all would abandon the source.
-        let pause = |store: &MemoryStore, retry_at_ms: i64, failed_at_ms: i64| {
-            store
-                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET failures=0")
-                .unwrap();
+        // Confirmed failures at `failed_at_ms` until the count is a multiple of three, which
+        // pauses the source from then on.
+        let pause = |store: &MemoryStore, row: CaptureRow<'_>, retry_at_ms, failed_at_ms| {
             for _ in 0..MAX_CAPTURE_FAILURES {
                 store
                     .fail_memory_capture(row, "extraction_failed", retry_at_ms, true, failed_at_ms)
                     .unwrap();
+                let failures: u32 = store
+                    .with_conn_for_test(|conn| {
+                        conn.query_row(
+                            "SELECT failures FROM memory_capture_jobs WHERE rowid=?1",
+                            [row.rowid],
+                            |row| row.get(0),
+                        )
+                    })
+                    .unwrap();
+                if failures.is_multiple_of(MAX_CAPTURE_FAILURES) {
+                    return;
+                }
             }
+            panic!("no failure of the three paused the source");
         };
 
         store
@@ -2083,7 +2272,11 @@ mod tests {
         // A retry deadline holds in the store's next opening too.
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        assert_eq!(offered(&store, RETRY_MS), held_between, "a source's retry");
+        assert_eq!(
+            offered(&store, row, RETRY_MS),
+            held_between,
+            "a source's retry"
+        );
 
         // So does that of a source whose dispatch failed: an open keeps the count of its
         // failures and the deadline. The count is read a millisecond behind `NOW`, where the
@@ -2102,48 +2295,54 @@ mod tests {
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(failures(&store), 1, "an open keeps the count");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, row, RETRY_MS),
             held_between,
             "a failed source's retry"
         );
 
-        pause(&store, 0, NOW);
+        pause(&store, row, 0, NOW);
         assert_eq!(
-            offered(&store, PAUSE_MS),
+            offered(&store, row, PAUSE_MS),
             [false, false, false, true],
             "a source's pause"
         );
 
+        // A second source takes the later pauses, since the ninth failure of one abandons it.
+        let second = numbered_source(2, "The build uses cargo.");
+        let second = accepted(store.enqueue_memory_capture(second, NOW).unwrap());
+        let second = store.capture_row_for_test("/project", &second);
         // A millisecond behind `NOW` one of the two holds nothing: in the first row the pause has
         // ended, and in the second the retry stands too far ahead.
-        for (running, retry_at_ms, failed_at_ms) in [
-            ("the retry", NOW + 4_000, NOW - PAUSE_MS - 1),
-            ("the pause", NOW + RETRY_MS, NOW - 2_000),
+        for (running, row, retry_at_ms, failed_at_ms) in [
+            ("the retry", row, NOW + 4_000, NOW - PAUSE_MS - 1),
+            ("the pause", second, NOW + RETRY_MS, NOW - 2_000),
         ] {
-            pause(&store, retry_at_ms, failed_at_ms);
-            assert!(!offered(&store, RETRY_MS)[0], "{running} holds the source");
+            pause(&store, row, retry_at_ms, failed_at_ms);
+            let offered = offered(&store, row, RETRY_MS);
+            assert!(!offered[0], "{running} holds the source");
         }
 
         // An open clears that pause and leaves the deadline that stands beside it.
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, second, RETRY_MS),
             held_between,
             "a paused source's retry"
         );
 
         // The plan is frozen on a row whose pause runs again, which its window does not read.
-        pause(&store, NOW + RETRY_MS, NOW - 2_000);
-        assert!(!offered(&store, RETRY_MS)[0], "the pause holds again");
-        store.prepare_memory_capture(row, "[]").unwrap();
+        pause(&store, second, NOW + RETRY_MS, NOW - 2_000);
+        let again = offered(&store, second, RETRY_MS);
+        assert!(!again[0], "the pause holds again");
+        store.prepare_memory_capture(second, "[]").unwrap();
         store
-            .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
+            .fail_memory_capture(second, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
             .unwrap();
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, second, RETRY_MS),
             held_between,
             "a frozen plan's retry"
         );
@@ -3300,7 +3499,9 @@ mod tests {
         // The job is dispatched again and freezes the same bytes on the
         // dispatch before the cap.
         for _ in 2..MAX_CAPTURE_ATTEMPTS - 1 {
-            assert!(store.begin_memory_capture_attempt(job, 0).unwrap());
+            let attempts = freeze("[1]");
+            let conflict = store.retry_memory_capture_reconciliation(job, ("[1]", attempts), 0, 10);
+            assert_eq!(conflict.unwrap(), CaptureRefusal::Retried);
         }
         let second = freeze("[1]");
         assert_eq!(second, MAX_CAPTURE_ATTEMPTS - 1);
@@ -3511,39 +3712,744 @@ mod tests {
         assert_eq!(state(), (3, paused_until, Some("model_failed".to_owned())));
     }
 
-    /// An outage takes a source past nine dispatches with no failure recorded. The
-    /// first conflict or refusal of the plan it then freezes abandons it.
+    /// The bound of a frozen plan counts the plans the store took for a source and their refused publications alone,
+    /// while the store stays open. Ten
+    /// dispatches that nobody reports, or that end with no answer of a model, and one that is taken back ahead of each
+    /// answered one bring a source no nearer to it, and no further from it: the ninth plan that meets a conflict abandons
+    /// the source, or the eighth refusal of its one plan, as
+    /// with none ahead. A plan that is offered again while one is frozen counts for nothing, as do a write failure that
+    /// keeps the plan and a late answer about the freeze before it.
     #[test]
-    fn a_plan_frozen_past_nine_dispatches_is_abandoned_by_its_first_refusal() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open_for_test(dir.path(), "capture");
-        for (index, conflict) in [(1, true), (2, false)] {
-            let id = accepted(
-                store
-                    .enqueue_memory_capture(numbered_source(index, "The build uses cargo."), 1)
-                    .unwrap(),
-            );
+    fn dispatches_with_no_answer_bring_no_source_nearer_the_bound_of_its_plan() {
+        for (end, conflicts, last) in [
+            (None, true, 9),
+            (None, false, 8),
+            (Some("provider_unavailable"), true, 9),
+            (Some("cancelled"), false, 8),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let typed = source("The build uses cargo.");
+            let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
             let row = store.capture_row_for_test("/project", &id);
             for _ in 0..10 {
                 assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
-                store
-                    .fail_memory_capture(row, "provider_unavailable", 0, false, 50)
-                    .unwrap();
+                if let Some(code) = end {
+                    store.fail_memory_capture(row, code, 0, false, 50).unwrap();
+                }
             }
-            assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
-            let outcome = if conflict {
-                store.retry_memory_capture_reconciliation(row, ("[]", 10), 0, 60)
-            } else {
-                store.refuse_memory_capture_commit(row, ("[]", 10), "kernel_write_refused", 0, 60)
-            };
-            assert_eq!(outcome.unwrap(), CaptureRefusal::Abandoned);
+            for nth in 1..=last {
+                if conflicts || nth == 1 {
+                    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                    store.withdraw_memory_capture_attempt(row).unwrap();
+                    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                }
+                for _ in 0..2 {
+                    assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+                }
+                let freeze = ("[]", 10 + nth);
+                let kept = store.retain_memory_capture_plan(row, freeze, "kernel_write_failed", 0);
+                assert_eq!(kept.unwrap(), CaptureRefusal::Retried);
+                let earlier = ("[]", 9 + nth);
+                let late = [
+                    store.refuse_memory_capture_commit(row, earlier, "kernel_write_refused", 0, 60),
+                    store.retry_memory_capture_reconciliation(row, earlier, 0, 60),
+                ];
+                assert_eq!(late.map(Result::unwrap), [CaptureRefusal::Stale; 2]);
+                let outcome = if conflicts {
+                    store.retry_memory_capture_reconciliation(row, freeze, 0, 60)
+                } else {
+                    store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+                };
+                let expected = if nth == last {
+                    CaptureRefusal::Abandoned
+                } else {
+                    CaptureRefusal::Retried
+                };
+                assert_eq!(
+                    outcome.unwrap(),
+                    expected,
+                    "number {nth} behind {end:?}, conflicts: {conflicts}"
+                );
+            }
+            assert!(store.plan_counts().is_empty(), "{end:?}");
         }
     }
 
-    /// A conflict releases the plan and waits for its retry deadline. The
-    /// conflict met at the ninth dispatch abandons the source.
+    /// Answers the next dispatch of the source of `row`, its `dispatch`th, with a plan that meets a conflict.
+    fn conflict(store: &MemoryStore, row: CaptureRow<'_>, dispatch: u32) -> CaptureRefusal {
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        store
+            .retry_memory_capture_reconciliation(row, ("[]", dispatch), 0, 60)
+            .unwrap()
+    }
+
+    /// Plans and refused publications count together towards the bound of a conflict. One plan that is refused seven
+    /// times stands at a plan count of eight, so the conflict it then meets is retried, and that of the next plan
+    /// abandons the source.
     #[test]
-    fn a_conflict_backs_off_and_is_abandoned_at_the_dispatch_cap() {
+    fn refusals_of_a_plan_count_towards_the_bound_of_a_later_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        for dispatches in 1..=7 {
+            let freeze = ("[]", dispatches);
+            let refused =
+                store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60);
+            assert_eq!(refused.unwrap(), CaptureRefusal::Retried);
+        }
+        let first = store.retry_memory_capture_reconciliation(row, ("[]", 8), 0, 60);
+        assert_eq!(first.unwrap(), CaptureRefusal::Retried);
+        assert_eq!(conflict(&store, row, 9), CaptureRefusal::Abandoned);
+    }
+
+    /// A store that is opened again counts the plans of a source from zero: eight more that meet a conflict are retried,
+    /// and so is the conflict of a plan that was frozen ahead of the opening, whatever its dispatch count. A plan that
+    /// is held across the opening and then refused counts on from its source's dispatches, here the one that it
+    /// answered: seven refusals are retried and the eighth abandons the source, as with no opening between them. Else a
+    /// plan that every life of the daemon refuses fewer than nine times would never end. A late refusal, which
+    /// changes no row, sets no count.
+    #[test]
+    fn a_store_opened_again_begins_the_plan_count_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        for dispatch in 1..=8 {
+            assert_eq!(conflict(&store, row, dispatch), CaptureRefusal::Retried);
+        }
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let held = store.retry_memory_capture_reconciliation(row, ("[]", 9), 0, 60);
+        assert_eq!(held.unwrap(), CaptureRefusal::Retried);
+        for dispatch in 10..=17 {
+            assert_eq!(
+                conflict(&store, row, dispatch),
+                CaptureRefusal::Retried,
+                "dispatch {dispatch}"
+            );
+        }
+        assert_eq!(conflict(&store, row, 18), CaptureRefusal::Abandoned);
+
+        let typed = numbered_source(2, "The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let refused = |dispatches: u32| {
+            let freeze = ("[]", dispatches);
+            store
+                .refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+                .unwrap()
+        };
+        assert_eq!(refused(2), CaptureRefusal::Stale);
+        assert!(store.plan_counts().is_empty());
+        for dispatches in 1..=7 {
+            assert_eq!(refused(dispatches), CaptureRefusal::Retried);
+        }
+        assert_eq!(refused(8), CaptureRefusal::Abandoned);
+    }
+
+    /// A frozen plan that every publication refuses is ended also where the daemon starts again ahead of the ninth
+    /// refusal of each of its lives. No expiry takes a source that holds a plan, so nothing else ends it. The source
+    /// is abandoned at its eighth refusal, which is the first behind the third reopening, as with no start between them,
+    /// and its text, its plan and its place among the pending ones are released.
+    #[test]
+    fn a_plan_that_each_life_of_the_daemon_refuses_is_abandoned_at_its_eighth_refusal() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = refused(&store, 1, 3);
+        let row = store.capture_row_for_test("/project", &id);
+        drop(store);
+        let mut refusals = 3;
+        for life in [2, 2, 1] {
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let status = store.memory_capture_status("/project").unwrap();
+            assert_eq!((status.pending, status.prepared), (1, 1), "the plan waits");
+            for _ in 0..life {
+                refusals += 1;
+                let freeze = ("[]", refusals);
+                let refusal =
+                    store.refuse_memory_capture_commit(row, freeze, "invalid_preparation", 0, 60);
+                let expected = if refusals == 8 {
+                    CaptureRefusal::Abandoned
+                } else {
+                    CaptureRefusal::Retried
+                };
+                assert_eq!(refusal.unwrap(), expected, "refusal {refusals}");
+            }
+        }
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let status = store.memory_capture_status("/project").unwrap();
+        assert_eq!((status.pending, status.prepared, status.failed), (0, 0, 1));
+        let (text, plan): (String, Option<String>) = store
+            .with_conn_for_test(|conn| {
+                let sql = "SELECT text,prepared_json FROM memory_capture_jobs";
+                conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+            })
+            .unwrap();
+        assert_eq!((text.as_str(), plan), ("", None));
+    }
+
+    /// A source whose first `ahead` dispatches stored no plan, each cancelled or, with `model_failure`, ended by a
+    /// recorded failure of the model, and whose next dispatch is answered with a plan that is frozen.
+    fn frozen_behind(store: &MemoryStore, index: usize, ahead: u32, model_failure: bool) -> String {
+        let typed = numbered_source(index, "The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        let code = if model_failure {
+            "model_failed"
+        } else {
+            "cancelled"
+        };
+        for _ in 0..ahead {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            let failed = store.fail_memory_capture(row, code, 0, model_failure, 50);
+            assert!(!failed.unwrap());
+        }
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        id
+    }
+
+    /// The first refusal of a plan that is frozen across an opening of the store sets the plan count to the source's
+    /// dispatch count, that refusal included, so each earlier dispatch counts, also one that stored no plan. Behind
+    /// three cancelled dispatches and the frozen fourth, the fifth refusal abandons the source; behind six, the second;
+    /// behind eight, cancelled or failed by the model, the first. With no opening, each of these refusals is retried.
+    #[test]
+    fn the_first_refusal_behind_an_opening_counts_every_dispatch_of_its_source() {
+        for (ahead, model_failure, last) in
+            [(3, false, 5), (6, false, 2), (8, false, 1), (8, true, 1)]
+        {
+            for is_opened_again in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let mut store = MemoryStore::open_for_test(dir.path(), "capture");
+                let id = frozen_behind(&store, 1, ahead, model_failure);
+                let row = store.capture_row_for_test("/project", &id);
+                if is_opened_again {
+                    drop(store);
+                    store = MemoryStore::open_for_test(dir.path(), "capture");
+                }
+                for refusal in 1..=last {
+                    let freeze = ("[]", ahead + refusal);
+                    let refused = store.refuse_memory_capture_commit(
+                        row,
+                        freeze,
+                        "kernel_write_refused",
+                        0,
+                        60,
+                    );
+                    let expected = if is_opened_again && refusal == last {
+                        CaptureRefusal::Abandoned
+                    } else {
+                        CaptureRefusal::Retried
+                    };
+                    assert_eq!(
+                        refused.unwrap(),
+                        expected,
+                        "refusal {refusal} behind {ahead} dispatches, opened again: {is_opened_again}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Behind an opening a refusal sets the count of a plan that is frozen across it, and a conflict sets none. Six
+    /// cancelled dispatches and a seventh that is frozen: the refusal behind the opening is retried at a count of
+    /// eight, the conflict behind it is retried, and the conflict of the next plan, at a count of nine, abandons the
+    /// source. Ten cancelled dispatches and one plan: a refusal behind the opening that does not commit sets no count,
+    /// so the plan's conflict is retried, and the next plan of the source stands at a count of one.
+    #[test]
+    fn a_conflict_behind_an_opening_counts_no_dispatch_of_its_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let refused_first = frozen_behind(&store, 1, 6, false);
+        let met_first = frozen_behind(&store, 2, 10, false);
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+
+        let row = store.capture_row_for_test("/project", &refused_first);
+        let refused =
+            store.refuse_memory_capture_commit(row, ("[]", 7), "kernel_write_refused", 0, 60);
+        assert_eq!(refused.unwrap(), CaptureRefusal::Retried);
+        let met = store.retry_memory_capture_reconciliation(row, ("[]", 8), 0, 60);
+        assert_eq!(met.unwrap(), CaptureRefusal::Retried);
+        assert_eq!(conflict(&store, row, 9), CaptureRefusal::Abandoned);
+
+        let row = store.capture_row_for_test("/project", &met_first);
+        store.execute_tag_sql_for_test(NO_COMMIT).unwrap();
+        let refused =
+            store.refuse_memory_capture_commit(row, ("[]", 11), "kernel_write_refused", 0, 60);
+        assert!(refused.is_err());
+        assert!(store.plan_counts().is_empty());
+        store
+            .execute_tag_sql_for_test("DROP TRIGGER no_commit")
+            .unwrap();
+        let met = store.retry_memory_capture_reconciliation(row, ("[]", 11), 0, 60);
+        assert_eq!(met.unwrap(), CaptureRefusal::Retried);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_eq!(*store.plan_counts(), HashMap::from([(row.rowid, 1)]));
+    }
+
+    /// A source with a frozen plan that was refused `refusals` times, so that its plan count is one more.
+    fn refused(store: &MemoryStore, index: usize, refusals: u32) -> String {
+        let typed = numbered_source(index, "The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        for dispatches in 1..=refusals {
+            let freeze = ("[]", dispatches);
+            let refusal =
+                store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60);
+            assert_eq!(refusal.unwrap(), CaptureRefusal::Retried);
+        }
+        id
+    }
+
+    /// A plan that another one was stored ahead of, behind the first look at the row, counts for nothing. The trigger
+    /// stores that other one inside the write.
+    #[test]
+    fn a_plan_that_lost_to_another_counts_for_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store
+            .execute_tag_sql_for_test(
+                "CREATE TRIGGER ahead BEFORE UPDATE ON memory_capture_jobs WHEN NEW.prepared_json='[1]' BEGIN
+                    UPDATE memory_capture_jobs SET prepared_json='[2]' WHERE rowid=OLD.rowid;
+                    SELECT RAISE(IGNORE);
+                END",
+            )
+            .unwrap();
+        let stored = store.prepare_memory_capture(row, "[1]").unwrap();
+        assert_eq!(stored.as_deref(), Some("[2]"));
+        assert!(store.plan_counts().is_empty());
+    }
+
+    /// Makes each write of the capture queue fail as it commits, behind all its statements, until the trigger
+    /// `no_commit` is dropped.
+    const NO_COMMIT: &str = "CREATE TABLE parents (id INTEGER PRIMARY KEY);
+        CREATE TABLE children (id INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER no_commit AFTER UPDATE ON memory_capture_jobs BEGIN INSERT INTO children VALUES (1); END";
+
+    /// Each write that changes a plan count is made to fail as it commits, behind all its statements: the count is as it
+    /// was, and so is the row.
+    #[test]
+    fn a_write_that_does_not_commit_changes_no_plan_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let first = refused(&store, 1, 0);
+        let first = store.capture_row_for_test("/project", &first);
+        let last = refused(&store, 2, 7);
+        let last = store.capture_row_for_test("/project", &last);
+        let typed = numbered_source(3, "The build uses cargo.");
+        let open = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let open = store.capture_row_for_test("/project", &open);
+        assert!(store.begin_memory_capture_attempt(open, 0).unwrap());
+        let [ninth, failing] = [4, 5].map(|index| {
+            let typed = numbered_source(index, "The build uses cargo.");
+            accepted(store.enqueue_memory_capture(typed, 1).unwrap())
+        });
+        let ninth = store.capture_row_for_test("/project", &ninth);
+        for dispatch in 1..=8 {
+            assert_eq!(conflict(&store, ninth, dispatch), CaptureRefusal::Retried);
+        }
+        assert!(store.begin_memory_capture_attempt(ninth, 0).unwrap());
+        store.prepare_memory_capture(ninth, "[]").unwrap();
+        let failing = store.capture_row_for_test("/project", &failing);
+        assert_eq!(conflict(&store, failing, 1), CaptureRefusal::Retried);
+        let fail = || store.fail_memory_capture(failing, "model_failed", 0, true, 60);
+        for _ in 0..8 {
+            assert!(!fail().unwrap());
+        }
+        let before = HashMap::from([
+            (first.rowid, 1),
+            (last.rowid, 8),
+            (ninth.rowid, 9),
+            (failing.rowid, 1),
+        ]);
+        assert_eq!(*store.plan_counts(), before);
+
+        store.execute_tag_sql_for_test(NO_COMMIT).unwrap();
+        let refuse = |row, freeze| {
+            store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+        };
+        assert!(store.prepare_memory_capture(open, "[]").is_err());
+        assert!(refuse(first, ("[]", 1)).is_err());
+        assert!(store.complete_memory_capture(first, 7).is_err());
+        assert!(refuse(last, ("[]", 8)).is_err());
+        let meets = || store.retry_memory_capture_reconciliation(ninth, ("[]", 9), 0, 60);
+        assert!(meets().is_err());
+        assert!(fail().is_err());
+        assert_eq!(*store.plan_counts(), before);
+        assert_eq!(store.frozen_memory_capture(open).unwrap(), None);
+        assert_eq!(store.take_given_up_captures(60, false), None);
+
+        store
+            .execute_tag_sql_for_test("DROP TRIGGER no_commit")
+            .unwrap();
+        assert_eq!(refuse(first, ("[]", 1)).unwrap(), CaptureRefusal::Retried);
+        assert_eq!(refuse(last, ("[]", 8)).unwrap(), CaptureRefusal::Abandoned);
+        assert_eq!(meets().unwrap(), CaptureRefusal::Abandoned);
+        assert!(fail().unwrap());
+        assert_eq!(*store.plan_counts(), HashMap::from([(first.rowid, 2)]));
+    }
+
+    /// A source is given up and released in the one statement that judges its plan. Where that statement changes no row, as
+    /// under a trigger that ignores it, the plan is not said to be abandoned, and its text, its audits and its count stay.
+    #[test]
+    fn a_plan_that_no_statement_abandoned_is_not_said_to_be() {
+        for conflicts in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let id = refused(&store, 1, 7);
+            let row = store.capture_row_for_test("/project", &id);
+            let mut freeze = ("[]", 8);
+            if conflicts {
+                let met = store.retry_memory_capture_reconciliation(row, freeze, 0, 60);
+                assert_eq!(met.unwrap(), CaptureRefusal::Retried);
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                store.prepare_memory_capture(row, "[]").unwrap();
+                freeze.1 = 9;
+            }
+            let state = || -> (u32, String, Option<String>, i64) {
+                store
+                    .with_conn_for_test(|conn| {
+                        conn.query_row(
+                            "SELECT attempts,text,prepared_json,(SELECT COUNT(*) FROM scan_owner_copies) FROM memory_capture_jobs",
+                            [],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                        )
+                    })
+                    .unwrap()
+            };
+            let settle = || {
+                let settled = if conflicts {
+                    store.retry_memory_capture_reconciliation(row, freeze, 0, 60)
+                } else {
+                    store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+                };
+                settled.unwrap()
+            };
+            let (before, counts) = (state(), store.plan_counts().clone());
+            assert!(before.3 > 0, "the source has audits");
+            store
+                .execute_tag_sql_for_test(
+                    "CREATE TRIGGER ignored BEFORE UPDATE ON memory_capture_jobs WHEN NEW.abandoned_at_ms IS NOT NULL
+                    BEGIN SELECT RAISE(IGNORE); END",
+                )
+                .unwrap();
+            assert_eq!(settle(), CaptureRefusal::Stale, "conflicts: {conflicts}");
+            assert_eq!((state(), store.plan_counts().clone()), (before, counts));
+            store
+                .execute_tag_sql_for_test("DROP TRIGGER ignored")
+                .unwrap();
+            assert_eq!(settle(), CaptureRefusal::Abandoned);
+            let (_, text, plan, audits) = state();
+            assert_eq!((text.as_str(), plan, audits), ("", None, 0));
+        }
+    }
+
+    /// A refusal, too, is committed only where it can be counted: while another caller has the counts, nobody sees it.
+    #[test]
+    fn no_refusal_is_seen_that_is_not_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = refused(&store, 1, 0);
+        let row = store.capture_row_for_test("/project", &id);
+        let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        let counts = store.plan_counts();
+        let freeze = ("[]", 1);
+        std::thread::scope(|scope| {
+            let refusal = scope.spawn(|| {
+                store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+            });
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let sql = "SELECT attempts FROM memory_capture_jobs";
+            let seen: u32 = reader.query_row(sql, [], |row| row.get(0)).unwrap();
+            drop(counts);
+            let refusal = refusal.join().unwrap();
+            assert_eq!(refusal.unwrap(), CaptureRefusal::Retried);
+            assert_eq!(seen, 1, "a refusal that nobody has counted");
+        });
+        assert_eq!(*store.plan_counts(), HashMap::from([(row.rowid, 2)]));
+    }
+
+    /// A plan and a refusal are committed by a caller that has the counts, which it lets go behind the count: inside
+    /// the commit of each, nobody else can take them. Inside the commit of a write that counts nothing they are free.
+    /// So no caller finds the counts in a state that leaves out a plan or a refusal that is committed.
+    #[test]
+    fn a_plan_and_a_refusal_are_committed_with_the_counts_in_hand() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(MemoryStore::open_for_test(dir.path(), "capture"));
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        let in_hand = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&in_hand);
+        let committing = std::sync::Arc::clone(&store);
+        let hook = move || {
+            let counts = committing.memory_capture_plan_counts.try_lock();
+            let is_in_hand = matches!(counts, Err(TryLockError::WouldBlock));
+            seen.lock().unwrap().push(is_in_hand);
+        };
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(Some(hook));
+                Ok(())
+            })
+            .unwrap();
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        let refusal =
+            store.refuse_memory_capture_commit(row, ("[]", 1), "kernel_write_refused", 0, 60);
+        assert_eq!(refusal.unwrap(), CaptureRefusal::Retried);
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(None::<fn()>);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(*in_hand.lock().unwrap(), [false, true, true]);
+        assert_eq!(*store.plan_counts(), HashMap::from([(row.rowid, 2)]));
+    }
+
+    /// A sweep that cannot read the queue ends the write that asked for it, and every source keeps its count.
+    #[test]
+    fn a_sweep_that_cannot_read_the_queue_costs_no_source_its_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let waits = refused(&store, 1, 7);
+        let waits = store.capture_row_for_test("/project", &waits);
+        let typed = numbered_source(2, "The build uses cargo.");
+        let new = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let new = store.capture_row_for_test("/project", &new);
+        assert!(store.begin_memory_capture_attempt(new, 0).unwrap());
+        let left = (1_000_000..).take(8_191).map(|rowid| (rowid, 1));
+        store.plan_counts().extend(left);
+
+        let index: String = store
+            .with_conn_for_test(|conn| {
+                conn.query_row(
+                    "SELECT sql FROM sqlite_schema WHERE name='idx_memory_capture_pending'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        store
+            .execute_tag_sql_for_test("DROP INDEX idx_memory_capture_pending")
+            .unwrap();
+        assert!(store.prepare_memory_capture(new, "[]").is_err());
+        assert_eq!(store.frozen_memory_capture(new).unwrap(), None);
+        assert_eq!(store.plan_counts().len(), 8_192);
+        store.execute_tag_sql_for_test(&index).unwrap();
+
+        store.prepare_memory_capture(new, "[]").unwrap();
+        let expected = HashMap::from([(waits.rowid, 8), (new.rowid, 1)]);
+        assert_eq!(*store.plan_counts(), expected);
+        let refusal =
+            store.refuse_memory_capture_commit(waits, ("[]", 8), "kernel_write_refused", 0, 60);
+        assert_eq!(refusal.unwrap(), CaptureRefusal::Abandoned);
+    }
+
+    /// Whoever sees a plan finds it counted: while another caller has the counts, a plan that waits to be counted is not
+    /// committed, and a second caller that settles the ninth plan as soon as it can ends the source and its count. A caller
+    /// that has the store's connection and calls in again is told so ahead of any wait for the counts, whichever of the
+    /// writes that take them it calls.
+    #[test]
+    fn no_plan_is_seen_that_is_not_counted() {
+        let settles: [fn(&MemoryStore, CaptureRow<'_>) -> bool; 2] = [
+            |store, row| {
+                let met = store.retry_memory_capture_reconciliation(row, ("[]", 9), 0, 60);
+                met.unwrap() == CaptureRefusal::Abandoned
+            },
+            |store, row| store.complete_memory_capture(row, 7).unwrap(),
+        ];
+        for settle in settles {
+            let dir = tempfile::tempdir().unwrap();
+            let store = std::sync::Arc::new(MemoryStore::open_for_test(dir.path(), "capture"));
+            let typed = source("The build uses cargo.");
+            let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            for dispatch in 1..=8 {
+                assert_eq!(conflict(&store, row, dispatch), CaptureRefusal::Retried);
+            }
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+
+            let counts = store.plan_counts();
+            let (tell, told) = std::sync::mpsc::channel();
+            let nested = std::sync::Arc::clone(&store);
+            let (job_id, rowid) = (id.clone(), row.rowid);
+            std::thread::spawn(move || {
+                let row = CaptureRow {
+                    project: "/project",
+                    job_id: &job_id,
+                    rowid,
+                };
+                let freeze = ("[]", 9);
+                let answers = nested.with_conn_for_test(|_| {
+                    Ok([
+                        nested
+                            .retry_memory_capture_reconciliation(row, freeze, 0, 60)
+                            .is_err(),
+                        nested
+                            .refuse_memory_capture_commit(row, freeze, "refused", 0, 60)
+                            .is_err(),
+                        nested.complete_memory_capture(row, 7).is_err(),
+                        nested
+                            .fail_memory_capture(row, "model_failed", 0, true, 60)
+                            .is_err(),
+                        nested.prepare_memory_capture(row, "[]").is_err(),
+                    ])
+                });
+                tell.send(answers.unwrap()).unwrap();
+            });
+            let answers = told.recv_timeout(std::time::Duration::from_secs(30));
+            assert_eq!(answers.expect("no call waits"), [true; 5]);
+
+            let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+            std::thread::scope(|scope| {
+                let freeze = scope.spawn(|| store.prepare_memory_capture(row, "[]").unwrap());
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                let settled = scope.spawn(|| {
+                    let began = std::time::Instant::now();
+                    // Until the plan is committed there is none to settle.
+                    while began.elapsed().as_secs() < 30 {
+                        if settle(&store, row) {
+                            return true;
+                        }
+                    }
+                    false
+                });
+                let sql = "SELECT prepared_json IS NOT NULL FROM memory_capture_jobs";
+                let was_seen: bool = reader.query_row(sql, [], |row| row.get(0)).unwrap();
+                drop(counts);
+                assert_eq!(freeze.join().unwrap().as_deref(), Some("[]"));
+                assert!(!was_seen, "a plan that nobody has counted");
+                assert!(settled.join().unwrap(), "the ninth plan is settled");
+            });
+            assert!(store.plan_counts().is_empty());
+        }
+    }
+
+    /// A source leaves the plan counts as it is completed or abandoned; one that the user's drop took stays. A new source
+    /// that finds the counts at their bound sweeps out each one that waits no more, and one that waits keeps its count.
+    /// One that finds them a row below their bound sweeps nothing.
+    /// The table stays within the bytes the daemon declares through four fills and sweeps, which bring it to half of them.
+    /// The other half is for the one time that it grows where the places of removed rows have filled it.
+    #[test]
+    fn the_plan_counts_hold_no_more_sources_than_can_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let queued = |index: usize| {
+            let typed = numbered_source(index, "The build uses cargo.");
+            accepted(store.enqueue_memory_capture(typed, 1).unwrap())
+        };
+        let counts = || store.plan_counts().clone();
+        // A source of the other harness's queue whose plan is frozen and was refused once waits through all of it.
+        let other = CaptureSource {
+            harness: "opencode",
+            ..numbered_source(100, "The build uses cargo.")
+        };
+        let other = accepted(store.enqueue_memory_capture(other, 1).unwrap());
+        let other = store.capture_row_for_test("/project", &other);
+        assert!(store.begin_memory_capture_attempt(other, 0).unwrap());
+        store.prepare_memory_capture(other, "[]").unwrap();
+        let refused =
+            store.refuse_memory_capture_commit(other, ("[]", 1), "kernel_write_refused", 0, 60);
+        assert_eq!(refused.unwrap(), CaptureRefusal::Retried);
+        let other = (other.rowid, 2);
+
+        let [completed, failed, dropped] = [1, 2, 3].map(queued);
+        let row = store.capture_row_for_test("/project", &completed);
+        assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_eq!(counts(), HashMap::from([other, (row.rowid, 2)]));
+        assert!(store.complete_memory_capture(row, 7).unwrap());
+        assert_eq!(counts(), HashMap::from([other]));
+
+        let row = store.capture_row_for_test("/project", &failed);
+        assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+        for failure in 1..=9 {
+            assert_eq!(
+                counts(),
+                HashMap::from([other, (row.rowid, 1)]),
+                "{failure}"
+            );
+            store
+                .fail_memory_capture(row, "model_failed", 0, true, 50)
+                .unwrap();
+        }
+        assert_eq!(counts(), HashMap::from([other]));
+
+        let row = store.capture_row_for_test("/project", &dropped);
+        assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+        let gone = store.drop_unprepared_captures("/project", "pi", false, None, 60);
+        assert_eq!(gone.unwrap().count, 1);
+        assert_eq!(counts(), HashMap::from([other, (row.rowid, 1)]));
+
+        let waits = queued(4);
+        let waits = store.capture_row_for_test("/project", &waits);
+        assert_eq!(conflict(&store, waits, 1), CaptureRefusal::Retried);
+        let mut waiting = HashMap::from([other, (waits.rowid, 1)]);
+        let bytes = |capacity: usize| {
+            let buckets = (capacity * 8).div_ceil(7).next_power_of_two();
+            buckets * (size_of::<(i64, u32)>() + 1) + 16
+        };
+        for round in 1..=4 {
+            // The rows of sources that have left the queue take every place but one, which a new source takes.
+            let places = 8_191 - store.plan_counts().len();
+            let left = (i64::from(round) * 1_000_000..).take(places);
+            store.plan_counts().extend(left.map(|rowid| (rowid, 1)));
+            let last = queued(3 + 2 * round as usize);
+            let last = store.capture_row_for_test("/project", &last);
+            assert_eq!(conflict(&store, last, 1), CaptureRefusal::Retried);
+            assert_eq!(conflict(&store, waits, round + 1), CaptureRefusal::Retried);
+            assert_eq!(
+                store.plan_counts().len(),
+                8_192,
+                "a source below the bound, and one that has its place"
+            );
+
+            let new = queued(4 + 2 * round as usize);
+            let new = store.capture_row_for_test("/project", &new);
+            assert_eq!(conflict(&store, new, 1), CaptureRefusal::Retried);
+            waiting.extend([(waits.rowid, round + 1), (last.rowid, 1), (new.rowid, 1)]);
+            assert_eq!(counts(), waiting, "round {round}");
+            let table = bytes(store.plan_counts().capacity());
+            assert!(table <= PLAN_COUNTS_RETAINED_BYTES_BOUND, "{table} bytes");
+        }
+        // A row that finds the table full of rows and of the places of removed ones makes it grow, as a map does that is
+        // to hold one row more than it can. It does so once: the rows then fill less than half of the table, where the
+        // map clears those places and grows no more.
+        let full = HashMap::<i64, u32>::with_capacity(8_193).capacity();
+        let grown = HashMap::<i64, u32>::with_capacity(full + 1).capacity();
+        assert!(8_193 <= grown / 2, "{grown} rows");
+        let table = bytes(grown);
+        assert!(table <= PLAN_COUNTS_RETAINED_BYTES_BOUND, "{table} bytes");
+    }
+
+    /// A conflict releases the plan and waits for its retry deadline. The
+    /// conflict of the ninth plan abandons the source.
+    #[test]
+    fn a_conflict_backs_off_and_is_abandoned_at_the_cap_of_the_plan_count() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let id = accepted(
@@ -3652,7 +4558,7 @@ mod tests {
                 )
                 .unwrap(),
             CaptureRefusal::Abandoned,
-            "the refusal that reaches the dispatch cap abandons the source"
+            "the refusal that reaches the cap of the plan count abandons the source"
         );
         assert!(
             store
@@ -4534,6 +5440,21 @@ mod tests {
         assert_eq!(waiting(), (257, 768));
         accepted(offer("later-4", last_prune));
         assert_eq!(waiting(), (513, 512));
+        // The odd rows are of the queue that enqueued, though nobody has asked it, and the even ones of the other harness.
+        let told = store.take_given_up_captures(last_prune, false).unwrap();
+        assert_eq!((told.sources, told.elsewhere), (512, 256));
+
+        // A sweep holds both queues to one batch, once they were asked for an hour, and takes the hour from an enqueue.
+        for harness in CAPTURE_HARNESSES {
+            store
+                .pending_memory_captures("/project", harness, last_prune)
+                .unwrap();
+        }
+        let swept_at = last_prune + HOUR_MS;
+        assert_eq!(store.sweep_memory_captures(swept_at).unwrap(), 256);
+        assert_eq!(waiting(), (769, 256));
+        accepted(offer("later-5", swept_at + 1));
+        assert_eq!(waiting(), (769, 256));
     }
 
     /// A claim holds what waits unread while it hands a source to a model. The user's drop and the deletion of the
@@ -4585,6 +5506,7 @@ mod tests {
         asks(&store, "/project", 2 + WEEK_MS);
         let held = store.hold_unread_captures();
         let expires_at = 2 + WEEK_MS + HOUR_MS;
+        assert_eq!(store.sweep_memory_captures(expires_at).unwrap(), 0);
         let job = offer(&store, "other", "beside-the-claim", expires_at);
         let beside = store.capture_row_for_test("/project", &job);
         assert!(store.memory_capture_awaits_extraction(beside).unwrap());
@@ -4592,6 +5514,62 @@ mod tests {
         drop(held);
         offer(&store, "other", "behind-the-claim", expires_at + 1);
         assert!(!awaits(), "expiry: the next enqueue takes it out");
+    }
+
+    /// An enqueue holds to the seven days its own queue alone, also where another one was asked for an hour. It takes the
+    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds.
+    #[test]
+    fn an_enqueue_and_a_sweep_share_the_hours_prune() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |project: &str, message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                project,
+                session_id: project,
+                message_id,
+                ..source("An unread project fact.")
+            };
+            let job = accepted(store.enqueue_memory_capture(source, now_ms).unwrap());
+            store.capture_row_for_test(project, &job).rowid
+        };
+        let expired = || -> Vec<i64> {
+            store
+                .with_conn_for_test(|conn| {
+                    conn.prepare("SELECT rowid FROM memory_capture_jobs WHERE last_error='source_expired' ORDER BY rowid")?
+                        .query_map([], |row| row.get(0))?
+                        .collect()
+                })
+                .unwrap()
+        };
+        let sweep = |now_ms: i64| store.sweep_memory_captures(now_ms).unwrap();
+        // A name that JSON has to escape. The daemon's own are hexadecimal.
+        const OTHER: &str = "/other \"caf\u{e9}\" \\";
+        let own = offer("/project", "waits", 1);
+        let other = offer(OTHER, "waits", 1);
+        let frozen = offer(OTHER, "has a plan", 1);
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET prepared_json='[]' WHERE rowid={frozen}"
+            ))
+            .unwrap();
+        let start = 8 * DAY_MS;
+        assert_eq!(sweep(start), 0, "the clock moved by eight days");
+        asks(&store, "/project", start);
+        asks(&store, OTHER, start);
+        let later = offer("/project", "an hour on", start + HOUR_MS);
+        assert_eq!(expired(), [own]);
+        assert_eq!(sweep(start + HOUR_MS), 0, "the enqueue took this hour");
+        assert_eq!(expired(), [own]);
+        assert_eq!(sweep(start + 2 * HOUR_MS), 1);
+        assert_eq!(expired(), [own, other]);
+
+        // A sweep deletes finished rows too: at the reading before, the first identity was past its 30 days and the second
+        // stood at exactly 30. It expires the message that came an hour on, which nobody asked for in 30 days, and leaves
+        // the one with a plan.
+        let a_month_on = start + 2 * HOUR_MS + CAPTURE_REPLAY_RETENTION_MS;
+        assert_eq!(sweep(a_month_on), 0, "the clock moved by 30 days");
+        assert_eq!(sweep(a_month_on + HOUR_MS), 2);
+        assert_eq!(expired(), [other, later]);
     }
 
     #[test]
@@ -4680,9 +5658,11 @@ mod tests {
         let dispatched = |message_id: &str, dispatches: u32| {
             let id = offer(message_id, now);
             let row = store.capture_row_for_test("/project", &id);
-            for _ in 0..dispatches {
-                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            for dispatch in 1..dispatches {
+                assert_eq!(conflict(&store, row, dispatch), CaptureRefusal::Retried);
             }
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            store.prepare_memory_capture(row, "[]").unwrap();
             id
         };
         let fail = |message_id: &str, failures: u32| {
@@ -4699,7 +5679,6 @@ mod tests {
         let last = ("[]", MAX_CAPTURE_ATTEMPTS);
         let conflicts = dispatched("conflicts", MAX_CAPTURE_ATTEMPTS);
         let row = store.capture_row_for_test("/project", &conflicts);
-        store.prepare_memory_capture(row, "[]").unwrap();
         assert_eq!(
             store
                 .retry_memory_capture_reconciliation(row, last, 0, now)
@@ -4708,7 +5687,6 @@ mod tests {
         );
         let refused = dispatched("is refused", MAX_CAPTURE_ATTEMPTS);
         let row = store.capture_row_for_test("/project", &refused);
-        store.prepare_memory_capture(row, "[]").unwrap();
         assert_eq!(
             store
                 .refuse_memory_capture_commit(row, last, "kernel_write_refused", 0, now)
@@ -5313,6 +6291,93 @@ mod tests {
         }
     }
 
+    /// The first prune behind a start is a sweep and expires nothing. The next one, a sweep or an enqueue of another
+    /// project, expires what waited for 31 days. Its harness asked for it up to a minute ahead of the start. The sweep counts
+    /// it as elsewhere since those asks are forgotten, and an enqueue of another project does so in any case.
+    #[test]
+    fn the_second_prune_behind_a_start_expires_what_nobody_asked_for_since() {
+        for by_an_enqueue in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let waiting = source("An unread project fact.");
+            let waiting = accepted(store.enqueue_memory_capture(waiting, 1).unwrap());
+            let waiting = store.capture_row_for_test("/project", &waiting);
+            let start = 1 + 31 * DAY_MS;
+            asks(&store, "/project", start - 2 * HOUR_MS);
+            asks(&store, "/project", start - 60_000);
+            drop(store);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            assert_eq!(store.sweep_memory_captures(start).unwrap(), 0);
+            assert!(store.memory_capture_awaits_extraction(waiting).unwrap());
+            if by_an_enqueue {
+                let elsewhere = CaptureSource {
+                    project: "/other",
+                    session_id: "other",
+                    ..source("A fact of another project.")
+                };
+                accepted(
+                    store
+                        .enqueue_memory_capture(elsewhere, start + HOUR_MS)
+                        .unwrap(),
+                );
+            } else {
+                assert_eq!(store.sweep_memory_captures(start + HOUR_MS).unwrap(), 1);
+            }
+            assert!(!store.memory_capture_awaits_extraction(waiting).unwrap());
+            let told = store
+                .take_given_up_captures(start + HOUR_MS, false)
+                .unwrap();
+            assert_eq!((told.sources, told.elsewhere), (1, 1), "{by_an_enqueue}");
+        }
+    }
+
+    /// A queue was asked for two hours. Its seven days hold until its last ask lies 24 hours back, and no longer.
+    #[test]
+    fn a_sweep_forgets_a_queue_whose_last_ask_lies_a_day_back() {
+        for (behind_the_last_ask, expired) in [(DAY_MS - 1, 1), (DAY_MS, 0)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let last_ask = 40 * DAY_MS;
+            let now_ms = last_ask + behind_the_last_ask;
+            let waiting = source("An unread project fact.");
+            accepted(
+                store
+                    .enqueue_memory_capture(waiting, now_ms - 8 * DAY_MS)
+                    .unwrap(),
+            );
+            asks(&store, "/project", last_ask - 2 * HOUR_MS);
+            asks(&store, "/project", last_ask);
+            assert_eq!(store.sweep_memory_captures(now_ms - HOUR_MS).unwrap(), 0);
+            let swept = store.sweep_memory_captures(now_ms).unwrap();
+            assert_eq!(swept, expired, "{behind_the_last_ask} ms");
+        }
+    }
+
+    /// The count stands across a start of the daemon and falls with no enqueue, at the first sweep whose reading before it
+    /// lies more than 30 days behind the abandonment.
+    #[test]
+    fn a_sweep_takes_a_given_up_source_out_of_the_count() {
+        const T: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let given_up = source("Run the linter before each commit.");
+        let id = accepted(store.enqueue_memory_capture(given_up, T).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        for _ in 0..MAX_CAPTURE_ATTEMPTS {
+            store
+                .fail_memory_capture(row, "model_failed", 0, true, T)
+                .unwrap();
+        }
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for (hours, left) in [(0, 1), (1, 1), (2, 0)] {
+            let now_ms = T + 30 * DAY_MS + hours * HOUR_MS;
+            store.sweep_memory_captures(now_ms).unwrap();
+            let overview = store.memory_capture_overview(now_ms, &HashSet::new());
+            assert_eq!(overview.unwrap().given_up, left, "{hours} hours on");
+        }
+    }
+
     /// Each write that gives a source up, with each code the daemon hands it, adds one. A count that names the codes and
     /// lacks one of them stays behind by that one.
     #[test]
@@ -5353,9 +6418,10 @@ mod tests {
         ] {
             let id = queue(code);
             let row = store.capture_row_for_test("/project", &id);
-            for _ in 0..MAX_CAPTURE_ATTEMPTS {
-                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            for dispatch in 1..MAX_CAPTURE_ATTEMPTS {
+                assert_eq!(conflict(&store, row, dispatch), CaptureRefusal::Retried);
             }
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             store.prepare_memory_capture(row, "[]").unwrap();
             let freeze = ("[]", MAX_CAPTURE_ATTEMPTS);
             let refusal = if code == "reconciliation_conflict" {
@@ -5368,8 +6434,9 @@ mod tests {
             assert_eq!(given_up(), count, "{code}");
         }
         queue("expiring");
+        // A queue that nobody asked, a moment past its 30 days.
         let expired = store.with_fenced_conn_for_test(|tx| {
-            expire_unprepared_captures(tx, ("/project", "pi"), -1, NOW)
+            expire_unprepared_captures(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
         });
         assert_eq!(expired.unwrap().len(), 1);
         assert_eq!(given_up(), count + 1);

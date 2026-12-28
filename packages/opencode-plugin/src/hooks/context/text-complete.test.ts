@@ -35,14 +35,14 @@ describe("text-complete handler", () => {
     });
 
     describe("cargo-culted tag emission (models mimicking Eidnara tag notation mid-text)", () => {
-        it('#given §N§ pairs, §N"> hybrids, or stray § anywhere in the text #when handler runs #then removes every occurrence', async () => {
+        it("#given §N§ pairs, or §N with a closer that a model improvised, anywhere in the text #when handler runs #then removes every occurrence", async () => {
             await expectEach([
                 [
                     `Looking at ${SECTION}40827${SECTION} the result is X`,
                     "Looking at  the result is X",
                 ],
                 [`Hello ${SECTION}40827">Oracle confirmed`, "Hello Oracle confirmed"],
-                [`See ${SECTION} marker for details`, "See  marker for details"],
+                [`Dropped ${SECTION}42$ and ${SECTION}43\u04a9.`, "Dropped  and ."],
                 [
                     `${SECTION}42${SECTION} The pattern ${SECTION}40827${SECTION} appeared.`,
                     "The pattern  appeared.",
@@ -56,10 +56,20 @@ describe("text-complete handler", () => {
     });
 
     describe("legitimate § usage", () => {
-        it("#given §-prefixed section reference (§5.1) #when handler runs #then strips § (cosmetic loss, by design)", async () => {
-            expect(await run(`As described in ${SECTION}5.1 of the plan`)).toBe(
-                "As described in 5.1 of the plan",
-            );
+        // The agent's words are stored as they leave the handler, so a citation without its number is gone for good.
+        it.each([
+            "§433 BGB regelt den Kaufvertrag.",
+            "Nach §433 Abs. 1 BGB und § 823 BGB, vgl. §§ 812, 818.",
+            "§823§826 gelten nebeneinander.",
+            "Under §12(b) the tenant pays; §12 is void.",
+            "See §7 of the wire document, and §7.10.3.",
+            'It is called "§433" there, and `§4` here.',
+            '```yaml\nmessage: "§4Red §lbold"\n```',
+            "The sign § alone.",
+            "Is it §42",
+        ])("leaves every citation as the agent wrote it: %s", async (text) => {
+            expect(await run(text)).toBe(text);
+            expect(await run(`${SECTION}17${SECTION} ${text}`)).toBe(text);
         });
     });
 

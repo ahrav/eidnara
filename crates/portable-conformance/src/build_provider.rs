@@ -186,6 +186,22 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
     error(format!("{what}: {cause}"))
 }
 
+/// Lays the seeding marker down at `path` as a new file, through no link: a regular file that stands there is the
+/// marker, and a link or anything else is refused.
+fn lay_marker(path: &Path) -> std::io::Result<()> {
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    match created {
+        Err(cause) if cause.kind() == std::io::ErrorKind::AlreadyExists => {
+            let stands = std::fs::symlink_metadata(path)?;
+            if stands.is_file() { Ok(()) } else { Err(cause) }
+        }
+        created => created.map(drop),
+    }
+}
+
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
@@ -549,7 +565,7 @@ impl BuildProvider {
     fn mark(&mut self) -> Result<(), ProviderError> {
         let path = self.data_root.join(MANAGED_DIR).join(SEEDING_MARKER);
         if !self.marked {
-            std::fs::write(path, b"").map_err(|cause| failed("the seeding marker", cause))?;
+            lay_marker(&path).map_err(|cause| failed("the seeding marker", cause))?;
             self.marked = true;
         }
         Ok(())
@@ -559,11 +575,23 @@ impl BuildProvider {
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
     /// word. [`SEED_WITHHELD`], alone or behind `unavailable: `, resets repeat detection.
-    fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
+    fn seeded(
+        &mut self,
+        workspace: &str,
+        memory: &Memory,
+        write: Value,
+    ) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
         let mut statement = stated.clone();
         statement["write"] = write;
+        // The pinned build of release 1 takes neither member, and its cases state none.
+        if let Some(author) = &memory.author {
+            statement["author"] = json!(author);
+        }
+        if memory.own {
+            statement["own"] = json!(true);
+        }
         self.mark()?;
         let text = statement.to_string();
         let mut args = vec!["gateway"];
@@ -752,7 +780,9 @@ impl Provider for BuildProvider {
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
                 let kept = Kept {
-                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
+                    head: receipt(self.seeded(workspace, memory, put)?, |head| {
+                        head.revision == 1
+                    })?,
                     workspace: workspace.clone(),
                     memory: memory.clone(),
                 };
@@ -769,7 +799,7 @@ impl Provider for BuildProvider {
                 kept.memory.content.rationale.clone_from(rationale);
                 let correct =
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
-                let head = self.seeded(&kept.workspace, correct)?;
+                let head = self.seeded(&kept.workspace, &kept.memory, correct)?;
                 kept.head = receipt(head, |head| {
                     head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
                 })?;
@@ -778,9 +808,10 @@ impl Provider for BuildProvider {
             Statement::Retire { key, revision } => {
                 let kept = self.take(key, *revision)?;
                 let retire = json!({"retire": {"memory": kept.head}});
-                receipt(self.seeded(&kept.workspace, retire)?, |head| {
-                    *head == kept.head
-                })?;
+                receipt(
+                    self.seeded(&kept.workspace, &kept.memory, retire)?,
+                    |head| *head == kept.head,
+                )?;
                 return Ok(None);
             }
             Statement::Caution { .. } => return Err(error("the build serves no caution")),
@@ -1409,6 +1440,30 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
+    /// and to nothing, and a marker that stands as a regular file is taken as it is.
+    #[test]
+    fn the_marker_is_laid_as_a_new_file_and_through_no_link() {
+        let dir = std::env::temp_dir().join(format!("marker-link-{}", std::process::id()));
+        std::fs::create_dir(&dir).expect("a directory");
+        let (kept, marker) = (dir.join("kept"), dir.join(SEEDING_MARKER));
+        std::fs::write(&kept, b"bytes").expect("a file");
+        for target in [&kept, &dir.join("absent")] {
+            std::os::unix::fs::symlink(target, &marker).expect("a link");
+            let laid = lay_marker(&marker);
+            let (bytes, absent) = (std::fs::read(&kept).ok(), !dir.join("absent").exists());
+            std::fs::remove_file(&marker).expect("the link goes");
+            assert!(laid.is_err() && absent, "{laid:?}");
+            assert_eq!(bytes.as_deref(), Some(&b"bytes"[..]));
+        }
+        for _ in 0..2 {
+            lay_marker(&marker).expect("the marker is laid");
+            let stands = std::fs::symlink_metadata(&marker).expect("the marker stands");
+            assert!(stands.is_file() && stands.len() == 0);
+        }
+        std::fs::remove_dir_all(&dir).expect("the directory goes");
+    }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
     /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.
