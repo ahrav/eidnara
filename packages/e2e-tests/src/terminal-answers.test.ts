@@ -19,8 +19,12 @@ const taken = [await selectOne("History summarizer", ["Keep it", "Choose a model
 log.success("a line with the sign of an open question");
 log.info("a line with the sign of a chosen answer");
 await Bun.sleep(1_000);
+log.warn("a line with the sign of a refused answer");
 taken.push(await selectAutocomplete("Select a model", ["a/one", "b/two"].map(option)));
-taken.push(String(await confirm("Is it so?", false)), await text("A name?", { initialValue: "standing" }));
+log.warn("another one");
+taken.push(String(await confirm("Is it so?", false)));
+log.info("another line with the sign of a chosen answer");
+taken.push(await text("A name?", { initialValue: "standing" }));
 outro("Done");
 console.log("TAKEN " + JSON.stringify(taken));
 process.exit(3);
@@ -66,6 +70,8 @@ describe("a program that asks at a terminal", () => {
                 "A name?",
             ]);
             expect(said.asked[0]?.answer).toBe("No summarizer: remove it");
+            // A question for a text shows no chosen line, whatever a line ahead of it looks like.
+            expect(said.asked[3]?.answer).toBe("");
         },
         RUN_MS,
     );
@@ -73,7 +79,18 @@ describe("a program that asks at a terminal", () => {
     it(
         "is answered with what stands first where nothing is given",
         async () => {
-            expect(takenBy(await run({}))).toEqual(["Keep it", "a/one", "false", "standing"]);
+            const said = await run({ "Select a model": "a/one" });
+            expect(takenBy(said)).toEqual(["Keep it", "a/one", "false", "standing"]);
+        },
+        RUN_MS,
+    );
+
+    it(
+        "takes no model of the list by Enter alone, and fails with what the question says",
+        async () => {
+            await expect(run({})).rejects.toThrow(
+                /"Select a model" refuses its answer[\s\S]*Nothing is chosen yet\./,
+            );
         },
         RUN_MS,
     );

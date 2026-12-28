@@ -1175,16 +1175,17 @@ an attachment, and as it stands where it holds none. It offers nothing for a mes
 own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out
 a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
 `<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
-a part: a known notice whose marker opens a line, up to the next blank line (for a `[SYSTEM DIRECTIVE:` the lists behind
-one included), and a `<system-reminder>` that opens a line and is closed. Where `opencode acp` serves an editor it also
-leaves out a part whose first line is alone in brackets and is an absolute path that holds no `] `, with or without a
-line number, or a URI with no white space and a lower-case scheme of at least two characters. OpenCode writes such a
-line over an attached file or selection; an attachment with another first line is offered as the user's text. As such a
-message arrives, the plugin records `true` under `eidnara-attachment` in the `metadata` of each part that it leaves out
-so, and a part with that record is left out in every process, since only the one that serves the editor knows that an
-editor sent it. Any other value is no record. OpenCode does not say who wrote a part, so text that a plugin adds with no
-such sign is offered as the user's. Optional `model` is a nonempty provider/model identifier of at most 512 bytes
-without control characters. A checkpoint never invokes a model, with or without this hint.
+a part: a known notice whose marker opens a line, up to the next line that is empty or holds spaces and tabs alone (for
+a `[SYSTEM DIRECTIVE:` the lists behind one included), and a `<system-reminder>`, in any ASCII case, that opens a line
+and is closed. Where `opencode acp` serves an editor it also leaves out a part whose first line is alone in brackets and
+is an absolute path that holds no `] `, with or without a line number, or a URI with no white space and a lower-case
+scheme of at least two characters. OpenCode writes such a line over an attached file or selection; an attachment with
+another first line is offered as the user's text. As such a message arrives, the plugin records `true` under
+`eidnara-attachment` in the `metadata` of each part that it leaves out so, and a part with that record is left out in
+every process, since only the one that serves the editor knows that an editor sent it. Any other value is no record.
+OpenCode does not say who wrote a part, so text that a plugin adds with no such sign is offered as the user's. Optional
+`model` is a nonempty provider/model identifier of at most 512 bytes without control characters. A checkpoint never
+invokes a model, with or without this hint.
 
 An OpenCode command that runs in a subagent is stored as one `subtask` part,
 which has no place for the typed line. Where the user typed arguments, and no
@@ -1577,7 +1578,15 @@ belongs to the daemon: it goes on after the calling harness exits, and
 daemon shutdown ends it. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain; a call on a route with an empty
-chain starts none. Each model call asks about up to 40 of the
+chain starts none. The judgements decide only which lasting memories a block
+leaves out, so the run asks only where the project's lasting memories, as a block
+that lists a file prints and charges them, with a date on each statement of the
+user, take more than three quarters of the room of one of its
+blocks: `memory.injection_budget_tokens` as the calling session was bound with it, and
+as each other open session of the project with memory on was, a subagent's among
+them. The rooms are those of the sessions that are open as the queue runs empty: a
+session that opens later with a smaller room can leave memories out by their age
+until the next drain. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a

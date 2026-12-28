@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
-import { keylessModelNotice, waitingExtractionWarning } from "./waiting-extraction";
+import {
+    keylessModelNotice,
+    unlistedModelNotice,
+    waitingExtractionWarning,
+} from "./waiting-extraction";
 
 const load = (config: unknown) => loadUserTierConfigText("/eidnara.jsonc", JSON.stringify(config));
 
@@ -55,6 +59,38 @@ describe("the notice of a shell without a key for the first model", () => {
         expect(of(haiku, {}, { enabled: false })).toBeUndefined();
         const host = { connection_file: "/run/connection.json" };
         expect(of(haiku, {}, { host })).toBeUndefined();
+    });
+});
+
+describe("setup's word on a model that the harness does not list", () => {
+    const of = (block: object, models: string[], more = {}) =>
+        unlistedModelNotice(load({ history_summarizer: block, ...more }).config, {
+            harness: "OpenCode",
+            models,
+        });
+    const haiku = { model: "anthropic/claude-haiku-4-5" };
+
+    it("says that nothing typed there becomes a memory, and what helps", () => {
+        const notice = of(haiku, ["openai/gpt-6"]);
+        expect(notice).toStartWith("OpenCode lists no model anthropic/claude-haiku-4-5. ");
+        expect(notice).toContain(" so it becomes no memory until you connect its provider in ");
+        expect(notice).toEndWith("Summaries are the daemon's and go by its own key.");
+        const two = { ...haiku, fallback_models: ["google/gemini-3-flash"] };
+        expect(of(two, ["openai/gpt-6"])).toContain("4-5 or google/gemini-3-flash. ");
+    });
+
+    it("is absent where one of the chain is listed in any spelling, and where nothing is read or known", () => {
+        expect(of(haiku, ["openai/gpt-6", haiku.model])).toBeUndefined();
+        expect(of({ model: "openai/gpt-6" }, ["openai-codex/gpt-6"])).toBeUndefined();
+        expect(
+            of({ ...haiku, fallback_models: ["openai/gpt-6"] }, ["openai/gpt-6"]),
+        ).toBeUndefined();
+        // Its short ids name a model that is listed by a longer one.
+        expect(of({ model: "amazon-bedrock/claude-haiku-4-5" }, ["openai/gpt-6"])).toBeUndefined();
+        expect(of(haiku, [])).toBeUndefined();
+        expect(of({}, ["openai/gpt-6"])).toBeUndefined();
+        for (const more of [{ enabled: false }, { memory: { auto_capture: false } }])
+            expect(of(haiku, ["openai/gpt-6"], more)).toBeUndefined();
     });
 });
 

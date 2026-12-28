@@ -446,6 +446,38 @@ pub fn filter_reasoning_ineligible_decisions(
         .collect()
 }
 
+/// Whether the agent's request can drop a block of this kind.
+fn takes_agent_drop(kind: &SelKind) -> bool {
+    !matches!(
+        kind,
+        SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
+    )
+}
+
+/// The blocks that the agent's request can drop, by the rules of [`select_reductions_with_outcome`]. A request for
+/// another one waits: for a protected block until newer tags take its place, and for one in a step of reasoning and tool
+/// calls alone until a fold covers it.
+pub(crate) fn droppable_block_ids(
+    items: &[SelItem],
+    frozen: &HashSet<String>,
+    protected: &HashSet<String>,
+) -> HashSet<String> {
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    items
+        .iter()
+        .filter(|item| {
+            takes_agent_drop(&item.kind)
+                && !frozen.contains(&item.id)
+                && !protected.contains(&item.id)
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_none_or(|arc_id| !kept_arcs.contains(arc_id))
+        })
+        .map(|item| item.id.clone())
+        .collect()
+}
+
 const DROPPED_PLACEHOLDER: &str = "[dropped]";
 
 fn safe_prefix(s: &str, max_len: usize) -> &str {
@@ -924,12 +956,7 @@ pub fn select_reductions_with_outcome(
     let two_pass_batch_can_apply = two_pass_batch_can_apply(ctx);
     let live_ids: HashSet<&str> = items
         .iter()
-        .filter(|item| {
-            !matches!(
-                item.kind,
-                SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
-            )
-        })
+        .filter(|item| takes_agent_drop(&item.kind))
         .map(|item| item.id.as_str())
         .collect();
     let arcs = group_arcs(items, frozen_keys);
@@ -2431,6 +2458,37 @@ mod tests {
         assert_eq!(
             reasoning_ineligible_arc_ids(&items),
             HashSet::from([target_arc.to_string()])
+        );
+    }
+
+    #[test]
+    fn what_an_agent_can_drop_leaves_out_each_block_whose_request_waits() {
+        let text = |id: &str| text_with_id(id, 1, 20);
+        let step = |mid: &str| {
+            let arc = format!("{mid}#1");
+            let input = serde_json::json!({ "query": "shards" });
+            vec![
+                reasoning_with_id(&format!("{mid}#0"), &arc, 1, 100),
+                tool_call_with_ids(&arc, &arc, 1, "eidnara_search", input, 50),
+                tool_result_with_ids(&format!("{mid}-result#0"), &arc, 1, "eidnara_search", 300),
+            ]
+        };
+        // The step of `said` keeps a text beside its reasoning, and that of `thought` nothing.
+        let items: Vec<SelItem> = [step("thought"), step("said")]
+            .into_iter()
+            .flatten()
+            .chain([
+                text("said#2"),
+                text("old#0"),
+                text("frozen#0"),
+                text("new#0"),
+            ])
+            .collect();
+        let ids =
+            |ids: &[&str]| -> HashSet<String> { ids.iter().map(|id| id.to_string()).collect() };
+        assert_eq!(
+            droppable_block_ids(&items, &ids(&["frozen#0"]), &ids(&["new#0"])),
+            ids(&["said#1", "said-result#0", "said#2", "old#0"])
         );
     }
 
