@@ -531,7 +531,8 @@ fn tools() -> Value {
 }
 
 const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound when this server started. Pass search \
-    terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. The \
+    terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A \
+    standing rule is found only by a word of the rule; search for the words of what you are about to change. The \
     portable JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
     available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
