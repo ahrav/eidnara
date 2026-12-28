@@ -4250,6 +4250,22 @@ mod tests {
             cfg.prompt_surface_guidance_override.as_deref(),
             Some(guidance)
         );
+
+        // The system takes the `..` behind a linked directory to the parent of its target. The plugins' side is in `configuration-home.test.ts`.
+        let store = dir.path().join("store");
+        fs::create_dir_all(store.join("eidnara")).unwrap();
+        std::os::unix::fs::symlink("store/eidnara", dir.path().join("eidnara")).unwrap();
+        let in_store = "## Eidnara\n\nThe one in the store.\n";
+        fs::write(store.join("guide.md"), in_store).unwrap();
+        fs::write(dir.path().join("guide.md"), guidance).unwrap();
+        let linked = dir.path().join("eidnara/eidnara.jsonc");
+        let names = r#"{ "prompt_surface": { "guidance_override_path": "../guide.md" } }"#;
+        fs::write(&linked, names).unwrap();
+        let cfg = cache.effective_for_paths(&linked, dir.path());
+        assert_eq!(
+            cfg.prompt_surface_guidance_override.as_deref(),
+            Some(in_store)
+        );
     }
 
     #[test]
@@ -4270,6 +4286,7 @@ mod tests {
         fs::create_dir(dir.path().join("directory.md")).unwrap();
         fs::write(dir.path().join("blank.md"), " \n").unwrap();
         std::os::unix::fs::symlink(&invalid_path, dir.path().join("linked.md")).unwrap();
+        fs::write(dir.path().join("guide.md"), "## Eidnara\n\nWhole.").unwrap();
 
         for (configured_path, expected_warning) in [
             (
@@ -4277,6 +4294,7 @@ mod tests {
                 "must contain exactly one \"## Eidnara\" section marker; found 2",
             ),
             ("missing.md", "could not be read"),
+            ("missing/../guide.md", "could not be read"),
             ("oversized.md", "exceeds"),
             ("directory.md", "is not a file"),
             ("blank.md", "is empty"),

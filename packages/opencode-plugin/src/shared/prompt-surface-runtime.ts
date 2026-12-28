@@ -158,7 +158,8 @@ export function createPromptSurfaceRuntime(
             );
             return undefined;
         } else {
-            path = resolve(userConfigDirectory, configuredPath);
+            // The system follows each `..`, as for the daemon. `resolve` and `join` fold it by the text.
+            path = `${userConfigDirectory}/${configuredPath}`;
         }
 
         let content: string;
