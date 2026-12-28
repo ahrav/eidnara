@@ -336,18 +336,16 @@ describe("capture that came on again behind the user's no", () => {
 
 describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
-            expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
-        }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toStartWith(
+            "Memory extraction waits for a summarizer model. ",
+        );
         // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
             " Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
         );
-        expect(MEMORY_EXTRACTION_WAITS_STATUS).toEndWith("To choose one, run: eidnara setup");
+        expect(MEMORY_EXTRACTION_WAITS_STATUS).toBe("Memory waits for a model: run eidnara setup");
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
         expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
-        // A footer shows one line of 80 columns or so.
-        expect(MEMORY_EXTRACTION_WAITS_STATUS.length).toBeLessThan(90);
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -372,6 +370,24 @@ describe("memory extraction notice", () => {
             expect(memoryExtractionNotice({ history_summarizer, memory })).toBeUndefined();
             expect(memoryExtractionStatus({ history_summarizer, memory })).toBeUndefined();
         }
+    });
+
+    it("names the refused file and no model to choose where the loader gave no chain for it", () => {
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const history_summarizer of [undefined, {}, { disable: true }]) {
+            expect(memoryExtractionNotice({ history_summarizer }, refused)).toBe(
+                "Eidnara's settings are refused as they stand, so no summarizer model is known here. " +
+                    "`eidnara doctor` names the file and the reason. Put it right and start again.",
+            );
+            const line = memoryExtractionStatus({ history_summarizer }, refused);
+            expect(line).toBe("Eidnara's settings are refused as they stand: run eidnara doctor");
+        }
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        expect(memoryExtractionNotice(chain, refused)).toBeUndefined();
+        expect(memoryExtractionStatus(chain, refused)).toBeUndefined();
+        expect(memoryExtractionNotice({}, { status: "admitted" })).toBe(
+            MEMORY_EXTRACTION_WAITS_NOTICE,
+        );
     });
 
     it("is absent under a summarizer chain or with capture off", () => {

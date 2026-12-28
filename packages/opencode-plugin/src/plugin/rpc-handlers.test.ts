@@ -4,6 +4,7 @@ import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } fro
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ConfigAdmission } from "../config/fold-authority";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -19,7 +20,7 @@ import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon"
 import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
+import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
@@ -73,6 +74,7 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
+    admission?: ConfigAdmission,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -98,6 +100,7 @@ function register(
             host: { connection_file: MISSING_CONNECTION_FILE },
             ...configOverrides,
         }),
+        admission,
         client: naming(named),
         liveSessionState,
         rustModeModuleClient,
@@ -252,11 +255,14 @@ describe("registerRpcHandlers", () => {
     });
 
     test("status-detail carries the memory notice with no summarizer chain, and none under a chain", async () => {
-        for (const [chain, notice] of [
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const [chain, notice, admission] of [
             [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            [{}, SETTINGS_REFUSED_NOTICE, refused],
             [{ history_summarizer: { model: "provider/summarizer" } }, undefined],
         ] as const) {
-            const { handlers } = register(chain, DAEMON_STATUS);
+            const none = [undefined, undefined, undefined, undefined, undefined] as const;
+            const { handlers } = register(chain, DAEMON_STATUS, ...none, admission);
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-memory-notice",
             })) as unknown as StatusDetail;

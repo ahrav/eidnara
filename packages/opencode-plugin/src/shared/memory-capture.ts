@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
+    type ConfigAdmission,
     emptyChainCause,
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
@@ -223,13 +224,18 @@ const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
-/** For a footer, which has one line and cuts what is longer. */
-export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
+/** For a footer, which has one line and cuts what is longer, the command at its end first. */
+export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
 export const MESSAGES_WAIT_WHILE_OFF =
     "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
+
+const SETTINGS_REFUSED = "Eidnara's settings are refused as they stand";
+/** The same two where a settings file is refused. The loader gives no chain for it then, also where it names one. */
+export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
+export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED}, so no summarizer model is known here. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
 
@@ -361,13 +367,20 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
     return memoryOffNotice({ ...config, memoryOffSources });
 }
 
-/** Memory extraction requires a summarizer model even when auto-capture is enabled. */
-export function memoryExtractionNotice(config: {
-    memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
-    history_summarizer?: unknown;
-}): string | undefined {
+/**
+ * Memory extraction requires a summarizer model even when auto-capture is enabled. `admission` is the loader's word on the
+ * files that `config` came from: of a refused one the user is told that, and not to choose a model.
+ */
+export function memoryExtractionNotice(
+    config: {
+        memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
+        history_summarizer?: unknown;
+    },
+    admission?: ConfigAdmission,
+): string | undefined {
     const cause = emptyChainCause(config.history_summarizer);
     if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
+    if (admission?.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
     return isSummarizerTurnedOff(config)
         ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
@@ -375,9 +388,10 @@ export function memoryExtractionNotice(config: {
 
 /** The line of a footer in the place of {@link memoryExtractionNotice}. */
 export function memoryExtractionStatus(
-    config: Parameters<typeof memoryExtractionNotice>[0],
+    ...[config, admission]: Parameters<typeof memoryExtractionNotice>
 ): string | undefined {
     if (memoryExtractionNotice(config) === undefined) return undefined;
+    if (admission?.status === "unresolved") return SETTINGS_REFUSED_STATUS;
     return isSummarizerTurnedOff(config)
         ? MEMORY_EXTRACTION_OFF_STATUS
         : MEMORY_EXTRACTION_WAITS_STATUS;

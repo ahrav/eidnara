@@ -5,7 +5,11 @@ import {
     isCompactionEnabled,
     isContextResearcherRunnable,
 } from "../../config/agent-disable";
-import { compactionOffText, emptyChainCause } from "../../config/fold-authority";
+import {
+    type ConfigAdmission,
+    compactionOffText,
+    emptyChainCause,
+} from "../../config/fold-authority";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -169,6 +173,8 @@ export interface EidnaraDeps {
         compaction?: { enabled?: boolean };
         history_summarizer?: HistorySummarizerConfig;
     };
+    /** The loader's word on the files that `config` came from. */
+    admission?: ConfigAdmission;
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
@@ -1302,7 +1308,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
-        memoryNotice: memoryExtractionNotice(deps.config),
+        memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),

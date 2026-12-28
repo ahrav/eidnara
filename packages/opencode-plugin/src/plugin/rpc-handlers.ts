@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { compactionOffText } from "../config/fold-authority";
+import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -869,6 +869,8 @@ export function registerRpcHandlers(
     args: {
         directory: string;
         config: EidnaraConfig;
+        /** The loader's word on the files that `config` came from. */
+        admission?: ConfigAdmission;
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;
@@ -917,7 +919,7 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config),
+        memoryNotice: memoryExtractionNotice(config, args.admission),
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),

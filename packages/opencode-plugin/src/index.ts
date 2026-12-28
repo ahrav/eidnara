@@ -334,6 +334,7 @@ const server: Plugin = async (ctx) => {
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
+        admission,
         liveSessionState,
         rustModeModuleClient: moduleClient,
         lifetime: lifetime.signal,
@@ -365,6 +366,7 @@ const server: Plugin = async (ctx) => {
         registerRpcHandlers(rpcServer, {
             directory: ctx.directory,
             config: pluginConfig,
+            admission,
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,

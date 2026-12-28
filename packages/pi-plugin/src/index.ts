@@ -992,7 +992,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         resolveProjectSettings: (ctx) => {
             const deps = resolveProjectDepsOrRefusal(ctx);
             if (typeof deps === "string") return deps;
-            const { projectIdentity: identity, config: cfg } = deps;
+            const { projectIdentity: identity, config: cfg, admission } = deps;
             return {
                 projectIdentity: identity,
                 protectedTags: cfg.protected_tags,
@@ -1001,7 +1001,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryOff: memoryOffNotice(cfg),
                 storedMemoryOff: storedMemoryOffNotice(cfg),
-                memoryNotice: memoryExtractionNotice(cfg),
+                memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -1014,8 +1014,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const deps = resolveProjectDepsOrRefusal(ctx);
             if (typeof deps === "string") return deps;
             return (
+                // Off is what a file says readably, so it holds also where another part of the settings is refused.
                 memoryOffNotice(deps.config) ??
-                memoryExtractionStatus(deps.config) ??
+                memoryExtractionStatus(deps.config, deps.admission) ??
                 (unreadProjectFileNotice(ctx.cwd) &&
                     "A settings file in this directory is not read: see /eidnara-status.")
             );
@@ -1096,7 +1097,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;
         },
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) => {
+            const { config, admission } = resolveCurrentProjectDeps(ctx);
+            return memoryExtractionNotice(config, admission);
+        },
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
