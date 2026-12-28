@@ -1029,17 +1029,18 @@ const WITH_RESULTS: &str = "Read each result you use with `memory_read`, its `so
 
 /// The sentence of a `complete` Find that has none, whatever the cause.
 const NOTHING_MATCHED: &str = "Nothing matched in the bound workspace: no unexpired record that this server can read \
-    holds a word of the query, or the query holds no word that is searched. This server reads the one workspace that \
-    its launch named.";
+    holds a searched word of the query in its `summary` or `rationale`, or the query holds no word that is searched. \
+    This server reads the one workspace that its launch named.";
 
 /// The sentence of a refused call: what was wrong, and the act.
 fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
 }
 
-/// The sentence of `word`, of `complete` with a result: its row whole; of `changed` the row with the client rule's bound
-/// in the place of the rule's name, and of `denied` and `unavailable` the row less what a host does, held to the row's
-/// words. [`refused_for`] has `malformed_request`.
+/// The sentence of `word`: of `complete`, for a Find with a result, [`WITH_RESULTS`], and of every other word its row
+/// whole, but of `changed` the row with the client rule's bound in the place of the rule's name, and of `denied` and
+/// `unavailable` the row less what a host does, held to the row's words. [`NOTHING_MATCHED`] is of `complete` too, and
+/// [`refused_for`] has `malformed_request`.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -1077,7 +1078,7 @@ fn sentence(word: &str) -> String {
 }
 
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
-/// id, the answer of a plain gateway to the same request; the second block is the word's sentence; a third stands where
+/// id, the answer of a plain gateway to the same request; the second block is the answer's sentence; a third stands where
 /// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
 /// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
@@ -1296,7 +1297,7 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
 }
 
 /// O1.3: an answer that carries no label holds two blocks and no other, the line a plain gateway answers to the same
-/// request, byte for byte, and its word's sentence: each word that has no result, and a Read and a Find of a memory
+/// request, byte for byte, and its own sentence: each word that has no result, and a Read and a Find of a memory
 /// served with no caution. A mode that reads an absent label as an unknown one, or that writes the answer anew, fails.
 #[tokio::test]
 async fn an_answer_without_a_label_is_as_today() {
@@ -1350,8 +1351,9 @@ async fn an_answer_without_a_label_is_as_today() {
 /// O1.5: a Find's sentence goes by its `memory` report and by whether it has a result. Beside `complete` it sends to
 /// `memory_read` where there is one and says that nothing matched where there is none; beside every other report it is
 /// the word's, also where the answer holds no result, as a `partial` one does whose scan stopped behind an expired
-/// record. All else is the plain gateway's answer, as [`compared`] has it. A mode that goes by the word alone fails, and
-/// so does one that says that nothing matched wherever the results are empty.
+/// record. Another source's report beside it moves nothing. All else is the plain gateway's answer, as [`compared`] has
+/// it. A mode that goes by the word alone fails, and so does one that says that nothing matched wherever the results
+/// are empty.
 #[tokio::test]
 async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     let mut daemon = Daemon::start().await;
@@ -1376,6 +1378,8 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     let inferred = label_block("inferred");
     let mut elsewhere = find("r", &handle, "harbor");
     elsewhere["find"]["sources"] = json!(["other"]);
+    let mut beside = find("r", &handle, "meadow");
+    beside["find"]["sources"] = json!(["memory", "other"]);
     #[rustfmt::skip]
     let asks = [
         ("complete", 1, find("r", &handle, "harbor"), WITH_RESULTS.to_owned()),
@@ -1383,13 +1387,14 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
         ("partial", 1, find("r", &handle, "lantern"), sentence("partial")),
         ("partial", 0, find("r", &handle, "ferry"), sentence("partial")),
         ("denied", 0, elsewhere, sentence("denied")),
+        ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
         ("unavailable", 0, find("r", &handle, "harbor"), sentence("unavailable")),
     ];
     for (id, (outcome, results, asked, next)) in (1..).zip(asks) {
         if outcome == "unavailable" {
             daemon.fixture.kill();
         }
-        let labels = std::iter::repeat_n(inferred.clone(), results);
+        let labels = (results > 0).then(|| inferred.clone());
         let behind: Vec<String> = std::iter::once(next).chain(labels).collect();
         let line = compared(&mut plain, &mut server, id, asked, &behind);
         let answer: Value = serde_json::from_str(&line).expect("an answer");
@@ -1399,18 +1404,27 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     }
 }
 
-/// O1.3, I2: an empty Find is one result, byte for byte, whatever lies behind it: a workspace with no record, one whose
-/// record of the word is hidden from the binding, a record of the word in another workspace alone, and a query with no
-/// word that is searched. Each is the first call of a server of its own, so its request id is the same too. The control
-/// is a Find that the hidden record was a result of ahead of its rejection. A sentence that tells one cause from
-/// another fails. `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
+/// The result of a server's first call where that is a `complete` Find of `memory` with no result.
+fn nothing_found() -> Value {
+    let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#;
+    let answer: Value = serde_json::from_str(line).expect("an answer");
+    let texts = [line, NOTHING_MATCHED].map(|text| json!({"type": "text", "text": text}));
+    json!({"content": texts, "structuredContent": answer})
+}
+
+/// O1.3, I2: an empty Find is one result, [`nothing_found`], whatever lies behind it: a workspace with no record, one
+/// whose record of the word is hidden from the binding, a record of the word in another workspace alone, a visible record
+/// that holds the query's stop word or has it as its category and no more, and a query with no word that is searched.
+/// Each is the first call of a server of its own. The control is a Find that the hidden record was a result of ahead of
+/// its rejection. A sentence that tells one cause from another fails.
+/// `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let hidden = label::put(&daemon, "ws-alpha", "hidden", "a lantern stands").await;
     seeded(&daemon, &put("ws-theirs", "theirs", "a harbor opens")).await;
-    let mut texts = Vec::new();
+    seeded(&daemon, &put("ws-common", "common", "the ferry waits")).await;
     let ask = async |workspace: &str, query: &str| {
         let mut server = server(&daemon, workspace).await;
         let found = result(&mut server, &find_call(1, query));
@@ -1428,22 +1442,20 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         ("ws-empty", "lantern"),
         ("ws-alpha", "lantern"),
         ("ws-alpha", "harbor"),
-        ("ws-alpha", ""),
-        ("ws-alpha", " ?! "),
+        ("ws-common", "the harbor"),
+        ("ws-common", "fact"),
+        ("ws-common", ""),
+        ("ws-common", " ?! "),
     ] {
         let found = ask(workspace, query).await;
-        let answer = &found["structuredContent"];
-        assert_eq!(answer["results"], json!([]), "{found}");
-        assert_eq!(answer["sources"][0]["outcome"], "complete", "{found}");
-        assert_eq!(found["content"][1]["text"], NOTHING_MATCHED, "{found}");
-        texts.push(found);
+        assert_eq!(found, nothing_found(), "{query} in {workspace}");
     }
-    assert!(texts.iter().all(|found| *found == texts[0]), "{texts:?}");
 }
 
 /// O1.5: a refused call's sentence names the rule that the call broke and the argument at fault, or, where the member at
-/// fault is none that the tool takes, the arguments that it takes. All else of the result is as it is for every refused
-/// call. No sentence holds a value or a name of the call, each of which holds `zebrine` where the rule leaves room for
+/// fault is none that the tool takes, the arguments that it takes. Of a line past 64 KiB the decoder names no member, so
+/// there the sentence says that the argument may be one that the tool does not take, as a `handle` is that the caller
+/// gave once. All else of the result is as it is for every refused call. No sentence holds a value or a name of the call, each of which holds `zebrine` where the rule leaves room for
 /// it. A mode that keeps one sentence for every refused call fails, as does one that names `handle` or `candidates`,
 /// which the listing does not have, and one that repeats what the caller wrote.
 #[tokio::test]
@@ -1454,10 +1466,16 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
                       `limit` alone.";
     let read_takes = "The call holds an argument that `memory_read` does not take; it takes `source`, `key` and \
                       `revision` alone.";
-    let long = "q".repeat(70_000);
-    let over = "q".repeat(MAX_LINE_BYTES - 160);
-    let [long_word, over] = [long, over]
-        .map(|text| format!(r#"{{"query":"{text}","sources":["memory"],"limit":"zebrine"}}"#));
+    let long = |rest: &str| format!(r#"{{"query":"{}"{rest}}}"#, "q".repeat(70_000));
+    let many = long(&format!(
+        r#","sources":{:?},"limit":8"#,
+        ["memory"; MAX_LIST_ENTRIES + 1]
+    ));
+    let long_word = long(r#","sources":["memory"],"limit":"zebrine""#);
+    let long_lack = long(r#","sources":["memory"]"#);
+    let long_handle = long(r#","sources":["memory"],"limit":8,"handle":"zebrine""#);
+    // The message is within the line bound, and the request line that the mode writes for it is over it.
+    let over = format!(r#"{{"query":"{}"}}"#, "q".repeat(MAX_LINE_BYTES - 125));
     #[rustfmt::skip]
     let calls = [
         ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":100}"#, "The argument `limit` is out of its range."),
@@ -1473,14 +1491,18 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_read", r#"{"source":"memory","key":"zebrine","revision":1,"deadline_ms":1}"#, read_takes),
         ("memory_read", r#"{"source":"zebrine!","key":"zebrine","revision":1}"#, "The argument `source` is out of its range."),
         ("memory_read", r#"{"source":"memory","key":"zebrine","key":"zebrine","revision":1}"#, "The argument `key` is given twice."),
-        ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "The arguments are no valid JSON."),
-        ("memory_find", &long_word, "An argument is of the wrong type."),
+        ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "A string of the arguments holds an escape that stands for no character."),
+        ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"request_id":"zebrine"}"#, find_takes),
+        ("memory_find", &many, "An argument is out of its range, or is one that `memory_find` does not take."),
+        ("memory_find", &long_lack, "An argument is missing, or is one that `memory_find` does not take."),
+        ("memory_find", &long_word, "An argument is of the wrong type, or is one that `memory_find` does not take."),
+        ("memory_find", &long_handle, "An argument is given twice, or is one that `memory_find` does not take."),
         ("memory_find", &over, "The call's line is over its length bound."),
     ];
     for (id, (tool, arguments, broken)) in (1..).zip(calls) {
         let refused = result(&mut server, &call(id, tool, arguments));
-        // A line over the bound is refused unread, so its answer has no request id.
-        let line = if broken.contains("length bound") {
+        // The answer has no request id where the line is refused unread or holds two.
+        let line = if arguments == over || arguments.contains("request_id") {
             r#"{"refusal":"malformed_request"}"#.to_owned()
         } else {
             format!(r#"{{"request_id":"call-{id}","refusal":"malformed_request"}}"#)
@@ -1634,21 +1656,17 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     switch_memory(&daemon, &project, &tier, ON).await;
     let mut on = Process::start(daemon.fixture.root(), &launch);
     assert_eq!(result(&mut on, &ping), json!({}));
-    let answers = |server: &mut Process, next: &str| {
-        let mut found = result(server, &find_call(1, "lantern"));
-        assert_eq!(found["content"][1]["text"], next, "{found}");
-        let mut read = result(server, &read_call(2, &kept["object_id"], 1));
-        [&mut found, &mut read].map(|result| result["structuredContent"].take())
+    let answers = |server: &mut Process| {
+        let lines = [find_call(1, "lantern"), read_call(2, &kept["object_id"], 1)];
+        lines.map(|line| result(server, &line))
     };
-    let [found, read] = answers(&mut off, NOTHING_MATCHED);
-    assert_eq!(
-        (&found["results"], &read["outcome"]),
-        (&json!([]), &json!("missing"))
-    );
-    assert_eq!(found["sources"][0]["outcome"], "complete");
-    let [found, read] = answers(&mut on, WITH_RESULTS);
-    assert_eq!(found["results"][0]["key"], kept["object_id"], "{found}");
-    assert_eq!(read["outcome"], "content", "{read}");
+    let [found, read] = answers(&mut off);
+    assert_eq!(found, nothing_found());
+    assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
+    let [found, read] = answers(&mut on);
+    let results = &found["structuredContent"]["results"];
+    assert_eq!(results[0]["key"], kept["object_id"], "{found}");
+    assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
 

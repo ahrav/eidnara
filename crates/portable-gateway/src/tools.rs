@@ -464,8 +464,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
              than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
         }
         "complete" => {
-            "Nothing matched in the bound workspace: no unexpired record that this server can read holds a word of the \
-             query, or the query holds no word that is searched. This server reads the one workspace that its launch named."
+            "Nothing matched in the bound workspace: no unexpired record that this server can read holds a searched word \
+             of the query in its `summary` or `rationale`, or the query holds no word that is searched. This server reads \
+             the one workspace that its launch named."
         }
         "partial" => {
             "Use the results, knowing that the provider does not vouch that they are a full read's and more may match; \
@@ -501,31 +502,34 @@ fn arguments(operation: Operation) -> [&'static str; 3] {
 
 /// What the caller of `tool` does at a refused call, by its [`Fault`] as the log has it: the rule that the call broke and
 /// the argument at fault, where that is one of the tool's own. A member that is none of them reads as an unknown one,
-/// whose name the fault does not hold. The fault holds no value of the call, so the sentence holds none.
+/// whose name the fault does not hold, and a fault that names no member can be of either. The fault holds no value of
+/// the call, so the sentence holds none.
 fn refused_step(fault: &Value, tool: Operation) -> String {
-    let arguments = arguments(tool);
+    let (arguments, tool) = (arguments(tool), format!("memory_{}", tool.word()));
     let member = fault["member"].as_str();
     let rule = match member {
         Some(member) if !arguments.contains(&member) => "unknown_member",
         _ => fault["what"].as_str().unwrap_or_default(),
     };
-    let argument = member.map_or("An argument".to_owned(), |member| {
-        format!("The argument `{member}`")
-    });
+    let argument = |is: &str| match member {
+        Some(member) => format!("The argument `{member}` is {is}."),
+        None => format!("An argument is {is}, or is one that `{tool}` does not take."),
+    };
     let broken = match rule {
         "unknown_member" => {
             let [first, second, third] = arguments;
             format!(
-                "The call holds an argument that `memory_{}` does not take; it takes `{first}`, `{second}` and `{third}` \
-                 alone.",
-                tool.word()
+                "The call holds an argument that `{tool}` does not take; it takes `{first}`, `{second}` and `{third}` \
+                 alone."
             )
         }
-        "out_of_range" => format!("{argument} is out of its range."),
-        "missing_member" => format!("{argument} is missing."),
-        "wrong_type" => format!("{argument} is of the wrong type."),
-        "repeated_member" => format!("{argument} is given twice."),
-        "not_json" => "The arguments are no valid JSON.".to_owned(),
+        "out_of_range" => argument("out of its range"),
+        "missing_member" => argument("missing"),
+        "wrong_type" => argument("of the wrong type"),
+        "repeated_member" => argument("given twice"),
+        "not_json" => {
+            "A string of the arguments holds an escape that stands for no character.".to_owned()
+        }
         "unread" => "The call's line is over its length bound.".to_owned(),
         _ => "The call breaks a rule of the request.".to_owned(),
     };
@@ -623,11 +627,23 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
 
 #[cfg(test)]
 mod tests {
-    use super::label_step;
+    use portable_contract::Operation;
+    use serde_json::json;
+
+    use super::{label_step, refused_step};
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.
     #[test]
     fn a_label_without_a_row_reads_as_disputed() {
         assert_eq!(label_step("unlisted"), label_step("disputed"));
+    }
+
+    /// No process shows this one either: the mode writes a call's operation itself, so no call breaks the rule of it.
+    #[test]
+    fn a_rule_without_a_sentence_of_its_own_names_no_argument() {
+        let said = refused_step(&json!({"what": "no_operation"}), Operation::Find);
+        let expected =
+            "The call breaks a rule of the request. Fix the call; the same call is refused again.";
+        assert_eq!(said, expected);
     }
 }
