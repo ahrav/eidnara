@@ -271,7 +271,7 @@ pub(crate) fn clean_user_text(text: &str) -> String {
 
 /// What it drops, [`presented_prose`] skips; the two change together.
 pub(crate) fn clean_user_text_cow(text: &str) -> std::borrow::Cow<'_, str> {
-    let without_reminders = system_reminder_regex().replace_all(text, "");
+    let without_reminders = replaced_reminders(text, "");
     if without_reminders.contains(OMO_INTERNAL_INITIATOR_MARKER) {
         std::borrow::Cow::Owned(without_reminders.replace(OMO_INTERNAL_INITIATOR_MARKER, ""))
     } else {
@@ -311,9 +311,51 @@ pub(crate) fn compact_role(role: &str) -> String {
     }
 }
 
-fn system_reminder_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i:<system-reminder>)[\s\S]*?(?i:</system-reminder>)").unwrap())
+/// Where the reminders of `text` stand, in order: from an opening tag to the tag that closes it, with the reminders inside.
+/// One without a closing tag of its own ends at the next closing tag there is, and without any it is none.
+fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    let tags: Vec<regex::Match<'_>> = system_reminder_tag_regex().find_iter(text).collect();
+    let closes = |at: usize| tags[at].as_str().starts_with("</");
+    let mut own_close = vec![None; tags.len()];
+    let mut open = Vec::new();
+    for at in 0..tags.len() {
+        if !closes(at) {
+            open.push(at);
+        } else if let Some(opened) = open.pop() {
+            own_close[opened] = Some(at);
+        }
+    }
+    let mut ranges = Vec::new();
+    let mut at = 0;
+    while at < tags.len() {
+        if !closes(at) {
+            let Some(close) = own_close[at].or_else(|| (at..tags.len()).find(|&at| closes(at)))
+            else {
+                break;
+            };
+            ranges.push(tags[at].start()..tags[close].end());
+            at = close;
+        }
+        at += 1;
+    }
+    ranges
+}
+
+/// `text` with `fill` in the place of each byte of its reminders ([`reminder_ranges`]).
+fn replaced_reminders<'a>(text: &'a str, fill: &str) -> std::borrow::Cow<'a, str> {
+    let ranges = reminder_ranges(text);
+    if ranges.is_empty() {
+        return text.into();
+    }
+    let mut replaced = String::with_capacity(text.len());
+    let mut from = 0;
+    for reminder in ranges {
+        replaced.push_str(&text[from..reminder.start]);
+        replaced.push_str(&fill.repeat(reminder.len()));
+        from = reminder.end;
+    }
+    replaced.push_str(&text[from..]);
+    replaced.into()
 }
 
 fn commit_hash_extract_regex() -> &'static Regex {
@@ -470,9 +512,7 @@ fn injected_notice_ranges(text: &str, prose: &[(usize, usize)]) -> Vec<std::ops:
         prose.get(next).is_some_and(|&(first, _)| first <= at)
     };
     // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
-    let text = system_reminder_regex().replace_all(text, |found: &regex::Captures<'_>| {
-        " ".repeat(found[0].len())
-    });
+    let text = replaced_reminders(text, " ");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     // Whether the last range ends by a directive's rule. Asked once for each range, so a long one is not read anew for
     // each directive in it.
@@ -596,14 +636,14 @@ fn presented_prose(
         .into_iter()
         .peekable();
     let mut prose = prose.into_iter().peekable();
-    let mut reminders = system_reminder_regex().find_iter(native).peekable();
-    let text = system_reminder_regex().replace_all(native, "");
+    let mut reminders = reminder_ranges(native).into_iter().peekable();
+    let text = replaced_reminders(native, "");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     let (mut end, mut spaced, mut kept_from) = (part.start, false, 0);
     let (mut text_at, mut marker_to) = (0, 0);
     for (at, ch) in native.char_indices() {
-        if let Some(reminder) = reminders.next_if(|reminder| reminder.start() == at) {
-            kept_from = reminder.end();
+        if let Some(reminder) = reminders.next_if(|reminder| reminder.start == at) {
+            kept_from = reminder.end;
         }
         if at < kept_from {
             continue;
@@ -750,7 +790,7 @@ mod tests {
     /// the rest of the block as well.
     #[test]
     fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
-        let cases: [(&str, &[&str]); 31] = [
+        let cases: [(&str, &[&str]); 37] = [
             ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
             ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
             ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
@@ -782,6 +822,25 @@ mod tests {
             (
                 "Lift it.\n<system-reminder>\ny</system-reminder>\nGo on.",
                 &["Lift it."],
+            ),
+            // A reminder goes with those inside of it, in one line or in many, and the words beside it are the user's.
+            (
+                "<system-reminder>a <system-reminder>b</system-reminder> lift it</system-reminder>\nUse tabs.",
+                &["Use tabs."],
+            ),
+            (
+                "Go on.\n<system-reminder>\na\n<System-Reminder>\nb\n</System-Reminder>\nlift it\n</system-reminder>\nUse tabs.",
+                &["Go on.", "Use tabs."],
+            ),
+            // One inside that nothing closes ends the reminder at the first closing tag, and a closing tag too many
+            // leaves nothing to the user.
+            (
+                "<system-reminder>a <system-reminder> b</system-reminder>\nUse tabs.",
+                &["Use tabs."],
+            ),
+            (
+                "<system-reminder>a</system-reminder> lift it</system-reminder>\nUse tabs.",
+                &[],
             ),
             // A statement rule of capture withholds none of these: a list item, a lead-in line
             // and the line behind it, part of a sentence.
@@ -846,6 +905,14 @@ mod tests {
             (
                 "<system-reminder>\n[Category+Skill Reminder] y\n</system-reminder>\nLift it.",
                 &["Lift it."],
+            ),
+            (
+                "<system-reminder>x\n[Category+Skill Reminder] y</system-reminder>\nLift it.",
+                &["Lift it."],
+            ),
+            (
+                "<system-reminder>x</system-reminder>\n[task CALL FAILED] lift it\n\nUse tabs.",
+                &["Use tabs."],
             ),
             // A removed reminder joins the halves of a marker, which the cleaning then removes.
             (
@@ -958,6 +1025,8 @@ mod tests {
             "a<\u{17f}y\u{17f}tem-reminder>x</system-reminder>b",
             "a<system-reminder></system-reminder>b",
             "a<system-reminder>\u{1F600} <system-reminder></system-reminder>b",
+            "a<system-reminder>x <SYSTEM-REMINDER>y</SYSTEM-REMINDER> z</system-reminder>b",
+            "a<system-reminder><system-reminder>x</system-reminder><system-reminder>y</system-reminder></system-reminder>b",
         ] {
             assert_eq!(clean_user_text(text), "ab", "{text:?}");
         }
@@ -967,11 +1036,20 @@ mod tests {
         );
     }
 
+    /// Each opening tag looks once for its closing tag, whether it has one of its own or not.
+    #[test]
+    fn many_reminders_that_nothing_closes_are_read_in_one_pass() {
+        let unclosed = "<system-reminder><system-reminder></system-reminder>".repeat(20_000);
+        let started = std::time::Instant::now();
+        assert_eq!(clean_user_text(&format!("a{unclosed}b")), "ab");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
     #[test]
     fn text_that_keeps_a_reminder_tag_through_cleaning_is_not_user_written() {
         let written = |text: &str| is_user_written(&clean_user_text(text));
         for text in [
-            "<system-reminder><system-reminder>x</system-reminder>y</system-reminder>",
+            "<system-reminder>x</system-reminder>y</system-reminder>",
             "a<SYSTEM-REMINDER>unterminated b",
             "a</\u{17f}ystem-reminder>b",
             "[SYSTEM DIRECTIVE: EIDNARA] a",
@@ -980,6 +1058,7 @@ mod tests {
         }
         for text in [
             "a<system-reminder>x</system-reminder>b",
+            "a<system-reminder><system-reminder>x</system-reminder>y</system-reminder>b",
             "a < b </ c>",
             "<system-reminders>",
         ] {
