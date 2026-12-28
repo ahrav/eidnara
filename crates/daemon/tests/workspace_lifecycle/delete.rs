@@ -1420,8 +1420,8 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     for _ in 0..2 {
         assert_eq!(erased(&daemon.call_on(route, never.clone()).await), &done());
     }
-    // A family that another history of the Kernel store built, as a restore leaves one, can hold the texts of a project
-    // that the store no longer knows.
+    // A family of a commit that the Kernel store has not reached, as a restore leaves one, can hold the texts of a
+    // project that the store no longer knows.
     let families = daemon.data_home().join("search-families");
     let mut entries = std::fs::read_dir(&families).unwrap();
     let certificate = entries.find_map(|entry| {
@@ -1430,7 +1430,7 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     });
     let certificate = certificate.unwrap();
     let mut foreign: Value = serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
-    foreign["seed"]["kernel_incarnation_id"] = json!("0".repeat(32));
+    foreign["seed"]["snapshot_commit_seq"] = json!(daemon.tip() + 100);
     let seed: SeedVerification = serde_json::from_value(foreign["seed"].clone()).unwrap();
     let another = families.join(seed.stage_manifest().digest());
     std::fs::create_dir_all(another.join("search")).unwrap();

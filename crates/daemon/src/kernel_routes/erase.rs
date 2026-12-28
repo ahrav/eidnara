@@ -378,8 +378,8 @@ pub(super) fn erase_project(
         let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
         Ok((decisions, newest))
     })?;
-    // Of a project that the store holds nothing of, nothing was removed: a projection's file is asked only whether it is
-    // of the store's present history, since a restore can have taken the project's rows and left their file.
+    // Of a project that the store holds nothing of, nothing was removed: a projection's file is asked only whether it can
+    // be of the store's present history, since a restore can have taken the project's rows and left their file.
     let ended = if decisions.is_empty() && newest.is_none() && !found {
         0
     } else {
