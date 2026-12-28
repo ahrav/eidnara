@@ -7,7 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    BindAnswer, BindBody, Client, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
+    BindAnswer, BindBody, Client, EndAnswer, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
     ReadRequest, Refusal, Reply, Retention, SourceReport, decode_answer,
 };
@@ -67,13 +67,14 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
-/// Whether the line decodes as Bind, as Find, as Read and as `reach`, each with the bytes it asked for.
-fn as_each(line: &[u8]) -> [(bool, usize); 4] {
+/// Whether the line decodes as Bind, as Find, as Read, as `reach` and as `end`, each with the bytes it asked for.
+fn as_each(line: &[u8]) -> [(bool, usize); 5] {
     [
         asked(|| decode_answer::<BindAnswer>(line).is_some()),
         asked(|| decode_answer::<FindAnswer>(line).is_some()),
         asked(|| decode_answer::<ReadAnswer>(line).is_some()),
         asked(|| decode_answer::<ReachAnswer>(line).is_some()),
+        asked(|| decode_answer::<EndAnswer>(line).is_some()),
     ]
 }
 
@@ -179,7 +180,7 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         format!(r#"{{"request_id":"{id}","outcome":"reached"}} x"#),
     ];
     for line in late {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4], "{line}");
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5], "{line}");
     }
 }
 
@@ -189,7 +190,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
     let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
     let long = format!("[{}1]", "1,".repeat(8_000_000));
     for line in [deep, long] {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
     }
 }
 
@@ -199,7 +200,7 @@ fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let small = vec![result("k"); 100_000].join(",");
     for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 4]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
     }
 }
 
@@ -232,6 +233,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!(bytes, 3, "a Read refusal keeps no versions");
             let (reach, bytes) = asked(|| decode_answer::<ReachAnswer>(line.as_bytes()).is_some());
             assert_eq!((reach, bytes), (true, 3), "nor does a `reach`'s");
+            let (end, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()).is_some());
+            assert_eq!((end, bytes), (true, 3), "nor does an `end`'s");
             let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
             let refused = BindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -240,6 +243,24 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!(bind.map(|bind| bind.body), Some(refused));
             assert_eq!(bytes, 3 + grown(vec![1u32; 16]), "{count} versions");
         }
+    }
+}
+
+#[test]
+fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
+    // Beside a member that neither defines, and one of a Read's.
+    let line = |outcome: &str| {
+        format!(r#"{{"request_id":"r-1","outcome":"{outcome}","later":[1],"key":"a key"}}"#)
+    };
+    for outcome in ["reached", "denied"] {
+        let line = line(outcome);
+        let (answer, bytes) = asked(|| decode_answer::<ReachAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+    for outcome in ["ended", "denied"] {
+        let line = line(outcome);
+        let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
     }
 }
 

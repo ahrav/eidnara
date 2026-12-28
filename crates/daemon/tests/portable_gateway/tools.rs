@@ -861,7 +861,8 @@ fn action(word: &str) -> &'static str {
 }
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach`, written
+/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach` and of
+/// an `end`, written
 /// by hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);

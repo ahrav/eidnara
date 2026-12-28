@@ -15,11 +15,11 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT, Label,
-    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation,
-    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
-    decode_request, query_terms,
+    BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, LIMIT, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
 };
 use serde_json::Map;
 
@@ -306,6 +306,30 @@ fn a_writer_past_the_bound_is_not_served() {
         run_dir(&mut ScriptedProvider::new(), &dir, HOST_REVISION).expect("the case loads");
     assert_eq!(report.cases.len(), 1);
     assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
+/// Behind an `end` of the binding the provider holds nothing of it: neither the handle nor what its Bind carried.
+#[test]
+fn an_end_of_the_binding_drops_what_the_provider_held_of_it() {
+    let mut provider = reopened(ScriptedProvider::both_versions());
+    let answer = bind_on(&mut provider, "g", "b", &["memory"], &["end"], vec![2]);
+    let BindBody::Bound { handle, .. } = answer.body else {
+        panic!("the Bind is refused");
+    };
+    assert!(format!("{provider:?}").contains(&handle));
+    let request = EndRequest {
+        request_id: "e".into(),
+        handle: handle.clone(),
+        source: None,
+    };
+    let answer = provider.end("g", &sent(request)).expect("an answer");
+    let outcome = EndOutcome::Ended;
+    assert_eq!(answer.body, EndBody::Answered { outcome });
+    let held = format!("{provider:?}");
+    assert!(
+        !held.contains(&handle) && !held.contains("principal"),
+        "{held}"
+    );
 }
 
 fn sent<T>(request: T) -> Sent<T> {

@@ -750,7 +750,9 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
-            Step::Reach(_) => unreachable!("no sequence draws a `reach`"),
+            Step::Reach(_) | Step::End(_) => {
+                unreachable!("no sequence draws a `reach` or an `end`")
+            }
         }
     }
 

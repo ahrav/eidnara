@@ -480,7 +480,10 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            reportln!("daemon: kernel store open worker failed: {error}");
+            reportln!(
+                "daemon: kernel store open worker failed: {}",
+                crate::panic_words::how_it_ended(&error)
+            );
             Err(KernelError::Fault)
         }
     }
@@ -575,7 +578,7 @@ impl HandlerCore {
         Ok(RouteScope {
             store,
             scope_lists,
-            project: binding.kernel_project,
+            project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,

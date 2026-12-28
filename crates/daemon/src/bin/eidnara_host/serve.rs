@@ -1915,6 +1915,7 @@ fn prepare_running_generation(
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run() -> Result<(), &'static str> {
+    daemon::panic_words::keep_words_out_of_the_log();
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
     let envelope = read_envelope()
@@ -3987,6 +3988,7 @@ mod tests {
                 project_root: root.path().to_path_buf(),
                 harness: "pi".to_owned(),
                 session: "moved".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
@@ -4867,6 +4869,47 @@ mod tests {
         let mut storeless = ClosureValidator::new(None);
         assert!(!storeless.is_valid(&digest));
         assert!(storeless.store().is_none());
+    }
+
+    /// Hands the role the words to panic with, so that it reads them at run time.
+    const PANIC_WORDS: &str = "EIDNARA_HOST_TEST_PANIC_WORDS";
+
+    /// The serving process names the place of a panic and none of its words, from its first step on. The next one reads
+    /// the envelope, and there is none here.
+    #[test]
+    fn a_panic_in_the_serving_process_is_logged_by_its_place_alone() {
+        let role = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "serve::tests::panic_role",
+            ])
+            .env(PANIC_WORDS, "a rule that somebody typed")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("the role runs");
+        let stdout = String::from_utf8_lossy(&role.stdout);
+        let stderr = String::from_utf8_lossy(&role.stderr);
+        assert!(
+            role.status.success() && stdout.contains("1 passed"),
+            "the role failed: {stdout} {stderr}"
+        );
+        assert!(
+            stderr.contains(concat!("daemon: panicked at ", file!(), ":")),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("somebody typed"), "{stderr}");
+    }
+
+    /// The role of `a_panic_in_the_serving_process_is_logged_by_its_place_alone`.
+    #[test]
+    #[ignore = "a child role that its parent test starts"]
+    fn panic_role() {
+        let words = std::env::var(PANIC_WORDS).expect("the parent test names the words");
+        assert!(run().is_err(), "there is no envelope");
+        let ended: std::thread::Result<()> = std::thread::spawn(move || panic!("{words}")).join();
+        assert!(ended.is_err());
     }
 
     /// The parent test names the AWS helper role's directory through this variable.

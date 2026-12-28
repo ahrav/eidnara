@@ -2,8 +2,8 @@
 //! JSON value, and every other line is refused with `malformed_request`, nothing clamped.
 
 use portable_contract::{
-    BindRequest, Candidate, FindRequest, Malformed, Operation, ReachRequest, ReachSource,
-    ReadRequest, Request, decode_request, decode_request_or_fault, request_fault,
+    BindRequest, Candidate, EndRequest, FindRequest, Malformed, Operation, ReachRequest,
+    ReachSource, ReadRequest, Request, decode_request, decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -92,6 +92,8 @@ fn reach_entries(count: usize) -> String {
 const BIND: &str = r#"{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-7","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}"#;
 
 const READ: &str = r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10}}"#;
+
+const END: &str = r#"{"end":{"request_id":"r-1","handle":"h","source":"team"}}"#;
 
 #[test]
 fn each_request_decodes_to_its_fields_and_encodes_back() {
@@ -266,6 +268,37 @@ fn a_false_statement_of_a_reach_entry_reads_as_absent() {
     }
 }
 
+/// An `end` holds a `source` or none, a word of the name form that is no source of the contract's own: the decoder
+/// refuses `memory` and `host_records` from the line alone, whatever binding the handle names.
+#[test]
+fn an_end_is_closed_and_names_no_source_of_the_contracts_own() {
+    let request = |source: Option<&str>| {
+        Request::End(EndRequest {
+            request_id: "r-1".to_owned(),
+            handle: "h".to_owned(),
+            source: source.map(str::to_owned),
+        })
+    };
+    assert_eq!(decoded(END), request(Some("team")));
+    let whole = END.replace(r#","source":"team""#, "");
+    assert_eq!(decoded(&whole), request(None));
+    let long = "s".repeat(64);
+    decoded(&END.replace("team", &long));
+    for source in [
+        r#""memory""#,
+        r#""host_records""#,
+        &format!(r#""{long}s""#),
+        "null",
+        r#"["team"]"#,
+        r#""team","sources":["team"]"#,
+        r#""team","deadline_ms":10"#,
+        r#""team","source":"team""#,
+    ] {
+        refused_with_id(&END.replace(r#""team""#, source));
+    }
+    refused_with_id(&END.replace(r#""handle":"h","#, ""));
+}
+
 #[test]
 fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
     for field in ["project", "workspace", "user", "principal", "harness"] {
@@ -283,7 +316,7 @@ fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
     }
 }
 
-/// No request states what a provider keeps: a member that names a retention class is refused in each of the four, and in
+/// No request states what a provider keeps: a member that names a retention class is refused in each of the five, and in
 /// an entry of a `reach` or of `candidates`, whatever word it holds. Each line without the member decodes. Rejects a
 /// request that can raise what is kept.
 #[test]
@@ -298,6 +331,7 @@ fn a_request_that_names_a_retention_class_is_refused() {
         (&find, r#""request_id":"r-1""#),
         (&find, r#""key":"k""#),
         (&READ.to_owned(), r#""request_id":"r-1""#),
+        (&END.to_owned(), r#""request_id":"r-1""#),
         (&reach, r#""request_id":"r-1""#),
         (&reach, r#""workspace":"ws-0""#),
     ];
@@ -358,6 +392,7 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
                 .replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
             READ.replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
             reach(&reach_entries(1)).replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
+            END.replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
         ]
     };
     for line in handle("").into_iter().chain(handle(&"h".repeat(129))) {
@@ -411,6 +446,7 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
         refused_with_id(&reach(&format!(
             r#"{{"source":"{word}","workspace":"ws"}}"#
         )));
+        refused_with_id(&END.replace("team", word));
     }
     decoded(&READ.replace(
         r#""source":"memory""#,
@@ -747,7 +783,8 @@ fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unre
 #[test]
 fn the_request_id_of_each_operation_is_bounded_and_read_back() {
     let find = find_with("1", "10", "q");
-    for line in [BIND.replace("b-1", "r-1"), find, reach(&reach_entries(1))] {
+    let bind = BIND.replace("b-1", "r-1");
+    for line in [bind, find, reach(&reach_entries(1)), END.to_owned()] {
         for request_id in [String::new(), "r".repeat(129)] {
             refused_without_id(&line.replace("r-1", &request_id));
         }
@@ -1024,7 +1061,7 @@ fn faults(line: &str, what: &str, member: Option<&str>) {
 type Member = (&'static str, &'static str, String, bool);
 
 /// Each request's members as its table of the contract document lists them.
-fn tables() -> [(&'static str, Vec<Member>); 4] {
+fn tables() -> [(&'static str, Vec<Member>); 5] {
     let member = |name, good, bad: &str, required| (name, good, bad.to_owned(), required);
     let long_query = format!("\"{}\"", "q".repeat(4097));
     let bind = vec![
@@ -1070,11 +1107,17 @@ fn tables() -> [(&'static str, Vec<Member>); 4] {
             true,
         ),
     ];
+    let end = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("handle", r#""h""#, r#""""#, true),
+        member("source", r#""team""#, r#""memory""#, false),
+    ];
     [
         ("bind", bind),
         ("find", find),
         ("read", read),
         ("reach", reach),
+        ("end", end),
     ]
 }
 
@@ -1160,6 +1203,7 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         // A request written as a list is no operation's object, also where a value of it is out of its range.
         r#"{"read":["r-1","h","memory","",4,500]}"#.to_owned(),
         r#"{"reach":["r-1","h",[{"source":"a","workspace":"ws"}]]}"#.to_owned(),
+        r#"{"end":["r-1","h","team"]}"#.to_owned(),
     ] {
         faults(&line, "no_operation", None);
     }
@@ -1314,6 +1358,11 @@ fn every_member_of_the_request_types_can_be_named() {
                 directory: None,
                 existing_project: false,
             }],
+        }),
+        Request::End(EndRequest {
+            request_id: text(),
+            handle: text(),
+            source: Some(text()),
         }),
     ];
     for request in requests {

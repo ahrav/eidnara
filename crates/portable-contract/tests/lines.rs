@@ -2,8 +2,8 @@
 //! JSON defines it, and reads a text of any length alike. serde_json gives the expected reading of each text.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, FindAnswer, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
-    decode_answer,
+    Answer, BindAnswer, BindBody, EndAnswer, FindAnswer, ReachAnswer, ReadAnswer, ReadBody,
+    ReadOutcome, decode_answer,
 };
 use serde::de::IgnoredAny;
 use serde_json::Value;
@@ -14,6 +14,7 @@ const BIND: &str = r#"{"request_id":"b-1","version":2,"handle":"h\u00e9","capabi
 const FIND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"a key of more than sixty-four bytes, so that a read of it takes every step of the reader","revision":10,"label":"inferred"}],"sources":[{"source":"memory","outcome":"partial","gap":"deadline","freshness":"current"}],"took":1E2}"#;
 const READ: &str = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"c","summary":"s \"quoted\"","rationale":"r\\"},"provenance":{"source_kind":"k","lineage":"l","label":"outdated","scope":"workspace"},"later":{"x":0,"y":[1,2]}}"#;
 const REACH: &str = r#"{"request_id":"h-1","outcome":"reached","later":[-1,"\u00e9"]}"#;
+const END: &str = r#"{"request_id":"h-2","outcome":"ended","later":{"x":"\u00e9"}}"#;
 
 fn decoded<T: Answer>(line: &[u8]) -> Option<T> {
     decode_answer(line)
@@ -61,11 +62,12 @@ fn check_edit<T: Answer + PartialEq + std::fmt::Debug>(original: &str, line: &[u
 fn a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line() {
     // White space of each kind, the bytes JSON gives a meaning, and bytes no JSON text holds outside a string.
     let bytes = b" \t\r\n\"\\,:{}[]01-+.eEux\x01\x1f\x7f\xc3";
-    for original in [BIND, FIND, READ, REACH] {
+    for original in [BIND, FIND, READ, REACH, END] {
         assert!(decoded::<BindAnswer>(BIND.as_bytes()).is_some());
         assert!(decoded::<FindAnswer>(FIND.as_bytes()).is_some());
         assert!(decoded::<ReadAnswer>(READ.as_bytes()).is_some());
         assert!(decoded::<ReachAnswer>(REACH.as_bytes()).is_some());
+        assert!(decoded::<EndAnswer>(END.as_bytes()).is_some());
         for at in 0..=original.len() {
             let (ahead, behind) = original.as_bytes().split_at(at);
             let mut edits = vec![[ahead, behind.get(1..).unwrap_or_default()].concat()];
@@ -78,6 +80,7 @@ fn a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line(
                 check_edit::<FindAnswer>(original, &line);
                 check_edit::<ReadAnswer>(original, &line);
                 check_edit::<ReachAnswer>(original, &line);
+                check_edit::<EndAnswer>(original, &line);
             }
         }
     }

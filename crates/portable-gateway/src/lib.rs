@@ -1,7 +1,8 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
-//! and seeds test memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the four as
+//! ends the binding or one source of it by an `end`,
+//! and seeds test memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the five as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
 //! two tools of the Model Context Protocol.
@@ -13,12 +14,13 @@
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
 //!
-//! Bind, `reach`, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in
-//! code that it would accept; Bind, `reach` and [`seed`] refuse a request built in code outside those rules with
-//! `malformed_request`.
+//! Bind, `reach`, `end`, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one
+//! built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
+//! rules with `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind and one for each entry
-//! of a `reach`, with the close of those where the `reach` is refused behind one; for Find, on the route of each source
+//! of a `reach`, with the close of those where the `reach` is refused behind one, and behind an `end` the close of each
+//! route it ended; for Find, on the route of each source
 //! it searches, the
 //! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
 //! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
@@ -32,12 +34,13 @@
 //!
 //! A binding reaches its own workspace under the source `memory`, where Bind's `sources` lists it, and on version 2 each
 //! workspace that its one `reach` mapped, under the alias the host chose. Each has a route of its own, and all of them
-//! share the one connection that Bind opened. The aliases live in the gateway's process and end with the binding. A Find
+//! share the one connection that Bind opened. The aliases live in the gateway's process, each until an `end` names it, and
+//! end with the binding. A source that an `end` named is as one that Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
-//! daemon lost, and so does the end of the connection that a `reach` meets or causes.
+//! daemon lost, and so does the end of the connection that a `reach`, or the close behind an `end`, meets or causes.
 //!
 //! # What Read serves
 //!
@@ -93,7 +96,8 @@
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
 //! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
-//! gateway, need none. A `reach` that goes on to a route's open needs the runtime too. A successful Bind starts its
+//! gateway, need none. A `reach` that goes on to a route's open needs the runtime too, and so does
+//! [`Gateway::close_ended`] where an `end` left it a route. A successful Bind starts its
 //! client's tasks on the runtime that polled it, which must keep
 //! running until the binding is closed or dropped. Where it stops first, those tasks end with it and no request
 //! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
@@ -104,14 +108,15 @@
 //!
 //! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
-//! drop, whatever a `reach` maps. Closing a bound gateway, dropping one, the return of a Bind refused behind its
+//! drop, whatever a `reach` maps, or until [`Gateway::close_ended`] behind an `end` of the whole binding. Closing a bound
+//! gateway, dropping one, the return of a Bind refused behind its
 //! connect, and the return of
 //! a seed start the connection's end, which the daemon completes on its own side
 //! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
 //! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
 //! releases the connection. A `reach` that is dropped before it returns maps nothing, and the routes it had opened, at
-//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open, or that
-//! connection ends. The daemon
+//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open,
+//! [`Gateway::close_ended`] does behind an `end`, or that connection ends. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
@@ -186,10 +191,10 @@ use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, Coverage, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, Malformed,
-    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
-    choose_version,
+    Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
+    FindRequest, HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
+    SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -225,6 +230,9 @@ const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// The word of Bind's `operations` by which a host allows a binding its one `reach`.
 const REACH: &str = "reach";
+
+/// The word of Bind's `operations` by which a host allows a binding its `end`s.
+const END: &str = "end";
 
 /// Where a gateway finds its daemon and the paths its identity rules read.
 #[derive(Debug, Clone)]
@@ -346,15 +354,18 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
-    /// The names Bind's `sources` listed.
+    /// The names Bind's `sources` listed, less each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves, on every source the binding reaches.
     served: Vec<Operation>,
     /// Whether Bind's `operations` listed `reach`.
     lists_reach: bool,
+    /// Whether Bind's `operations` listed `end`.
+    lists_end: bool,
     project_root: PathBuf,
     route: D::Route,
-    /// Each alias that the binding's one `reach` mapped, with its route; `None` until a `reach` answers `reached`.
+    /// Each alias that the binding's one `reach` mapped and no `end` named, with its route; `None` until a `reach` answers
+    /// `reached`.
     reached: Option<Vec<(String, D::Route)>>,
     /// The routes of a `reach` that has not answered, one that was dropped among them.
     opening: Vec<D::Route>,
@@ -419,13 +430,13 @@ impl<D: Daemon> Binding<D> {
         })
     }
 
-    /// Whether Bind's `sources` listed `name`.
+    /// Whether Bind's `sources` listed `name` and no `end` named it.
     fn lists(&self, name: &str) -> bool {
         self.sources.iter().any(|source| source == name)
     }
 
-    /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach` and each
-    /// alias, and no `reach` has mapped it.
+    /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
+    /// each alias, and no `reach` has mapped it.
     fn takes(&self, request: &ReachRequest) -> bool {
         self.version == CONTRACT_VERSION_2
             && self.lists_reach
@@ -439,7 +450,8 @@ impl<D: Daemon> Binding<D> {
     }
 }
 
-/// The word a refusal, a coverage, a `reach`'s outcome or a Read's outcome other than its content carries on the line.
+/// The word a refusal, a coverage, the outcome of a `reach` or an `end`, or a Read's outcome other than its content
+/// carries on the line.
 pub(crate) fn word(value: &impl serde::Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(word)) => word,
@@ -450,7 +462,7 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
 /// with Find and Read, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists
-/// an alias or `reach`. Under version 2 each capability names its retention class, a constant of the build; version 1 has
+/// an alias, `reach` or `end`. Under version 2 each capability names its retention class, a constant of the build; version 1 has
 /// no such member. The two versions list the same sources, operations and `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
@@ -490,6 +502,10 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
+    /// An `end` has ended the gateway's binding, so it takes no other.
+    is_over: bool,
+    /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
+    ended: Vec<D::Route>,
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
@@ -517,8 +533,10 @@ impl Gateway {
     ///
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
-        if let Some(binding) = self.binding {
-            binding.route.close().await;
+        // Behind an `end` of the binding whose routes still wait, each of them holds the connection.
+        let route = self.binding.map(|binding| binding.route);
+        if let Some(route) = route.or_else(|| self.ended.into_iter().next()) {
+            route.close().await;
         }
     }
 }
@@ -531,6 +549,8 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+            is_over: false,
+            ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
         }
@@ -573,7 +593,7 @@ impl<D: Daemon> Gateway<D> {
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
-    /// serving, and an unbound gateway stays open to another Bind.
+    /// serving, and an unbound gateway stays open to another Bind. One whose binding an `end` has ended takes no other.
     ///
     /// # Panics
     ///
@@ -609,7 +629,7 @@ impl<D: Daemon> Gateway<D> {
                 };
             }
         };
-        if self.binding.is_some() {
+        if self.binding.is_some() || self.is_over {
             return refused(Refusal::AlreadyBound, None);
         }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
@@ -641,6 +661,7 @@ impl<D: Daemon> Gateway<D> {
             sources: request.sources.clone(),
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
+            lists_end: request.operations.iter().any(|word| word == END),
             project_root,
             route,
             reached: None,
@@ -661,7 +682,8 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// It is checked in the contract's order, with no call to the daemon: `malformed_request` for a request the
     /// contract's decoder would refuse; `denied` for an unknown handle, a `reach` before Bind, and where the binding is
-    /// of version 1, its Bind listed no `reach` or not each alias, or a `reach` has mapped it; then each entry's
+    /// of version 1, its Bind listed no `reach` or not each alias, an `end` has ended one of them, or a `reach` has mapped
+    /// it; then each entry's
     /// workspace under Bind's rules, with Bind's refusal for the first one that fails, or `malformed_request` for one
     /// that resolves to the root of an entry ahead of it or of Bind's own workspace. A route then opens for each entry on
     /// the binding's connection. Where one does not open, or its root moved behind the open, each route this call opened
@@ -724,13 +746,79 @@ impl<D: Daemon> Gateway<D> {
         }
         let (first, opening) = (&binding.route, &mut binding.opening);
         let (daemon, config, met) = (&self.daemon, &self.config, &self.met);
+        // Those of an `end` whose caller has not closed them go ahead of the first open, as a dropped `reach`'s do.
+        route::close_all_beside(daemon, met, &mut self.ended).await;
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
         binding.reached = Some(aliases.zip(binding.opening.drain(..)).collect());
         Ok(ReachOutcome::Reached)
     }
 
-    /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup
+    /// Answers an `end` of the binding, or of its one `source`, from the gateway's own state: it changes that state
+    /// and answers, with no call to the daemon. The caller sends the answer, and then lets [`Gateway::close_ended`] close
+    /// the routes this left.
+    ///
+    /// It answers `malformed_request` for a request the contract's decoder would refuse, and `denied` for an unknown
+    /// handle, an `end` before Bind or behind an `end` of the binding, and where the binding is of version 1 or its Bind
+    /// listed no `end`. With a `source` the answer is `ended` whatever stood under the name: the binding lists it no
+    /// longer, so a Find and a Read of it, and a `reach` that names it, are `denied`. Without one the handle names no
+    /// binding from then on, and the gateway takes no other.
+    #[must_use = "only the answer tells whether anything is ended"]
+    pub fn end(&mut self, request: &EndRequest) -> EndAnswer {
+        if let Err(Malformed { request_id }) = identity::decodes(&Request::End(request.clone())) {
+            let refusal = Refusal::MalformedRequest;
+            let body = EndBody::Refused { refusal };
+            return EndAnswer { request_id, body };
+        }
+        let binding = (self.binding.as_mut()).filter(|binding| {
+            let serves_end = binding.version == CONTRACT_VERSION_2 && binding.lists_end;
+            binding.is_named(&request.handle) && serves_end
+        });
+        let outcome = match (binding, &request.source) {
+            (None, _) => EndOutcome::Denied,
+            // No route is of a name that the binding does not list, those of a dropped `reach` among them.
+            (Some(binding), Some(source)) if !binding.sources.contains(source) => EndOutcome::Ended,
+            (Some(binding), Some(source)) => {
+                binding.sources.retain(|listed| listed != source);
+                // A dropped `reach` may have opened the alias's route, and no later one that names it would close it.
+                self.ended.append(&mut binding.opening);
+                if let Some(reached) = &mut binding.reached {
+                    let ended = reached.extract_if(.., |(alias, _)| alias == source);
+                    self.ended.extend(ended.map(|(_, route)| route));
+                }
+                EndOutcome::Ended
+            }
+            (Some(_), None) => {
+                self.is_over = true;
+                if let Some(binding) = self.binding.take() {
+                    // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
+                    self.ended.insert(0, binding.route);
+                    self.ended.extend(binding.opening);
+                    let reached = binding.reached.into_iter().flatten();
+                    self.ended.extend(reached.map(|(_, route)| route));
+                }
+                EndOutcome::Ended
+            }
+        };
+        let request_id = Some(request.request_id.clone());
+        let body = EndBody::Answered { outcome };
+        EndAnswer { request_id, body }
+    }
+
+    /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the
+    /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes whose
+    /// close had not begun wait for the next call. The one whose close had begun is not awaited again: the client keeps its
+    /// frame queued, and that call does not tell whether it was sent.
+    ///
+    /// # Panics
+    ///
+    /// With a route to close, outside a Tokio runtime with its I/O and time drivers.
+    pub async fn close_ended(&mut self) {
+        route::close_all_beside(&self.daemon, &self.met, &mut self.ended).await;
+    }
+
+    /// The binding `handle` names. An unknown handle, any handle before a Bind, and one whose binding an `end` has ended
+    /// answer [`Denied`]. The lookup
     /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
     pub fn binding(&self, handle: &str) -> Result<&Binding<D>, Denied> {
         self.binding
@@ -752,9 +840,10 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// Whether a call found the connection, or Bind's own route, ended; the end of an alias's route is no loss of the
-    /// gateway.
-    pub(crate) fn lost(&self) -> bool {
+    /// Whether a call, or a close behind an `end`, found the connection, or a call Bind's own route, ended; the end of an
+    /// alias's route is no loss of the gateway. [`serve`] takes no line of a lost gateway, and a caller that takes its
+    /// requests itself ends it there as well.
+    pub fn lost(&self) -> bool {
         self.met.lost.load(Ordering::Relaxed)
     }
 
