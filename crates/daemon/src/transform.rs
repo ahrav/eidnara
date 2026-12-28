@@ -15455,6 +15455,61 @@ pub(crate) mod tests {
         }
     }
 
+    /// OpenCode leaves an empty text out, and a user's message with nothing in it. So the row that goes back to it keeps a
+    /// text, and beside that its file. What an editor attached goes back as it came, with its mark or by its name alone.
+    #[test]
+    fn a_row_of_opencodes_differs_by_the_reminder_alone() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LOG: &str = "<system-reminder>\nretry\n</system-reminder>\nPort 4321.";
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let url = "data:application/pdf;base64,JVBERi0xLjQK";
+        let file = json!({ "type": "file", "mime": "application/pdf", "url": url });
+        let mut attached = text(LOG);
+        attached["metadata"] = json!({ "eidnara-attachment": true });
+        let named = text(&format!("[/repo/[CI] Output.log]\n\n{LOG}"));
+        // The id of the row, its parts, and its parts when they go back.
+        let rows = [
+            ("alone", vec![text(POSTED)], vec![text("[dropped]")]),
+            (
+                "a-file",
+                vec![text(POSTED), file.clone()],
+                vec![text("[dropped]"), file],
+            ),
+            ("typed", vec![text(LOG)], vec![text("Port 4321.")]),
+            ("attached", vec![attached.clone()], vec![attached]),
+            ("named", vec![named.clone()], vec![named]),
+        ];
+        let row = |id: &str, parts: &[serde_json::Value]| {
+            let info = json!({ "id": id, "role": "user" });
+            json!({ "info": info, "parts": parts })
+        };
+        let mut natives = Vec::new();
+        for (id, sent, _) in &rows {
+            natives.push(row(id, sent));
+            let answer = json!({ "id": format!("{id}-answer"), "role": "assistant" });
+            natives.push(json!({ "info": answer, "parts": [text("Done.")] }));
+        }
+        let decoded = crate::codec::decode_opencode(&natives);
+        let sidecar = decoded.sidecar;
+        let mut request = opencode_req("opencode-rows", "cfg0", decoded.messages);
+        request.protected_tags = 0;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        for pass in ["cut", "replay"] {
+            let served = run(&store, &request, &spine());
+            let messages: Vec<_> = (served.messages().iter())
+                .map(|message| message.deref().clone())
+                .collect();
+            let session = Some("opencode-rows");
+            let encoded =
+                crate::codec::encode_opencode_with_session(&messages, &sidecar, session, None);
+            for (id, _, left) in &rows {
+                let served = encoded.iter().find(|row| row["info"]["id"] == *id);
+                assert_eq!(served, Some(&row(id, left)), "{pass}, {id}");
+            }
+        }
+    }
+
     /// A cut is made once and stays as it was made, also one of a build that cut words of the user, and also behind a head
     /// that is written anew. A text of which the store would keep something else, or nothing for its length, is sent whole.
     #[test]

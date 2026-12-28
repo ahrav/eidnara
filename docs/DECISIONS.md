@@ -508,13 +508,14 @@ repository.
   The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
 - Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
-  change the text a user's message is served with. A text of which that strip leaves nothing is served as
-  `[dropped]`, so that its message keeps its turn. An answer the user typed into the host's question tool is a tool
-  result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
-  user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
-  text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
-  reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
-  bring a reminder of room that cannot be won.
+  change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
+  `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
+  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
+  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
+  covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
+  includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
+  won.
 - Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
   `absent_target_pending_row_survives_subset_pass`,
   `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
