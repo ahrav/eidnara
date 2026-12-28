@@ -44740,6 +44740,9 @@ mod tests {
         };
         assert!(said_across(&|| bind(25, root, "pi")).contains(&25));
         assert!(!said_across(&|| close(25)).contains(&25));
+        // The third reading is the last: one that the store does not answer and one that a route opens under leave it.
+        store.fail_next_authority_route_read_for_test();
+        assert!(said_across(&|| bind(26, root, "pi")).contains(&26));
 
         // One that never answers leaves nobody who can tell.
         let db = rusqlite::Connection::open(sqlite_store_path(&spelled("data"), DEFAULT_MODULE_ID))

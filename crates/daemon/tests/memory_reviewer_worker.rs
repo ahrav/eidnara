@@ -2142,7 +2142,7 @@ async fn a_stop_under_the_reading_of_the_routes_claims_nothing() {
     assert_eq!(rig.peer.connection_count(), 0);
 }
 
-/// The log says once a pass that the recorded review waits, for however many projects, and names no address. A pass whose projects have no job says nothing.
+/// The log says once a pass that the recorded review waits, for however many projects, and names no address. A pass whose projects have no job says nothing. A pass whose run is refused ahead of a request says it as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
     const CHILD: &str = "EIDNARA_TEST_RECORDED_REVIEW_WAITS_CHILD";
@@ -2161,7 +2161,7 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
             .unwrap();
         let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
         let mut logged = String::new();
-        while logged.matches(END).count() < 3 {
+        while logged.matches(END).count() < 4 {
             if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
                 break;
             }
@@ -2169,9 +2169,9 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
         // `wait` closes the child's standard input, which it waits for.
         assert!(child.wait().unwrap().success(), "{logged}");
         let waits = "daemon: memory_reviewer the recorded review waits: anthropic is called";
-        let passes = logged.split(END).take(3);
+        let passes = logged.split(END).take(4);
         let lines: Vec<usize> = passes.map(|pass| pass.matches(waits).count()).collect();
-        assert_eq!(lines, [0, 1, 1], "{logged}");
+        assert_eq!(lines, [0, 1, 1, 1], "{logged}");
         assert!(!logged.contains("gateway.test"), "{logged}");
         return;
     }
@@ -2180,7 +2180,7 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
         std::thread::sleep(std::time::Duration::from_secs(30));
         std::process::exit(1);
     });
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     rig.write_activation();
     let cancel = CancellationToken::new();
     let projects = ["git:one", "git:two"].map(|project| ProjectRoute {
@@ -2201,5 +2201,18 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
             rig.reserve_ready_in(&project.project, now_ms(), "waits", target);
         }
     }
+    // A session at a gateway opens once the job is taken: the run is refused its first request, and the pass says so.
+    let job = rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    let connections = Arc::clone(&rig.peer.connections);
+    let refused = rig.worker_stating(rig.identified_host(), vec![rig.project()], move |_| {
+        let gateway = states(&[("anthropic", "https://gateway.test/key")]);
+        let is_open = connections.load(Ordering::SeqCst) > 0;
+        Some(vec![if is_open { gateway } else { unmoved() }])
+    });
+    let server = rig.peer.serve_script(vec![abstaining_as("claude-test")]);
+    assert_eq!(refused.pass(&cancel).await, 0);
+    assert!(!rig.is_unclaimed(PROJECT, &job), "the run began");
+    assert_eq!(server.await.unwrap().len(), 0, "no request was sent");
+    host_runtime::stderr_line(END.to_string());
     let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
 }
