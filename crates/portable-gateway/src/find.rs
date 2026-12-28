@@ -610,7 +610,7 @@ impl<'a> Budget<'a> {
     }
 
     /// A call invokes `lose` when it finds its connection ended, or the Bind's own route.
-    fn lose(&self) -> Lost {
+    pub(crate) fn lose(&self) -> Lost {
         self.met.lost.store(true, Ordering::Relaxed);
         Lost::Daemon
     }
