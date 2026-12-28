@@ -913,7 +913,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model };
+            scope = { sessionId, projectRoot, model, isUnattended: isUnattended() };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;

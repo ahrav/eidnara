@@ -2403,10 +2403,10 @@ exception and no precedent.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
-  that capture gave up on: the daemon gives it out once, and one in 24 hours at most, and an instance that ends would
-  take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue leaves
-  each of them its time, and so does the short word on a rule stated again, which goes to all terminals where that of
-  the session does not answer.
+  that capture gave up on: the daemon gives it to a terminal once, one in 24 hours at most, and an instance that ends
+  would take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue
+  leaves each of them its time, and so does the short word on a rule stated again, which goes to all terminals where
+  that of the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood

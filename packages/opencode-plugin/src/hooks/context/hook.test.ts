@@ -3008,6 +3008,52 @@ describe("eidnara hook", () => {
             __resetNotificationStateForTests();
         });
 
+        it("names a rejected rule stated again to an editor, which shows no toast, ahead of the list", async () => {
+            __resetNotificationStateForTests();
+            const connection_file = join(useTempDataHome("capture-repeat-in-editor-"), "host.json");
+            writeFileSync(connection_file, "{}");
+            const host = { connection_file };
+            const memory = `mem_${"d".repeat(32)}`;
+            const answer = nextOf({ state: "ready", rejected_repeats: [memory] });
+            const fake = createFakeModuleClient(({ method }) => answer(method));
+            const original = process.env.OPENCODE_CLIENT;
+            process.env.OPENCODE_CLIENT = "acp";
+            try {
+                const { hook } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { host },
+                );
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot: "/project",
+                    config: { host },
+                });
+                const shared = sharedStateForTest({ host })?.module;
+                if (!shared) throw new Error("the kernel client must resolve a shared transport");
+                const kernel = new FakeKernel();
+                shared.call = async (request) => kernel.reply(request);
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                const next = fake.calls.find(({ method }) => method === "memory.capture.next");
+                expect((next?.body as Record<string, unknown>).unattended).toBe(true);
+
+                const list = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                        { parts: [] } as never,
+                    ),
+                );
+                expect(list).toContain(`that repeat was kept out:\n- ${memory}\n`);
+            } finally {
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+                __resetNotificationStateForTests();
+            }
+        });
+
         it("leaves a loss on the screen for its time, and tells of a rejected rule behind it", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-rejected-repeat-behind-loss-");
@@ -3145,6 +3191,10 @@ describe("eidnara hook", () => {
                 expect(showToast).toHaveBeenCalledTimes(times);
                 const told = fake.calls.filter(({ body }) => "told_ms" in (body as object));
                 expect(told).toHaveLength(times);
+                const next = fake.calls.filter(({ method }) => method === "memory.capture.next");
+                expect(
+                    next.map(({ body }) => (body as Record<string, unknown>).unattended),
+                ).toEqual([times === 0 ? true : undefined]);
             } finally {
                 if (original === undefined) delete process.env.OPENCODE_CLIENT;
                 else process.env.OPENCODE_CLIENT = original;

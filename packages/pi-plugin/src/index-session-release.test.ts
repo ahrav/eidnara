@@ -1202,9 +1202,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 stderr.mockRestore();
             }
+            const unattended = () =>
+                call.mock.calls
+                    .filter(([{ method }]) => method === "memory.capture.next")
+                    .map(([{ body }]) => (body as Record<string, unknown>).unattended === true);
+            expect(unattended()).toEqual([true]);
             const ctx = captureContext({ model });
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            expect(unattended()).toEqual([true, false]);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
             ]);

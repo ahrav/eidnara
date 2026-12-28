@@ -1564,11 +1564,11 @@ in a message of that session, a rule they had rejected or quarantined, and the c
 (below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
 whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
 and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
-answer that carries them ends their wait: one that does not arrive is not repeated, and a rule stated once more after it
-is named once more. A replayed receipt adds none, and a restart of the daemon or the deletion of the session drops what
-waits. A client shows them to the user in the session it asked for and in no other, with the way back: `mark_stale` on
-the id, which the Kernel accepts while the approval of that memory's statement record is valid, and then the rule stated
-again. A client that does not know the member passes over it.
+answer that carries them ends their wait, but for a call that is `unattended` (below): one that does not arrive is not
+repeated, and a rule stated once more after it is named once more. A replayed receipt adds none, and a restart of the
+daemon or the deletion of the session drops what waits. A client shows them to the user in the session it asked for and
+in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
+statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
@@ -2169,10 +2169,11 @@ toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The answer to `memory.capture.next`
 or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
 many sources, of any project and harness, were abandoned or expired since the
-last answer that carried it. A part of a split message is one source. The host
-gives out each number once, and one in 24 hours at most; what is given up in
-between counts toward the next. It keeps the count in the memory of its process,
-so a restart forgets what no answer has carried, and an error carries none.
+last answer that carried it. A part of a split message is one source. To calls
+without `unattended` (below) the host gives out each number once, and one in 24
+hours at most; what is given up in between counts toward the next. It keeps the
+count in the memory of its process, so a restart forgets what no answer has
+carried, and an error carries none.
 `given_up_unopened` stands beside it with how many of these expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
@@ -2181,16 +2182,29 @@ their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
 stands beside the two with how many others expired by an enqueue of another
 project or of the other harness, behind their 30 days. It names no project. Each
-of the two is absent where there is none. The harness tells its user of
-each number: OpenCode in a toast, Pi in a notification where it has a UI and on
-stderr in print and JSON mode, and both in the plugin log. The native drain processes at
-most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
-on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
-TUI or RPC session opens, without waiting for the reads to finish. Print and JSON runs skip only these opening attempts.
-The normal drains at each prompt and after each run still apply. A judging run that a drained
-`next` started (above) is the daemon's own and can outlive the harness that
-called.
+of the two is absent where there is none.
+
+Both methods take the optional boolean `unattended`, absent for false. A client
+sends it as true where nobody sees a notice: in `opencode run`, in an editor that
+runs OpenCode, and in Pi's print and JSON mode. Such an answer carries `given_up`
+and `rejected_repeats` as far as no other such answer has carried them, the count
+one in 24 hours at most by an interval of its own, and takes nothing from what a
+call without the member is still answered with. What an answer to a call without
+it has carried comes in no unattended one. Any other value of the member is
+`invalid_params`.
+
+The harness tells its user of each number: OpenCode in a toast, Pi in a
+notification where it has a UI and on stderr in print and JSON mode, and both in
+the plugin log. The native drain processes at most 160 work items per
+invocation, readings and extraction batches alike. No reading or extraction runs
+in the daemon after a harness exits; unfinished sources await a later connected
+harness or expire (`memory.capture`, above). Where capture is on and a
+summarizer model is configured, Pi tries the queue a quarter of a second and two
+and a half seconds after a TUI or RPC session opens, without waiting for the
+reads to finish. Print and JSON runs skip only these opening attempts. The
+normal drains at each prompt and after each run still apply. A judging run that
+a drained `next` started (above) is the daemon's own and can outlive the harness
+that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,

@@ -1223,7 +1223,7 @@ export function rejectedRepeatNotice(memories: readonly string[]): string {
  * memories the session's user stated again, where the last answer has any. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
-    input: { sessionId: string; projectRoot: string; model?: string },
+    input: MemoryCaptureScope,
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
@@ -1245,6 +1245,7 @@ export async function flushMemoryCapture(
                 method,
                 session_id: input.sessionId,
                 project_root: input.projectRoot,
+                ...(input.isUnattended ? { unattended: true } : {}),
                 ...extra,
             },
         });
@@ -1354,6 +1355,8 @@ export interface MemoryCaptureScope {
     sessionId: string;
     projectRoot: string;
     model?: string;
+    /** Whether nobody sees a notice of this process. What the daemon tells it then waits on for a terminal. */
+    isUnattended?: boolean;
 }
 
 export interface MemoryCaptureDrainHooks {

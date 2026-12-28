@@ -1368,6 +1368,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             sessionId,
             projectRoot: deps.projectDir,
             model: captureModelHint(ctx.model),
+            isUnattended: !ctx.hasUI,
         };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
@@ -1914,7 +1915,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
                     if (hasUI) latest.ctx.ui.notify(notice, "warning");
-                    // The daemon gives each number once, so no terminal beside this run hears of it.
+                    // The next terminal hears of it too. Who runs Pi by scripts alone opens none.
                     else if (mode === "print" || mode === "json")
                         console.error(`[eidnara] ${notice}`);
                 },
