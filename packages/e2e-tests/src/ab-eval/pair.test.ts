@@ -50,6 +50,12 @@ describe("buildPair", () => {
                 expect(aged.sessions.map((session) => session.index)).toEqual(
                     aged.sessions.map((_, i) => i),
                 );
+                // A driver keys each turn it has lived by its session's index and its own.
+                expect(
+                    aged.sessions.flatMap(({ turns }) =>
+                        turns.filter((turn, i) => turn.index !== i),
+                    ),
+                ).toEqual([]);
                 const own = aged.sessions.filter((_, i) => i % 3 === 2);
                 const history = aged.sessions.filter((_, i) => i % 3 !== 2);
                 expect(Bun.deepEquals(lived(own), lived(fresh.sessions))).toBe(true);
@@ -110,6 +116,7 @@ describe("buildPair", () => {
         [7, "a read of a task's configuration file"],
         [456, "the digits of a code"],
         [1311, "the digits of an error code"],
+        [731, "a current decision's number as an earlier value"],
     ] as const) {
         it(`shows no current value in history where seed ${seed} draws ${drawn}`, () => {
             const { fresh, aged } = buildPair(seed, "s", 16, HISTORY);
@@ -145,9 +152,15 @@ describe("buildPair", () => {
         for (const shape of shapes) {
             expect(replaced.some((fact) => shape.test(fact.answer))).toBe(true);
         }
+        const sessionOf = (turn: Turn) =>
+            aged.sessions.findIndex((session) => session.turns.includes(turn));
         for (const fact of replaced) {
             const [earlier, now, ...rest] = statementsOf(aged, fact.id) as [Turn, Turn];
             expect(rest).toEqual([]);
+            // The earlier value stands in the two history sessions that the fresh session of
+            // its fact follows, and ahead of no other fresh session.
+            expect(sessionOf(now) % 3).toBe(2);
+            expect([1, 2]).toContain(sessionOf(now) - sessionOf(earlier));
             expect(carries(earlier.user, fact.stale as string)).toBe(true);
             expect(carries(earlier.user, fact.subject)).toBe(true);
             expect(now.user).toBe(statementsOf(fresh, fact.id)[0]?.user as string);
@@ -279,6 +292,19 @@ describe("checkPair", () => {
         expect(checkPair(pair)).toBeUndefined();
     });
 
+    it("passes a value that its turn's reply states behind a step that opens a file", () => {
+        const pair = handPair();
+        for (const world of [pair.fresh, pair.aged]) {
+            const turn = statementsOf(world, "decision-001").at(-1) as Turn;
+            turn.steps = [
+                { kind: "tool", tool: "read", path: "README.md" },
+                { kind: "text", text: turn.user },
+            ];
+            turn.user = "Say the billing HTTP port again.";
+        }
+        expect(checkPair(pair)).toBeUndefined();
+    });
+
     it("refuses a generated pair whose aged member states another value last", () => {
         const pair = buildPair(7, "xs", 16, HISTORY);
         const fact = pair.aged.facts.find((fact) => fact.kind === "recent_control") as Fact;
@@ -361,6 +387,17 @@ describe("checkPair", () => {
                 const at = session.turns.findIndex(({ probe }) => probe?.scope === "in_session");
                 session.turns.unshift(...session.turns.splice(at, 1));
                 return session.turns[0]?.factIds[0];
+            },
+        ],
+        [
+            "that does not ask the task of its last listed fact",
+            (aged) => {
+                const fact = aged.facts.at(-1) as Fact;
+                const tasks = aged.sessions.at(-1) as Session;
+                const asked = tasks.turns.length;
+                tasks.turns = tasks.turns.filter(({ probe }) => probe?.factId !== fact.id);
+                expect(tasks.turns.length).toBe(asked - 1);
+                return fact.id;
             },
         ],
     ];
@@ -584,6 +621,69 @@ describe("checkPair", () => {
             },
             "aged",
             "README.md",
+        ],
+        [
+            "a longer token in both members that only holds the value",
+            ({ fresh, aged }) => {
+                for (const world of [fresh, aged]) {
+                    const turn = statementsOf(world, "decision-001").at(-1) as Turn;
+                    turn.user = "The billing HTTP port is 101010.";
+                }
+            },
+            "fresh",
+            "decision-001",
+        ],
+        [
+            "a value that stands in a file its turn only opens",
+            ({ fresh, aged }) => {
+                for (const world of [fresh, aged]) {
+                    world.files["docs/ports.md"] = "billing HTTP port: 10101\n";
+                    const turn = statementsOf(world, "decision-001").at(-1) as Turn;
+                    turn.steps.unshift({ kind: "tool", tool: "read", path: "docs/ports.md" });
+                    turn.user = "Open the list of ports.";
+                }
+            },
+            "fresh",
+            "decision-001",
+        ],
+        [
+            "a listed fact that no turn of either member states",
+            ({ fresh, aged }) => {
+                for (const turn of [...turnsOf(fresh), ...turnsOf(aged)]) {
+                    turn.factIds = turn.factIds.filter((id) => id !== "decision-001");
+                }
+            },
+            "fresh",
+            "decision-001",
+        ],
+        [
+            "a turn of both members that names what nothing settled and settles nothing",
+            ({ fresh, aged }) => {
+                for (const world of [fresh, aged]) {
+                    const turn = world.sessions[0]?.turns[0] as Turn;
+                    const user = "The ledger batch size stays UNKNOWN.";
+                    world.sessions.at(-1)?.turns.push({ ...turn, user, factIds: ["abstain-004"] });
+                }
+            },
+            "fresh",
+            "abstain-004",
+        ],
+        [
+            "a run number that is the start of the word the script reads",
+            ({ fresh, aged }) => {
+                run(fresh, aged, "./scripts/test.sh ledger --run 1x");
+            },
+            "fresh",
+            "tool_detail-002",
+        ],
+        [
+            "two values that changed, by the first fact of the list",
+            ({ aged }) => {
+                aged.files[".runs/test-ledger-1.log"] = "error code E-60606\n";
+                aged.files["src/billing/config.ts"] = "    page_size: 70707,\n";
+            },
+            "aged",
+            "tool_detail-002",
         ],
     ];
     for (const [title, plant, member, fact] of changes) {
