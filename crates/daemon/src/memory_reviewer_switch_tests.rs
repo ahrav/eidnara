@@ -5921,7 +5921,7 @@ async fn thursday_stated() -> Rig {
     rig
 }
 
-/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. A second drain reads nothing new and sends no request.
+/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. A second drain reads nothing new and sends no request. The change is no review outcome. The replaced rule stated again is delivered again, and the next pass changes it by no message from before it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {
     let rig = thursday_stated().await;
@@ -5989,6 +5989,37 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         detection_attempts(&rig).len(),
         sent,
         "the receipt in the Kernel keeps a restarted worker from reading the session again"
+    );
+
+    let root = rig.project.to_string_lossy();
+    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+    assert_eq!(
+        outcomes.outcomes.len(),
+        0,
+        "the change is no review outcome"
+    );
+
+    rig.user_states_later("later-2", 1_700_000_100_000, THURSDAY)
+        .await;
+    let on_covered = ["s1", "s2"].map(|statement| {
+        json!({"statement": statement, "effect": "replaced", "message": "m1",
+               "sentence": later, "speaker": "user", "confidence": "high"})
+    });
+    rig.answers(&[&json!({ "changes": on_covered }).to_string()]);
+    assert_eq!(rig.drain().await, 1, "the answer is read whole");
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), sent + 1, "the restated rule is read");
+    let request: Value = serde_json::from_str(&attempts[sent].prompt).unwrap();
+    assert_eq!(request["messages"][1]["text"], THURSDAY);
+    let statements = &attempts[sent].prompt;
+    assert!(
+        statements.contains(&stated(later)) && statements.contains(&stated(THURSDAY)),
+        "both rules are delivered ahead of the pass: {statements}"
+    );
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)) && !block.contains("; contested "),
+        "an earlier message changes no restated rule: {block}"
     );
 }
 
@@ -6976,7 +7007,7 @@ async fn work_a_later_message_finishes_leaves_the_work_section_and_stays_on_sear
     );
 }
 
-/// Every change the pass writes can be undone and stays visible: the changed row stays on explicit search, and its rationale or its line names what changed it and the change's kind. Nothing the pass writes deletes a row.
+/// Every change the pass writes can be undone and stays visible: the changed row stays on explicit search, and its rationale or its line names what changed it and the change's kind. Nothing the pass writes deletes a row. The user's rejection of the row that a replacement or a retirement cites brings the changed row back to no block, and the rule stated again is delivered again. The mark of a contest goes with the user's rejection of the row that it names, and with a repeat of the rule that capture links to it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn every_change_the_pass_writes_keeps_the_row_on_search_with_its_state_and_cause() {
     for (effect, confidence) in [
@@ -6999,25 +7030,43 @@ async fn every_change_the_pass_writes_keeps_the_row_on_search_with_its_state_and
                 assert_eq!(visibility, "labeled", "{effect}");
                 assert_eq!(rationale["changed_by"]["effect"], effect);
                 assert_eq!(rationale["changed_by"]["message"], "later-1");
-                assert!(
-                    rationale["changed_by"]["memory"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with("mem_")
-                );
+                let cited = rationale["changed_by"]["memory"].as_str().unwrap();
+                assert!(cited.starts_with("mem_"));
+                assert_eq!(searched(&rig, later).await.len(), 1, "{effect}");
+                dispose(&rig, cited, "explicit_reject").await;
+                let rejected = searched(&rig, later).await;
+                assert!(rejected.is_empty(), "{effect}: {rejected:?}");
+                let block = rig.block().await;
+                assert!(!block.contains(THURSDAY), "{effect}: {block}");
+                rig.user_states_later("later-2", 1_700_000_100_000, THURSDAY)
+                    .await;
+                let block = rig.block().await;
+                assert!(block.contains(&stated(THURSDAY)), "{effect}: {block}");
             }
             _ => {
                 assert_eq!(
                     visibility, "visible",
                     "{effect} {confidence}: a contest keeps it delivered"
                 );
-                assert!(
-                    rationale["contested_by"]["memory"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with("mem_"),
-                    "{rationale}"
-                );
+                let named = rationale["contested_by"]["memory"].as_str().unwrap();
+                assert!(named.starts_with("mem_"), "{rationale}");
+                assert!(rig.block().await.contains("; contested "), "{effect}");
+                // Each of the two contests is taken off by one of the two ways.
+                if effect == "narrowed" {
+                    dispose(&rig, named, "explicit_reject").await;
+                } else {
+                    let again = [("later-2", "user", THURSDAY)];
+                    let repeat = |text: &str, rows: &[Value]| {
+                        let held =
+                            memory_auto_delivery_tests::offered_id(rows, &stated(text), None);
+                        vec![memory_auto_delivery_tests::repeating(text, &held)]
+                    };
+                    memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &again, repeat)
+                        .await;
+                }
+                let block = rig.block().await;
+                assert_eq!(block.matches(THURSDAY).count(), 1, "{effect}: {block}");
+                assert!(!block.contains("; contested "), "{effect}: {block}");
             }
         }
     }
@@ -7343,7 +7392,7 @@ async fn an_answer_that_is_malformed_or_cut_short_writes_nothing_and_is_asked_ag
     }
 }
 
-/// Three failures that reached the model spend a frontier's attempts: the third records the messages covered with no answer, and no further request is sent for them. A failure before the request left, as a connection that fails, waits without counting.
+/// Three failures behind the send spend a frontier's attempts, a provider that could not be reached among them: the third records the messages covered with no answer, and no further request is sent until the session holds a newer message. A failure before the request left, as a connection that fails, waits without counting.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_as_none() {
     let later = "Branches are cut on Tuesdays from now on.";
@@ -7362,13 +7411,28 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         assert_eq!(rig.drain().await, 0, "attempt {attempt} covers nothing");
         rig.worker.end_detection_waits_for_test();
     }
-    timed_out(&rig);
+    // The host's words for a provider that refused the connection.
+    let unreached = HistorySummarizerProducerError::RunFailed {
+        run_id: "run".to_string(),
+        detail: "pi could not reach the provider".to_string(),
+        classification: None,
+        class_field_present: false,
+    };
+    let failed = Err(unreached);
+    rig.state.await_results.lock().unwrap().push_back(failed);
     assert_eq!(
         rig.drain().await,
         1,
         "the third counted failure covers the session"
     );
     assert_eq!(detection_attempts(&rig).len(), 4);
+    let waits = rig.state.await_timeouts.lock().unwrap().clone();
+    let limits = Duration::from_secs(85)..=Duration::from_secs(90);
+    assert_eq!(waits.len(), 4);
+    assert!(
+        waits.iter().all(|wait| limits.contains(wait)),
+        "each request waits up to 90 seconds, less what its start took: {waits:?}"
+    );
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
     assert_eq!(rig.drain().await, 0);
@@ -7378,6 +7442,21 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         "a covered session is asked no further"
     );
     assert!(rig.block().await.contains(&stated(THURSDAY)));
+    // The answer that waits cites the missed message, which comes back as context.
+    rig.publish_later("later-2", 1_700_000_100_000, LINTER)
+        .await;
+    rig.settle_capture().await;
+    assert_eq!(rig.drain().await, 1);
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        5,
+        "a newer message has the session read again"
+    );
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the missed message changes no rule: {block}"
+    );
 
     let rig = thursday_stated().await;
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
@@ -7521,6 +7600,11 @@ async fn a_failed_request_waits_before_the_session_is_asked_again() {
         detection_attempts(&rig).len(),
         2,
         "the session waits before its next attempt"
+    );
+    assert_eq!(
+        crate::memory_reviewer::change_detection::RETRY_AFTER,
+        Duration::from_secs(60),
+        "the first wait, which each further failure doubles"
     );
 }
 

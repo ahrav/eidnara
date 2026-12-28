@@ -22637,3 +22637,11 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     both.sort();
     assert_eq!(rows, both);
 }
+
+/// A lasting statement of the user that repeats the memory `target`.
+pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
+    Extracted {
+        duplicate_of: Some(target.to_string()),
+        ..classed(quote, "lasting")
+    }
+}
