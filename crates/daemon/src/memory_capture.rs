@@ -52,7 +52,6 @@ use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
 use crate::served_text::served;
 use crate::source_capture::SettlementOutcome;
-use crate::transform_unit::UnitRunner;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
 };
@@ -2520,13 +2519,8 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let reserve = crate::metered_decode::unbounded_reserve();
-        self.handle_memory_capture_on(
-            channel,
-            request,
-            &crate::transform_unit::DetachedRunner::default(),
-            &reserve,
-        )
-        .await
+        self.handle_memory_capture_on(channel, request, &reserve)
+            .await
     }
 
     /// The route owns project/session identity. The payload supplies completed
@@ -2539,7 +2533,6 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
-        runner: &dyn UnitRunner,
         reserve: &dyn ResidentReserve,
     ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
@@ -2614,33 +2607,19 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
-        #[cfg(test)]
-        let gate_wait_polls = Arc::clone(&self.capture_request_wait_polls);
-        #[cfg(test)]
-        let before_enqueue = Arc::clone(&self.capture_request_before_enqueue);
-        let cancel = runner.cancel_signal();
-        // The same gate keeps session deletion out from between the messages. A batch behind
-        // a deletion sees its marker; a batch stopped behind the gate never takes it to write.
-        kernel_routes::write_unit(runner, move || {
+        // Session deletion sweeps under the same gate and leaves the session's id there. So none
+        // comes between two messages of a batch, and a batch behind one stores nothing.
+        //
+        // No cancellation ends this work. A harness that ends while the gate or the store is held
+        // cancels what it has just handed in, and nobody hands that in again unless its session is
+        // opened once more.
+        kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
-            if cancel.is_cancelled() {
-                return kernel_routes::stopped_write();
-            }
-            // A look can last, so it stands ahead of the gate that a deletion waits for. A stop does not end it.
+            // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = consent.word();
-            let Some(deleted) = kernel_routes::wait_write_gate(&cancel, || match gate.try_lock() {
-                Ok(guard) => Some(guard),
-                Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    #[cfg(test)]
-                    gate_wait_polls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    None
-                }
-            }) else {
-                return kernel_routes::stopped_write();
-            };
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
@@ -2651,24 +2630,12 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
-            // One backstop for the admission of every message of the batch.
-            let deadline = Instant::now() + Duration::from_secs(60 * 60);
-            #[cfg(test)]
-            {
-                let before = before_enqueue.lock().unwrap().take();
-                if let Some(before) = before {
-                    before();
-                }
-            }
             let mut accepted = Vec::new();
             for (message, beside) in offered {
-                if cancel.is_cancelled() {
-                    return kernel_routes::stopped_write();
-                }
                 if !read_from.takes(beside.said_at_ms) {
                     continue;
                 }
-                match store.enqueue_memory_capture_fragment_until(
+                match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
                         harness: &harness,
@@ -2685,8 +2652,6 @@ impl HandlerCore {
                         tail: &beside.tail,
                     },
                     now_ms(),
-                    deadline,
-                    || cancel.is_cancelled(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
@@ -2695,7 +2660,6 @@ impl HandlerCore {
                     Ok(CaptureEnqueue::ProjectMismatch) => {
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
-                    Err(_) if cancel.is_cancelled() => return kernel_routes::stopped_write(),
                     Err(_) => {
                         return respond(json!({"state":"store_failed","accepted":accepted}));
                     }
