@@ -673,7 +673,16 @@ fn a_word_that_is_not_a_string_is_no_word() {
     let capability: Capability =
         serde_json::from_str(r#"{"source":"memory","operations":[{"find":null},"read"]}"#).unwrap();
     assert_eq!(capability.operations, vec![Operation::Read]);
-    // A retention class that is no string drops its capability in both readers, and is not read as `durable`.
+    // The derived reader takes a retention word as the line's own does; one that is no string drops its capability in
+    // both, and is not read as `durable`.
+    for (word, class) in [
+        ("transient", Retention::Transient),
+        ("later", Retention::Durable),
+    ] {
+        let entry = format!(r#"{{"source":"a","operations":[],"retention":"{word}"}}"#);
+        let read: Capability = serde_json::from_str(&entry).unwrap();
+        assert_eq!(read.retention, Some(class));
+    }
     for class in [r#"{"durable":null}"#, "null", "2", "true", r#"["durable"]"#] {
         let entry = format!(r#"{{"source":"a","operations":["find"],"retention":{class}}}"#);
         assert!(
@@ -1323,7 +1332,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 source: "notes".to_owned(),
                 operations: vec![Operation::Find, Operation::Read],
                 candidates: true,
-                retention: None,
+                retention: Some(Retention::Reference),
             }],
             scope: BindingScope {
                 workspace: "ws".to_owned(),

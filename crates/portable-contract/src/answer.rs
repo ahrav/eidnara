@@ -37,7 +37,8 @@ use crate::{
 /// string, beside which one does. A transport of its own weighs the decoded string of `outcome` on the line.
 /// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
-/// from the capabilities alone, and the answer still decodes.
+/// from the capabilities alone, and the answer still decodes. `retention`, which version 2 alone defines, is read alike
+/// under every version.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -614,8 +615,8 @@ pub struct Capability {
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub candidates: bool,
-    /// The class as the answer holds it, which a build sends under version 2 alone. A client reads it through
-    /// [`Capability::retention_class`].
+    /// The class the answer names, an unknown word read as [`Retention::Durable`]; `None` where it names none, as under
+    /// version 1. A client reads it through [`Capability::retention_class`].
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -625,7 +626,8 @@ pub struct Capability {
 }
 
 impl Capability {
-    /// What the provider keeps of the source; an answer that names no class reads as [`Retention::Durable`].
+    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider
+    /// keeps of `host_records`, which is nothing, holds whether or not its class is named.
     #[must_use]
     pub fn retention_class(&self) -> Retention {
         self.retention.unwrap_or(Retention::Durable)

@@ -9,7 +9,7 @@
 //! and reads each unknown word as its documented fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
-//! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
+//! within one version. An answer field added within a version decodes when it is absent, since an earlier build
 //! of the version never sends it. A release of this crate that adds a public field raises the minor version;
 //! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
@@ -64,7 +64,7 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`.
+/// The contract version that adds `reach`, and to a capability of Bind's answer its retention class.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.

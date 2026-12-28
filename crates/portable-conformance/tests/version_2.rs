@@ -12,8 +12,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Coverage, FindAnswer, FindBody, FindRequest,
-    Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    Freshness, HOST_RECORDS_SOURCE, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
 };
 use serde_json::{Map, Value, json};
 
@@ -108,11 +108,11 @@ enum Fault {
     /// A Bind is answered as if the members the contract does not define were left out.
     PassesOverMembersOfABind,
     /// A Bind answer of version 2 names no retention class for `memory`, calls `host_records` durable, or names the
-    /// classes at the first Bind of the case alone; one of version 1 names them.
+    /// classes at the first Bind of the case alone; one of version 1 calls `host_records` transient.
     NamesNoClassForMemory,
     CallsHostRecordsDurable,
     NamesItsClassesOnce,
-    NamesItsClassesOnVersion1,
+    NamesAClassOnVersion1,
     /// A result of `host_records` holds its candidate's first field in place of the key.
     AnswersAFieldOfTheCandidate,
     /// A result of `host_records` holds the revision that the key was first sent at.
@@ -197,7 +197,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::PassesOverMembersOfAFind, "class-of-each-source", 7),
         (Fault::PassesOverMembersOfARead, "class-of-each-source", 8),
         (Fault::NamesItsClassesOnce, "class-of-each-source", 11),
-        (Fault::NamesItsClassesOnVersion1, "version-1-binding", 4),
+        (Fault::NamesAClassOnVersion1, "version-1-binding", 4),
         (
             Fault::AnswersAFieldOfTheCandidate,
             "host-records-key-and-revision",
@@ -218,6 +218,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "host-records-change-between-finds",
             8,
         ),
+        (
+            Fault::FillsTheLimitBySource,
+            "host-records-change-between-finds",
+            9,
+        ),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -231,6 +236,29 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         files.remove(&fixtures_version_2_dir().join(file).with_extension("json"));
     }
     assert!(files.is_empty(), "cases with no planted fault: {files:?}");
+}
+
+/// A build that lists no `host_records` does not serve the case that expects its class, and it fails a case that expects
+/// the class and needs nothing of the source.
+#[test]
+fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
+    let result = |case: Value| {
+        let case = serde_json::from_value(case).expect("the case decodes");
+        let mut provider = ScriptedProvider::memory_only().with_version_2();
+        run(&mut provider, &[case], "t").cases.remove(0).result
+    };
+    let mut case = text_of("class-of-each-source");
+    let unserved = result(case.clone());
+    assert!(
+        matches!(unserved, CaseResult::NotServed { .. }),
+        "{unserved:?}"
+    );
+    case.as_object_mut().expect("a case").remove("capability");
+    let failed = result(case);
+    assert!(
+        matches!(&failed, CaseResult::Fail { step: Some(5), reason } if reason.contains("\"host_records\" name the retention classes []")),
+        "{failed:?}"
+    );
 }
 
 /// The first `reach` of a case is answered wrong by one thing each time: its word, its kind, or the id it echoes.
@@ -714,20 +742,19 @@ impl Provider for Faulty {
                 capabilities.push(alias);
             }
             let as_version_1 = altered.request.versions != sent.request.versions;
-            let unnamed = match self.fault {
-                Some(Fault::NamesNoClassForMemory) => 1,
-                Some(Fault::NamesItsClassesOnce) if !self.binds.is_empty() => 2,
-                _ if as_version_1 => 2,
-                _ => 0,
-            };
-            for capability in &mut capabilities[..unnamed] {
-                capability.retention = None;
+            let later = !self.binds.is_empty();
+            if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
+                capabilities.iter_mut().for_each(|of| of.retention = None);
+            }
+            if self.fault == Some(Fault::NamesNoClassForMemory) {
+                capabilities[0].retention = None;
             }
             if self.fault == Some(Fault::CallsHostRecordsDurable) && *version == 2 {
                 capabilities[1].retention = Some(Retention::Durable);
             }
-            if self.fault == Some(Fault::NamesItsClassesOnVersion1) && *version == 1 {
-                capabilities[0].retention = Some(Retention::Durable);
+            if self.fault == Some(Fault::NamesAClassOnVersion1) && *version == 1 {
+                let hosted = capabilities.iter_mut().find(|of| of.candidates);
+                hosted.expect("the host's records").retention = Some(Retention::Transient);
             }
             if as_version_1 {
                 *version = 1;
@@ -866,6 +893,9 @@ impl Provider for Faulty {
             for source in &sent.request.sources {
                 let mut one = sent.clone();
                 one.request.sources = vec![source.clone()];
+                if source != HOST_RECORDS_SOURCE {
+                    one.request.candidates = None;
+                }
                 if let FindBody::Found { results, .. } = self.inner.find(&gateway, &one)?.body {
                     places.extend(
                         results

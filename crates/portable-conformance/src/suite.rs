@@ -650,6 +650,9 @@ impl Run<'_> {
                 let classes: Classes = (capabilities.iter())
                     .map(|capability| (capability.source.clone(), capability.retention))
                     .collect();
+                if bound == CONTRACT_VERSION && classes.iter().any(|(_, class)| class.is_some()) {
+                    return Err("a capability of a binding of version 1 names a retention class, which version 2 alone defines".into());
+                }
                 let mut taking = HashSet::new();
                 for capability in capabilities.into_iter().filter(|c| c.candidates) {
                     let find = Needed {
@@ -668,7 +671,6 @@ impl Run<'_> {
                 state.grants.insert(bind.gateway.clone(), grant);
                 self.listed
                     .extend(offered.iter().map(|needed| (bound, needed.clone())));
-                let unmet = classed(retention, &classes);
                 let listing = (offered.clone(), taking, classes);
                 let first = state.listings.entry(bound);
                 if *first.or_insert_with(|| listing.clone()) != listing {
@@ -680,9 +682,11 @@ impl Run<'_> {
                 if first.is_some() {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
-                    return Ok(first);
+                } else {
+                    // A case the build does not serve is no failure, so its classes are weighed behind that.
+                    classed(retention, &listing.2)?;
                 }
-                unmet.map(|()| None)
+                Ok(first)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
                 if *expected == refusal =>
