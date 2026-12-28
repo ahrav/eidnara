@@ -26,6 +26,7 @@ x86_64 Linux. This branch is cut from that commit for the seat's files alone.
 - `proxy/connects.jsonl`: every CONNECT with its verdict. `proxy/model-requests.digest.jsonl`: every request, cut.
   `proxy/blocks-of-every-conversation-request.txt`: the `<project-memory>` block of each turn's request, whole.
   `proxy/tool-results.jsonl`: each tool result that a harness sent back.
+- `logs/daemon-eidnara.log`: the daemon's own log of the run (the `first_divergence` and capture lines that the findings quote).
 - `requests/`: the seat's requests to the lead as filed: the bet, ten findings, the table and the result.
 
 ## The made-up repository

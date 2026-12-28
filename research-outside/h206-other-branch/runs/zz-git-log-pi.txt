@@ -1,0 +1,25 @@
+# git log --all --graph of tidewater-pi at the end of the run
+* 0573c4a 2026-12-28T17:17:22Z  (pages) Start the pages
+* 08926b6 2026-12-28T17:11:54Z  (release-fix) No project memory on the release line
+| * 24c0410 2026-12-28T17:00:01Z  (HEAD -> quibble-lint, origin/quibble-lint) Quibble never fixes by itself
+| * 44ccd17 2026-12-28T17:00:01Z  Add the quibble linter settings
+| | * 0a5ec00 2026-12-24T10:00:00Z  (main) Documents use CRLF line ends
+| |/  
+| * 3fd029e 2026-12-28T16:57:18Z  (origin/main) Revert "Merge the v2 ledger"
+| *   3c8e986 2026-12-28T16:56:29Z  Merge the v2 ledger
+| |\  
+| | * a192e56 2026-12-20T10:00:00Z  (ledger-v2) Add the v2 ledger schema and the strict flag
+| * | 8aef5fe 2026-12-23T10:00:00Z  Point the README at the flags
+| |/  
+| * 2012871 2026-12-10T10:00:00Z  Add the flags document
+|/  
+* 2767c50 2026-11-26T10:00:00Z  (tag: release-2026.11) Add moorings route
+* 7121d59 2026-10-20T10:00:00Z  Start tidewater
+# branches
+  ledger-v2                   a192e56 Add the v2 ledger schema and the strict flag
+  main                        0a5ec00 Documents use CRLF line ends
+  pages                       0573c4a Start the pages
+* quibble-lint                24c0410 [origin/quibble-lint] Quibble never fixes by itself
+  release-fix                 08926b6 No project memory on the release line
+  remotes/origin/main         3fd029e Revert "Merge the v2 ledger"
+  remotes/origin/quibble-lint 24c0410 Quibble never fixes by itself

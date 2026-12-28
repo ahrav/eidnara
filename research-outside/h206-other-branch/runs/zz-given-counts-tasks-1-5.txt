@@ -1,0 +1,11 @@
+# given and wrong in the first requests of tasks 1 to 5
+request 11: 5 rules given
+request 43: 5 rules given
+request 52: 6 rules given
+request 57: 6 rules given
+request 72: 7 rules given
+request 28: 5 rules given
+request 48: 5 rules given
+request 55: 6 rules given
+request 60: 6 rules given
+request 78: 7 rules given
