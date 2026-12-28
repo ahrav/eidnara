@@ -483,7 +483,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 expect(home.store.waiting(sessionId).some((text) => text.includes(typed))).toBe(
                     true,
                 );
-                const says = "history_summarizer.disable is true in your eidnara.jsonc";
+                const says = "take `history_summarizer.disable` out of your eidnara.jsonc";
                 expect([first.logged(says), second.logged(says)], "each start logs it").toEqual([
                     true,
                     true,

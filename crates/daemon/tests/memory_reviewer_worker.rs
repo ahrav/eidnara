@@ -601,7 +601,7 @@ impl Rig {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_closed_gate_runs_nothing_and_an_open_gate_runs_the_job_to_policy_blocked_abstention() {
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms();
     let identity = rig.ready_history_summarizer_job(now);
     let worker = rig.worker();
@@ -614,7 +614,7 @@ async fn a_closed_gate_runs_nothing_and_an_open_gate_runs_the_job_to_policy_bloc
         ActivationState::Closed("missing")
     );
     assert!(rig.is_unclaimed(PROJECT, &identity));
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 
     // The owner's record opens the gate: the job is claimed under the authority lease and run; the default-Sensitive staged subject never reaches the remote model and the run settles as a policy-blocked abstention.
     rig.write_activation();
@@ -644,11 +644,7 @@ async fn a_closed_gate_runs_nothing_and_an_open_gate_runs_the_job_to_policy_bloc
             .state,
         MemoryReviewerJobState::Terminal(MemoryReviewerJobOutcome::Abstained)
     );
-    assert_eq!(
-        rig.peer.connections.load(Ordering::SeqCst),
-        0,
-        "nothing was sent"
-    );
+    assert_eq!(rig.peer.connection_count(), 0, "nothing was sent");
     assert!(
         rig.store
             .list_memory_reviewer_attempts(PROJECT, &identity)
@@ -679,7 +675,7 @@ async fn a_closed_gate_runs_nothing_and_an_open_gate_runs_the_job_to_policy_bloc
 /// A worker whose project view is empty, as it is when a project's only routes are observational, claims nothing with the gate open and a Ready Sensitive job waiting: no receipt begins and nothing is sent. Zero sends alone would not distinguish this from a policy-blocked run; the job stays Ready, and runs on the next pass over a view that names the project.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_pass_over_a_view_without_the_project_leaves_its_ready_job_unclaimed() {
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms();
     let identity = rig.ready_history_summarizer_job(now);
     rig.write_activation();
@@ -694,7 +690,7 @@ async fn a_pass_over_a_view_without_the_project_leaves_its_ready_job_unclaimed()
         "the gate is open; observation, not the gate, keeps the job waiting"
     );
     assert!(rig.is_unclaimed(PROJECT, &identity));
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
     // The same job under a participating route runs on the next pass.
     assert_eq!(rig.worker().pass(&cancel).await, 1);
     assert!(
@@ -708,7 +704,7 @@ async fn a_pass_over_a_view_without_the_project_leaves_its_ready_job_unclaimed()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_subject_staged_from_an_older_root_of_the_project_is_read_under_that_root() {
     // The staged row is keyed by the older root's digest. Reading it under the newest root would consume the job as a wrong-scope abstention.
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms();
     let identity = rig.ready_history_summarizer_job_under(now, PROJECT_DIGEST);
     let newest = rig.root("worktree", &"b".repeat(64));
@@ -731,7 +727,7 @@ async fn a_subject_staged_from_an_older_root_of_the_project_is_read_under_that_r
         Some(AbstainReason::OwnerSensitive),
         "the subject was read under the root that staged it and settled on its own sensitivity, not on a scope refusal"
     );
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -761,7 +757,7 @@ async fn ready_jobs_no_bound_root_owns_do_not_starve_the_jobs_behind_them() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_record_naming_another_providers_credential_closes_the_gate() {
     // The sender speaks Anthropic's protocol and writes the named credential into `x-api-key`. A record naming the OpenAI secret, fingerprint and all, must close the gate rather than send that secret to Anthropic.
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms();
     let identity = rig.ready_history_summarizer_job(now);
     let host = rig.host_with(&[(CREDENTIAL, SECRET), ("OPENAI_API_KEY", "sk-openai")]);
@@ -785,13 +781,13 @@ async fn a_record_naming_another_providers_credential_closes_the_gate() {
             .unwrap()
             .is_none()
     );
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_root_moved_to_another_project_after_the_pass_began_is_not_dispatched() {
     // The pass snapshots root-to-project routes once. A root rebound to another project before its job is claimed must not be read or staged under the stale project.
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms();
     let identity = rig.ready_history_summarizer_job(now);
     let root = rig.root("project", PROJECT_DIGEST);
@@ -801,7 +797,7 @@ async fn a_root_moved_to_another_project_after_the_pass_began_is_not_dispatched(
 
     assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
     assert!(rig.is_unclaimed(PROJECT, &identity));
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -826,7 +822,7 @@ async fn a_cancelled_worker_loop_returns_before_the_stores_are_released() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_receipt_left_in_progress_is_taken_over_at_the_next_generation_and_settled() {
     // Another worker's run began the receipt a minute ago and never settled: its claim has lapsed, its receipt is in progress at generation 1. While that claim was live the job was fenced; once it lapsed, the next pass takes the receipt over under its own claim at generation 2 and settles it, so an abandoned run never wedges a job behind a stale fence.
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let now = now_ms() - 60_000;
     let identity = rig.ready_history_summarizer_job(now);
     let memory_store::LeaseAcquireOutcome::Claim { claim, .. } = rig
@@ -878,7 +874,7 @@ async fn a_receipt_left_in_progress_is_taken_over_at_the_next_generation_and_set
         receipt.terminal,
         Some(MemoryReviewerReceiptTerminal::Abstained)
     );
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -968,7 +964,7 @@ const PRIOR_SCANNER_RULESET_VERSION: &str = "0.1.0:13:3d2869011138cd7812a12f893d
 async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_the_term() {
     // A deployment that upgrades the daemon and keeps its activation record: the worker sends
     // nothing, the status reports the closed kind, and the log names the term and the live value.
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     let identity = rig.ready_history_summarizer_job(now_ms());
     let worker = rig.worker();
     let cancel = CancellationToken::new();
@@ -989,7 +985,7 @@ async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_t
         ))
     );
     assert!(rig.is_unclaimed(PROJECT, &identity));
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 
     rig.write_activation();
     assert_eq!(worker.pass(&cancel).await, 1, "the waiting job runs");
@@ -1448,7 +1444,7 @@ async fn an_envelope_with_both_rows_sends_each_provider_only_its_own_credential(
 /// A schema 2 record whose `model_id` names another model than its `provider` term closes the gate as an identity mismatch and dials nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_schema_2_record_whose_model_id_differs_from_its_provider_term_stays_closed() {
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     rig.ready_memory_job(now_ms(), "bun builds the workspace");
     let mut record = rig.activation_record_naming(
         "AWS_ACCESS_KEY_ID",
@@ -1469,13 +1465,13 @@ async fn a_schema_2_record_whose_model_id_differs_from_its_provider_term_stays_c
         rig.status.reported().activation_state.0,
         ActivationState::Closed("identity_mismatch")
     );
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
 }
 
 /// The Bedrock identity is the region and access key id under the start's connection key: a rotated secret keeps the gate open, a rotated key id closes it as an identity mismatch, and a region outside `[a-z0-9-]` leaves Bedrock undialable, closing only the reviewer gate as `unavailable`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_bedrock_identity_follows_the_key_id_and_region() {
-    let rig = Rig::open().await;
+    let mut rig = Rig::open().await;
     rig.write_bedrock_activation(AWS_KEY_ID);
     let cancel = CancellationToken::new();
     let rotated_secret = rig.worker_for(
@@ -1511,7 +1507,7 @@ async fn the_bedrock_identity_follows_the_key_id_and_region() {
         rig.status.reported().activation_state.0,
         ActivationState::Closed("unavailable")
     );
-    assert_eq!(rig.peer.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(rig.peer.connection_count(), 0);
     // The derivation reads exactly the region and the key id.
     assert_ne!(
         bedrock_credential_identity(&CONNECTION_KEY, "us-west-2", AWS_KEY_ID),
