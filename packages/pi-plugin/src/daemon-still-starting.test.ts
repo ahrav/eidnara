@@ -1,0 +1,502 @@
+import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { BARE_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { HostCallError } from "@eidnara/opencode/shared/host-client";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
+import { createFakePi, fakeContext, fakeKernelResolver } from "./__tests__/test-utils";
+import { registerCtxStatusCommand } from "./commands/eidnara-status";
+import eidnaraPiExtension, { __test } from "./index";
+import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
+
+type Json = Record<string, unknown>;
+type Call = Parameters<HostModuleTransport["call"]>[0];
+
+const WITHOUT =
+    "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+const NOT_UP =
+    "## Eidnara Status: Unavailable\n\nEidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.";
+const STARTING = "Memory capture: daemon still starting";
+const UNCONFIRMED = "Memory capture: unconfirmed";
+
+const saved = Object.fromEntries(
+    ["XDG_CONFIG_HOME", "XDG_DATA_HOME", EIDNARA_PI_SUBAGENT_ENV].map((key) => [
+        key,
+        process.env[key],
+    ]),
+);
+let root: string;
+let harness: TestAgentSession | undefined;
+let notices: string[];
+let footer: (string | undefined)[];
+
+beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "eidnara-pi-starting-"));
+    // The memory of a session belongs to a project.
+    mkdirSync(join(root, ".git"));
+    process.env.XDG_CONFIG_HOME = join(root, "config");
+    process.env.XDG_DATA_HOME = join(root, "data");
+    delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+});
+
+async function endSession(): Promise<void> {
+    await harness?.dispose();
+    harness = undefined;
+    __test.clearPiEidnaraActive();
+}
+
+afterEach(async () => {
+    await endSession();
+    __setProjectIdentityTestHooks({});
+    for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
+    rmSync(root, { recursive: true, force: true });
+});
+
+const waitsForTheStart = () => new WaiterDetachedError("deadline");
+const isRefused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
+const hasFailed = () => Object.assign(new Error("demand"), { code: "native_payload_missing" });
+const isFull = () => Object.assign(new Error("full"), { code: "connections_full" });
+const isLost = () => new HostCallError("outcome_unknown", "lost", "connection_dropped");
+const isBusy = () => new HostCallError("terminal", "busy", "server_busy");
+
+/** A daemon in the place of the transport, which gives the session a route or none. */
+async function withDaemon(
+    isServed: boolean,
+    answer: (call: Call) => unknown,
+    drive: () => Promise<void>,
+): Promise<void> {
+    const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (input) => {
+        const said = await answer(input);
+        if (said instanceof Error) throw said;
+        return said;
+    });
+    const route = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockImplementation(
+        (id) => (id === harness?.sessionManager.getSessionId()) === isServed,
+    );
+    try {
+        await drive();
+    } finally {
+        await endSession();
+        call.mockRestore();
+        route.mockRestore();
+    }
+}
+
+async function openSession(
+    config: Json = {},
+    custom?: ExtensionUIContext["custom"],
+): Promise<TestAgentSession> {
+    mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+    writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(config));
+    notices = [];
+    footer = [];
+    harness = await createTestAgentSession({
+        cwd: root,
+        extensionFactories: [eidnaraPiExtension],
+        ui: {
+            notify: (message) => void notices.push(message),
+            setStatus: (key, text) => {
+                if (key === "eidnara-capture") footer.push(text);
+            },
+            ...(custom ? { custom } : {}),
+        },
+    });
+    return harness;
+}
+
+const passes = (input: Call) => {
+    if (input.method === "transform.boundary") return { anchors: [] };
+    return { state: input.method === "memory.capture.next" ? "ready" : "accepted" };
+};
+
+/** The memory block ahead of every message of the session. */
+function servedBody(body: Json) {
+    const rows = body.native_messages as { id: string }[];
+    const text = "<project-memory>\nmem-1: Deliver it.\n</project-memory>";
+    const m0 = {
+        id: "eidnara:synthetic:m0",
+        message: { role: "user", content: [{ type: "text", text }], timestamp: 0 },
+    };
+    return {
+        status: "ok",
+        action: "HARD",
+        boundary: null,
+        base_revision: body.base_revision,
+        output_revision: `out-${String(body.base_revision)}`,
+        operations: [
+            { op: "insert", values: [m0] },
+            { op: "keep", source: "input", start: 0, count: rows.length },
+        ],
+    };
+}
+
+it("the_footer_says_that_the_daemon_is_still_starting", async () => {
+    const queueFull = { state: "queue_full" };
+    const cases: [string, boolean, unknown, string][] = [
+        ["a call that waited for the start", false, waitsForTheStart(), STARTING],
+        ["nothing that answers", false, isRefused(), STARTING],
+        ["a busy daemon that serves the session", true, isBusy(), UNCONFIRMED],
+        // The transport's reader takes this word for a daemon that is not there.
+        ["the daemon's full queue", false, queueFull, UNCONFIRMED],
+        // The daemon can hold the batch, and its route went with the connection.
+        ["a daemon that was lost behind the batch", false, isLost(), UNCONFIRMED],
+        ["a daemon with no place left", false, isFull(), UNCONFIRMED],
+        ["a start that failed for good", false, hasFailed(), UNCONFIRMED],
+    ];
+    for (const [name, isServed, failure, said] of cases) {
+        let failing = "memory.capture";
+        await withDaemon(
+            isServed,
+            (input) => (input.method === failing ? failure : passes(input)),
+            async () => {
+                const { session } = await openSession();
+                const turn = async (text: string) => {
+                    footer.length = 0;
+                    await session.prompt(text);
+                    await __test.settleMemoryCapture();
+                    return footer;
+                };
+                // The drain behind the failed checkpoint has the daemon's answer, so no start is under way any more.
+                expect([name, ...(await turn("first")).slice(-2)]).toEqual([
+                    name,
+                    said,
+                    UNCONFIRMED,
+                ]);
+                failing = "none";
+                const cleared = await turn("second");
+                expect([name, cleared.length > 0, cleared.at(-1)]).toEqual([name, true, undefined]);
+                failing = "memory.capture.next";
+                expect([name, (await turn("third")).at(-1)]).toEqual([name, said]);
+            },
+        );
+    }
+});
+
+it("the footer keeps the word of a drain that failed until one is answered", async () => {
+    // What the drain meets, behind a checkpoint that waited for the start.
+    for (const [failure, said] of [
+        [{ state: "store_failed" }, UNCONFIRMED],
+        [waitsForTheStart(), STARTING],
+    ] as const) {
+        let drained: unknown = failure;
+        await withDaemon(
+            false,
+            (input) => {
+                if (input.method === "memory.capture") return waitsForTheStart();
+                return input.method === "memory.capture.next" ? drained : passes(input);
+            },
+            async () => {
+                const { session } = await openSession();
+                await session.prompt("first");
+                await __test.settleMemoryCapture();
+                expect(footer.at(-1)).toBe(said);
+                drained = { state: "ready" };
+                footer.length = 0;
+                await session.prompt("second");
+                await __test.settleMemoryCapture();
+                expect(footer.slice(-2)).toEqual([STARTING, UNCONFIRMED]);
+            },
+        );
+    }
+});
+
+it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
+    type Answer = "not up" | "store opens" | "no memories" | "served" | "served with a summary";
+    const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
+    // Pi has no case of a last output that goes out in the place of a pass: it serves none.
+    const cases: [string, Json, [Answer, string[]][]][] = [
+        [
+            "a first start",
+            {},
+            [
+                ["not up", [WITHOUT]],
+                ["not up", []],
+                ["store opens", []],
+                ["no memories", []],
+                ["served", [AGAIN]],
+                ["served", []],
+                // A second outage of the session is not told.
+                ["not up", []],
+                ["served", []],
+            ],
+        ],
+        [
+            "a session that has a summary",
+            FOLDS,
+            [
+                ["served with a summary", []],
+                ["not up", [WITHOUT]],
+                ["not up", []],
+                ["not up", []],
+                ["served with a summary", [AGAIN]],
+            ],
+        ],
+        [
+            "memory that the user has turned off in a session that has a summary",
+            { ...FOLDS, memory: { enabled: false } },
+            [
+                ["served with a summary", []],
+                ["not up", []],
+                ["not up", [BARE_NOTICE]],
+                ["served with a summary", []],
+            ],
+        ],
+        [
+            "a session in the user's home, which is no project",
+            FOLDS,
+            [
+                ["not up", []],
+                ["served", []],
+            ],
+        ],
+        [
+            "the block of memory that the user has turned off",
+            { memory: { auto_inject: { enabled: false } } },
+            [
+                ["not up", []],
+                ["served", []],
+            ],
+        ],
+    ];
+    for (const [name, config, requests] of cases) {
+        let answer: Answer = "served";
+        await withDaemon(
+            false,
+            (input) => {
+                // The first call of a pass meets the start.
+                if (answer === "not up") return waitsForTheStart();
+                if (input.method !== "transform") return passes(input);
+                const body = input.body as Json;
+                const rows = body.native_messages as { id: string }[];
+                const whole = servedBody(body);
+                const boundary =
+                    answer === "served with a summary"
+                        ? { mid: rows.at(-1)?.id, sequence: 1 }
+                        : null;
+                return {
+                    ...whole,
+                    boundary,
+                    operations: whole.operations.slice(
+                        answer === "store opens" || answer === "no memories" ? 1 : 0,
+                    ),
+                    project_memory:
+                        answer === "store opens"
+                            ? { kind: "withheld", state: "unavailable:store_starting" }
+                            : { kind: "canonical" },
+                };
+            },
+            async () => {
+                const isHome = name === "a session in the user's home, which is no project";
+                __setProjectIdentityTestHooks(isHome ? { homeDirectory: () => root } : {});
+                const { session } = await openSession(config);
+                for (const [index, [next, told]] of requests.entries()) {
+                    answer = next;
+                    notices.length = 0;
+                    await session.prompt(`prompt ${index}`);
+                    const said = notices.filter((notice) =>
+                        [WITHOUT, AGAIN, BARE_NOTICE].includes(notice),
+                    );
+                    expect([name, index, next, said]).toEqual([name, index, next, told]);
+                }
+            },
+        );
+    }
+});
+
+it("tells once of a session that goes on behind a switch that was called off, and the next session of its own requests", async () => {
+    let isUp = false;
+    const answers = (input: Call) => {
+        if (!isUp) return waitsForTheStart();
+        return input.method === "transform" ? servedBody(input.body as Json) : passes(input);
+    };
+    await withDaemon(false, answers, async () => {
+        const { session, sessionManager } = await openSession();
+        const said = () => notices.filter((notice) => [WITHOUT, AGAIN].includes(notice));
+        await session.prompt("first");
+        await session.extensionRunner?.emit({ type: "session_before_switch", reason: "new" });
+        await session.prompt("second");
+        isUp = true;
+        await session.prompt("third");
+        expect(said()).toEqual([WITHOUT, AGAIN]);
+        // Another session of the same process, as behind /new, has had no word of its own yet.
+        const earlier = sessionManager.getSessionId();
+        sessionManager.newSession();
+        expect(sessionManager.getSessionId()).not.toBe(earlier);
+        await session.prompt("fourth");
+        expect(said()).toEqual([WITHOUT, AGAIN]);
+        isUp = false;
+        sessionManager.newSession();
+        await session.prompt("fifth");
+        isUp = true;
+        await session.prompt("sixth");
+        expect(said()).toEqual([WITHOUT, AGAIN, WITHOUT, AGAIN]);
+    });
+});
+
+it("says nothing of a request that has the memory in the fold of an earlier version", async () => {
+    for (const memory of ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>", ""]) {
+        await withDaemon(false, waitsForTheStart, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            const history = "<session-history>\nIt began.\n</session-history>";
+            sessionManager.appendCompaction(`${history}${memory}`, kept, 10);
+            await session.prompt("go on");
+            expect(JSON.stringify(requests[0]?.messages).includes("mem-1")).toBe(memory !== "");
+            const said = notices.filter((notice) => notice === WITHOUT);
+            expect(said).toHaveLength(memory === "" ? 1 : 0);
+        });
+    }
+});
+
+it("a pass that the daemon served goes out, also where a fold of the branch has no text for its summary", async () => {
+    const serves = (input: Call) =>
+        input.method === "transform" ? servedBody(input.body as Json) : passes(input);
+    for (const summary of [undefined, { parts: ["\n</project-memory>"] }]) {
+        await withDaemon(false, serves, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            // Pi's codec reads such a summary as an empty one.
+            sessionManager.appendCompaction(summary as never, kept, 10);
+            await session.prompt("go on");
+            expect(JSON.stringify(requests[0]?.messages)).toContain("mem-1: Deliver it.");
+        });
+    }
+});
+
+it("a subagent's process tells of no request without memory", async () => {
+    process.env[EIDNARA_PI_SUBAGENT_ENV] = "1";
+    await withDaemon(false, waitsForTheStart, async () => {
+        const { session, requests } = await openSession();
+        await session.prompt("first");
+        expect(requests).toHaveLength(1);
+        expect(notices).toEqual([]);
+    });
+});
+
+it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
+    const cases: [string, boolean, Error, boolean][] = [
+        ["the start", false, waitsForTheStart(), true],
+        ["nothing that answers", false, isRefused(), true],
+        ["a busy daemon that serves the session", true, isBusy(), false],
+        ["a daemon that was lost behind the request", false, isLost(), false],
+        ["a daemon with no place left", false, isFull(), false],
+        ["a start that failed for good", false, hasFailed(), false],
+        // The time can run out on a daemon that is up and slow.
+        ["a slow route", false, new WaiterDetachedError("deadline", "while it opened"), false],
+    ];
+    for (const [name, isServed, failure, isNotUp] of cases) {
+        const times: unknown[] = [];
+        await withDaemon(
+            isServed,
+            (input) => {
+                if (input.method !== "session.status") return passes(input);
+                times.push(input.timeoutMs);
+                return failure;
+            },
+            async () => {
+                const { session, sessionManager } = await openSession();
+                await session.prompt("/eidnara-status");
+                const texts = sessionManager
+                    .getEntries()
+                    .flatMap((entry) =>
+                        entry.type === "custom" && entry.customType === "eidnara-status"
+                            ? [(entry.data as { text: string }).text]
+                            : [],
+                    );
+                expect([name, texts.length, texts[0] === NOT_UP]).toEqual([name, 1, isNotUp]);
+                if (!isNotUp) {
+                    const old = `Session status is unavailable: ${failure.message}`;
+                    expect(texts[0]).toContain(old);
+                }
+                expect([name, times]).toEqual([name, [isServed ? undefined : 2_000]]);
+            },
+        );
+    }
+});
+
+it("a first status that the daemon answers inside the bound opens the dialog, whose own reads have the transport's time", async () => {
+    const times: unknown[] = [];
+    const status = {
+        usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
+        boundary_present: true,
+        coverage_ordinal: 12,
+        history_segment_count: 4,
+    };
+    const answers = (input: Call) => {
+        if (input.method !== "session.status") return passes(input);
+        times.push(input.timeoutMs);
+        return { result: status };
+    };
+    await withDaemon(false, answers, async () => {
+        let opened = 0;
+        // Pi's interface, which builds the dialog. The test asks it for one more read, as its timer does each second.
+        const custom = (async (factory: unknown) => {
+            type Dialog = { refresh(): Promise<void>; dispose?(): void };
+            const build = factory as (...args: unknown[]) => Dialog;
+            const theme = {
+                fg: (_name: string, text: string) => text,
+                bold: (text: string) => text,
+            };
+            const dialog = build(
+                { requestRender: () => undefined },
+                theme,
+                undefined,
+                () => undefined,
+            );
+            opened += 1;
+            await dialog.refresh();
+            dialog.dispose?.();
+            return undefined;
+        }) as ExtensionUIContext["custom"];
+        const folds = { history_summarizer: { model: "fixture/deterministic" } };
+        const { session, sessionManager } = await openSession(folds, custom);
+        await session.prompt("/eidnara-status");
+        const texts = sessionManager
+            .getEntries()
+            .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-status");
+        expect([opened, texts.length, times]).toEqual([1, 0, [2_000, undefined]]);
+    });
+});
+
+it("a status asked over RPC in a start is answered by a notification, where Pi draws no entry", async () => {
+    const fake = createFakePi();
+    const appended: unknown[] = [];
+    const pi = {
+        ...fake.pi,
+        appendEntry: (...entry: unknown[]) => void appended.push(entry),
+    } as unknown as ExtensionAPI;
+    registerCtxStatusCommand(pi, {
+        moduleClient: {
+            call: async () => {
+                throw waitsForTheStart();
+            },
+            hasSessionRoute: () => false,
+        },
+        kernelClient: fakeKernelResolver().kernelClient,
+        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
+    });
+    const notified: unknown[] = [];
+    const ui = { notify: (...said: unknown[]) => void notified.push(said) };
+    const { handler } = fake.commands.get("eidnara-status") as {
+        handler: (args: string, ctx: unknown) => Promise<void>;
+    };
+    await handler("", { ...fakeContext("ses-rpc", root), mode: "rpc", ui });
+    expect([notified, appended]).toEqual([[[NOT_UP, "info"]], []]);
+});

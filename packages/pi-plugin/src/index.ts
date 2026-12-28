@@ -54,12 +54,15 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
+import { isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
     BARE_NOTICE,
+    NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
+    UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     activeReviewer,
@@ -1165,6 +1168,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
+    // They last as long as the runtime: a session can go on behind a switch that was called off.
+    const notUpNoticed = new Set<string>();
+    const upAgainNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1265,9 +1271,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
+            const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
+            // With no project, or with memory or its block off by the user's own setting, no request lacks it.
+            const { enabled, auto_inject } = deps.config.memory;
+            // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
+            // summary that is no text has none, as Pi's codec reads it.
+            const hasOldMemory = event.messages.some(
+                (m) =>
+                    m.role === "compactionSummary" &&
+                    typeof m.summary === "string" &&
+                    m.summary.includes("\n</project-memory>"),
+            );
+            const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
+            const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
             for (const [isDue, noticed, notice] of [
-                [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
-                [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
+                [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
@@ -1848,6 +1869,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
     const unconfirmedCheckpoints = new Set<string>();
+    /** What the status line says of a checkpoint or a drain that failed with `error`. The word on the start stands until a
+     * drain has its answer: the daemon is up then, and a checkpoint that failed leaves "unconfirmed". */
+    function captureFailure(sessionId: string | undefined, error: unknown): string {
+        return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
+            ? "daemon still starting"
+            : "unconfirmed";
+    }
     /** The sessions the daemon refuses because their memory belongs to another folder, each with
      * the folder it was refused in and whether its user was told. Pi can take one session through
      * several folders, and its own folder still accepts it. */
@@ -1920,7 +1948,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
-                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? "unconfirmed"}`);
+                    const failure = obstacle ?? captureFailure(sessionId, error);
+                    setCaptureStatus(latest.ctx, `Memory capture: ${failure}`);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
@@ -2094,7 +2123,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-                setCaptureStatus(ctx, "Memory capture: unconfirmed");
+                setCaptureStatus(ctx, `Memory capture: ${captureFailure(scope?.sessionId, error)}`);
             }
         }
         return scope;

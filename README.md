@@ -147,7 +147,8 @@ sessions, and a long session keeps working inside its context window.
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
-  another, though it has met a summary of the session since the harness was started, a notice says so once.
+  another, though it has met a summary of the session since the harness was started, a notice says so once. While the
+  daemon is not up, the notice about the project's memory stands in its place.
   Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
   does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
   summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
@@ -208,7 +209,9 @@ sessions, and a long session keeps working inside its context window.
   earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
+  serves. In either harness a notice says once that a request went out without the project's memory because the daemon
+  was not up yet, and once more when a request carries it again.
+  A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
@@ -372,7 +375,8 @@ Where the user configuration sets `host.connection_file`, `eidnara daemon stop` 
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
 before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
 block and without memory. Where the file is not there, as behind a stop, a Pi with an interface says so once; where an
-earlier one still stands, as behind a daemon that was killed, no notice comes. `/eidnara-status` and
+earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
+request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
 For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
 old release runs.

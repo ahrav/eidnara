@@ -18,6 +18,7 @@ import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks"
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostCallError } from "../../shared/host-client/errors";
+import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
@@ -975,6 +976,117 @@ describe("eidnara hook", () => {
             await idle();
             expect(offered()).toHaveLength(1);
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("the_toast_says_that_the_daemon_is_still_starting", async () => {
+            const STARTING = "Not handed in for memory: Eidnara's daemon is still starting.";
+            const INCOMPLETE =
+                "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.";
+            const waits = () => Promise.reject(new WaiterDetachedError("deadline"));
+            const cases: [string, boolean | undefined, () => unknown, string][] = [
+                ["a call that waited for the start", false, waits, STARTING],
+                [
+                    "nothing that answers",
+                    false,
+                    () =>
+                        Promise.reject(Object.assign(new Error("dial"), { code: "ECONNREFUSED" })),
+                    STARTING,
+                ],
+                [
+                    "a busy daemon that serves the session",
+                    true,
+                    () => Promise.reject(new HostCallError("terminal", "busy", "server_busy")),
+                    INCOMPLETE,
+                ],
+                ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
+                // The transport's reader takes this word for a daemon that is not there.
+                ["the daemon's full queue", false, () => ({ state: "queue_full" }), INCOMPLETE],
+                // The daemon can hold the batch, and its route went with the connection.
+                [
+                    "a daemon that was lost behind the batch",
+                    false,
+                    () =>
+                        Promise.reject(new HostCallError("outcome_unknown", "lost", "route_gone")),
+                    INCOMPLETE,
+                ],
+                [
+                    "a daemon with no place left",
+                    false,
+                    () =>
+                        Promise.reject(
+                            Object.assign(new Error("full"), { code: "connections_full" }),
+                        ),
+                    INCOMPLETE,
+                ],
+                [
+                    "a start that failed for good",
+                    false,
+                    () =>
+                        Promise.reject(
+                            Object.assign(new Error("demand"), { code: "native_payload_missing" }),
+                        ),
+                    INCOMPLETE,
+                ],
+            ];
+            for (const failsFirst of ["a command's line", "the checkpoint", "the drain"]) {
+                const failing =
+                    failsFirst === "the drain" ? "memory.capture.next" : "memory.capture";
+                for (const [name, isServed, fail, said] of cases) {
+                    useTempDataHome("capture-still-starting-");
+                    const fake = createFakeModuleClient(({ method }) => {
+                        if (method === failing) return fail();
+                        return { state: method === "memory.capture.next" ? "ready" : "accepted" };
+                    });
+                    if (isServed !== undefined)
+                        fake.client.hasSessionRoute = (id) => (id === SESSION) === isServed;
+                    const { client, hook, submit, idle } = subtaskHook({
+                        rustModeModuleClient: fake.client,
+                    });
+                    const messages = () =>
+                        client.tui.showToast.mock.calls.map(
+                            ([toast]) => (toast as { body: { message: string } }).body.message,
+                        );
+                    if (failsFirst === "a command's line") {
+                        await submit("native-one", ARGUMENTS, [subtask()]);
+                        for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
+                        expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
+                    }
+                    await submit("native-two", "", [body()]);
+                    await idle();
+                    expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
+                    // A checkpoint that found no daemon arms the timer of a further one, which the close ends.
+                    await hook.closeMemoryCapture();
+                }
+            }
+            // OpenCode's own transcript did not answer, and nothing was asked of the daemon.
+            useTempDataHome("capture-still-starting-");
+            const unread = createFakeModuleClient(() => ({ state: "pending" }));
+            unread.client.hasSessionRoute = () => false;
+            const host = subtaskHook({ rustModeModuleClient: unread.client });
+            host.client.session.messages = mock(async () => {
+                throw Object.assign(new Error("host"), { code: "ECONNRESET" });
+            }) as never;
+            await host.idle();
+            expect(unread.calls.map(({ method }) => method)).toEqual(["memory.capture.next"]);
+            expect(host.client.tui.showToast.mock.calls as unknown).toMatchObject([
+                [{ body: { message: INCOMPLETE } }],
+            ]);
+            await host.hook.closeMemoryCapture();
+            // One outage is told once, also where its failures differ.
+            useTempDataHome("capture-still-starting-");
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture" ? waits() : { state: "store_failed" },
+            );
+            fake.client.hasSessionRoute = () => false;
+            const { client, hook, submit, idle } = subtaskHook({
+                rustModeModuleClient: fake.client,
+            });
+            await submit("native-one", "", [body()]);
+            await idle();
+            expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
+                [{ body: { message: STARTING } }],
+            ]);
+            await hook.closeMemoryCapture();
         });
 
         it("stops a line that waits behind an offer while its session is deleted", async () => {
@@ -6260,6 +6372,453 @@ describe("eidnara hook", () => {
             },
         });
         expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
+    });
+
+    it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        type Answer =
+            | "not up"
+            | "no store"
+            | "store opens"
+            | "no memories"
+            | "fails"
+            | "served"
+            | "served with a summary";
+        const cases: [
+            string,
+            [Answer, string[]][],
+            { isChild?: true; isServed?: true; isSent?: true; memory?: object },
+        ][] = [
+            [
+                "a first start",
+                [
+                    ["not up", [WITHOUT]],
+                    ["not up", []],
+                    ["store opens", []],
+                    ["no store", []],
+                    ["no memories", []],
+                    ["served", [AGAIN]],
+                    ["served", []],
+                    // The last output of the daemon goes out in its place, with the block in it.
+                    ["not up", []],
+                ],
+                {},
+            ],
+            [
+                "what the daemon served last",
+                [
+                    ["served", []],
+                    ["not up", []],
+                    ["served", []],
+                ],
+                {},
+            ],
+            [
+                "a session that has a summary",
+                [
+                    ["served with a summary", []],
+                    ["not up", [WITHOUT]],
+                    ["not up", []],
+                    ["not up", []],
+                    ["served with a summary", [AGAIN]],
+                    // A second outage of the session is not told.
+                    ["not up", []],
+                    ["served with a summary", []],
+                ],
+                {},
+            ],
+            [
+                "a daemon that was lost behind the request",
+                [
+                    ["served with a summary", []],
+                    ["not up", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                { isSent: true },
+            ],
+            [
+                "a daemon that serves the session and does not answer",
+                [
+                    ["served with a summary", []],
+                    ["not up", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                { isServed: true },
+            ],
+            [
+                "another failure in a session that has a summary",
+                [
+                    ["served with a summary", []],
+                    ["fails", []],
+                    ["fails", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                {},
+            ],
+            [
+                "a subagent",
+                [
+                    ["not up", []],
+                    ["not up", []],
+                    ["served", []],
+                ],
+                { isChild: true },
+            ],
+            [
+                "memory that the user has turned off in a session that has a summary",
+                [
+                    ["served with a summary", []],
+                    ["not up", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                { memory: { enabled: false } },
+            ],
+            [
+                "the block of memory that the user has turned off",
+                [
+                    ["not up", []],
+                    ["served", []],
+                ],
+                { memory: { auto_inject: { enabled: false } } },
+            ],
+        ];
+        for (const [name, requests, { isChild, isServed = false, isSent, memory }] of cases) {
+            useTempDataHome("hook-not-up-");
+            const client = createClientMock(undefined, "/project");
+            const liveSessionState = createLiveSessionState();
+            const sessions = ["ses-one", "ses-two"];
+            if (isChild) for (const id of sessions) liveSessionState.subagentSessions.add(id);
+            let answer: Answer = "served";
+            const fake = createFakeModuleClient(({ sessionId, body }) => {
+                if (answer === "fails") throw new Error("the store is locked");
+                const { native_messages: window } = body as { native_messages: MessageLike[] };
+                const history = structuredClone(memoryBlock(sessionId));
+                for (const part of history.parts)
+                    part.text =
+                        "<session-history>\n## 1-1 · A title\nIt began.\n</session-history>";
+                if (answer === "no store" || answer === "store opens")
+                    return recipeResponse(body, [history, ...window], {
+                        project_memory: {
+                            kind: "withheld",
+                            state: `unavailable:${answer === "no store" ? "store_unavailable" : "store_starting"}`,
+                        },
+                    });
+                const project_memory = { kind: "canonical" };
+                if (answer === "no memories")
+                    return recipeResponse(body, window, { project_memory });
+                const output = [memoryBlock(sessionId), ...window];
+                if (answer === "served") return recipeResponse(body, output, { project_memory });
+                const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
+                return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
+            });
+            fake.client.hasSessionRoute = (id) => sessions.includes(id) === isServed;
+            // The first call of a pass meets the start, and a session that is served meets no start.
+            const { call } = fake.client;
+            fake.client.call = async (args) => {
+                if (answer !== "not up") return await call(args);
+                // The route went with the connection.
+                if (isSent)
+                    throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+                throw new WaiterDetachedError("deadline", isServed ? "while queued" : undefined);
+            };
+            const { config } = createDeps();
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        liveSessionState,
+                        rustModeModuleClient: fake.client,
+                        config: {
+                            ...config,
+                            memory: { ...config.memory, ...memory } as typeof config.memory,
+                        },
+                    }),
+                ),
+            );
+            for (const sessionId of sessions) {
+                const messages = installOneRawMessage(sessionId);
+                for (const [index, [next, told]] of requests.entries()) {
+                    answer = next;
+                    client.tui.showToast.mockClear();
+                    messages.push({
+                        info: { id: `m-${index + 2}`, role: "user", sessionID: sessionId },
+                        parts: [{ type: "text", text: "go on" }],
+                    });
+                    const output = { messages: [...messages] };
+                    await hook["experimental.chat.messages.transform"]({}, output);
+                    await Bun.sleep(0);
+                    const said = client.tui.showToast.mock.calls
+                        .map(([toast]) => (toast as { body: { message: string } }).body.message)
+                        .filter((message) => [WITHOUT, AGAIN, BARE_NOTICE].includes(message));
+                    const at = [name, sessionId, index, next];
+                    expect([...at, said]).toEqual([...at, told]);
+                }
+            }
+        }
+    });
+
+    /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
+    function startingHook(client: ReturnType<typeof createClientMock>) {
+        let isUp = false;
+        /** What a daemon that is up answers with: the block, an output without it, or a refusal of its own. */
+        let reply: "block" | "no block" | "refuses" = "block";
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            if (reply === "refuses") throw new Error("the store is locked");
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const memory = reply === "block" ? [memoryBlock(sessionId)] : [];
+            return recipeResponse(body, [...memory, ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.hasSessionRoute = () => false;
+        fake.client.call = async (args) => {
+            if (isUp) return await call(args);
+            throw new WaiterDetachedError("deadline");
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const transcripts = new Map<string, MessageLike[]>();
+        /** Sends the next request of the session, `isEdited` behind an edit of its first message, and answers whether the
+         * request has the memory block. */
+        const send = async (sessionID: string, isEdited = false): Promise<boolean> => {
+            const messages = transcripts.get(sessionID) ?? installOneRawMessage(sessionID);
+            transcripts.set(sessionID, messages);
+            const parts = [{ type: "text", text: "go on" }];
+            if (isEdited) messages.splice(0, 1, { ...messages[0], parts: [...parts] });
+            messages.push({
+                info: { id: `m-${messages.length + 1}`, role: "user", sessionID },
+                parts,
+            });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            await Bun.sleep(0);
+            return JSON.stringify(output.messages).includes("<project-memory>");
+        };
+        const goesUp = (value = true, as: typeof reply = "block") => {
+            isUp = value;
+            reply = as;
+        };
+        return { hook, send, goesUp };
+    }
+
+    it("tells the terminals of the session of its request, and every terminal only where none of those took it", async () => {
+        useTempDataHome("hook-not-up-terminals-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        const received: [string, unknown][] = [];
+        const shows = (sessionId: string) =>
+            registerNotificationSink({
+                sessionId,
+                protocol: 2,
+                send: ({ payload }) => received.push([sessionId, payload.message]),
+            });
+        const disconnects = [shows("ses-shown"), shows("ses-beside")];
+        try {
+            await send("ses-shown");
+            await send("ses-hidden");
+            goesUp();
+            await send("ses-shown");
+            await send("ses-hidden");
+        } finally {
+            for (const disconnect of disconnects) disconnect();
+        }
+        const told = [
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+            "Eidnara's daemon is up: this request carries the project's memory again.",
+        ];
+        expect(received).toEqual(told.map((message) => ["ses-shown", message]));
+        expect(client.tui.showToast.mock.calls as unknown).toMatchObject(
+            told.map((message) => [{ body: { message } }]),
+        );
+    });
+
+    it("tells of its requests no session that OpenCode has not named as the user's own", async () => {
+        for (const isChild of [true, false]) {
+            useTempDataHome("hook-not-up-unnamed-");
+            const client = createClientMock(undefined, "/project");
+            client.session.get = mock(async () => {
+                throw new Error("the record cannot be read");
+            }) as never;
+            const { hook, send } = startingHook(client);
+            await send("ses-unnamed");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+            const info = hostSession("ses-unnamed", "/project", isChild ? { parentID: "p" } : {});
+            await hook.event({ event: { type: "session.created", properties: { info } } });
+            await send("ses-unnamed");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(isChild ? 0 : 1);
+        }
+    });
+
+    it("remembers what it told a session behind the ones that a server is told of meanwhile", async () => {
+        useTempDataHome("hook-not-up-many-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        for (let index = 0; index <= MAX_LIVE_USAGE_SESSIONS; index += 1)
+            await send(`ses-${index}`);
+        client.tui.showToast.mockClear();
+        await send("ses-0");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        goesUp();
+        await send("ses-0");
+        await send("ses-0");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells of a request without memory and of its return in their turn, each while the session's latest request has ended as the one it tells of", async () => {
+        useTempDataHome("hook-not-up-turn-");
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        // It leaves the notice that stands its time, and goes behind one that waits already.
+        const held = screenHeld(client);
+        const earlier = mock(() => holdScreen());
+        void inTurn(client, LAST, earlier);
+        expect(await send("ses-told")).toBe(false);
+        expect([await held.leave(), earlier.mock.calls.length]).toEqual([[0, 0], 1]);
+        expect(await held.leave()).toEqual([0, 1]);
+        expect(held.said()).toEqual([WITHOUT]);
+        // The word on the return waits as well, and a request that goes out without the memory meanwhile takes it back.
+        goesUp();
+        expect(await send("ses-told")).toBe(true);
+        goesUp(false);
+        expect(await send("ses-told", true)).toBe(false);
+        expect(await held.leave()).toEqual([1, 1]);
+        // It comes with the next request that has the block, and stands for its time like any other.
+        goesUp();
+        expect(await send("ses-told")).toBe(true);
+        expect(held.said()).toEqual([WITHOUT, AGAIN]);
+        // One that waits while the daemon comes up is taken back, and no return is told that no outage was told ahead of.
+        goesUp(false);
+        expect(await send("ses-late")).toBe(false);
+        goesUp();
+        expect(await send("ses-late")).toBe(true);
+        expect(await held.leave()).toEqual([2, 2]);
+        // The session's own terminal has its notice for the same time as every terminal has.
+        const other = startingHook(createClientMock(undefined, "/project"));
+        other.goesUp(false);
+        const received: unknown[] = [];
+        const disconnect = registerNotificationSink({
+            sessionId: "ses-shown",
+            protocol: 2,
+            send: ({ payload }) => received.push(payload.message),
+        });
+        try {
+            const clock = movedTurnClock();
+            await other.send("ses-shown");
+            expect(received).toEqual([WITHOUT]);
+            const next = mock(() => true);
+            void inTurn(client, LAST, next);
+            await clock.move(4_999);
+            expect(next).toHaveBeenCalledTimes(0);
+            await clock.move(1);
+            expect(next).toHaveBeenCalledTimes(1);
+        } finally {
+            disconnect();
+        }
+    });
+
+    it("takes back a notice that waits where the daemon has answered the session's latest request otherwise: with a refusal of its own, or with an output that has no memory block", async () => {
+        useTempDataHome("hook-not-up-latest-");
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        const held = screenHeld(client);
+        // The word on the return waits behind the first one, and an output without the block takes it back.
+        expect(await send("ses-bare")).toBe(false);
+        expect(await held.leave()).toEqual([0, 1]);
+        goesUp();
+        expect(await send("ses-bare")).toBe(true);
+        goesUp(true, "no block");
+        expect(await send("ses-bare")).toBe(false);
+        expect(await held.leave()).toEqual([1, 1]);
+        // It comes with the next request that has the block.
+        goesUp();
+        expect(await send("ses-bare")).toBe(true);
+        expect(held.said()).toEqual([WITHOUT, AGAIN]);
+        // A daemon that is up and refuses the next request is not said to be on its way up.
+        goesUp(false);
+        expect(await send("ses-refused")).toBe(false);
+        goesUp(true, "refuses");
+        expect(await send("ses-refused")).toBe(false);
+        expect(await held.leave()).toEqual([2, 2]);
+    });
+
+    it("tells no terminal of a request whose session is deleted while the word of it waits", async () => {
+        useTempDataHome("hook-not-up-deleted-");
+        const client = createClientMock(undefined, "/project");
+        const { hook, send } = startingHook(client);
+        const held = screenHeld(client);
+        expect(await send("ses-deleted")).toBe(false);
+        await hook.event({
+            event: { type: "session.deleted", properties: { info: { id: "ses-deleted" } } },
+        });
+        expect(await held.leave()).toEqual([0, 0]);
+    });
+
+    it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {
+        useTempDataHome("hook-not-up-limit-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(100_000);
+        const client = createClientMock(undefined, "/project");
+        let isUp = true;
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const parts = [{ type: "text", text: "m".repeat(10_000) }];
+            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.call = async (args) => {
+            if (isUp) return await call(args);
+            throw new WaiterDetachedError("deadline", "while queued");
+        };
+        try {
+            for (const [isServed, notice] of [
+                [false, "Eidnara's daemon is not up yet."],
+                [true, OVER_LIMIT_NOTICE],
+            ] as const) {
+                fake.client.hasSessionRoute = () => isServed;
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const messages = installOneRawMessage("ses-limit");
+                Object.assign(messages[0]!.info!, {
+                    model: { providerID: "eidnara-test", modelID: "window" },
+                });
+                const send = async () => {
+                    await hook["experimental.chat.messages.transform"](
+                        {},
+                        { messages: [...messages] },
+                    );
+                    await Bun.sleep(0);
+                };
+                client.tui.showToast.mockClear();
+                isUp = true;
+                limit.mockReturnValue(100_000);
+                await send();
+                isUp = false;
+                limit.mockReturnValue(1_000);
+                await send();
+                expect(client.tui.showToast.mock.calls as unknown).toEqual([
+                    [
+                        {
+                            body: expect.objectContaining({
+                                message: expect.stringContaining(notice),
+                            }),
+                        },
+                    ],
+                ]);
+            }
+        } finally {
+            limit.mockRestore();
+        }
     });
 
     it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {
