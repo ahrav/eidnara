@@ -4907,10 +4907,11 @@ async fn tool_session(
     (served, answers.collect(), log)
 }
 
-/// The launch's line of the log: the Bind's `answered` line, and what the answer says of the build.
+/// The launch's line of the log: the Bind's `answered` line, that a workspace alone maps to no project, and what the
+/// answer says of the build.
 fn launched() -> Value {
     json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
-        "version": 1, "capabilities": served()})
+        "mapped": false, "version": 1, "capabilities": served()})
 }
 
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {

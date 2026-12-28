@@ -278,6 +278,25 @@ describe("KernelClient transport mapping", () => {
         expect(transport.calls).toHaveLength(2);
     });
 
+    test("outcome_unknown on a lookup of newest versions reissues once, under the session and the project of the client", async () => {
+        const chains = [{ state: "resolved", head_id: "mem_b", head_live: true }];
+        const transport = new FakeTransport().queue(
+            new HostCallError("outcome_unknown", "deadline", "request_deadline"),
+            { state: { kind: "available" }, chains },
+        );
+        const result = await client(transport).chainHeads({ objectIds: ["mem_a"] });
+        expect(isAvailable(result) && [...result.heads]).toEqual([["mem_a", "mem_b"]]);
+        const sent = {
+            method: "kernel.chain",
+            session_id: SESSION,
+            project_root: PROJECT,
+            ids: ["mem_a"],
+        };
+        expect(transport.calls.map(({ body }) => body)).toEqual([sent, sent]);
+        // The 2 s that `staleMarks` waits at most are its own: a door's answer rests on this one.
+        expect(transport.calls[0]?.timeoutMs).toBeGreaterThan(2_000);
+    });
+
     test("a second outcome_unknown on the same read is daemon_absent", async () => {
         const transport = new FakeTransport().queue(
             new HostCallError("outcome_unknown", "deadline"),

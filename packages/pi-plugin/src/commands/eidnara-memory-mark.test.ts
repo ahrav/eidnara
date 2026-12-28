@@ -760,6 +760,26 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
 
+    it.each([
+        1, 2, 3,
+    ])("looks for no newest version and answers nowhere once the routes go in reply %i", async (endsAt) => {
+        const h = harness();
+        const [earlier, newest] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        const rule = { decision_kind: "PROJECT_RULES", summary: "User stated: Use tabs." };
+        h.kernel.seedDecision({ ...rule, object_id: earlier });
+        h.kernel.seedCorrection(earlier, { ...rule, object_id: newest });
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            if (h.transport.calls.length === endsAt) h.releaseRoutes();
+            return answer;
+        };
+        await h.run(`mark_stale ${earlier}`);
+        const asked = ["kernel.commit", "kernel.chain", "kernel.read"];
+        expect(h.transport.methods()).toEqual(asked.slice(0, endsAt));
+        expect(h.entries).toEqual([]);
+    });
+
     it("commits nothing and answers nowhere when the routes go while the dialog is open", async () => {
         const h = harness();
         h.kernel.seedDecision({

@@ -6,6 +6,7 @@ import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -55,6 +56,17 @@ export const LanguageCodeSchema = z
     .trim()
     .toLowerCase()
     .refine((s) => isValidLanguageCode(s), LANGUAGE_CODE_MESSAGE);
+
+/** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. A token that nothing closes stands for no name. */
+const PrincipalSchema = z
+    .string()
+    .min(1)
+    .max(256)
+    .regex(/^[^\0]*$/)
+    .refine(
+        (name) => Buffer.byteLength(name) <= 256 && !/\0|\{(?:env|file):/.test(name),
+        "principal must be 1 to 256 bytes with no NUL",
+    );
 
 /** PiThinkingLevelSchema maps to Pi's `--thinking` CLI flag.
  * `off` disables reasoning; `minimal` through `max` increase reasoning depth.
@@ -219,6 +231,8 @@ export interface EidnaraConfig {
     allow_home_project: boolean;
     /** Only user config can set the output language for generated Eidnara prose. */
     language?: string;
+    /** Only user config can name the person whose sessions these are. */
+    principal?: string;
     history_summarizer?: HistorySummarizerConfig;
     cache_ttl: string | { default: string; [modelKey: string]: string };
     /** The preset routes guidance and provider-visible prompt surfaces. */
@@ -432,6 +446,12 @@ export const EidnaraConfigSchema = z
                 "triggers one cache re-materialization; existing history_segments/memories keep their " +
                 "original language until naturally rewritten.",
         ),
+        principal: PrincipalSchema.optional().describe(
+            "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
+                "name and serves them to sessions of the same project that set the same one. It is no password. " +
+                "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
+                "OpenCode reads this key when its server starts: restart the server after you change it.",
+        ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
@@ -629,7 +649,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
             })
             .default({ enabled: false })
@@ -664,7 +684,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning.",
+                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
@@ -985,12 +1005,52 @@ const MAX_SHOWN_SEGMENT_CHARS = 48;
 /** The shown file path keeps at most this many trailing characters after display escaping. */
 const MAX_SHOWN_FILE_PATH_CHARS = 256;
 
+/** A configuration file with which Eidnara stays off in the harness. The message fits on one line and says what to correct. */
+export class RefusedConfigError extends Error {}
+
+/** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
+export class UnusablePrincipalError extends RefusedConfigError {
+    constructor(configPath: string) {
+        super(
+            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+                "Without the name, your statements would be stored as the project's. " +
+                "Correct the file, or take the name out.",
+        );
+        this.name = "UnusablePrincipalError";
+    }
+}
+
+/**
+ * Whether the text of a user file that does not parse writes a `principal`, a line that is a comment left out. The
+ * loaders set the name to `null` then, which {@link refuseUnusablePrincipal} refuses.
+ */
+export function writesPrincipal(text: string): boolean {
+    const written = text.replace(/^[ \t{},]*\/\/.*$/gm, "");
+    return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
+}
+
+/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
+export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
+    return failures.some(({ path }) => path?.[0] === "principal");
+}
+
+/** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
+export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unknown>): void {
+    if (typeof raw.principal === "string") defaults.principal = raw.principal;
+}
+
+/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+    if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
+        throw new UnusablePrincipalError(configPath);
+}
+
 /**
  * The constructor renders the message from the raw unknown-key groups, so every instance holds
  * escaped, length-capped text: the message fits on one line, and its length stays bounded for any
  * file.
  */
-export class UnknownConfigKeyError extends Error {
+export class UnknownConfigKeyError extends RefusedConfigError {
     /** The refused file's path, or `undefined` when the caller passed no `ConfigKeySource`. */
     readonly configPath: string | undefined;
     /**

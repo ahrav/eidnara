@@ -47,6 +47,13 @@ describe("eidnara JSON schema", () => {
         expect(schema.properties.experimental).toBeUndefined();
     });
 
+    test("the published pattern of principal refuses a NUL and takes every other character", () => {
+        const schema = JSON.parse(fs.readFileSync(schemaPath, "utf-8"));
+        const pattern = new RegExp(schema.properties.principal.pattern);
+        const taken = ["a\0b", "ä\nb", "alice"].map((name) => pattern.test(name));
+        expect(taken).toEqual([false, true, true]);
+    });
+
     test("the published language pattern accepts exactly the codes the runtime accepts", () => {
         const pattern = new RegExp(languageCodePattern());
         let mismatches = 0;

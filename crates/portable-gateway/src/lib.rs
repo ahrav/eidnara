@@ -2,7 +2,8 @@
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
 //! ends the binding or one source of it by an `end`,
-//! and seeds test memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the five as
+//! and seeds test memory, and erases one memory or deletes a workspace's for an operator, through the daemon's commit.
+//! [`serve`] frames the five as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
 //! two tools of the Model Context Protocol.
@@ -95,7 +96,8 @@
 //!
 //! # Runtime and connections
 //!
-//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] and a [`MemoryDelete::send`] too. A
+//! Bind or a [`seed`] call that goes
 //! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
@@ -166,7 +168,8 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call, and for each entry of a `reach`, whose
+//! escapes; the same holds for every [`seed`], [`RecordErase::send`] and [`MemoryDelete::send`] call, and for each
+//! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
@@ -182,6 +185,7 @@
     clippy::disallowed_methods
 )]
 
+mod delete;
 mod erase;
 mod find;
 mod identity;
@@ -205,6 +209,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
+pub use delete::MemoryDelete;
 pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};

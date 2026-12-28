@@ -11,8 +11,9 @@ use super::bedrock::{NOT_SHOWN, plain_form};
 use super::source_claim::PROFILE_PROVIDER;
 use super::subprocess::EnvSnapshot;
 
-/// The entry of a provider that the harness calls at the provider's own address. Of Bedrock it says that the harness's own
-/// configuration names no other address than its environment does.
+/// The entry of a provider that the harness calls at the provider's own address, or does not call, since its configuration
+/// only switches it off or the user has no credential for it. Of Bedrock it says that the harness's own configuration names
+/// no other address than its environment does.
 pub const NOT_MOVED: &str = "not_moved";
 
 /// The member of the component's health metrics that holds, for each harness, [`shown`] of what the host keeps.

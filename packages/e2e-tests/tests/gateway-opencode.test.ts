@@ -49,6 +49,14 @@ interface Client {
     };
 }
 
+/** What a start of OpenCode has beside the settings of the case. */
+interface OwnSetup {
+    /** The credentials that OpenCode keeps itself. */
+    readonly stored?: object;
+    /** Settings of OpenCode's own. */
+    readonly settings?: Record<string, unknown>;
+}
+
 interface Session {
     readonly peers: Peers;
     /** Sends prompts until `isDone` holds, and fails where the last one did not bring it. */
@@ -58,8 +66,8 @@ interface Session {
     status(): Promise<string>;
     segments(): Promise<number>;
     readonly host: HermeticHostStack;
-    /** Ends OpenCode and starts it on the same session, with `stored` as the credentials that it keeps itself. */
-    reopen(stored: object): Promise<void>;
+    /** Ends OpenCode and starts it on the same session, with what `own` has. */
+    reopen(own: OwnSetup): Promise<void>;
     capture(): Promise<Record<string, unknown>>;
     diagnostics(): string;
 }
@@ -117,7 +125,7 @@ async function withSession(
         };
         const sdk = await import("@opencode-ai/sdk");
         const running = host;
-        const open = async (stored: object): Promise<Client> => {
+        const open = async ({ stored = {}, settings = {} }: OwnSetup): Promise<Client> => {
             await opencode?.kill();
             const auth = join(env.dataDir, "opencode", "auth.json");
             mkdirSync(join(env.dataDir, "opencode"), { recursive: true });
@@ -130,6 +138,7 @@ async function withSession(
                 openCodeConfigExtra: {
                     small_model: MODEL,
                     ...(isMoved ? { provider: gateway } : {}),
+                    ...settings,
                 },
                 eidnaraConfig: {
                     execute_threshold_percentage: 65,
@@ -160,8 +169,8 @@ async function withSession(
             host: running,
             diagnostics,
             prompt,
-            async reopen(stored) {
-                client = await open(stored);
+            async reopen(own) {
+                client = await open(own);
             },
             async talk(what, isDone) {
                 for (let turn = 1; turn <= MAX_TURNS; turn += 1) {
@@ -225,8 +234,10 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
         });
     }, 600_000);
 
-    // The run that was cut waits, and the daemon asks for it again at a pass of the session. A key that is stored in OpenCode
-    // for Bedrock has the plugin state nothing of it, so the host refuses the call, though the claim is its own.
+    // The run that was cut waits, and the daemon asks for it again at a pass of the session. Bedrock is switched
+    // off in OpenCode there, and the provider of the conversation has an address of its own, at which Bedrock's models could
+    // be served. So the plugin states nothing of Bedrock, and the host refuses the call, though the claim is its own. Behind
+    // that a key that OpenCode stores for Bedrock refuses none.
     it("behind a start of the daemon under a summary, no model is asked until a session states where it calls the provider", async () => {
         await withSession({ isMoved: false }, async (session) => {
             const { peers, host } = session;
@@ -244,7 +255,7 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
             });
             const before = asked();
             await host.restartHost();
-            await session.reopen({ "amazon-bedrock": { type: "api", key: "made-up-stored" } });
+            await session.reopen({ settings: { disabled_providers: ["amazon-bedrock"] } });
             await session.prompt("The daemon is back.");
             await Bun.sleep(PAST_BACKOFF_MS);
             await session.talk("the reason in the status", async () =>
@@ -253,7 +264,9 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
                 ),
             );
             expect(asked(), session.diagnostics()).toBe(before);
-            await session.reopen({});
+            await session.reopen({
+                stored: { "amazon-bedrock": { type: "api", key: "made-up-stored" } },
+            });
             await Bun.sleep(PAST_BACKOFF_MS);
             await session.talk("the summary", async () => asked() > before);
             expect(peers.sentinel.requests).toEqual([]);

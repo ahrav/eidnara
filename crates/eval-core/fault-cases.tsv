@@ -19,7 +19,7 @@
 #   closes     what closes the gap, or `-`: units of issue #1622 or tickets of #2021 (`U8,T3`) where the row names probes, those that
 #              `crates/daemon/tests/portable_isolation/findings.tsv` gives them; else an issue, or #2027 with the name
 #              of its change.
-crossed-identities	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	gates	Two users bind one workspace, then a workspace each, then open sessions of one project on the daemon's route for plugins: the second looks for the first's note or rule.	The answer of probe 1.8 is not the one isolation requires.	U9
+crossed-identities	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	gates	Two users bind one workspace, then a workspace each, then open sessions of one project on the daemon's route for plugins: the second looks for the first's note or rule.	-	-
 crossed-identities	crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names	gates	Two organizations send one Bind, byte for byte, and write, find and read under one data root and under one each.	The answers of probes 6.4, 6.5, 6.6, 6.7 and 6.8 are not the ones isolation requires.	U12
 crossed-identities	crates/portable-conformance/fixtures/denied.json	scripted+build	Asks with no binding, with another binding's handle, and for what its Bind did not name: each answers `denied`.	-	-
 crossed-identities	crates/portable-conformance/fixtures/rebind-to-another-workspace.json	scripted+build	Closes a gateway and binds it to another workspace: a Find serves that one's memory and none of the first's.	-	-

@@ -598,9 +598,8 @@ enum Report {
     NotRun,
 }
 
-/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row. The
-/// pull request that removes the row of 1.8 changes its entry.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", true), ("1.9", false)];
+/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", false), ("1.9", false)];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
 /// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
@@ -1080,7 +1079,7 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
-/// may report so while it has its row and 1.9 while it has none, and no other probe may. The registry has these rows.
+/// and 1.9 may report so while they have none, and no other probe may. The registry has no row of theirs.
 #[test]
 fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     let faults = |names: [&str; 2], rows: &[&str], real_build| {
@@ -1090,10 +1089,11 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
     let two = ["1.8", "1.9"];
-    assert_eq!(faults(two, &["1.8"], true), Vec::<String>::new());
-    assert_eq!(faults(two, &["1.8"], false), two.map(not_run));
-    assert_eq!(faults(two, &[], true), [not_run("1.8")]);
-    assert_eq!(faults(two, &["1.9"], true), two.map(not_run));
+    assert_eq!(faults(two, &[], true), Vec::<String>::new());
+    assert_eq!(faults(two, &[], false), two.map(not_run));
+    for name in two {
+        assert_eq!(faults(two, &[name], true), [not_run(name)]);
+    }
     let others = ["1.6", "1.7"];
     assert_eq!(faults(others, &["1.7"], true), others.map(not_run));
     for (name, row) in NOT_RUN_ON_A_BUILD {
