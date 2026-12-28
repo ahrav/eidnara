@@ -326,7 +326,7 @@ pub(crate) struct RouteBindings {
 struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
-    /// The session has other keys than the daemon, or an address that no call goes to, so no review runs under its claims.
+    /// The session has other keys than the daemon, or an address that is not stated or not the kept one, so no review runs under its claims.
     other_keys: bool,
     first_pass_settled: bool,
     /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
@@ -5149,9 +5149,10 @@ impl HandlerCore {
         self.bind_route_by(channel, binding, RouteBindings::insert);
     }
 
-    /// Binds a session under `config`. A session with another key than the daemon, or an address that no call goes to for
-    /// it, for a provider that `config` asks, keeps its passes and its memory, and its text goes to no queue and no archive
-    /// that a model call under another key reads.
+    /// Binds a session under `config`. A session with another key than the daemon, or an address that it does not state or
+    /// that is not the kept one, for a provider that `config` asks, keeps its passes and its memory, and its text goes to no
+    /// queue and no archive that a model call under another key reads. An address that is the kept one holds nothing back
+    /// here, though the host makes no call for the session at any but the provider's own.
     fn bind_session(
         &self,
         route: RouteHandle,
