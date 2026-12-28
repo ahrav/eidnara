@@ -24,6 +24,15 @@ export function standingResearcher(document: Record<string, unknown>): StandingR
     };
 }
 
+/** What is told where the researcher runs on GitHub Copilot and the file at `path` names no thinking level for it. */
+export function missingLevelNotice(
+    { model, thinkingLevel }: Omit<StandingResearcher, "enabled">,
+    path: string,
+): string | undefined {
+    if (!model?.startsWith("github-copilot/") || thinkingLevel !== undefined) return undefined;
+    return `context_researcher runs ${model} without a thinking level, which GitHub Copilot refuses for a reasoning model. Set context_researcher.thinking_level in ${path}, such as "medium".`;
+}
+
 /** `keep` leaves the block as the user's file has it. */
 export type ResearcherChoice =
     | { readonly kind: "keep" }

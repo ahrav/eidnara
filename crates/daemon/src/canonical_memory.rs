@@ -306,7 +306,7 @@ impl CanonicalMemorySnapshot {
     /// The snapshot with what `other` renders and shows, for a test that compares the rows of
     /// two reads.
     #[cfg(test)]
-    fn rendering_as(mut self, other: &Self) -> Self {
+    pub(crate) fn rendering_as(mut self, other: &Self) -> Self {
         self.inventory = other.inventory.clone();
         self.shown = other.shown.clone();
         self

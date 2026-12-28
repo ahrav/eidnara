@@ -641,11 +641,11 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. The answer only adds to rows that are read already, so a caller that names no deadline waits 2 s for it at most. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        return await this.chain(args, parseStaleMarks);
+        return await this.chain({ ...args, deadlineMs: args.deadlineMs ?? 2_000 }, parseStaleMarks);
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
@@ -797,7 +797,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }

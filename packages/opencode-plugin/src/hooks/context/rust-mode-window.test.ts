@@ -1479,7 +1479,8 @@ describe("window-scoped fail-open", () => {
                     await inFlight.promise;
                     transform.turnOver(sessionId);
                     release.resolve();
-                    expect((await pending)?.kind).toBe("applied");
+                    // The turn is over, so its pass has no outcome, and what it applied counts all the same.
+                    expect(await pending).toBeUndefined();
                     expect(stopped.messages).toEqual([folded(sessionId)]);
                     expect(transform.getState(sessionId).boundary).toEqual(after);
                     expect(
@@ -1493,7 +1494,10 @@ describe("window-scoped fail-open", () => {
                 const raw = [...next, row(5, "word ".repeat(words))];
                 const final = { messages: [...raw] };
                 const outcome = await transform.run(sessionId, final);
-                expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+                // The wait of a control ended with its turn.
+                if (mode === "stopped")
+                    expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+                else expect(outcome).toBeUndefined();
                 expect(final.messages).toEqual(raw);
                 expect(bodies).toHaveLength(mode === "matched" ? 2 : 3);
                 expect(bodies.at(-1)?.boundary).toEqual(mode === "matched" ? before : after);
@@ -1572,7 +1576,7 @@ describe("window-scoped fail-open", () => {
             expect(captureAdmission.activePasses).toBe(1);
             const disposedAt = performance.now();
             lifetime.abort();
-            expect((await waiting)?.kind).toBe("declined");
+            expect(await waiting).toBeUndefined();
             // Well ahead of the end of the pause, which is a second.
             expect(performance.now() - disposedAt).toBeLessThan(500);
             expect(captureAdmission.activePasses).toBe(0);

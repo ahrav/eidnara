@@ -49,7 +49,7 @@ import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage every tool-written decision names; revisions advance `source_revision`. */
+/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
 export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
@@ -344,6 +344,12 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
+/** What the answer to a create, a revise and a merge says of where the written memory is served. */
+const WRITE_SERVED = {
+    served: "search_only",
+    note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+} as const;
+
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. */
 function renderCommit(
     action: EidnaraMemoryAction,
@@ -357,7 +363,7 @@ function renderCommit(
         outcome: result.receipt.replayed ? "already applied" : "applied",
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
-        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId }),
+        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
         objects: result.tokens.map((token) => token.object_id),
     });
 }
@@ -594,6 +600,7 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
         commitSeq: row.object.created_commit_seq,
         knownAsOf: row.object.created_commit_seq,
         objectId: row.object.object_id,
+        ...WRITE_SERVED,
         objects: [row.object.object_id],
     });
 }

@@ -2206,7 +2206,7 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean } & Pick<
+            options: { liveModel?: boolean; processArgv?: string[] } & Pick<
                 Partial<EidnaraDeps["config"]>,
                 "host" | "history_summarizer"
             > = {},
@@ -2222,7 +2222,7 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
-            const { liveModel: _, ...named } = options;
+            const { liveModel: _, processArgv, ...named } = options;
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
@@ -2230,6 +2230,7 @@ describe("eidnara hook", () => {
                         config: { ...createDeps().config, ...named },
                         liveSessionState,
                         rustModeModuleClient: fake.client,
+                        ...(processArgv === undefined ? {} : { processArgv }),
                     }),
                 ),
             );
@@ -3007,6 +3008,52 @@ describe("eidnara hook", () => {
             __resetNotificationStateForTests();
         });
 
+        it("names a rejected rule stated again to an editor, which shows no toast, ahead of the list", async () => {
+            __resetNotificationStateForTests();
+            const connection_file = join(useTempDataHome("capture-repeat-in-editor-"), "host.json");
+            writeFileSync(connection_file, "{}");
+            const host = { connection_file };
+            const memory = `mem_${"d".repeat(32)}`;
+            const answer = nextOf({ state: "ready", rejected_repeats: [memory] });
+            const fake = createFakeModuleClient(({ method }) => answer(method));
+            const original = process.env.OPENCODE_CLIENT;
+            process.env.OPENCODE_CLIENT = "acp";
+            try {
+                const { hook } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { host },
+                );
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot: "/project",
+                    config: { host },
+                });
+                const shared = sharedStateForTest({ host })?.module;
+                if (!shared) throw new Error("the kernel client must resolve a shared transport");
+                const kernel = new FakeKernel();
+                shared.call = async (request) => kernel.reply(request);
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                const next = fake.calls.find(({ method }) => method === "memory.capture.next");
+                expect((next?.body as Record<string, unknown>).unattended).toBe(true);
+
+                const list = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                        { parts: [] } as never,
+                    ),
+                );
+                expect(list).toContain(`that repeat was kept out:\n- ${memory}\n`);
+            } finally {
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+                __resetNotificationStateForTests();
+            }
+        });
+
         it("leaves a loss on the screen for its time, and tells of a rejected rule behind it", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-rejected-repeat-behind-loss-");
@@ -3092,6 +3139,47 @@ describe("eidnara hook", () => {
 
         const nextOf = (next: unknown) => (method: string) =>
             method === "memory.capture.next" ? next : { state: "accepted" };
+        /** As the daemon says it: in the answer to a hand-in that it accepted, and in no other. */
+        const cameOnAt = (came_on_ms: number) => (method: string) =>
+            method === "memory.capture" ? { state: "accepted", came_on_ms } : { state: "ready" };
+        const startedAs = (word: string) => ["bun", "/$bunfs/root/opencode", word];
+        const HOSTS: [string, string[] | undefined, string | undefined, boolean, 0 | 1][] = [
+            ["a terminal's own process", undefined, undefined, false, 1],
+            ["`opencode run`", [...startedAs("run"), "Why?"], undefined, false, 0],
+            ["`opencode run` beside a terminal", [...startedAs("run"), "Why?"], undefined, true, 0],
+            ["`opencode serve`, as under `run --attach`", startedAs("serve"), undefined, false, 0],
+            ["`opencode serve` with a terminal", startedAs("serve"), undefined, true, 1],
+            ["`opencode web`", startedAs("web"), undefined, false, 0],
+            ["an editor", startedAs("acp"), "acp", false, 0],
+            ["an editor's server with a terminal", startedAs("acp"), "acp", true, 1],
+            ["the desktop", undefined, "desktop", false, 0],
+        ];
+        /** Runs `use` in a process that was started so, with a terminal that shows another session where one is connected. */
+        const inHost = async (
+            client: string | undefined,
+            hasTerminal: boolean,
+            use: () => Promise<void>,
+        ) => {
+            __resetNotificationStateForTests();
+            const original = process.env.OPENCODE_CLIENT;
+            if (client === undefined) delete process.env.OPENCODE_CLIENT;
+            else process.env.OPENCODE_CLIENT = client;
+            const disconnect = hasTerminal
+                ? registerNotificationSink({
+                      sessionId: "ses-beside",
+                      protocol: 2,
+                      send: () => undefined,
+                  })
+                : () => undefined;
+            try {
+                await use();
+            } finally {
+                disconnect();
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+                __resetNotificationStateForTests();
+            }
+        };
         it("tells of a loss while another notice has the screen, since the instance can end ahead of its turn", async () => {
             useTempDataHome("capture-loss-at-once-");
             const answer = nextOf({ state: "ready", given_up: 1 });
@@ -3112,12 +3200,97 @@ describe("eidnara hook", () => {
             expect(JSON.stringify(showToast.mock.calls)).toContain("Eidnara gave up on 1 message");
         });
 
+        it.each(
+            HOSTS,
+        )("tells the daemon that the user knows of capture that came on again where somebody can see it: %s", async (_, processArgv, client, hasTerminal, times) => {
+            useTempDataHome("capture-came-on-seen-");
+            const answer = cameOnAt(7);
+            const fake = createFakeModuleClient(({ method, body }) =>
+                "told_ms" in (body as object) ? { state: "accepted", jobs: [] } : answer(method),
+            );
+            const made = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                processArgv === undefined ? {} : { processArgv },
+            );
+            await inHost(client, hasTerminal, async () => {
+                await made.hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await made.hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+                const { showToast } = made.client.tui as unknown as {
+                    showToast: ReturnType<typeof mock>;
+                };
+                expect(showToast).toHaveBeenCalledTimes(times);
+                const told = fake.calls.filter(({ body }) => "told_ms" in (body as object));
+                expect(told).toHaveLength(times);
+                const next = fake.calls.filter(({ method }) => method === "memory.capture.next");
+                expect(
+                    next.map(({ body }) => (body as Record<string, unknown>).unattended),
+                ).toStrictEqual([times === 0 ? true : undefined]);
+            });
+        });
+
+        // Rejects a toast beside the log, which a terminal of the server would show and then be told again by the daemon.
+        it("tells the log alone what the daemon answers a call that nobody sees, and the next terminal of the same server", async () => {
+            useTempDataHome("capture-unattended-answer-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            const loss = { state: "ready", given_up: 1 };
+            const repeat = { state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] };
+            const waits = { state: "pending", oldest_unread_at_ms: 1 };
+            const nexts: unknown[] = [loss, repeat, waits, waits, waits];
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next" ? nexts.shift() : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                { processArgv: startedAs("serve") },
+            );
+            const logged = spyOn(logger.log, "warn").mockImplementation(() => undefined);
+            const held = screenHeld(client);
+            const idle = async (times: number) => {
+                for (let pass = 0; pass < times; pass++) {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                }
+                await Bun.sleep(0);
+            };
+            try {
+                await inHost(undefined, false, async () => {
+                    await idle(4);
+                    await held.leave();
+                    // As long as a terminal of the session has to answer, ahead of the short form to all.
+                    await held.move(ANSWER_WAIT_MS);
+                    expect(held.said()).toEqual([]);
+                    // The daemon says it in each answer, and the log has it once.
+                    const lines = logged.mock.calls.filter(([line]) =>
+                        String(line).includes("has waited"),
+                    );
+                    expect(lines).toHaveLength(1);
+                });
+                await inHost(undefined, true, async () => {
+                    await idle(1);
+                    await held.leave();
+                    expect(held.said()).toEqual([expect.stringContaining("has waited")]);
+                });
+            } finally {
+                logged.mockRestore();
+                delete shown[UNREAD_NOTICE_SHOWN];
+            }
+        });
+
         const otherFolder = (method: string) => ({
             state: method === "memory.capture.next" ? "ready" : "project_mismatch",
         });
         it.each([
             ["a file that cannot be read", () => ({ state: "disabled", unread: true })],
-            ["capture that came on again", () => ({ state: "accepted", came_on_ms: 1 })],
+            ["capture that came on again", cameOnAt(1)],
             ["an incomplete capture", () => ({ state: "store_failed" })],
             ["text that no model reads", nextOf({ state: "pending", oldest_unread_at_ms: 1 })],
             ["a session of another folder", otherFolder],
@@ -3192,10 +3365,6 @@ describe("eidnara hook", () => {
         });
 
         const unread = () => ({ state: "disabled", unread: true });
-        const cameOn = (method: string) => ({
-            ...(nextOf({ state: "ready" })(method) as object),
-            came_on_ms: 1,
-        });
         const read = nextOf({ state: "ready" });
         const fails = (method: string) =>
             method === "memory.capture.next"
@@ -3206,7 +3375,7 @@ describe("eidnara hook", () => {
             ["a file that is broken twice within the wait, once", [unread, read, unread], 1],
             [
                 "capture that came on again, which is off once more",
-                [cameOn, () => ({ state: "disabled" })],
+                [cameOnAt(1), () => ({ state: "disabled" })],
                 0,
             ],
             ["an incomplete capture that ended", [() => ({ state: "store_failed" }), read], 0],
@@ -3237,10 +3406,16 @@ describe("eidnara hook", () => {
             delete shown[UNREAD_NOTICE_SHOWN];
             let answer: (method: string) => unknown = read;
             const fake = createFakeModuleClient(({ method }) => answer(method));
-            const { hook, client } = createCaptureHook(fake, [
-                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
-            ]);
+            const transcript: unknown[] = [];
+            const { hook, client } = createCaptureHook(fake, transcript);
             const turn = async () => {
+                // Capture hands in what is new alone, and the answer to that is what says that it came on.
+                const text = "A decision.";
+                transcript.push(
+                    assistantMessage(`native-answer-${transcript.length}`, [
+                        { type: "text", text },
+                    ]),
+                );
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
@@ -4075,6 +4250,1249 @@ describe("eidnara hook", () => {
             await closing;
         });
 
+        describe("a session whose checkpoint came ahead of the daemon", () => {
+            const RULES = ["Always run clippy.", "Indent with tabs.", "Write short commits."];
+            const typed = (index: number) => ({
+                info: {
+                    id: `native-rule-${index}`,
+                    role: "user",
+                    sessionID: SESSION,
+                    time: { created: Date.now() },
+                },
+                parts: [{ type: "text", text: RULES[index] }],
+            });
+            /** What the transport throws while another start is at work. */
+            const starting = () =>
+                Object.assign(new Error("managed daemon demand failed: lifecycle_busy"), {
+                    code: "lifecycle_busy",
+                });
+            /** Lets what is under way go on while the timers stand. */
+            const settle = async () => {
+                for (let turn = 0; turn < 200; turn++) await Promise.resolve();
+            };
+
+            /**
+             * A hook on fake timers. The transport throws `starting` for each call and has no route until `serve`, behind
+             * which `answer` gives what the daemon says to a checkpoint. `offers` takes the texts of the checkpoints
+             * that were handed to the transport since it was last asked.
+             */
+            function lateHook(rules = [0, 1], failure: () => Error = starting) {
+                useTempDataHome("capture-late-daemon-");
+                Object.assign(__closeWaitForTest, CLOSE_WAIT);
+                jest.useFakeTimers();
+                let answer: (() => unknown) | undefined;
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (!answer) throw failure();
+                    return method === "memory.capture.next" ? { state: "ready" } : answer();
+                });
+                fake.client.hasSessionRoute = () => answer !== undefined;
+                const transcript = rules.map(typed);
+                const { hook, client } = createCaptureHook(fake, []);
+                client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
+                const offers = () =>
+                    fake.calls
+                        .splice(0)
+                        .filter(({ method }) => method === "memory.capture")
+                        .map(({ body }) =>
+                            (body as { messages: CaptureMessage[] }).messages.map(
+                                ({ text }) => text,
+                            ),
+                        );
+                const idle = async () => {
+                    await hook.event(idleOf(SESSION));
+                    await settle();
+                };
+                const pass = async (ms: number) => {
+                    jest.advanceTimersByTime(ms);
+                    await settle();
+                };
+                const serve = (said: () => unknown = () => ({ state: "accepted" })) => {
+                    answer = said;
+                };
+                return { hook, fake, client, transcript, offers, idle, pass, serve };
+            }
+
+            it.each([
+                "an answered route",
+                "the first firing of the timer",
+            ])("a_checkpoint_that_failed_for_a_late_daemon_is_made_again_when_the_daemon_answers (%s)", async (moment) => {
+                const { hook, fake, client, transcript, offers, idle, pass, serve } = lateHook([]);
+                const endBackoff = mock(() => {});
+                fake.client.endBackoff = endBackoff;
+                for (const index of [0, 1]) {
+                    transcript.push(typed(index));
+                    await idle();
+                }
+                expect(offers()).toEqual([[RULES[0]], [RULES[0], RULES[1]]] as string[][]);
+                serve();
+                if (moment === "an answered route") await hook.checkpointWaitingSessions();
+                else {
+                    await pass(4_999);
+                    expect(offers()).toEqual([]);
+                    await pass(1);
+                }
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The daemon has them, so the session waits no longer.
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(3);
+                // A timer that fires where nothing waits leaves the pause of other calls.
+                expect(endBackoff).toHaveBeenCalledTimes(moment === "an answered route" ? 0 : 1);
+            });
+
+            it.each([
+                [
+                    "a dial that no daemon took up",
+                    new Error("shared-memory setup failed: timed out"),
+                    1,
+                ],
+                // The queue of capture has the same word, and its refusal is a plain error.
+                [
+                    "a full queue of the host",
+                    new HostCallError("terminal", "full", "queue_full"),
+                    1,
+                ],
+                [
+                    "a daemon of another build",
+                    Object.assign(new Error("refused"), { code: "incompatible_daemon" }),
+                    0,
+                ],
+                [
+                    "a daemon with no place",
+                    Object.assign(new Error("refused"), { code: "connections_full" }),
+                    0,
+                ],
+                // It says nothing of the daemon, so nothing is to come of a wait.
+                ["an error whose members cannot be read", unreadableError(), 0],
+            ])("behind %s a session waits or not", async (_, failure, count) => {
+                const { hook, offers, idle, pass, serve } = lateHook([0], () => failure);
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toHaveLength(count);
+            });
+
+            it("tries at twice the wait each time, up to a minute, until half an hour behind the last end of a turn, and warns once", async () => {
+                const { client, offers, idle, pass } = lateHook();
+                const keepsTheSchedule = async () => {
+                    offers();
+                    // Seconds behind the failure: 5, 15, 35, 75, and each minute from there up to 1,755.
+                    const gaps = [5, 10, 20, 40, ...Array.from({ length: 28 }, () => 60)];
+                    for (const gap of gaps) {
+                        await pass(gap * 1_000 - 1);
+                        expect(offers()).toEqual([]);
+                        await pass(1);
+                        expect(offers()).toHaveLength(1);
+                    }
+                    await pass(3_600_000);
+                    expect(offers()).toEqual([]);
+                };
+                const timers = spyOn(globalThis, "setTimeout");
+                await idle();
+                const own = timers.mock.calls.findIndex(([, ms]) => ms === 5_000);
+                expect(timers.mock.results[own]?.value.hasRef()).toBe(false);
+                timers.mockRestore();
+                await keepsTheSchedule();
+                await idle();
+                await keepsTheSchedule();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+
+            it("warns of nothing more where the daemon answers a waiting session with another failure", async () => {
+                const { client, offers, idle, pass, serve } = lateHook();
+                await idle();
+                serve(() => ({ state: "store_failed" }));
+                offers();
+                await pass(5_000);
+                await pass(10_000);
+                expect(offers()).toHaveLength(2);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+
+            it("ends the wait of a session that the store keeps for another folder", async () => {
+                const { hook, offers, idle, pass, serve } = lateHook();
+                await idle();
+                serve(() => ({ state: "project_mismatch" }));
+                offers();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toHaveLength(1);
+                await pass(5_000);
+                expect(offers()).toEqual([]);
+            });
+
+            it("asks a daemon that opens a route and is lost at each checkpoint by the timer, and for an answer once a minute", async () => {
+                const { hook, fake, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                // Each call opens a route anew, and the plugin's entry hears the answer.
+                const { call } = fake.client;
+                fake.client.call = async (request) => {
+                    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+                    // A loop without a pause would end no test.
+                    if (fake.calls.length > 20) return new Promise(() => {});
+                    void hook.checkpointWaitingSessions();
+                    return call(request);
+                };
+                serve(() => {
+                    throw starting();
+                });
+                await hook.checkpointWaitingSessions();
+                await pass(4_999);
+                expect(offers()).toHaveLength(1);
+                await pass(1);
+                expect(offers()).toHaveLength(1);
+                // The timer has ended, and the daemon comes to stay.
+                for (let minute = 0; minute <= 31; minute++) {
+                    await pass(60_000);
+                    offers();
+                }
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toHaveLength(1);
+                serve();
+                await pass(59_999);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+                await pass(1);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it("holds answers also behind a round whose session waits on for another reason", async () => {
+                const { hook, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve(() => ({ state: "store_failed" }));
+                await hook.checkpointWaitingSessions();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toHaveLength(1);
+            });
+
+            it("holds no answer behind a round that left no session waiting", async () => {
+                const { hook, transcript, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The daemon is gone once more as the next turn ends, and answers a route in the same minute.
+                serve(() => {
+                    throw starting();
+                });
+                transcript.push(typed(2));
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
+            it("asks without the pause that the failures ahead of it have left", async () => {
+                const { fake, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                let isPaused = true;
+                const endBackoff = mock(() => {
+                    isPaused = false;
+                });
+                fake.client.endBackoff = endBackoff;
+                serve(() => {
+                    if (isPaused) throw starting();
+                    return { state: "accepted" };
+                });
+                await pass(5_000);
+                expect(offers()).toHaveLength(1);
+                // Nothing waits now, so the pause of other calls stays.
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+                expect(endBackoff).toHaveBeenCalledTimes(1);
+            });
+
+            it("goes from one waiting session to the next, and stops where the daemon is not there", async () => {
+                const { hook, fake, asked, pass, serve } = await twoWaiting();
+                await pass(5_000);
+                expect(asked()).toEqual([OF_SESSION]);
+                // It has no place for another connection, which makes no session wait and ends no wait.
+                serve(() => {
+                    throw Object.assign(new Error("full"), { code: "connections_full" });
+                });
+                fake.client.hasSessionRoute = () => false;
+                await pass(10_000);
+                expect(asked()).toEqual([OF_OTHER]);
+                // Where the route stands, the failure is the session's own, and the next one is asked.
+                fake.client.hasSessionRoute = () => true;
+                await pass(20_000);
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+                fake.client.hasSessionRoute = (id) => id === OTHER;
+                await pass(40_000);
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+            });
+
+            it("leaves a waiting session to its own end of a turn, whose call opens the route", async () => {
+                const { hook, client, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                const answered = Promise.withResolvers<unknown>();
+                let isPassed = false;
+                serve(() => {
+                    void hook.checkpointWaitingSessions().then(() => {
+                        isPassed = true;
+                    });
+                    return answered.promise;
+                });
+                const own = idle();
+                await settle();
+                // The round has gone over the session while its own checkpoint is out.
+                expect(isPassed).toBe(true);
+                answered.resolve({ state: "accepted" });
+                await own;
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                expect(client.session.messages).toHaveBeenCalledTimes(2);
+            });
+
+            it("passes over a session whose own checkpoint was accepted since the round began", async () => {
+                const { hook, client, asked, serve } = await twoWaiting();
+                const first = Promise.withResolvers<unknown>();
+                let answers = 0;
+                serve(() => (answers++ === 0 ? first.promise : { state: "accepted" }));
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                const own = hook.event(idleOf(OTHER));
+                await settle();
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+                const { calls } = (client.session.messages as unknown as ReturnType<typeof mock>)
+                    .mock;
+                const before = calls.length;
+                first.resolve({ state: "accepted" });
+                await Promise.all([round, own]);
+                // What it would offer is with the daemon, so the read is what shows a second checkpoint.
+                expect(calls.length).toBe(before);
+                expect(asked()).toEqual([]);
+            });
+
+            it("reads behind the watermark that the last accepted end of a turn has set", async () => {
+                const { hook, client, transcript, offers, idle, serve } = lateHook();
+                serve();
+                await idle();
+                serve(() => {
+                    throw starting();
+                });
+                transcript.push(typed(2));
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+                // The daemon's acknowledgements keep the first two rules out of an offer, so the reads show what was
+                // taken: the first one is whole, and each later one asks for the tail alone.
+                const { calls } = (client.session.messages as unknown as ReturnType<typeof mock>)
+                    .mock;
+                const isWhole = calls.map(
+                    ([input]) => (input as { query: { limit?: number } }).query.limit === undefined,
+                );
+                expect(isWhole).toEqual([true, false, false]);
+            });
+
+            it("begins no second checkpoint of a session beside its own that outlasts a further one", async () => {
+                const { hook, client, transcript, idle, pass, serve } = lateHook();
+                await idle();
+                // The timer fires ahead of the time that a read has.
+                await pass(4_000);
+                const reads = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+                let read = 0;
+                client.session.messages = mock(() => reads[read++]?.promise) as never;
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                const own = hook.event(idleOf(SESSION));
+                await settle();
+                expect(read).toBe(2);
+                reads[0]?.reject(new Error("the read failed"));
+                await round;
+                await pass(1_000);
+                expect(read).toBe(2);
+                serve();
+                reads[1]?.resolve({ data: [...transcript] });
+                await own;
+            });
+
+            it("ends a round that meets an error of its own, and begins the next one", async () => {
+                const { hook, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                spyOn(logger, "log").mockImplementationOnce(() => {
+                    throw new Error("the log failed");
+                });
+                await hook.checkpointWaitingSessions();
+                serve();
+                await pass(5_000);
+                expect(offers()).toHaveLength(2);
+            });
+
+            it("reads a waiting session's transcript behind a prompt that is out and opened the route", async () => {
+                const { hook, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                const answered = Promise.withResolvers<unknown>();
+                serve(() => answered.promise);
+                await hook["chat.message"](
+                    { sessionID: SESSION },
+                    {
+                        message: { id: "native-late", role: "user", sessionID: SESSION },
+                        parts: [{ type: "text", text: RULES[2] }],
+                    },
+                );
+                await settle();
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                serve();
+                answered.resolve({ state: "accepted" });
+                await round;
+                expect(offers()).toEqual([[RULES[2]], [RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it("keeps a session waiting whose checkpoint left out a prompt in hand", async () => {
+                const { hook, client, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                const read = Promise.withResolvers<unknown>();
+                const listing = client.session.messages;
+                client.session.messages = mock(() => read.promise) as never;
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                const prompt = Promise.withResolvers<unknown>();
+                serve(() => prompt.promise);
+                const { info, parts } = typed(2);
+                await hook["chat.message"]({ sessionID: SESSION }, { message: info, parts });
+                await settle();
+                serve();
+                transcript.push(typed(2));
+                read.resolve({ data: [...transcript] });
+                await round;
+                prompt.reject(starting());
+                await settle();
+                offers();
+                client.session.messages = listing;
+                await pass(5_000);
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
+            it("leaves the end of a turn to read an answer that ran during a further checkpoint", async () => {
+                const { hook, transcript, offers, idle, serve } = lateHook([0]);
+                await idle();
+                const running = {
+                    info: {
+                        id: "native-running",
+                        role: "assistant",
+                        sessionID: SESSION,
+                        time: { created: Date.now() } as Record<string, number>,
+                    },
+                    parts: [{ type: "text", text: "The decision." }],
+                };
+                transcript.push(running as never, typed(1));
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                running.info.time.completed = Date.now();
+                await idle();
+                expect(offers()).toEqual([["The decision."]]);
+            });
+
+            it("keeps a session waiting whose typed command no listing has named yet", async () => {
+                const { hook, client, transcript, offers, idle, pass, serve } = lateHook([0]);
+                const command = typed(1);
+                const metadata = { "eidnara-typed": "/release v2" };
+                transcript.push({
+                    ...command,
+                    parts: [{ ...command.parts[0], metadata }],
+                } as never);
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0]]] as string[][]);
+                Object.assign(client, {
+                    command: { list: async () => ({ data: [{ name: "release" }] }) },
+                });
+                await pass(5_000);
+                expect(offers()).toEqual([["/release v2"]]);
+            });
+
+            it("charges a command that no listing has named no wait for a further checkpoint that fails", async () => {
+                const { client, transcript, offers, idle, pass, serve } = lateHook([0]);
+                await idle();
+                serve();
+                const command = typed(1);
+                const metadata = { "eidnara-typed": "/release v2" };
+                transcript.push({
+                    ...command,
+                    parts: [{ ...command.parts[0], metadata }],
+                } as never);
+                // The end of this turn is accepted and holds the watermark ahead of the command.
+                await idle();
+                const listing = client.session.messages;
+                const failed = mock(async () => {
+                    throw new Error("the read failed");
+                });
+                client.session.messages = failed as never;
+                await pass(5_000);
+                expect(failed).toHaveBeenCalledTimes(1);
+                client.session.messages = listing;
+                // The hold lasts two ends of a turn, and this is the second one.
+                await idle();
+                offers();
+                Object.assign(client, {
+                    command: { list: async () => ({ data: [{ name: "release" }] }) },
+                });
+                await idle();
+                expect(offers()).toEqual([["/release v2"]]);
+            });
+
+            it("keeps a session waiting behind an empty listing, and lets a listing that fails make none wait", async () => {
+                const { client, transcript, offers, idle, pass, serve } = lateHook();
+                const listing = client.session.messages;
+                const lost = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+                client.session.messages = mock(async () => {
+                    throw lost;
+                }) as never;
+                await idle();
+                await pass(5_000);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+                client.session.messages = listing;
+                await idle();
+                offers();
+                serve();
+                for (const expected of [[RULES[0], RULES[1]], [RULES[2]]] as string[][]) {
+                    const rows = transcript.splice(0);
+                    await pass(5_000);
+                    expect(offers()).toEqual([]);
+                    transcript.push(...rows);
+                    await pass(10_000);
+                    expect(offers()).toEqual([expected]);
+                    // The same behind a watermark, which the end of a turn sets.
+                    await idle();
+                    serve(() => {
+                        throw starting();
+                    });
+                    transcript.push(typed(2));
+                    await idle();
+                    offers();
+                    serve();
+                }
+            });
+
+            it.each([
+                "while its transcript is read",
+                "ahead of it",
+            ])("sends nothing where capture is switched off %s, also once it is on again", async (when) => {
+                const { hook, client, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                serve();
+                const read = Promise.withResolvers<unknown>();
+                client.session.messages = mock(() => read.promise) as never;
+                const early = when === "ahead of it" ? undefined : hook.checkpointWaitingSessions();
+                await settle();
+                const saved = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                try {
+                    process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+                    read.resolve({ data: [...transcript] });
+                    await (early ?? hook.checkpointWaitingSessions());
+                } finally {
+                    if (saved === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                    else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = saved;
+                }
+                await pass(5_000);
+                expect(offers()).toEqual([]);
+            });
+
+            it("tries on where the daemon answers `disabled`, which a slow configuration file brings too", async () => {
+                const { hook, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                serve(() => ({ state: "disabled" }));
+                await hook.checkpointWaitingSessions();
+                serve();
+                await pass(5_000);
+                expect(offers()).toHaveLength(2);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+            });
+
+            it("goes on to the next session behind an error whose code cannot be read", async () => {
+                const { hook, client, asked, serve } = await twoWaiting();
+                serve();
+                const listing = client.session.messages as unknown as (input: {
+                    path: { id: string };
+                }) => Promise<unknown>;
+                client.session.messages = mock(async (input: { path: { id: string } }) => {
+                    if (input.path.id !== SESSION) return listing(input);
+                    throw Object.defineProperty(new Error("unreadable"), "code", {
+                        get: () => {
+                            throw new TypeError("the code cannot be read");
+                        },
+                    });
+                }) as never;
+                await hook.checkpointWaitingSessions();
+                expect(asked()).toEqual([OF_OTHER]);
+            });
+
+            it("keeps the time of the first try where another session fails behind it", async () => {
+                const { hook, asked, pass } = await twoWaiting(4_000);
+                await pass(999);
+                expect(asked()).toEqual([]);
+                await pass(1);
+                expect(asked()).toEqual([OF_SESSION]);
+                // So does the next one's, which is due as another turn fails.
+                await pass(9_999);
+                await hook.event(idleOf(OTHER));
+                await settle();
+                asked();
+                await pass(1);
+                expect(asked()).toHaveLength(1);
+                // The pace begins anew with that failure.
+                await pass(9_999);
+                expect(asked()).toEqual([]);
+                await pass(1);
+                expect(asked()).toHaveLength(1);
+            });
+
+            it("holds as many waiting sessions as the hook's other maps, and lets the oldest go", async () => {
+                const { hook, fake, client, pass, serve } = lateHook([0]);
+                for (let index = 0; index < MAX_LIVE_USAGE_SESSIONS; index++)
+                    await hook.event(idleOf(`waiting-${index}`));
+                await settle();
+                // A turn of the oldest one that offers nothing is no newer failure, so it stays the oldest.
+                const listing = client.session.messages;
+                client.session.messages = mock(async () => {
+                    throw new Error("the read failed");
+                }) as never;
+                await hook.event(idleOf("waiting-0"));
+                client.session.messages = listing;
+                await hook.event(idleOf(`waiting-${MAX_LIVE_USAGE_SESSIONS}`));
+                await settle();
+                fake.calls.length = 0;
+                serve();
+                const round = hook.checkpointWaitingSessions();
+                for (let turn = 0; turn < 50; turn++) await settle();
+                await round;
+                await pass(0);
+                const asked = fake.calls.filter(({ method }) => method === "memory.capture");
+                expect(asked).toHaveLength(MAX_LIVE_USAGE_SESSIONS);
+                expect(asked.map(({ sessionId }) => sessionId)).not.toContain("waiting-0");
+            });
+
+            it("forgets a deleted session that waits, also once its deletion is forgotten", async () => {
+                const { hook, client, idle, serve } = lateHook();
+                await idle();
+                serve();
+                for (const id of [
+                    SESSION,
+                    ...Array.from({ length: MAX_TRACKED_SESSIONS }, (_, index) => `gone-${index}`),
+                ])
+                    await hook.event({
+                        event: { type: "session.deleted", properties: { info: { id } } },
+                    });
+                await hook.checkpointWaitingSessions();
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("lets no session wait that was deleted while its checkpoint was out, also once its deletion is forgotten", async () => {
+                const { hook, fake, client, offers, pass, serve } = lateHook();
+                const offered = Promise.withResolvers<unknown>();
+                serve(() => offered.promise);
+                const own = hook.event(idleOf(SESSION));
+                await settle();
+                expect(offers()).toHaveLength(1);
+                for (const id of [
+                    SESSION,
+                    ...Array.from({ length: MAX_TRACKED_SESSIONS }, (_, index) => `gone-${index}`),
+                ])
+                    await hook.event({
+                        event: { type: "session.deleted", properties: { info: { id } } },
+                    });
+                const endBackoff = mock(() => {});
+                fake.client.endBackoff = endBackoff;
+                offered.reject(starting());
+                await own;
+                // No timer was armed for it.
+                await pass(5_000);
+                expect(endBackoff).not.toHaveBeenCalled();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("keeps a session waiting whose next end of a turn fails for another reason", async () => {
+                const { client, offers, idle, pass, serve } = lateHook();
+                await idle();
+                const listing = client.session.messages;
+                client.session.messages = mock(async () => {
+                    throw new Error("the read failed");
+                }) as never;
+                await idle();
+                client.session.messages = listing;
+                offers();
+                serve();
+                await pass(5_000);
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it("sends the noted deletions ahead of a further checkpoint", async () => {
+                const { hook, fake, idle, serve } = lateHook();
+                const order: string[] = [];
+                const answered = Promise.withResolvers<void>();
+                let isUp = false;
+                fake.client.deleteSession = async () => {
+                    if (!isUp) throw starting();
+                    await answered.promise;
+                    order.push("session.delete");
+                };
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "ses-gone" } } },
+                });
+                await idle();
+                isUp = true;
+                serve(() => {
+                    order.push("memory.capture");
+                    return { state: "accepted" };
+                });
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                expect(order).toEqual([]);
+                answered.resolve();
+                await round;
+                expect(order).toEqual(["session.delete", "memory.capture"]);
+            });
+
+            it("keeps a session waiting whose next checkpoint failed while an earlier one was out", async () => {
+                const { hook, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                const first = Promise.withResolvers<unknown>();
+                serve(() => first.promise);
+                const further = hook.checkpointWaitingSessions();
+                await settle();
+                transcript.push(typed(2));
+                serve(() => {
+                    throw starting();
+                });
+                await idle();
+                serve();
+                first.resolve({ state: "accepted" });
+                await further;
+                offers();
+                await pass(5_000);
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
+            it("ends the wait of a session whose own checkpoint offered all behind an older one that then failed", async () => {
+                const { hook, client, idle, pass, serve } = lateHook();
+                await idle();
+                const older = Promise.withResolvers<unknown>();
+                serve(() => older.promise);
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                serve();
+                await idle();
+                older.reject(starting());
+                await round;
+                const { calls } = (client.session.messages as unknown as ReturnType<typeof mock>)
+                    .mock;
+                const before = calls.length;
+                await pass(5_000);
+                expect(calls.length).toBe(before);
+            });
+
+            it("a_close_makes_one_attempt_for_a_waiting_session_where_the_daemon_answers", async () => {
+                const { hook, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve();
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                jest.advanceTimersByTime(0);
+                await closing;
+            });
+
+            const OTHER = "capture-drain-other";
+            const OF_SESSION = [SESSION, "/one", `Rule of ${SESSION}.`];
+            const OF_OTHER = [OTHER, "/two", `Rule of ${OTHER}.`];
+            /** Two sessions that wait, each with a directory and a rule of its own, the second one's failure `ms` behind the
+             * first one's. `asked` gives the session, the project and the texts of each checkpoint, in order. */
+            async function twoWaiting(ms = 0) {
+                const late = lateHook([]);
+                const { hook, fake, client, idle, pass } = late;
+                const directory = (id: string) => (id === SESSION ? "/one" : "/two");
+                client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+                    data: hostSession(path.id, directory(path.id)),
+                })) as never;
+                client.session.messages = mock(
+                    async (input: { path: { id: string }; query: { directory: string } }) => {
+                        const { id } = input.path;
+                        expect(input.query.directory).toBe(directory(id));
+                        const info = {
+                            id: `rule-of-${id}`,
+                            role: "user",
+                            sessionID: id,
+                            time: { created: Date.now() },
+                        };
+                        return {
+                            data: [{ info, parts: [{ type: "text", text: `Rule of ${id}.` }] }],
+                        };
+                    },
+                ) as never;
+                await idle();
+                if (ms > 0) await pass(ms);
+                await hook.event(idleOf(OTHER));
+                await settle();
+                const asked = () =>
+                    fake.calls
+                        .splice(0)
+                        .filter(({ method }) => method === "memory.capture")
+                        .map(({ sessionId, projectRoot, body }) => [
+                            sessionId,
+                            projectRoot,
+                            ...(body as { messages: CaptureMessage[] }).messages.map(
+                                ({ text }) => text,
+                            ),
+                        ]);
+                asked();
+                return { ...late, asked };
+            }
+
+            it("makes an attempt at a close for a failure that came behind the checkpoint that is out", async () => {
+                const { hook, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                const first = Promise.withResolvers<unknown>();
+                serve(() => first.promise);
+                void hook.checkpointWaitingSessions();
+                await settle();
+                transcript.push(typed(2));
+                serve(() => {
+                    throw starting();
+                });
+                await idle();
+                offers();
+                serve();
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                first.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
+            it("takes no session without a route at a close behind the checkpoint that is out", async () => {
+                const { hook, fake, asked, pass, serve } = await twoWaiting();
+                const first = Promise.withResolvers<unknown>();
+                serve(() => first.promise);
+                fake.client.hasSessionRoute = (id) => id === SESSION;
+                void hook.checkpointWaitingSessions();
+                await settle();
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                first.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(asked()).toEqual([OF_SESSION]);
+            });
+
+            it("reads eight transcripts at once at a close, and every one in the end", async () => {
+                const { hook, client, pass, serve } = lateHook([0]);
+                for (let index = 0; index < 20; index++)
+                    await hook.event(idleOf(`waiting-${index}`));
+                await settle();
+                serve();
+                let open = 0;
+                const most: number[] = [];
+                client.session.messages = mock(async () => {
+                    most.push(++open);
+                    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+                    open -= 1;
+                    return { data: [] };
+                }) as never;
+                const closing = hook.closeMemoryCapture();
+                for (let turn = 0; turn < 10; turn++) await settle();
+                await pass(0);
+                await closing;
+                expect([most.length, Math.max(...most)]).toEqual([20, 8]);
+            });
+
+            it.each([
+                ["both have a route", [OF_SESSION, OF_OTHER]],
+                ["one has a route", [OF_OTHER]],
+                ["the client does not know of routes", undefined],
+            ])("makes one attempt at a close for each waiting session with a route: %s", async (_, routed) => {
+                const { hook, fake, asked, serve, pass } = await twoWaiting();
+                serve();
+                if (routed)
+                    fake.client.hasSessionRoute = (id) => routed.some(([own]) => own === id);
+                else delete fake.client.hasSessionRoute;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await pass(0);
+                await closing;
+                expect(asked().sort()).toEqual(routed ?? []);
+            });
+
+            it("keeps one bound over a round that is out and the attempts of a close", async () => {
+                const { hook, asked, serve, pass } = await twoWaiting();
+                serve(() => new Promise(() => {}));
+                void hook.checkpointWaitingSessions();
+                await settle();
+                let isClosed = false;
+                void hook.closeMemoryCapture().then(() => {
+                    isClosed = true;
+                });
+                await settle();
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+                for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                expect(isClosed).toBe(true);
+            });
+
+            it("makes no attempt at a close for a session that OpenCode names in another folder by then", async () => {
+                const { hook, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                const info = hostSession(SESSION, "/elsewhere");
+                await hook.event({
+                    event: { type: "session.updated", properties: { sessionID: SESSION, info } },
+                });
+                serve();
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([]);
+            });
+
+            it("makes its attempts beside the wait for what another session's user typed last", async () => {
+                const { hook, client, asked, serve, pass } = await twoWaiting();
+                const prompt = Promise.withResolvers<unknown>();
+                serve(() => prompt.promise);
+                const { info: message, parts } = typed(1);
+                await hook["chat.message"]({ sessionID: OTHER }, { message, parts });
+                await settle();
+                expect(asked()).toEqual([[OTHER, "/two", RULES[1]]] as string[][]);
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                expect(asked()).toEqual([OF_SESSION]);
+                await pass(3_000);
+                await pass(0);
+                prompt.resolve({ state: "accepted" });
+                await closing;
+                expect(client.tui.showToast).toHaveBeenCalledTimes(2);
+            });
+
+            it("takes for its attempts no more than what an earlier close of the quit has left", async () => {
+                const { hook, offers, idle, serve, pass } = lateHook();
+                await idle();
+                offers();
+                serve(() => new Promise(() => {}));
+                __closeWaitForTest.began = performance.now() - 2_500;
+                let isClosed = false;
+                void hook.closeMemoryCapture().then(() => {
+                    isClosed = true;
+                });
+                await pass(400);
+                expect([offers().length, isClosed]).toEqual([1, false]);
+                await pass(100);
+                await pass(0);
+                expect(isClosed).toBe(true);
+            });
+
+            it("makes no attempt where an earlier close of the quit has left nothing", async () => {
+                const { hook, client, offers, idle, serve, pass } = lateHook();
+                await idle();
+                offers();
+                serve();
+                __closeWaitForTest.began = performance.now() - __closeWaitForTest.forMs;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("begins no round for a route that is answered while capture closes, which would send the noted deletions", async () => {
+                const { hook, fake, idle, pass } = lateHook();
+                let isUp = false;
+                const deleteSession = mock(async () => {
+                    if (!isUp) throw starting();
+                });
+                fake.client.deleteSession = deleteSession;
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "ses-gone" } } },
+                });
+                await idle();
+                isUp = true;
+                // The daemon has not taken the deletion, so a round would send it again, as the test of their order shows.
+                // The session has no route, so the close makes no attempt and it waits on.
+                const before = deleteSession.mock.calls.length;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await hook.checkpointWaitingSessions();
+                await settle();
+                expect(deleteSession).toHaveBeenCalledTimes(before);
+                await pass(0);
+                await closing;
+            });
+
+            it("waits at a close for the further checkpoint that is out", async () => {
+                const { hook, client, offers, idle, serve, pass } = lateHook();
+                await idle();
+                offers();
+                const out = Promise.withResolvers<unknown>();
+                serve(() => out.promise);
+                void hook.checkpointWaitingSessions();
+                await settle();
+                let isClosed = false;
+                const closing = hook.closeMemoryCapture().then(() => {
+                    isClosed = true;
+                });
+                await pass(1_000);
+                expect(isClosed).toBe(false);
+                out.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The session waits no longer by then, so the close reads its transcript no further time.
+                expect(client.session.messages).toHaveBeenCalledTimes(2);
+            });
+
+            it.each([
+                ["an answered route", 1],
+                ["the timer", 0],
+                ["the timer, ahead of an answer behind a failed one,", 1],
+            ])("waits at a close for a round that %s began where no waiting session has a route yet: %d", async (by, count) => {
+                const { hook, fake, client, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                if (by.includes("failed")) await hook.checkpointWaitingSessions();
+                offers();
+                serve();
+                fake.client.hasSessionRoute = () => false;
+                const read = Promise.withResolvers<unknown>();
+                client.session.messages = mock(() => read.promise) as never;
+                if (by.startsWith("the timer")) await pass(5_000);
+                if (by !== "the timer") void hook.checkpointWaitingSessions();
+                await settle();
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                read.resolve({ data: [...transcript] });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toHaveLength(count);
+                // Where the timer began the round, it ends behind the close, and no timer is armed behind it.
+                const endBackoff = mock(() => {});
+                fake.client.endBackoff = endBackoff;
+                await pass(60_000);
+                expect(endBackoff).not.toHaveBeenCalled();
+            });
+
+            it("begins no model call for a claim that is answered while a close makes its attempt", async () => {
+                const { hook, fake, idle, pass, serve } = lateHook();
+                await idle();
+                const claimed = Promise.withResolvers<unknown>();
+                const attempt = Promise.withResolvers<unknown>();
+                serve(() => attempt.promise);
+                const { call } = fake.client;
+                fake.client.call = (request) =>
+                    request.method === "memory.capture.next" ? claimed.promise : call(request);
+                hook.memoryCaptureDrain.schedule({ sessionId: SESSION, projectRoot: "/project" });
+                fake.calls.length = 0;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                claimed.resolve(extractionWork);
+                await settle();
+                expect(fake.calls.map(({ method }) => method)).toEqual([
+                    "memory.capture",
+                    "memory.capture.submit",
+                ]);
+                expect(fake.calls[1]?.body).toMatchObject({ error: "cancelled" });
+                attempt.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+            });
+
+            describe("a_close_starts_no_daemon_and_waits_no_longer_than_its_bound", () => {
+                /** A session that waits over the real transport, whose start check refuses and is counted. */
+                async function waitingOverTheTransport() {
+                    useTempDataHome("capture-late-close-");
+                    Object.assign(__closeWaitForTest, CLOSE_WAIT);
+                    let asked = 0;
+                    const transport = new HostModuleTransport({
+                        demandStart: async () => {
+                            asked += 1;
+                            return { ok: false, reason: "lifecycle_busy" } as never;
+                        },
+                    });
+                    const client = transport as unknown as RustModeModuleClient;
+                    const fake = { client } as FakeModuleClient;
+                    const { hook, client: host } = createCaptureHook(fake, [typed(0)]);
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    // Behind this the next call asks for a start again, and the session waits, so there is one.
+                    transport.endBackoff();
+                    const before = asked;
+                    await hook.checkpointWaitingSessions();
+                    await hook.memoryCaptureDrain.settle();
+                    expect(asked).toBeGreaterThan(before);
+                    transport.endBackoff();
+                    return { hook, client: host, transport, asked: () => asked };
+                }
+
+                it("with no route", async () => {
+                    const { hook, transport, asked } = await waitingOverTheTransport();
+                    const before = asked();
+                    const callSpy = spyOn(transport, "call");
+                    await hook.closeMemoryCapture();
+                    expect(callSpy).not.toHaveBeenCalled();
+                    expect(asked()).toBe(before);
+                });
+
+                it("but for what the user typed last, whose start check can find a daemon that runs", async () => {
+                    const { hook, asked } = await waitingOverTheTransport();
+                    const before = asked();
+                    const { info: message, parts } = typed(1);
+                    await hook["chat.message"]({ sessionID: SESSION }, { message, parts });
+                    await hook.closeMemoryCapture();
+                    expect(asked()).toBeGreaterThan(before);
+                });
+
+                it("with a route whose connection is lost while the transcript is read", async () => {
+                    const { hook, client, transport, asked } = await waitingOverTheTransport();
+                    const before = asked();
+                    const request = mock(async () => ({ state: "accepted" }));
+                    const connection = {
+                        isClosed: false,
+                        authenticated: { daemonId: Uint8Array.of(1) },
+                        close: async () => {},
+                        closeRoute: async () => {},
+                        request,
+                    };
+                    const route = { route: { channel: 9, epoch: 1 }, generation: 0 };
+                    const held = transport as unknown as { routes: Map<string, unknown> };
+                    Object.assign(transport, { client: connection });
+                    held.routes.set(`${SESSION}\0/project`, route);
+                    const read = Promise.withResolvers<unknown>();
+                    client.session.messages = mock(() => read.promise) as never;
+                    const callSpy = spyOn(transport, "call");
+                    const closing = hook.closeMemoryCapture();
+                    await Bun.sleep(5);
+                    expect(client.session.messages).toHaveBeenCalledTimes(1);
+                    connection.isClosed = true;
+                    read.resolve({ data: [typed(0)] });
+                    await closing;
+                    expect(callSpy).toHaveBeenCalledTimes(1);
+                    expect(request).not.toHaveBeenCalled();
+                    expect(asked()).toBe(before);
+                });
+
+                it("with a route and a call that never returns", async () => {
+                    const { hook, fake, asked, serve, pass } = await twoWaiting();
+                    // The timer would fire during the close, and an answer comes then too. Neither is to ask for the
+                    // session that has no route.
+                    await pass(4_000);
+                    serve(() => new Promise(() => {}));
+                    fake.client.hasSessionRoute = (id) => id === SESSION;
+                    let isClosed = false;
+                    void hook.closeMemoryCapture().then(() => {
+                        isClosed = true;
+                    });
+                    await settle();
+                    const fire = mock(() => {});
+                    fake.client.endBackoff = fire;
+                    void hook.checkpointWaitingSessions();
+                    for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                    expect(isClosed).toBe(true);
+                    await pass(60_000);
+                    expect(asked()).toEqual([OF_SESSION]);
+                    expect(fire).not.toHaveBeenCalled();
+                });
+            });
+
+            it.each([
+                "a deleted session",
+                "a subagent",
+                "a session with capture off",
+            ])("no_message_is_offered_for_a_deleted_session_a_subagent_or_a_session_with_capture_off (%s)", async (which) => {
+                const { hook, client, offers, idle, pass, serve } = lateHook();
+                const saved = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                await idle();
+                expect(offers()).toHaveLength(1);
+                try {
+                    const info = { id: SESSION, parentID: "parent" };
+                    if (which === "a deleted session")
+                        await hook.event({
+                            event: { type: "session.deleted", properties: { info } },
+                        });
+                    else if (which === "a subagent")
+                        await hook.event({
+                            event: {
+                                type: "session.updated",
+                                properties: {
+                                    sessionID: SESSION,
+                                    info: { ...hostSession(SESSION), ...info },
+                                },
+                            },
+                        });
+                    else if (which === "a session with capture off")
+                        process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+                    serve();
+                    await hook.checkpointWaitingSessions();
+                    await pass(5_000);
+                    const closing = hook.closeMemoryCapture();
+                    await settle();
+                    jest.advanceTimersByTime(0);
+                    await closing;
+                    expect(offers()).toEqual([]);
+                    expect(client.session.messages).toHaveBeenCalledTimes(1);
+                } finally {
+                    if (saved === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                    else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = saved;
+                }
+            });
+
+            it.each([
+                "queue_full",
+                "store_failed",
+                "project_mismatch",
+                "invalid_response",
+                "a transcript read that timed out",
+            ])("a_full_queue_and_a_transcript_read_that_timed_out_join_no_waiting_set (%s)", async (failure) => {
+                const { hook, client, offers, idle, pass, serve } = lateHook();
+                serve(() => ({ state: failure }));
+                if (failure === "a transcript read that timed out") {
+                    client.session.messages = mock(() => new Promise(() => {})) as never;
+                    const ended = hook.event(idleOf(SESSION));
+                    await settle();
+                    await pass(2_000);
+                    await ended;
+                } else await idle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+                offers();
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+        });
+
         it("closing capture waits for every session's checkpoints", async () => {
             useTempDataHome("capture-close-evicted-user-");
             const first = Promise.withResolvers<unknown>();
@@ -4661,9 +6079,16 @@ describe("eidnara hook", () => {
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
         const client = createClientMock();
         const liveSessionState = createLiveSessionState();
-        let fails = false;
-        const fake = createFakeModuleClient(({ body }) => {
-            if (fails) throw new HostCallError("terminal", "refused", "transform_failed");
+        let failure: Error | undefined;
+        let stops: string | undefined;
+        const fake = createFakeModuleClient(async ({ body }) => {
+            if (failure) throw failure;
+            if (stops) {
+                const properties = { sessionID: stops };
+                // What the hook does behind a turn waits for this pass.
+                void hook.event({ event: { type: "session.idle", properties } });
+                stops = undefined;
+            }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
             return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
@@ -4698,6 +6123,12 @@ describe("eidnara hook", () => {
                 });
             }
             await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
+            // What stands is held for as many sessions as a notice on the state of one, which comes once in all of them.
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.set(`ses-other-${index}`, "stands");
+            expect(liveSessionState.standingNotices.get("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.delete(`ses-other-${index}`);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: {
                     title: "Eidnara memory",
@@ -4706,29 +6137,73 @@ describe("eidnara hook", () => {
                     duration: 20_000,
                 },
             });
+            // A status says it until a request goes out with the block, and not of a session that is gone.
+            const stands = (sessionId: string) => liveSessionState.standingNotices.get(sessionId);
+            expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            const deleted = `ses-over-limit-${MAX_LIVE_USAGE_SESSIONS - 1}`;
+            expect(stands(deleted)).toBeUndefined();
+            const status = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-over-limit", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                    {},
+                ),
+            );
+            expect(status).toContain(`**Memory:** ${OVER_LIMIT_NOTICE}`);
+            const served = async (): Promise<void> => {
+                limit.mockReturnValue(1_000_000);
+                const output = { messages: installOneRawMessage("ses-over-limit") };
+                Object.assign(output.messages[0]!.info!, { model });
+                await hook["experimental.chat.messages.transform"]({}, output);
+                expect(output.messages[0]?.info?.id).toBe("m0");
+                expect(stands("ses-over-limit")).toBeUndefined();
+            };
+            await served();
+            // The daemon's last answer goes out again while the daemon is away, and where it knows the session no more.
+            const told = client.tui.showToast.mock.calls.length;
+            for (const away of [
+                new Error("the daemon is away"),
+                new HostCallError("terminal", "refused", "session_state_unsupported"),
+            ]) {
+                limit.mockReturnValue(1_000);
+                await declines("ses-over-limit", told);
+                expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+                failure = away;
+                await served();
+                failure = undefined;
+            }
+            await inTurn(client, LAST, () => true);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(told);
+            limit.mockReturnValue(1_000);
             const first = screenHeld(client);
             await declines("ses-over-limit-held", 0);
             expect(await first.leave()).toEqual([0, 1]);
             // A request that goes out with all of it, ahead of the notice's turn, leaves nothing to say. So does one that is
-            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing.
+            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing, and
+            // neither does one that the user stopped.
             for (const [then, times] of [
                 ["whole", 0],
                 ["lost", 0],
                 ["not begun", 1],
+                ["stopped", 1],
             ] as const) {
                 const held = screenHeld(client);
                 const sessionId = `ses-over-limit-${then}`;
                 limit.mockReturnValue(1_000);
-                fails = false;
+                failure = undefined;
                 await declines(sessionId, 0);
-                fails = then === "lost";
+                if (then === "lost")
+                    failure = new HostCallError("terminal", "refused", "transform_failed");
                 limit.mockReturnValue(200_000);
                 const admit = spyOn(defaultTransformCaptureAdmission, "admit");
                 if (then === "not begun") admit.mockReturnValue({ declined: "pass_count" });
+                if (then === "stopped") stops = sessionId;
                 const messages = installOneRawMessage(sessionId);
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 admit.mockRestore();
                 expect([then, await held.leave()]).toEqual([then, [0, times]]);
+                // The status says it on, since no request has gone out with the block.
+                expect(stands(sessionId)).toBe(then === "whole" ? undefined : OVER_LIMIT_NOTICE);
             }
         } finally {
             limit.mockRestore();
@@ -4784,6 +6259,7 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
     it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {
@@ -5005,7 +6481,7 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, output as never);
                 expect(output.messages).toHaveLength(2);
             }
-            expect(told).toEqual([]);
+            expect(told).toStrictEqual([]);
             before.resolve(true);
             // Behind the first one stands what a notice that was dropped would still bring.
             for (const _turn of [1, 2]) await inTurn(client, LAST, () => true);
@@ -7111,6 +8587,8 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        const said = liveSessionState.standingNotices.get("ses-a");
+        expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {
@@ -7572,6 +9050,7 @@ describe("eidnara hook", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => kernel.reply(request),
@@ -7722,7 +9201,7 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        // The sign of memory that is off is Pi's alone: a status of OpenCode that took it would show it in the notice's place.
+        // The sign of memory that a `false` turned off is Pi's alone.
         [
             "holds no sign of its own for memory that a file turned off",
             {
@@ -7732,6 +9211,17 @@ describe("eidnara hook", () => {
                 ],
             },
             undefined,
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "says that memory is off since the settings file cannot be read, with no directory",
+            {
+                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc", unread: true },
+                ],
+            },
+            "Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why)",
             NO_SUMMARIZER_CAUSE,
         ],
         [
@@ -7777,6 +9267,7 @@ describe("eidnara hook", () => {
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes("**Memory:**")).toBe(notice !== undefined);
+        if (notice !== undefined) expect(answer).toContain(`**Memory:** ${notice}`);
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);

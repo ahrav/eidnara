@@ -5,6 +5,7 @@
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     type KernelMemorySearchResult,
     memoryResultFromRow,
@@ -30,7 +31,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
 } from "./memory-mark-command";
-import { ownProjectLines } from "./memory-project";
+import { memoryRoots, ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -88,6 +89,27 @@ function entersBlock(row: ReadRow): boolean {
     );
 }
 
+/**
+ * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
+ * lineage, so it is none of them. A row that is marked stale is left out, as the ranked search leaves it out. The set is
+ * empty where the marks cannot be read, and below a checkout's root, where a session of OpenCode searches the memories of
+ * the checkout and not these.
+ */
+async function keptForSearchByTool(
+    client: KernelClient,
+    rows: readonly ReadRow[],
+    signal: AbortSignal | undefined,
+): Promise<ReadonlySet<ReadRow>> {
+    const written = rows.filter(
+        (row) => row.labeled && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
+    );
+    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
+    const objectIds = written.map((row) => row.object.object_id);
+    const marks = await client.staleMarks({ objectIds, ...(signal ? { signal } : {}) });
+    if (!isAvailable(marks)) return new Set();
+    return new Set(written.filter((row) => !marks.stale.includes(row.object.object_id)));
+}
+
 /** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
 export function blockMemoryCount(rows: readonly ReadRow[]): number {
     return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
@@ -134,8 +156,15 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
-function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
-    const state = [entersBlock(row) ? "block" : "not in block"];
+function listedRow(
+    row: ReadRow,
+    result: KernelMemorySearchResult,
+    keptForSearch: ReadonlySet<ReadRow>,
+): string {
+    const outside = keptForSearch.has(row)
+        ? "not in block (written with the memory tool; a search finds it)"
+        : "not in block";
+    const state = [entersBlock(row) ? "block" : outside];
     if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
@@ -172,7 +201,7 @@ export async function listedMemory(
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
     await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result);
+    return listedRow(row, result, await keptForSearchByTool(client, [row], signal));
 }
 
 /** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
@@ -303,6 +332,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const results = shown.map((row) => memoryResultFromRow(row, 0, "exact"));
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    const keptForSearch = await keptForSearchByTool(client, shown, input.signal);
     if (input.signal?.aborted) return undefined;
 
     const command = `/${MEMORY_MARK_COMMAND}`;
@@ -318,13 +348,20 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     return [
         place,
         "",
-        ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
+        ...shown.map((row, index) =>
+            listedRow(row, results[index] as KernelMemorySearchResult, keptForSearch),
+        ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(keptForSearch.size > 0
+            ? [
+                  "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
+              ]
+            : []),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
