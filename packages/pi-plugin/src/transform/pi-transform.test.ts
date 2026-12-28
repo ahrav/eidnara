@@ -1029,6 +1029,78 @@ async function firstWindow(messages: Json[]): Promise<{ id: string; role: unknow
     }));
 }
 
+describe("a tool's details that are no plain JSON", () => {
+    let calls = 0;
+    const hooked = {
+        get value() {
+            calls += 1;
+            return 1;
+        },
+        toJSON() {
+            calls += 1;
+            return {};
+        },
+    };
+    // Rejects a pass that is refused for a value which no provider is sent, for as long as Pi runs, and one that calls it.
+    it.each([
+        ["a date", { value: new Date(0) }],
+        ["a map", new Map([["a", 1]])],
+        ["no number", { value: Number.NaN }],
+        ["an element left out", [undefined, 1]],
+        ["bytes", new Uint8Array([7])],
+        ["code", hooked],
+    ])("keep no message from the daemon, and stay in Pi's: %s", async (_, details) => {
+        calls = 0;
+        const { details: none, ...told } = { ...toolResult("c1"), details };
+        const messages: Json[] = [user("one"), toolCall("c1"), { ...told, details }, user("two")];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const reader = branchOver(messages);
+        const pass = passOver(reader, [...messages]);
+
+        const result = await transformOver(transport.client, pass.branch).run(pass);
+
+        expect(result.outcome?.kind).toBe("applied");
+        const sent = transport.calls.at(-1)?.body.native_messages as PiRow[];
+        expect(sent.map((row) => row.message)).toEqual([
+            messages[0],
+            messages[1],
+            told,
+            messages[3],
+        ]);
+        expect(sent[2]).not.toHaveProperty("type");
+        expect(result.messages).toHaveLength(messages.length);
+        for (const [index, message] of messages.entries())
+            expect(result.messages?.[index]).toBe(message);
+        expect(calls).toBe(0);
+        expect(none).toBe(details);
+    });
+
+    // Rejects a window that goes to the end of a session past the daemon's cap, since one row had no size.
+    it("leave the message its size, by which a window ends at the daemon's cap", async () => {
+        const many = Array.from({ length: 900 }, (_, at) => user(`line ${at}`));
+        const messages: Json[] = [
+            user("one"),
+            toolCall("c1"),
+            { ...toolResult("c1"), details: { value: new Date(0) } },
+            ...many,
+        ];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const pass = passOver(branchOver(messages), messages);
+        const result = await transformOver(transport.client, pass.branch).run(pass);
+        expect(result.outcome?.kind).toBe("applied");
+        const body = transport.calls.at(-1)?.body;
+        expect(body?.suffix_follows).toBe(true);
+        expect((body?.native_messages as unknown[]).length).toBeLessThan(messages.length);
+        expect(result.messages).toHaveLength(messages.length);
+    });
+});
+
 describe("a Pi request that would pass the limit of the model", () => {
     const model = { provider: "faux", id: "faux-model" };
     const counted = { ...assistant("an answer").usage, cacheRead: 9_000, cacheWrite: 790 };

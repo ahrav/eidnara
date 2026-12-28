@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { types } from "node:util";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
@@ -486,12 +487,25 @@ export function missingTurnsNotice({ prompt }: MissingTurns): string {
     return `The agent does not have some of the turns behind ${place}. An earlier version of Eidnara put summaries of another branch in their place. Pi still shows them. If the agent needs them, say the essential once more, or go back to that prompt with /tree and go on from there, which leaves what came after it behind.`;
 }
 
+/**
+ * `message` without its `details`. An extension puts what it likes there, such as a date or a map, until Pi reads the
+ * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session, and
+ * the daemon reads nothing of that field. No code of the message is called.
+ */
+function withoutDetails(message: Json): Json {
+    if (types.isProxy(message)) return message;
+    const { details: _, ...slots } = Object.getOwnPropertyDescriptors(message);
+    return Object.defineProperties({}, slots) as Json;
+}
+
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     /** Sessions whose latest admitted pass returned nothing, or an array let grow past the limit. */
     const declined = new Set<string>();
     const acknowledged = new Map<string, Acknowledged>();
+    /** Pi's own message of each row that goes without its `details`. */
+    const ownOf = new WeakMap<PiRow, Json>();
 
     async function run(inputs: PiPassInputs): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
@@ -534,6 +548,11 @@ export function createPiTransform(options: PiTransformOptions) {
                     const message = inputs.messages[index] as Json;
                     if (id === undefined || !isPiRole(message.role)) return undefined;
                     row = entryRow(id, message, inputs.reader, allowance, userOffer);
+                    // A row that matched its entry has been read whole.
+                    if (!row.type && !new ReferenceableAllowance().admits(message)) {
+                        row = { ...row, message: withoutDetails(message) };
+                        ownOf.set(row, message);
+                    }
                     slotRows.set(index, row);
                 }
                 window.push(row);
@@ -625,7 +644,7 @@ export function createPiTransform(options: PiTransformOptions) {
             failOpen: false,
             publish(values, _window, _boundaryIndex, end) {
                 const messages = [
-                    ...values.map((value) => (value as PiRow).message),
+                    ...values.map((value) => ownOf.get(value as PiRow) ?? (value as PiRow).message),
                     ...inputs.messages.slice(end),
                 ];
                 // Read here and not behind the publication: a first message that does not read
