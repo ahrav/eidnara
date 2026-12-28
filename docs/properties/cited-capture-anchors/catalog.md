@@ -12,7 +12,7 @@ reference against the branch that adds this part, based on `3a3b916b7`. U2
 ([#1136](https://github.com/ahrav/eidnara/issues/1136)) re-verify every
 reference at their own branches. A reference `path:line` names the first line of
 the function, constant, or test it cites at the latest of those branches. #1308
-re-verified every reference into `crates/daemon/src/config.rs` at its branch.
+re-verified every reference into `crates/daemon/src/config.rs` at its branch. #1878 set the lines of two references at its branch: the test of a receipt under another plan and the gate in `publish`.
 
 ## Scope
 

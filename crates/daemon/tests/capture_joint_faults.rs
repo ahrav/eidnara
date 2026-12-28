@@ -90,9 +90,7 @@ async fn offer(daemon: &KernelDaemon, id: &str, text: &str) {
 }
 
 async fn next(daemon: &KernelDaemon) -> Value {
-    daemon
-        .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
-        .await
+    next_on(daemon, (PI, SESSION)).await
 }
 
 /// A whole answer for every message of `work`'s prompt, each memory quoting its own message, with the members
@@ -139,9 +137,19 @@ async fn report(daemon: &KernelDaemon, work: &Value, word: &str) -> Value {
 
 /// Ends `work` with the model's answer `output`.
 async fn answer(daemon: &KernelDaemon, work: &Value, output: String) -> Value {
+    answer_on(daemon, (PI, SESSION), work, output).await
+}
+
+async fn answer_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    work: &Value,
+    output: String,
+) -> Value {
     daemon
-        .call(
-            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+        .call_on(
+            route,
+            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
             "model": work["model"], "output": output}),
         )
         .await
@@ -356,18 +364,12 @@ async fn next_on(daemon: &KernelDaemon, (route, session): (RouteHandle, &str)) -
 /// daemon's answer to the submission.
 async fn extract_on(
     daemon: &KernelDaemon,
-    (route, session): (RouteHandle, &str),
+    session: (RouteHandle, &str),
     links: impl Fn(&str, &Value) -> Value,
 ) -> Value {
-    let work = next_on(daemon, (route, session)).await;
+    let work = next_on(daemon, session).await;
     assert_eq!(work["state"], "work", "{work}");
-    daemon
-        .call_on(
-            route,
-            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
-                "model": work["model"], "output": answer_with(&work, links)}),
-        )
-        .await
+    answer_on(daemon, session, &work, answer_with(&work, links)).await
 }
 
 /// Names the offered memory that holds [`FIRST`] as the one replaced.
@@ -457,6 +459,15 @@ async fn a_target_moved_behind(outage: u32, word: &str) -> (KernelDaemon, [i64; 
 /// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
 async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
     let (daemon, _) = a_target_moved_behind(outage, word).await;
+    let (_, dispatches, failures, .., error) = queue(&daemon)
+        .into_iter()
+        .find(|row| row.0 == "typed-2")
+        .unwrap();
+    assert_eq!(
+        (dispatches, failures, error.as_deref()),
+        (outage + 1, 0, Some("reconciliation_conflict")),
+        "the answer behind {outage} calls that end as {word} meets a conflict"
+    );
     let mut calls = outage + 1;
     let mut trail = format!(
         "  behind the answer whose target moved:\n{}",
@@ -499,6 +510,10 @@ async fn a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans() {
         .unwrap();
     assert_eq!((dispatches, error.as_str()), (4, "reconciliation_conflict"));
     assert!(
+        behind - ahead < 14_000,
+        "the answer took so long that a delay of two seconds would pass for one of 16"
+    );
+    assert!(
         (ahead + 16_000..=behind + 16_000).contains(&retry_at),
         "{retry_at} is 16 s behind a clock between {ahead} and {behind}"
     );
@@ -508,13 +523,16 @@ async fn a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans() {
     };
     assert_eq!([retry_at - 1, retry_at].map(waits_at), [true, false]);
 
-    // Eight seconds short of the deadline, since the clock goes on between a step and the claim behind it.
+    // Eight seconds short of the deadline. The clock goes on between a step and the claim behind it, so a claim that
+    // comes eight seconds late finds the source due.
     kernel::test_clock::step(retry_at - now() - 8_000);
-    let early = next(&daemon).await;
-    assert_eq!(early["state"], "pending", "{early}");
-    kernel::test_clock::step(retry_at - now());
-    let due = next(&daemon).await;
-    assert_eq!(due["state"], "work", "{due}");
+    let mut work = next(&daemon).await;
+    assert!(work["state"] == "pending" || now() >= retry_at, "{work}");
+    if work["state"] == "pending" {
+        kernel::test_clock::step(retry_at - now());
+        work = next(&daemon).await;
+    }
+    assert_eq!(work["state"], "work", "{work}");
     drop(store);
     daemon.shutdown().await;
 }
