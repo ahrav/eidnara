@@ -937,6 +937,15 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(SOURCE_CAPTURE_KEY.to_owned(), source_capture);
     }
+    if let Some(queue) = metrics
+        .and_then(|metrics| metrics.get(MEMORY_CAPTURE_KEY))
+        .and_then(|raw| sanitize_counters(raw, &MEMORY_CAPTURE_COUNTERS))
+    {
+        sanitized_metrics.insert(
+            MEMORY_CAPTURE_KEY.to_owned(),
+            serde_json::Value::Object(queue),
+        );
+    }
     if let Some(candidates) = metrics
         .and_then(|metrics| metrics.get(CONTRADICTION_CANDIDATES_KEY))
         .and_then(|raw| sanitize_counters(raw, &CONTRADICTION_CANDIDATES_COUNTERS))
@@ -2690,6 +2699,101 @@ mod verifier_block_tests {
             })
             .collect();
         assert_eq!(documented, VERIFIER_COUNTERS.into_iter().collect());
+    }
+}
+
+pub(crate) const MEMORY_CAPTURE_KEY: &str = "memory_capture";
+/// `MEMORY_CAPTURE_COUNTERS` defines the allowlist for `metrics.memory_capture` in `docs/host-wire-protocol.md`: the
+/// capture queue as counts, ages and waits, with no text and no identity.
+const MEMORY_CAPTURE_COUNTERS: [&str; 12] = [
+    "waiting",
+    "leased",
+    "retrying",
+    "paused",
+    "prepared",
+    "oldest_pending_age_ms",
+    "next_pause_end_in_ms",
+    "stored",
+    "given_up",
+    "ended",
+    "refused",
+    "sampled_at_ms",
+];
+
+#[cfg(test)]
+mod memory_capture_block_tests {
+    use super::*;
+
+    fn queue_of(block: serde_json::Value) -> Option<serde_json::Value> {
+        let report = crate::handler::HealthReport {
+            status: crate::handler::HealthStatus::Ok,
+            detail: None,
+            metrics: Some(serde_json::json!({
+                "components": { "context": { "status": "ok",
+                    "metrics": { "storage_state": "ready", "memory_capture": block } } }
+            })),
+        };
+        let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+            &report,
+            serde_json::json!({"state": "healthy"}),
+            None,
+        ))
+        .expect("status JSON");
+        response["metrics"]["components"]["context"]["metrics"]
+            .get(MEMORY_CAPTURE_KEY)
+            .cloned()
+    }
+
+    /// A host that passed the block through as the component wrote it would let a project's name, a session's id, an
+    /// error text or a typed word that a later daemon put beside the counts reach every reader of `host.status`.
+    #[test]
+    fn the_capture_queue_block_keeps_its_documented_counts_and_nothing_else() {
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+                "project": "/home/user/secret-project", "session_id": "ses-1",
+                "last_error": "model_failed", "text": "Always run the linter.",
+                "oldest": {"message_id": "m1"},
+            })),
+            Some(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+            }))
+        );
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": -1, "leased": "1", "retrying": 1.5, "paused": null,
+                "stored": 1_u64 << 60, "given_up": 1_u64 << 53,
+            })),
+            Some(serde_json::json!({ "given_up": 1_u64 << 53 }))
+        );
+        assert!(queue_of(serde_json::json!("ready")).is_none());
+        assert!(queue_of(serde_json::json!([1])).is_none());
+
+        let doc = include_str!("../../../docs/host-wire-protocol.md");
+        let lines: Vec<&str> = doc.lines().collect();
+        let first = lines
+            .iter()
+            .position(|line| line.starts_with("| `waiting`"))
+            .expect("the capture queue table");
+        let documented: std::collections::BTreeSet<&str> = lines[first..]
+            .iter()
+            .take_while(|line| line.starts_with('|'))
+            .flat_map(|line| {
+                line.split(" | ")
+                    .next()
+                    .unwrap_or_default()
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+            })
+            .collect();
+        assert_eq!(documented, MEMORY_CAPTURE_COUNTERS.into_iter().collect());
     }
 }
 

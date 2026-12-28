@@ -898,6 +898,38 @@ is outside the shape below, and a consumer reads such an object as absent.
 
 The `context` component MAY also carry `metrics.session_state_unsupported_sessions`, an unsigned integer beside `storage_state`: the number of distinct sessions of which the daemon has refused a pass with `session_state_unsupported` (Section 7.10.4) since it started. The daemon tells at most 1,024 such sessions apart, so 1,024 means 1,024 or more. The count is held in memory alone and names no session. A value that is not an integer from 0 to 1,024 is dropped, and an absent member means unknown, never zero.
 
+The `context` component MAY also carry a sanitized `metrics.memory_capture`
+object: the memory capture queue (Section 7.9) over every project of the
+daemon's store, split by none, as the daemon last sampled it. Every field is a
+count or milliseconds; no field carries a text, an error code, a digest, or the
+name of a project, a session or a message. The block is sanitized field by field
+under the `kernel` integer rules: a non-object drops the block whole, unknown
+fields are dropped, and fields are additive. An absent block says that no sample
+of the queue stands, as where the store is not open, no read has ended yet, the
+last read failed or took longer than one second, or the last sample is older
+than five minutes. The first five fields name one state each, and their sum is
+the count of pending sources: a source is counted under the first of `leased`,
+`prepared`, `paused`, `retrying` and `waiting` that holds of it. `given_up`
+counts abandoned sources that the store still holds, so it stands across a start
+of the daemon and falls when an enqueue deletes one, more than 30 days after its
+abandonment, or when one is deleted with its session. `stored`, `ended` and
+`refused` start at zero when the daemon opens its store.
+
+| field | type | rule |
+| --- | --- | --- |
+| `waiting` | unsigned integer | pending sources with no recorded extraction dispatch |
+| `leased` | unsigned integer | pending sources under a capture lease that held issued work and had not expired when sampled |
+| `retrying` | unsigned integer | pending sources with a recorded dispatch; retry backoff is capped at 128 seconds |
+| `paused` | unsigned integer | pending sources whose pause for recorded failures or unanswered extractions still held when sampled |
+| `prepared` | unsigned integer | pending sources holding a frozen plan |
+| `oldest_pending_age_ms` | unsigned integer | milliseconds from the earliest first enqueue among pending sources to `sampled_at_ms`, floored at 0; 0 with none pending |
+| `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
+| `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
+| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by a refused or conflicting frozen plan at or beyond the dispatch limit, or by expiry without a frozen plan more than seven days after first enqueue |
+| `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
+| `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
+| `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
+
 The `model_execution` component MAY carry a sanitized `metrics.network` object
 that says by name which nonempty network settings of the user the host's children get
 (Section 13.7): `taken`, an array of names, and `left_out`, an object from a
