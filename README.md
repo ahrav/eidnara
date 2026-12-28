@@ -1414,7 +1414,9 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone. Eidnara's other tools, its context
-management and what the session stored stay as they are, and nothing takes one project out whole.
+management and what the session stored stay as they are. One command deletes the memories of one project, as
+[Deleting one project's memory](#deleting-one-projects-memory) says, and nothing takes its sessions' history and its
+notes out with them.
 
 To turn `memory.auto_capture` off for every project, write the same line into your own file, and into
 [the daemon's](#configuration) where that is another one. If the file has a `memory` already, put
