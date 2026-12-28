@@ -806,7 +806,8 @@ mod tests {
 
     /// A note in a principal's name has another key than an unnamed one of the same name, since its key holds the author
     /// behind the name, and a principal's own note a third, since its key holds the scope word too, and its spec the
-    /// mark. The vectors are worked as those above are.
+    /// mark. A correction of each note and a retirement of that correction hold the same words behind their own parts.
+    /// The vectors are worked as those above are.
     #[test]
     fn the_key_of_a_principals_note_holds_its_author_and_its_scope() {
         let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
@@ -815,15 +816,23 @@ mod tests {
             memory: SeedMemory::tool("DECISION", "kept"),
             writer: "p-1",
         };
-        for (standing, key, digest) in [
+        for (standing, [key, correct, retire], digest) in [
             (
                 SeedStanding::Authored,
-                "557b9809a5741477307544d3285a2e0fae727c30cf5ce6bee91d7a382b2a8570",
+                [
+                    "557b9809a5741477307544d3285a2e0fae727c30cf5ce6bee91d7a382b2a8570",
+                    "39cdcdfdf437f4f5d663d8d2a3d04ce4d5fa8e449ccc08273d0b351eb64fa72d",
+                    "46f6e9474737c7c7385df11befae7e42e18f062ea8cae1236c98f1fe40606628",
+                ],
                 "3d2bff9e39e1081c90a1db985c2490e08e1fd4421275005f3f1979b9c0eb5c51",
             ),
             (
                 SeedStanding::Own,
-                "7ded4f93657d4591c9cdd9a40478eb977ccf56bf221abd9202668efdfb90a10a",
+                [
+                    "7ded4f93657d4591c9cdd9a40478eb977ccf56bf221abd9202668efdfb90a10a",
+                    "5d4782c41cfa8c5046321c495ca357550f34aa2a7c6b9a6022bec03523e73ca1",
+                    "a32a07c5dc86e0e843ceeb94d1b81a0ac4f7534dde45612e1a12ec306d475b4b",
+                ],
                 "3bccb24117d3af7e3e09086ce6e6160f07fff9e46783d4c54dfb1da14c553779",
             ),
         ] {
@@ -834,6 +843,19 @@ mod tests {
                 digest,
                 "{standing:?}"
             );
+            let corrected = SeedStatement::Correct {
+                predecessor: &named.written,
+                memory: SeedMemory::tool("DECISION", "kept, corrected"),
+                writer: "p-1",
+            };
+            let corrected = commit_of(root, "p-1", standing, &corrected);
+            assert_eq!(corrected.key, correct, "{standing:?}");
+            let retired = SeedStatement::Retire {
+                memory: &corrected.written,
+                writer: "p-1",
+            };
+            let retired = commit_of(root, "p-1", standing, &retired);
+            assert_eq!(retired.key, retire, "{standing:?}");
         }
     }
 
