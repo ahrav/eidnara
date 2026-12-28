@@ -2756,7 +2756,10 @@ describe("transient-tools fixture", () => {
                 expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { warnings } = loadPiConfigDetailed({ cwd });
+            const { config, warnings } = loadPiConfigDetailed({ cwd });
+            // No reference in the list is replaced, so none takes another setting with it or has a file read.
+            expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
+            expect(warnings.join(), row.name).not.toContain("tool.txt");
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
             const line = fixture.line.replace("{path}", path).replace("{cause}", row.cause ?? "");
             expect(named, row.name).toEqual(

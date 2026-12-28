@@ -158,6 +158,11 @@
             "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
+            "name": "a reference that is not closed, beside another setting",
+            "user": "{\"enabled\":false,\"retention\":{\"transient_tools\":[\"{env:MADE_UP_TOOL\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
             "name": "a token of another key that is not closed, so that no plugin can parse the file",
             "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"language\":\"{env:MADE_UP_LANGUAGE\"}",
             "transient": [

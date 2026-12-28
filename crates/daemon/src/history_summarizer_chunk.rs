@@ -37,7 +37,7 @@ use crate::history_summarizer_validate::{
 use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::Arc;
 
-/// Stores block identity and UTF-8 byte length without retaining block content.
+/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient result is 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkSnapshotOwnedItem {
     pub id: String,

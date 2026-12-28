@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, synth_tool_id};
 use crate::injection::SYNTHETIC_TIMESTAMP;
+use crate::transient::UNNAMED_TOOL;
 use crate::window_coverage::MAX_SAFE_INTEGER;
 use crate::wire::{
     BlockKind, IngressMessage, MediaBlock, MediaKind, OpaqueBlock, OutputKind, ProviderExtras,
@@ -904,7 +905,7 @@ fn tool_result_decodes_to(message: &Value, block: &WireBlock) -> bool {
     };
     !provider_executed
         && id == canonical_id
-        && tool_name == NativeFields::str(fields.tool_name).unwrap_or("tool")
+        && tool_name == NativeFields::str(fields.tool_name).unwrap_or(UNNAMED_TOOL)
         && extras_match
         && output.provider_extras.is_empty()
         && tool_output_decodes_to(
@@ -1144,7 +1145,7 @@ fn decode_tool_result_message(
 ) {
     let native_id = string_field(message, "toolCallId").unwrap_or_else(|| "tool".to_string());
     let (canonical_id, item_id) = canonical_tool_id(&native_id);
-    let tool_name = string_field(message, "toolName").unwrap_or_else(|| "tool".to_string());
+    let tool_name = string_field(message, "toolName").unwrap_or_else(|| UNNAMED_TOOL.to_string());
     let is_error = message
         .get("isError")
         .and_then(Value::as_bool)

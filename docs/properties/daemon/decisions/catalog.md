@@ -1,5 +1,7 @@
 # Part 4f property catalog: decision units, configuration, and harness codecs
 
+<!-- line anchors: pinned -->
+
 Config-derived records, their code references, and CI execution facts are
 refreshed against `74044960ee91641dec95c8552f15282844a18b13`. Unrelated
 decision-unit and codec investigations retain the source-catalog provenance

@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::injection::SYNTHETIC_TIMESTAMP;
 use crate::transform::RESERVED_ID_PREFIX;
+use crate::transient::{TransientTools, UNNAMED_TOOL};
 use crate::wire::{
     BlockKind, HarnessMeta, IngressMessage, MediaBlock, MessageOrigin, OpaqueBlock, OutputKind,
     ProviderExtras, ResultBlock, ResultBlockKind, ToolOutput, WireBlock, WireMessage,
@@ -44,21 +45,30 @@ pub(crate) fn decode_opencode(messages: &[MessageV2Json]) -> DecodedHarnessMessa
 /// left unset.
 #[cfg(test)]
 pub(crate) fn decode_opencode_shared(messages: &[Arc<Value>]) -> DecodedHarnessMessages {
-    decode_window_rows(messages, Decode::MessagesAndSidecar)
+    decode_window_rows(messages, Decode::MessagesAndSidecar, TransientTools::none())
 }
 
 /// The sidecar native attach encodes against: each message's envelope, block metas, and decoded
 /// blocks, with no CK messages built.
-pub(crate) fn decode_opencode_sidecar(messages: &[Arc<Value>]) -> DecodeSidecar {
-    decode_window_rows(messages, Decode::Sidecar).sidecar
+pub(crate) fn decode_opencode_sidecar(
+    messages: &[Arc<Value>],
+    tools: &TransientTools,
+) -> DecodeSidecar {
+    decode_window_rows(messages, Decode::Sidecar, tools).sidecar
 }
 
-fn decode_window_rows(messages: &[Arc<Value>], decode: Decode) -> DecodedHarnessMessages {
+fn decode_window_rows(
+    messages: &[Arc<Value>],
+    decode: Decode,
+    tools: &TransientTools,
+) -> DecodedHarnessMessages {
     let rows = messages
         .iter()
         .enumerate()
         .map(|(index, message)| (window_position(index), message));
-    let Ok(decoded) = decode_rows(rows, decode, |time| Ok::<_, Infallible>(time.as_i64()));
+    let Ok(decoded) = decode_rows(rows, decode, tools, |time| {
+        Ok::<_, Infallible>(time.as_i64())
+    });
     decoded
 }
 
@@ -84,13 +94,14 @@ enum Decode {
 /// decode.
 pub(crate) fn derive_opencode_window(
     messages: &[Arc<Value>],
+    tools: &TransientTools,
 ) -> Result<Vec<IngressMessage>, serde_json::Error> {
     let rows = messages
         .iter()
         .enumerate()
         .filter(|(index, message)| *index < 2 || !is_compaction_summary(message))
         .map(|(index, message)| (window_position(index), message));
-    let decoded = decode_rows(rows, Decode::Window, |time| {
+    let decoded = decode_rows(rows, Decode::Window, tools, |time| {
         <i64 as serde::Deserialize>::deserialize(time).map(Some)
     })?;
     Ok(decoded.messages)
@@ -139,12 +150,16 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message.
-fn message_key(message: &Value) -> Cow<'_, str> {
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
-            || Cow::Owned(format!("opencode-hash-{}", stable_hash_prefix(message, 24))),
+            || {
+                let kept = tools.without_results(message);
+                let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
+                Cow::Owned(format!("opencode-hash-{hash}"))
+            },
             Cow::Borrowed,
         )
 }
@@ -157,7 +172,11 @@ fn message_key(message: &Value) -> Cow<'_, str> {
 /// it. The lines at the window's end go behind the last of its messages that the answer holds, and
 /// behind the daemon's todo row if that follows it, where they stand once a message follows them. A
 /// line that the answer holds already stays where it is.
-pub(crate) fn restore_host_lines(window: &[Arc<Value>], output: &mut Vec<Arc<Value>>) {
+pub(crate) fn restore_host_lines(
+    window: &[Arc<Value>],
+    output: &mut Vec<Arc<Value>>,
+    tools: &TransientTools,
+) {
     if !window.iter().any(|message| host_line_id(message).is_some()) {
         return;
     }
@@ -166,9 +185,9 @@ pub(crate) fn restore_host_lines(window: &[Arc<Value>], output: &mut Vec<Arc<Val
         let served: HashMap<Cow<'_, str>, usize> = output
             .iter()
             .enumerate()
-            .map(|(index, message)| (message_key(message), index))
+            .map(|(index, message)| (message_key(message, tools), index))
             .collect();
-        let place = |message: &Value| served.get(&*message_key(message)).copied();
+        let place = |message: &Value| served.get(&*message_key(message, tools)).copied();
         let mut before = window
             .iter()
             .rev()
@@ -242,6 +261,7 @@ fn created_at<E>(
 fn decode_rows<'a, E>(
     rows: impl Iterator<Item = (u64, &'a Arc<Value>)>,
     decode: Decode,
+    tools: &TransientTools,
     mut read_time: impl FnMut(&Value) -> Result<Option<i64>, E>,
 ) -> Result<DecodedHarnessMessages, E> {
     let mut sidecar = DecodeSidecar::new(HARNESS);
@@ -257,7 +277,7 @@ fn decode_rows<'a, E>(
 
     for (ordinal, raw_message) in rows {
         let info = message_info(raw_message);
-        let stable_key = message_key(raw_message).into_owned();
+        let stable_key = message_key(raw_message, tools).into_owned();
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
@@ -1518,11 +1538,11 @@ fn find_signature(value: &Value) -> Option<String> {
     }
 }
 
-fn tool_name(part: &Value) -> String {
+pub(crate) fn tool_name(part: &Value) -> String {
     string_field(part, "tool")
         .or_else(|| string_field(part, "toolName"))
         .or_else(|| string_field(part, "name"))
-        .unwrap_or_else(|| "tool".to_string())
+        .unwrap_or_else(|| UNNAMED_TOOL.to_string())
 }
 
 fn tool_status(part: &Value) -> Option<String> {
@@ -1604,7 +1624,7 @@ pub(crate) mod tests {
         .into_iter()
         .map(Arc::new)
         .collect();
-        let sidecar = decode_opencode_sidecar(&edges);
+        let sidecar = decode_opencode_sidecar(&edges, TransientTools::none());
         assert_eq!(sidecar.order.len(), 3);
         assert_eq!(sidecar.order[0], "dup");
         assert_eq!(sidecar.message_by_mid("dup").unwrap().role, "assistant");
@@ -1626,7 +1646,10 @@ pub(crate) mod tests {
                     }
                 }
             }
-            assert_eq!(decode_opencode_sidecar(window), full);
+            assert_eq!(
+                decode_opencode_sidecar(window, TransientTools::none()),
+                full
+            );
         }
         assert!(windows.len() > 2);
     }
@@ -1664,7 +1687,7 @@ pub(crate) mod tests {
         let mut compared_blocks = 0;
         for window in &windows {
             let full = decode_opencode_shared(window);
-            let attach = decode_opencode_sidecar(window);
+            let attach = decode_opencode_sidecar(window, TransientTools::none());
             let served: Vec<WireMessage> = full
                 .messages
                 .iter()
@@ -1783,7 +1806,8 @@ pub(crate) mod tests {
         assert!(cases.len() >= 10);
         for case in cases {
             let name = case["name"].as_str().unwrap();
-            let derived = derive_opencode_window(&native_window(case)).unwrap();
+            let derived =
+                derive_opencode_window(&native_window(case), TransientTools::none()).unwrap();
             let plugin: Vec<IngressMessage> =
                 serde_json::from_value(case["expected"].clone()).unwrap();
             assert_eq!(derived, plugin, "{name}");
@@ -1811,7 +1835,8 @@ pub(crate) mod tests {
                     .unwrap(),
             )
         };
-        let case = |name: &str| derive_opencode_window(&window(name)).unwrap();
+        let case =
+            |name: &str| derive_opencode_window(&window(name), TransientTools::none()).unwrap();
         let mids = |messages: &[IngressMessage]| {
             messages
                 .iter()
@@ -1835,7 +1860,9 @@ pub(crate) mod tests {
             mids(&several),
             ["msg_m1", "msg_m2", "msg_m3", "msg_m4", "msg_m6"]
         );
-        let headed = derive_opencode_window(&window("multiple_compactions")[1..]).unwrap();
+        let headed =
+            derive_opencode_window(&window("multiple_compactions")[1..], TransientTools::none())
+                .unwrap();
         assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
         let roles = [json!(null), json!(7), json!("user"), json!("assistant")];
         let finishes = [json!("stop"), json!("length"), json!(null)];
@@ -1849,7 +1876,7 @@ pub(crate) mod tests {
                 json!({ "info": { "id": "u" }, "parts": [{ "type": "text", "text": "words" }] }),
             ];
             let rows = rows.map(Arc::new);
-            let derived = derive_opencode_window(&rows).unwrap();
+            let derived = derive_opencode_window(&rows, TransientTools::none()).unwrap();
             let roles: Vec<_> = derived.iter().map(|m| m.ck.role.as_str()).collect();
             assert_eq!(roles, ["assistant", "user"], "{role} {finish}");
         }
@@ -1896,7 +1923,7 @@ pub(crate) mod tests {
     /// The texts of `output` once the lines of `window` are back in it.
     fn restored(window: &[Arc<Value>], output: &[&Arc<Value>]) -> Vec<String> {
         let mut output: Vec<_> = output.iter().map(|&message| Arc::clone(message)).collect();
-        restore_host_lines(window, &mut output);
+        restore_host_lines(window, &mut output, TransientTools::none());
         output
             .iter()
             .map(|message| message["parts"][0]["text"].as_str().unwrap().to_owned())
@@ -1968,10 +1995,10 @@ pub(crate) mod tests {
             json!({"info": {"role": "user"}, "parts": parts}),
         ] {
             let window = [line("l1"), Arc::new(next)];
-            let messages = derive_opencode_window(&window).unwrap();
+            let messages = derive_opencode_window(&window, TransientTools::none()).unwrap();
             let served: Vec<&WireMessage> =
                 messages[1..].iter().map(|message| &message.ck).collect();
-            let sidecar = decode_opencode_sidecar(&window);
+            let sidecar = decode_opencode_sidecar(&window, TransientTools::none());
             let encoded = encode_opencode_shared(&served, &sidecar, Some("ses"), &[]);
             let encoded: Vec<&Arc<Value>> = encoded.iter().collect();
             assert_eq!(restored(&window, &encoded), ["l1", "next"]);
@@ -2387,7 +2414,7 @@ pub(crate) mod tests {
             assert_eq!(
                 owned(encode_opencode_shared(
                     &served,
-                    &decode_opencode_sidecar(&window),
+                    &decode_opencode_sidecar(&window, TransientTools::none()),
                     None,
                     &[]
                 )),

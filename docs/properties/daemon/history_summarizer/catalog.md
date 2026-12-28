@@ -476,8 +476,10 @@ Open questions:
   fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
   of a digest, in the stored row and in the selected range alike, so both sides
   stay equal over an edit. The summarizer is shown that result's status and size
-  and none of its text (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so
-  an edit can make only these two stale. Where a pass under a changed list takes
+  beside the call that it answers, and none of its text
+  (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
+  these stale: the status, the size and, where the result takes another call's
+  id, which call the summary names it with. Where a pass under a changed list takes
   the message in between the fire and the commit, the two sides differ and the
   commit is rejected. The guarantee holds for every other block.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,

@@ -513,8 +513,15 @@ impl SourceCapture {
         if offer.window.is_empty() && documents.reads.is_empty() {
             return None;
         }
-        let window_bytes: usize = offer
-            .window
+        // What a transient result holds is neither kept nor counted, so no gauge shows its size.
+        let without = |record: Arc<Value>| {
+            offer
+                .transient_tools
+                .without_results(&record)
+                .map_or(record, Arc::new)
+        };
+        let window: Vec<_> = offer.window.into_iter().map(without).collect();
+        let window_bytes: usize = window
             .iter()
             .map(|value| crate::retained_size::value_retained_bytes(value))
             .sum();
@@ -541,7 +548,7 @@ impl SourceCapture {
         };
         Some(CaptureHandoff {
             capture: Arc::clone(self),
-            window: offer.window,
+            window,
             session: SessionIdentity {
                 project_id: offer.project.digest().to_owned(),
                 harness,
@@ -1407,7 +1414,7 @@ impl CaptureJob {
             .map_or(wait, |deadline| deadline.min(wait))
     }
 
-    /// Every unit of the window, in record order, but for answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
+    /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
         let (mut refused, mut left_out) = (0, 0);

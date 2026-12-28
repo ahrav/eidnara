@@ -88,9 +88,12 @@ and refresh path without enabling the memo differential or a test hook.
 
 - Sources examined: `crates/daemon/src/tail_hygiene.rs#measure_tail_hygiene` and
   `crates/daemon/src/transient_tests.rs#a_pass_run_again_writes_the_same_rows`.
-- Findings: The part keeps its key, kind, tokens and tag, and its content hash is
-  the fixed word `transient`. The signature hashes that word, so no digest of
-  the result reaches the row. The in-process memo still keys on the real digest.
+- Findings: The part keeps its key, kind and tag, its content hash is the fixed
+  word `transient`, and its tokens are those of its tag row, or none where it has
+  no row or where the result has no text any more. Nothing else of the result is
+  read for it, also not whether it reads as one that was dropped. The parts stand in the process's memory; the row holds the
+  totals and the signature, which hashes the word.
 - Missing evidence: None.
 - Conclusion: resolved with answer: identity is preserved for every part but a
-  transient one. The baseline sees an edit of that where the token count changes.
+  transient one. The baseline sees no edit of that but one that takes its
+  text away.

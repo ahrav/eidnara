@@ -247,6 +247,10 @@ pub const MAX_MID_BYTES: usize = 128;
 /// unserializable blocks, and tool results without a pending call return
 /// [`WireError`]. The ID rules mirror [`split_block_id`], so every projected
 /// `mid#index` splits back into its parts and names exactly one message.
+///
+/// No tool result is marked as transient. A projection whose blocks reach a
+/// row, the log or the summarizer takes the route's list
+/// (`MessageProjection::project`).
 pub fn project_messages(messages: &[Arc<IngressMessage>]) -> Result<FlatProjection, WireError> {
     MessageProjection::new(messages).project(TransientTools::none())
 }

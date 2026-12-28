@@ -2680,6 +2680,9 @@ describe("transient-tools fixture", () => {
             }
             const { config } = load();
             const warnings = config.configWarnings ?? [];
+            // No reference in the list is replaced, so none takes another setting with it or has a file read.
+            expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
+            expect(warnings.join(), row.name).not.toContain("tool.txt");
             const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
             expect(named, row.name).toEqual(

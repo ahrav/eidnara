@@ -133,7 +133,8 @@ const REVIEWER_MODE_DEFAULTS: ReadonlyMap<string, string> = new Map([
 interface ExcludedValue {
     offset: number;
     length: number;
-    warning: string;
+    /** Absent where the key's own check gives it. */
+    warning?: string;
     /** The literal written in the value's place: empty for a model key, the default for a mode key. */
     replacement: string;
 }
@@ -157,6 +158,10 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     warning: `Ignoring a history_summarizer.${String(key)} value: summarizer chain keys take a literal, non-blank model id without {env:} or {file:} references.`,
                     replacement: "",
                 });
+            }
+            // `takeUnreadTransientTools` judges the text as written, and gives the one warning on this block.
+            if (block === "retention" && hasVariableReference(value)) {
+                spans.push({ offset, length, replacement: "" });
             }
             const reviewerModel =
                 block === "memory_reviewer" &&
@@ -287,7 +292,7 @@ export function screenUserTier(rawText: string): {
     const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
-        warnings.push(warning);
+        if (warning !== undefined) warnings.push(warning);
     }
     return { text, rejections: writtenTierRejections(written), warnings };
 }

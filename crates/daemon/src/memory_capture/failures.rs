@@ -26,6 +26,11 @@
 //! newest row on that lineage is the command's record: a later marked result
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
+//! A result of a tool that the route lists as transient
+//! ([`crate::transient`]), by the name that the result itself has, is none
+//! that is read here: a marked one writes no row and is counted as left out,
+//! and an unmarked one resolves none while the tool is listed.
+//!
 //! A record's id derives from the session entry that holds the result and
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
@@ -1549,7 +1554,11 @@ impl HandlerCore {
             if !tools.matches(candidate.result_of) {
                 return true;
             }
-            left_out += usize::from(matches!(text_of(candidate.output), Some((_, true))));
+            // By the harness's mark alone: a count by the text would tell of it.
+            left_out += usize::from(matches!(
+                candidate.output,
+                OutputKind::ErrorText { .. } | OutputKind::ErrorContent { .. }
+            ));
             false
         });
         (self.source_capture).leave_out(Count::TransientFailedCommand, tools, left_out);

@@ -269,6 +269,16 @@ fn owned_turn() -> Turn {
             VAULT,
             json!({ "type": "execution_denied", "reason": "granite whistle borrows a slow umbrella" }),
         ),
+        // A fold keeps a system message that it covers as it is.
+        row("a4", "assistant", json!([call("c4", VAULT)])),
+        row(
+            "s1",
+            "system",
+            json!([
+                { "kind": { "type": "text", "text": "a rule of the house" } },
+                { "kind": { "type": "tool_result", "id": "c4", "tool_name": VAULT, "output": { "kind": { "type": "text", "text": "tin sparrows mend the evening clock" } } } },
+            ]),
+        ),
     ];
     Turn {
         profile: SerializerProfile::parse("owned-llmrunner").unwrap(),
@@ -284,7 +294,7 @@ fn owned_turn() -> Turn {
             "copper kettle hums beside the north stair",
             "granite whistle borrows a slow umbrella",
         ],
-        beside: vec![],
+        beside: vec!["tin sparrows mend the evening clock"],
         later: |number| {
             let filler = "word ".repeat(800);
             let [asks, answers] = later_ids(number);
@@ -452,11 +462,14 @@ fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     }
 }
 
+fn store_file(data: &Path) -> PathBuf {
+    sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID).into()
+}
+
 /// Has the store below `data` copy each publication that a fold retains, since it drops the row once the fold is
 /// published. The copies are deflated as the rows are, and the scan reads them.
 fn copy_each_retained_publication(data: &Path) {
-    let path = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
-    rusqlite::Connection::open(path)
+    rusqlite::Connection::open(store_file(data))
         .unwrap()
         .execute_batch(
             "CREATE TABLE made_copies(payload BLOB);
@@ -545,7 +558,8 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
         assert!(!behind.contains(turn.results[0]), "{behind}");
         assert!(behind.contains(turn.results[1]), "{behind}");
     }
-    *producer.next_fact.lock().unwrap() = Some("[s1:0-3] A rule of the session.".to_owned());
+    // The fact cites the message that stands ahead of the first result, or holds it.
+    *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());
     let fired = source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 1).await;
@@ -553,6 +567,13 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
     source_capture_tests::pass(&handler, turn.request(41, 48_000)).await;
     settled(&handler).await;
     assert!(!store.load_history_segments(SESSION).unwrap().is_empty());
+    let state = store.load(SESSION).unwrap().meta.history_summarizer;
+    assert_eq!(state.memory_reviewer_nonadmission.latest, None);
+    let mut jobs = 0;
+    each_cell(&store_file(&dir.path().join("data")), |cell, _| {
+        jobs += usize::from(cell == "memory_reviewer_jobs.state")
+    });
+    assert_eq!(jobs, 1, "the fact beside the result is up for review");
     let sized = [sized_ahead, found_below(dir.path(), &shown)];
     found.extend(found_below(dir.path(), &needles));
     let prompts = producer.prompts.lock().unwrap().concat();
@@ -585,7 +606,11 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
                 "{case}: {tag:?}"
             );
         }
-        assert_eq!(kept.identities, [TRANSIENT_DIGEST; 3], "{case}");
+        assert_eq!(
+            kept.identities,
+            vec![TRANSIENT_DIGEST; turn.digests().len()],
+            "{case}"
+        );
         assert!(
             kept.prompts.contains("make coins"),
             "{case}: {}",
@@ -636,7 +661,8 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
             "store.db:made_copies.payload inflated: the hex digest of block",
             "kernel.sqlite:evidence_meta.artifact_digest: the hex digest of \"",
         ];
-        for place in stored.iter().filter(|_| tagged > 0) {
+        let covered = ["store.db:covered_system_messages.content: \"tin"];
+        for place in if tagged > 0 { &stored[..] } else { &covered } {
             let is_found = kept.found.iter().any(|found| found.contains(place));
             assert!(is_found, "{case}: {place}: {:#?}", kept.found);
         }
@@ -723,7 +749,9 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
                 assert!(!config.transient_tools.matches(&tool), "{name}: {tool}");
             }
         } else {
-            assert_eq!(config.transient_tools, TransientTools::every(), "{name}");
+            for tool in ["vault", "Bash", "mcp__other__read", "zeta"] {
+                assert!(config.transient_tools.matches(tool), "{name}: {tool}");
+            }
         }
         let path = home.path().join("eidnara/eidnara.jsonc");
         let line = row["cause"].as_str().map(|cause| {
@@ -802,33 +830,155 @@ fn a_file_that_cannot_be_looked_up_lists_every_tool() {
 }
 
 /// A save that moves the user's file aside leaves none for an instant. The list that was read holds for a route that
-/// opens then, whose open looks once more, and a file that stays away is taken for removed.
+/// opens then, whose open looks once more, and a file that stays away is taken for removed. That goes also for a file that
+/// is refused or cannot be parsed, over an admitted one that lists nothing. An `eidnara.json` below it adds its own tools,
+/// or every tool where it cannot be read, also where an admitted opt-out of memory stands in for the file.
 #[test]
 fn a_list_stands_while_its_file_is_moved_aside() {
     let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let reader = config::tiers_with_the_users_in(home.path());
-    let cache = Mutex::default();
     let file = home.path().join("eidnara/eidnara.jsonc");
+    let below = file.with_extension("json");
     std::fs::create_dir(file.parent().unwrap()).unwrap();
-    let load = || config::ConfigCache::load_for_project(&cache, &*reader, project.path()).0;
-    for (list, stands) in [
-        (json!(["vault"]), listed(&[VAULT])),
-        (json!("vault"), TransientTools::every()),
+    let lists = |list: Value| json!({ "retention": { "transient_tools": list } });
+    let beside = |key: &str, value: Value| {
+        let mut user = lists(json!([VAULT]));
+        user[key] = value;
+        user.to_string()
+    };
+    let one = || listed(&[VAULT]);
+    let every = TransientTools::every;
+    let none = TransientTools::default;
+    for (user, json, stands, gone, removed) in [
+        (
+            lists(json!([VAULT])).to_string(),
+            None,
+            one(),
+            one(),
+            none(),
+        ),
+        (
+            lists(json!(VAULT)).to_string(),
+            None,
+            every(),
+            every(),
+            none(),
+        ),
+        ("{".to_owned(), None, every(), every(), none()),
+        (
+            beside("compaction", json!({ "enabled": "no" })),
+            None,
+            one(),
+            one(),
+            none(),
+        ),
+        (
+            lists(json!([VAULT])).to_string(),
+            Some("{}".to_owned()),
+            one(),
+            one(),
+            none(),
+        ),
+        (
+            lists(json!([VAULT])).to_string(),
+            Some("{".to_owned()),
+            one(),
+            every(),
+            every(),
+        ),
+        (
+            beside("memory", json!({ "enabled": false })),
+            Some("{".to_owned()),
+            one(),
+            every(),
+            every(),
+        ),
+        (
+            lists(json!([VAULT])).to_string(),
+            Some(lists(json!(["bash"])).to_string()),
+            one(),
+            listed(&["bash", VAULT]),
+            listed(&["bash"]),
+        ),
     ] {
-        let user = json!({ "retention": { "transient_tools": list } });
-        std::fs::write(&file, user.to_string()).unwrap();
-        assert_eq!(load().transient_tools, stands);
+        let cache = Mutex::default();
+        let load = || config::ConfigCache::load_for_project(&cache, &*reader, project.path());
+        std::fs::write(&file, "{}").unwrap();
+        assert_eq!(load().0.transient_tools, none());
+        std::fs::write(&file, &user).unwrap();
+        assert_eq!(load().0.transient_tools, stands, "{user}");
         std::fs::remove_file(&file).unwrap();
-        let gone = load();
-        assert_eq!(gone.transient_tools, stands);
-        assert!(gone.opt_out_missing && gone.memory_enabled);
+        if let Some(text) = &json {
+            std::fs::write(&below, text).unwrap();
+        }
+        let (aside, warnings) = load();
+        assert_eq!(aside.transient_tools, gone, "{user} over {json:?}");
+        assert!(aside.opt_out_missing, "{user} over {json:?}");
+        let names_the_json = warnings.first().is_some_and(|line| {
+            line.contains("eidnara.json: ") && line.contains("every tool's result is transient")
+        });
+        assert_eq!(names_the_json, json.as_deref() == Some("{"), "{warnings:?}");
         std::thread::sleep(config::REMOVAL_WAIT);
-        assert_eq!(load().transient_tools, TransientTools::default());
+        assert_eq!(load().0.transient_tools, removed, "{user} over {json:?}");
+        let _ = std::fs::remove_file(&below);
     }
 }
 
-/// A window of one turn, the `number`th, that calls [`VAULT`], whose result says `words`.
+/// An open looks twice where the first look misses a project's opt-out. The second look finds the user's file gone and an
+/// `eidnara.json` in its place that cannot be read, so the route that it binds has every tool listed.
+#[tokio::test]
+async fn a_route_binds_by_the_file_that_its_last_look_found() {
+    let (mut handler, _store, dir, project) =
+        handler_with_store(Arc::default(), default_test_config());
+    let home = dir.path().join("home");
+    let user = home.join("eidnara/eidnara.jsonc");
+    let theirs = project.join(".eidnara/eidnara.jsonc");
+    for (file, text) in [
+        (
+            &user,
+            r#"{ "retention": { "transient_tools": ["vault"] } }"#,
+        ),
+        (&theirs, r#"{ "memory": { "enabled": false } }"#),
+    ] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let (read, looks) = (
+        config::tiers_with_the_users_in(&home),
+        Arc::new(AtomicUsize::new(0)),
+    );
+    let (counted, file) = (Arc::clone(&looks), user.clone());
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    core.fixed_config = None;
+    core.tier_reader = Arc::new(move |project_root, held| {
+        if project_root.is_none() && counted.fetch_add(1, Ordering::SeqCst) == 2 {
+            std::fs::remove_file(&file).unwrap();
+            std::fs::write(file.with_extension("json"), "{").unwrap();
+        }
+        read(project_root, held)
+    });
+    for (matches_all, looked) in [(false, 1), (true, 3)] {
+        let identity = kernel_route_fixtures::route_identity(&project, "pi", SESSION);
+        assert!(matches!(
+            handler.bind(test_route(7), identity).await,
+            BindOutcome::Accept
+        ));
+        let bound = handler
+            .resolve_binding(test_route(7), SESSION)
+            .unwrap_or_else(|_| panic!("a bound route"));
+        assert!(bound.config.transient_tools.matches(VAULT));
+        assert_eq!(bound.config.transient_tools.matches("abacus"), matches_all);
+        assert_eq!(looks.load(Ordering::SeqCst), looked);
+        let _ = std::fs::remove_file(&theirs);
+    }
+}
+
+/// A window of one turn, the `number`th, that calls [`VAULT`], whose result says `words`, or is `output`.
 fn made_window(number: u64, words: &str) -> TransformRequest {
+    made_window_of(number, json!({ "type": "text", "text": words }))
+}
+
+fn made_window_of(number: u64, output: Value) -> TransformRequest {
     let message = |mid: &str, ordinal: u64, role: &str, kind: Value| {
         let (mid, ordinal) = (format!("{mid}{number}"), ordinal + (number - 1) * 4);
         serde_json::from_value(json!({ "mid": mid, "ordinal": ordinal, "ck": { "role": role, "content": [{ "kind": kind }] } })).unwrap()
@@ -846,7 +996,7 @@ fn made_window(number: u64, words: &str) -> TransformRequest {
             "r",
             3,
             "tool",
-            json!({ "type": "tool_result", "id": format!("c{number}"), "tool_name": VAULT, "output": { "kind": text(words) } }),
+            json!({ "type": "tool_result", "id": format!("c{number}"), "tool_name": VAULT, "output": { "kind": output } }),
         ),
         message("b", 4, "assistant", text("counted")),
     ];
@@ -891,6 +1041,18 @@ fn a_pass_run_again_writes_the_same_rows() {
     let tools = listed(&[VAULT]);
     let once = rows_behind(&[&first], &tools);
     assert_eq!(rows_behind(&[&other], &tools), once);
+    // A result that mints no tag has no count either, whatever its length, and none reads as one that was dropped.
+    let denied = ["no", "[dropped 1]", "amber lantern folds seven quiet maps"]
+        .map(|reason| made_window_of(1, json!({ "type": "execution_denied", "reason": reason })));
+    let of_each = |tools| {
+        denied
+            .each_ref()
+            .map(|window| rows_behind(&[window], tools))
+    };
+    let [short, dropped, long] = of_each(&tools);
+    assert_eq!((&dropped, &long), (&short, &short));
+    let [short, dropped, long] = of_each(&TransientTools::default());
+    assert!(short != dropped && short != long);
     let twice = rows_behind(&[&first, &first], &tools);
     let other_words = rows_behind(&[&first, &other], &tools);
     assert_eq!(other_words, twice);
@@ -1064,6 +1226,26 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
         let later = wrapup_messages(80, 800).into_iter().skip(4);
         let messages = turn.map(Arc::unwrap_or_clone).chain(later).collect();
         cache_wrapup_messages(&handler, messages);
+        // The window that a pass under another list left is none for this route.
+        let relist = |tools: TransientTools| {
+            let mut snapshots = handler.transform_snapshots.lock().unwrap();
+            let Some(TransformSnapshot::Ready { request, .. }) = snapshots.entries.get_mut(SESSION)
+            else {
+                panic!("a wrapup has a window");
+            };
+            Arc::make_mut(request).transient_tools = tools;
+        };
+        let other = if is_listed {
+            listed(&[])
+        } else {
+            listed(&[VAULT])
+        };
+        relist(other);
+        let asked = json!({ "method": "session.wrapup", "session_id": SESSION });
+        let body = tool_body(handler.dispatch_value(test_route(7), asked).await);
+        assert_eq!(body["reason"], "snapshot_stale", "{body}");
+        assert!(producer.prompts.lock().unwrap().is_empty());
+        relist(tools.clone());
         // The identities as a pass over the window under this list leaves them.
         let window = made_window(1, words);
         let window = transform::window_projection(&window)
@@ -1148,7 +1330,8 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
         }
         request
     };
-    let binds = [listed(&[]), listed(&[VAULT]), listed(&[])];
+    // Another tool's name keeps this one's results as an empty list does.
+    let binds = [listed(&[]), listed(&[VAULT]), listed(&["abacus"])];
     for (bind, tools) in binds.iter().enumerate() {
         let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
         ctx.transient_tools = tools;
@@ -1186,6 +1369,8 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
             ("r3#0", "made up result 3")
         ]
     );
+    let identities = store.all_block_identities_for_test(SESSION);
+    assert_ne!(identities["r3"][0].byte_fingerprint, TRANSIENT_DIGEST);
 }
 
 /// The counters of source capture as `host.status` gives them to a client.
@@ -1236,12 +1421,17 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         .as_array_mut()
         .unwrap())
     .push(json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" }));
+    // What only a unit needs is not asked of a result that is left out.
+    let mut no_unit = opencode_turn();
+    no_unit.rows[1]["parts"][1]["state"]["output"] = json!({ "said": "amber" });
+    no_unit.rows[1]["parts"][2]["state"]["time"].take();
     let vaults = || listed(&[VAULT, "mcp__made__*"]);
     for (case, turn, tools, left_out, kept) in [
         ("pi", pi_turn(), vaults(), 3, (1, 0)),
         ("pi, unlisted", pi_turn(), listed(&["other"]), 0, (1, 4)),
         ("pi, an image", with_image, vaults(), 3, (1, 0)),
         ("opencode", opencode_turn(), vaults(), 3, (2, 0)),
+        ("opencode, no text", no_unit, vaults(), 3, (2, 0)),
         (
             "opencode, unlisted",
             opencode_turn(),
@@ -1340,6 +1530,136 @@ async fn a_listed_tools_failed_command_is_no_fact() {
     }
 }
 
+/// A failed command of a listed tool counts by the mark that Pi gives it, whatever its result holds: a count that asked
+/// for one text of a size that a fact can have would tell of the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_count_of_failed_commands_is_no_function_of_their_results() {
+    let text = |text: String| json!({ "type": "text", "text": text });
+    let image = json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" });
+    for (content, name) in [
+        (json!([]), Some(VAULT)),
+        (json!([text("error: amber".to_owned())]), Some(VAULT)),
+        (json!([text("amber ".repeat(20_000))]), Some(VAULT)),
+        (
+            json!([text("amber".to_owned()), text("maps".to_owned())]),
+            Some(VAULT),
+        ),
+        (json!([image]), Some(VAULT)),
+        // The record names no tool.
+        (json!([text("error: amber".to_owned())]), None),
+    ] {
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(&[VAULT]));
+        handler.bind_route(test_route(7), bound);
+        let mut request = pi_turn().request(0, 1_000);
+        let rows = request["native_messages"].as_array_mut().unwrap();
+        rows.truncate(3);
+        rows[2]["message"]["content"] = content.clone();
+        rows[2]["message"]["toolName"] = json!(name);
+        source_capture_tests::pass(&handler, request).await;
+        settled(&handler).await;
+        let counts = counts_in_host_status(&handler).await;
+        assert_eq!(counts["transient_failed_command"], 1, "{content}");
+        let mut tags = store.load_tags_for_session(SESSION).unwrap().into_iter();
+        assert!(tags.all(|row| row.kind != "tool_result" || row.source_bytes.is_empty()));
+        assert_eq!(
+            store.all_block_identities_for_test(SESSION)["r1"][0].byte_fingerprint,
+            TRANSIENT_DIGEST
+        );
+    }
+}
+
+/// What a handoff holds of the window is charged and shown while it waits. The size of a transient result is no part of
+/// that, and one past the bound keeps no other message of the window from being captured.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_handoff_is_charged_nothing_of_a_transient_result() {
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let charged = |turn: &Turn, size: usize, tools: TransientTools| {
+        let mut rows = turn.rows.clone();
+        match turn.profile {
+            SerializerProfile::Pi => {
+                rows[2]["message"]["content"][0]["text"] = json!("a".repeat(size))
+            }
+            _ => rows[1]["parts"][1]["state"]["output"] = json!("a".repeat(size)),
+        }
+        let held = handler.source_capture.offer(source_capture::Offer {
+            profile: turn.profile,
+            session_id: SESSION.to_owned(),
+            project: kernel_routes::ProjectBinding::new(&project),
+            window: rows.into_iter().map(Arc::new).collect(),
+            epoch: handler.source_capture.epoch(),
+            documents: None,
+            candidates: false,
+            transient_tools: tools,
+        });
+        held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
+    };
+    for turn in [pi_turn(), opencode_turn()] {
+        let tools = || listed(&[VAULT]);
+        let small = charged(&turn, 1, tools());
+        assert!(small.is_some());
+        assert_eq!(charged(&turn, 40 << 20, tools()), small);
+        assert_eq!(charged(&turn, 40 << 20, listed(&[])), None);
+        assert_ne!(
+            charged(&turn, 1_000, listed(&[])),
+            charged(&turn, 1, listed(&[]))
+        );
+    }
+}
+
+/// A row of OpenCode without an id gets one from a hash of what it holds. That is a key of the session's rows, so no part
+/// of it comes of a transient result, and two calls still have two. A result whose record names no tool is of none that
+/// is known to be off the list.
+#[tokio::test]
+async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
+    let stored = async |words: &str, name: Option<&str>, tools: TransientTools| {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(tools);
+        handler.bind_route(test_route(7), bound);
+        let mut turn = opencode_turn();
+        let answer = &mut turn.rows[1];
+        answer["info"].as_object_mut().unwrap().remove("id");
+        answer["parts"].as_array_mut().unwrap().truncate(2);
+        answer["parts"][1]["state"]["output"] = json!(words);
+        answer["parts"][1]["state"]["metadata"]["output"] = json!(words);
+        match name {
+            Some(name) => answer["parts"][1]["tool"] = json!(name),
+            None => drop(answer["parts"][1].as_object_mut().unwrap().remove("tool")),
+        }
+        let mut twin = answer.clone();
+        twin["parts"][1]["callID"] = json!("c9");
+        turn.rows.push(twin);
+        let served = call_transform_request(&handler, turn.request(1, 1_000)).await;
+        assert!(served.to_string().contains(words), "{served}");
+        let rows = store.all_block_identities_for_test(SESSION);
+        let mut named: Vec<_> = rows
+            .into_iter()
+            .filter(|(mid, _)| mid.starts_with("opencode-hash-"))
+            .collect();
+        assert_eq!(named.len(), 2, "{served}");
+        named.sort_by(|a, b| a.0.cmp(&b.0));
+        named
+    };
+    for name in [Some(VAULT), None] {
+        let of = async |tools: fn() -> TransientTools| {
+            (
+                stored("amber maps", name, tools()).await,
+                stored("silver map", name, tools()).await,
+            )
+        };
+        let (ours, others) = of(|| listed(&[VAULT])).await;
+        assert_eq!(ours, others, "{name:?}");
+        let (ours, others) = of(|| listed(&[])).await;
+        assert_ne!(ours, others, "{name:?}");
+        assert_ne!(ours[0].0, others[0].0, "{name:?}");
+    }
+}
+
 const LOG_CHILD: &str = "EIDNARA_TRANSIENT_LOG_CHILD";
 const LOG_END: &str = "the last line of the child that leaves results out";
 
@@ -1357,6 +1677,7 @@ async fn the_log_names_each_path_once_for_a_route() {
         let user = json!({
             "retention": { "transient_tools": [VAULT, "mcp__made__*"] },
             "source_capture": { "enabled": true }, "memory": { "auto_capture": true },
+            "history_summarizer": { "model": "made/up" },
         });
         std::fs::write(home.join("eidnara/eidnara.jsonc"), user.to_string()).unwrap();
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
@@ -1371,7 +1692,12 @@ async fn the_log_names_each_path_once_for_a_route() {
                 settled(&handler).await;
             }
         }
-        // The process stays until its parent has read this line: an exit drops what the writer has still queued.
+        // The process stays until its parent has read this line: an exit drops what the writer has still queued. Where the
+        // writer has dropped the line, the parent waits for the end of the process.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
         reportln!("{LOG_END}");
         let _ = std::io::stdin().read_line(&mut String::new());
         return;
@@ -1400,6 +1726,22 @@ async fn the_log_names_each_path_once_for_a_route() {
     for (needle, bytes) in pi_turn().needles() {
         let is_there = memchr::memmem::find(log.as_bytes(), &bytes).is_some();
         assert!(!is_there, "{needle}: {log}");
+    }
+    // A pass that holds such a result tells no count of bytes: that of its tag would be the result's own.
+    let mut timed = lines
+        .iter()
+        .filter(|line| line.contains(" tag_mint_new="))
+        .peekable();
+    assert!(
+        timed
+            .peek()
+            .is_some_and(|line| !line.contains(" tag_mint_new=0 ")),
+        "{log}"
+    );
+    for line in timed {
+        let is_silent =
+            line.contains(" tokenize_bytes=0 ") && line.contains(" tag_mint_tokenized_bytes=0 ");
+        assert!(is_silent, "{line}");
     }
     for path in ["transient_source_capture", "transient_failed_command"] {
         let line = format!("daemon: left out the result of a transient tool: {path}");

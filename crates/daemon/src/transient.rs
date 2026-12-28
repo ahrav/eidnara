@@ -2,7 +2,9 @@
 //!
 //! `retention.transient_tools` names the tools of a harness whose results the daemon does not keep. A route holds the
 //! list of its bind, and a tool-result block whose own tool name the list matches is a transient result: it goes to the
-//! model in the request that carries it, and no row, digest, summary, source unit or failure record is made of it.
+//! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
+//! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
+//! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 
 use std::collections::BTreeSet;
@@ -12,8 +14,11 @@ use serde_json::Value;
 
 use crate::wire::{BlockKind, WireBlock};
 
-/// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. No hex digest reads so.
-pub(crate) const TRANSIENT_DIGEST: &str = "transient";
+/// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
+pub(crate) use kernel::TRANSIENT_DIGEST;
+
+/// The name that a codec gives a tool whose record names none.
+pub(crate) const UNNAMED_TOOL: &str = "tool";
 
 const MAX_ENTRIES: usize = 64;
 const MAX_ENTRY_BYTES: usize = 256;
@@ -56,12 +61,14 @@ impl TransientTools {
         Ok(Self::of(names(tier)?))
     }
 
-    /// Whether the results of the tool that a harness reports as `tool_name` are transient.
+    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name.
     pub(crate) fn matches(&self, tool_name: &str) -> bool {
-        self.names.iter().any(|name| match name.strip_suffix('*') {
-            Some(beginning) => tool_name.starts_with(beginning),
-            None => tool_name == name,
-        })
+        let is_unnamed = tool_name.is_empty() || tool_name == UNNAMED_TOOL;
+        (is_unnamed && !self.names.is_empty())
+            || self.names.iter().any(|name| match name.strip_suffix('*') {
+                Some(beginning) => tool_name.starts_with(beginning),
+                None => tool_name == name,
+            })
     }
 
     /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds.
@@ -71,9 +78,8 @@ impl TransientTools {
 
     /// Lists the tools of `other` too.
     pub(crate) fn add(&mut self, other: &Self) {
-        if self.names != other.names {
-            self.names = self.names.iter().chain(&*other.names).cloned().collect();
-        }
+        let new = other.names.iter().filter(|name| !self.matches(name));
+        self.names = self.names.iter().chain(new).cloned().collect();
     }
 
     /// The same list for a route that has told the log nothing yet.
@@ -85,6 +91,59 @@ impl TransientTools {
     pub(crate) fn note_told(&self, path: &'static str) -> bool {
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         told.insert(path)
+    }
+
+    /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times.
+    pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
+        const OF_A_RESULT: [&str; 6] = [
+            "output",
+            "error",
+            "attachments",
+            "title",
+            "content",
+            "details",
+        ];
+        fn without(tools: &TransientTools, value: &Value, is_within: bool) -> Value {
+            let fields = match value {
+                Value::Array(items) => {
+                    return items
+                        .iter()
+                        .map(|item| without(tools, item, is_within))
+                        .collect();
+                }
+                Value::Object(fields) => fields.iter(),
+                _ => return value.clone(),
+            };
+            let is_within = is_within || tools.holds_a_result(value);
+            let kept = fields.filter(|(key, _)| !is_within || !OF_A_RESULT.contains(&key.as_str()));
+            let kept = kept.map(|(key, value)| match key.as_str() {
+                "input" => (key.clone(), value.clone()),
+                // A call that the user stopped says so here.
+                "metadata" if is_within => (
+                    key.clone(),
+                    serde_json::json!({ "interrupted": value.get("interrupted") }),
+                ),
+                _ => (key.clone(), without(tools, value, is_within)),
+            });
+            Value::Object(kept.collect())
+        }
+        let parts = record
+            .get("parts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten();
+        (parts
+            .chain(record.get("message"))
+            .any(|part| self.holds_a_result(part)))
+        .then(|| without(self, record, false))
+    }
+
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    fn holds_a_result(&self, part: &Value) -> bool {
+        let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
+        (says("type", "tool") || says("role", "toolResult"))
+            && self.matches(&crate::codec::opencode::tool_name(part))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {

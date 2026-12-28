@@ -683,6 +683,15 @@ describe("doctor OpenCode conflict repair", () => {
                 });
                 expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
             }
+            // A reference in the list is replaced by no one, so one that is not closed leaves the file whole.
+            writeFileSync(
+                eidnaraConfig,
+                '{ "retention": { "transient_tools": ["{env:MADE_UP"] }, "history_summarizer": { "model": "a/b" } }',
+            );
+            for (const lines of [errors, successes, warns]) lines.length = 0;
+            await runDoctor({ force: true });
+            expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toHaveLength(1);
+            expect(warns.filter((m) => m.includes("tool's result is transient"))).toHaveLength(1);
         } finally {
             warnSpy.mockRestore();
             restore();

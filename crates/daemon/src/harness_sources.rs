@@ -480,11 +480,11 @@ pub fn opencode_units(
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name and ahead of the checks of its output, its call id and its end time, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
 ///
 /// # Errors
 ///
-/// As [`opencode_units`].
+/// As [`opencode_units`], but for the output, the call id and the end time of a part that `leaves_out` takes.
 pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
@@ -579,6 +579,14 @@ pub fn opencode_units_within(
                 if crate::tool_outcome::opencode_interrupted(state) && completed.is_none() {
                     continue;
                 }
+                // What the user typed into the call stands in its result, so it is left out with that.
+                if part
+                    .get("tool")
+                    .and_then(Value::as_str)
+                    .is_some_and(&mut *leaves_out)
+                {
+                    continue;
+                }
                 let output = state
                     .get(if is_error { "error" } else { "output" })
                     .and_then(Value::as_str)
@@ -595,10 +603,6 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
-                // What the user typed into the call stands in its result, so it is left out with that.
-                if leaves_out(&outcome.tool_name) {
-                    continue;
-                }
                 if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
@@ -677,6 +681,10 @@ pub fn pi_units_within(
     let stamp = typed_revision(revision(message.timestamp, "timestamp")?, typed_at);
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
+        let tool_name = message_value.get("toolName").and_then(Value::as_str);
+        if tool_name.is_some_and(leaves_out) {
+            return Ok(Some(kept.units));
+        }
         let tool = ToolBlock {
             parent_message_id: field(entry, "parentId")?,
             tool_call_id: nonempty(message.tool_call_id, "toolCallId")?,
@@ -686,10 +694,6 @@ pub fn pi_units_within(
                 .and_then(Value::as_bool)
                 .ok_or(AdapterRefusal::UnsupportedShape("message.isError"))?,
         };
-        let tool_name = message_value.get("toolName").and_then(Value::as_str);
-        if tool_name.is_some_and(leaves_out) {
-            return Ok(Some(kept.units));
-        }
         for (index, item) in message.content_items()?.iter().enumerate() {
             let text = item
                 .get("text")

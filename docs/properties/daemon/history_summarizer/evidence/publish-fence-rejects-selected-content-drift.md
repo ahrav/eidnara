@@ -185,8 +185,16 @@ Dependencies:
   no byte of such a block. The summary holds none of the result's text: the
   summarizer is shown the call, the status and the size. Where a pass
   under a changed list takes the message in between the fire and the commit, the
-  entries differ, a word against a digest, and the commit is rejected.
+  entries differ, a word against a digest, and the commit is rejected. A pass
+  that meets the message with a late blank stores the entries of the new list
+  too, without the blank
+  (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
+  An earlier build has no rule for the word: over a store of this one it takes
+  each live message with such a result for edited once, lets go of what it froze
+  of that block and of a fold over it that no request has held, and stores the
+  digest from then on.
 - Missing evidence: None.
 - Conclusion: resolved with answer: the fence is silent on such an edit by
-  design, since the daemon keeps nothing to compare it with. A stale status or
-  size in the summary is the one consequence.
+  design, since the daemon keeps nothing to compare it with. The summary can hold
+  a stale status or size, or name the result with the call that it answered
+  before. The call's own block keeps its digest, so an edit of that is seen.

@@ -32,7 +32,7 @@ pub struct FrozenAlias {
     pub ordinal: u64,
     /// Native flat-block ids whose text contributed to the part, in block order. Tool-only parts name the tool blocks their summaries stand for.
     pub block_ids: Vec<String>,
-    /// Lower-hex SHA-256 of each contributing block's serialized bytes, aligned with `block_ids`.
+    /// Lower-hex SHA-256 of each contributing block's serialized bytes, or the fixed word of a transient result, aligned with `block_ids`.
     pub block_hashes: Vec<String>,
     /// The exact bytes presented to the model for this part, after compaction and any truncation.
     pub presented: String,

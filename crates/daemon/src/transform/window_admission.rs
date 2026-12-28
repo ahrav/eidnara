@@ -2435,7 +2435,11 @@ fn a_wrapup_counts_no_summary_and_no_blockless_message_as_left() {
         native_user("t1"),
     ]
     .map(Arc::new);
-    let mut messages = crate::codec::opencode::derive_opencode_window(&rows).unwrap();
+    let mut messages = crate::codec::opencode::derive_opencode_window(
+        &rows,
+        crate::transient::TransientTools::none(),
+    )
+    .unwrap();
     for (message, ordinal) in messages.iter_mut().zip(1..) {
         message.ordinal = ordinal;
     }

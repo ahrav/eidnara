@@ -29,7 +29,7 @@
 //! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
 //! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
-//! turned memory off, or of a user's that lists transient tools, for removed only where two lookups at least [`REMOVAL_WAIT`]
+//! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
 //! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
 //! ([`SummaryWord`]), whatever document stands in for it.
@@ -263,7 +263,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off, or a user's that lists transient tools, was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -663,10 +663,24 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
-    /// Whether the document lists transient tools, also where its list cannot be read.
-    fn lists_transient_tools(&self) -> bool {
-        self.value.is_some()
-            && TransientTools::read(self.value.as_ref()) != Ok(TransientTools::default())
+    /// The transient tools of this read as the user's file, or why its list cannot be read. No file lists none.
+    fn transient_tools(&self) -> Result<TransientTools, String> {
+        if self.is_absent() {
+            return Ok(TransientTools::default());
+        }
+        // A file that could not be looked up can have a value that a file beside it gave.
+        TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
+    }
+
+    /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
+    fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
+        match self.transient_tools() {
+            Ok(own) => effective.transient_tools.add(&own),
+            Err(cause) => {
+                effective.transient_tools = TransientTools::every();
+                warnings.insert(0, transient::unread_line(&self.shown, &cause));
+            }
+        }
     }
 
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
@@ -735,6 +749,7 @@ pub struct ConfigCache {
     unheld_absence: u64,
     /// The file of each opt-out that a load read and gave up, where its last read of the tier found no file there, and when that lookup ended. A save may have moved the file aside, so until [`REMOVAL_WAIT`] is over, every load that misses the file has memory off ([`Self::misses_given_up`]). It holds the file's path and no document, so it admits nothing and no broken file recovers to it.
     given_up: Vec<(PathBuf, Instant)>,
+    kept_list: Option<KeptList>,
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
@@ -748,7 +763,7 @@ struct Admitted {
     /// The highest load number begun at the admission, or behind it at the last merge of a load that read the very file again. A load of a higher number began behind that and so read behind it.
     at: u64,
     tier: Arc<TierConfig>,
-    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off, or of a user's that lists transient tools. A lookup that began by then may have looked ahead of that sighting.
+    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off. A lookup that began by then may have looked ahead of that sighting.
     seen: Instant,
 }
 
@@ -776,16 +791,10 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off or is the user's and lists transient tools. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
-    fn misses_file(
-        &mut self,
-        is_user_tier: bool,
-        read: &mut Arc<TierConfig>,
-        looked: (Instant, Instant),
-    ) -> bool {
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
         let (began, ended) = looked;
-        let lists_tools = is_user_tier && self.tier.lists_transient_tools();
-        if !self.tier.turns_memory_off() && !lists_tools {
+        if !self.tier.turns_memory_off() {
             return false;
         }
         if !read.misses(&self.tier.path) {
@@ -824,7 +833,18 @@ impl Admitted {
     }
 }
 
-/// How long the file of a held document that turns memory off, or of a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+/// The user's list as a route's load last read it, with the file it is of: every tool where it could not be read. It is no part of an admission, since a file that is refused or cannot be parsed has one too. While the file is gone it holds for every load, until two lookups that lie apart as [`Admitted::misses_file`] has it have missed the file, and none of the file's other settings holds with it.
+#[derive(Debug, Clone)]
+struct KeptList {
+    path: PathBuf,
+    tools: TransientTools,
+    /// The end of the last lookup that found the file.
+    seen: Instant,
+    /// When the lookup that first missed the file behind that began and ended.
+    missed: Option<(Instant, Instant)>,
+}
+
+/// How long the file of a held document that turns memory off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
@@ -1120,14 +1140,21 @@ impl ConfigCache {
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
         let (mut missing, mut opt_out_gone) = (false, false);
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
+        // The user's list for a file that is missing, and the file that was found where an admitted document stands in.
+        let (mut kept_list, mut found) = (None, None);
         let user = loop {
             let began = Instant::now();
             let mut user = read(None, &held_user);
             let looked = (began, Instant::now());
             let mut admitting = cache.lock().expect("config mutex");
             let begun = admitting.loads;
+            if let Some((_, user)) = &user {
+                kept_list = admitting.list_of_a_missing_file(user, looked);
+            }
             if let (Some(held), Some((_, user))) = (&mut admitting.admitted_user, &mut user) {
-                let missed = held.misses_file(true, user, looked);
+                let read = Arc::clone(user);
+                let missed = held.misses_file(user, looked);
+                found = (missed && !Arc::ptr_eq(&read, user)).then_some(read);
                 if !held.takes_in(load, begun, user) {
                     missed_before.extend(missed.then(|| held.tier.path.clone()));
                     given_up.extend(user.turns_memory_off().then(|| user.path.clone()));
@@ -1150,7 +1177,7 @@ impl ConfigCache {
         let checkout =
             checkout_root_above(project_root).and_then(|root| read(Some(root), &held_checkout));
         let mut sent_back = false;
-        let (mut effective, warnings) = loop {
+        let (mut effective, mut warnings) = loop {
             let began = Instant::now();
             let mut project =
                 read(Some(project_root), &held_project).expect("a project has a tier");
@@ -1160,7 +1187,7 @@ impl ConfigCache {
             let mut admitted = cache.admitted_projects.iter_mut();
             let ordered = match admitted.find(|(root, _)| root == project_root) {
                 Some((_, held)) => {
-                    let missed = held.misses_file(false, &mut project.1, looked);
+                    let missed = held.misses_file(&mut project.1, looked);
                     let ordered = held.takes_in(load, begun, &project.1);
                     missing |= missed && ordered;
                     missed_before.extend((missed && !ordered).then(|| held.tier.path.clone()));
@@ -1200,10 +1227,53 @@ impl ConfigCache {
             Arc::make_mut(&mut effective).memory_enabled = false;
             missing = true;
         }
-        if missing {
+        if let Some(found) = found {
+            found.lists_tools_in(Arc::make_mut(&mut effective), &mut warnings);
+        }
+        if let Some(list) = &kept_list {
+            Arc::make_mut(&mut effective).transient_tools.add(list);
+        }
+        if missing || kept_list.is_some() {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
         (effective, warnings)
+    }
+
+    /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless a later lookup has seen the file or missed it by then.
+    fn list_of_a_missing_file(
+        &mut self,
+        read: &TierConfig,
+        looked: (Instant, Instant),
+    ) -> Option<TransientTools> {
+        let (began, ended) = looked;
+        if let Some(kept) = &mut self.kept_list {
+            if read.misses(&kept.path) {
+                let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+                let young = (kept.missed)
+                    .filter(|(first, _)| ended.saturating_duration_since(*first) <= upper_age);
+                let is_removed = young.is_some_and(|(_, missed)| {
+                    began.saturating_duration_since(missed) >= REMOVAL_WAIT
+                });
+                if !is_removed {
+                    if young.is_none() && began > kept.seen {
+                        kept.missed = Some(looked);
+                    }
+                    return Some(kept.tools.clone());
+                }
+            } else if ended < kept.missed.map_or(kept.seen, |(first, _)| first) {
+                return None;
+            }
+        }
+        let tools = read
+            .transient_tools()
+            .unwrap_or_else(|_| TransientTools::every());
+        self.kept_list = (tools != TransientTools::default()).then(|| KeptList {
+            path: read.path.clone(),
+            tools,
+            seen: ended,
+            missed: None,
+        });
+        None
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1621,16 +1691,8 @@ impl ConfigCache {
             });
         }
         // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
-        if user_path.is_some() && !self.user.is_absent() {
-            // A file that could not be looked up can have a value that a file beside it gave.
-            let own = (self.user.value.as_ref()).filter(|_| self.user.warning.is_none());
-            match TransientTools::read(own) {
-                Ok(own) => effective.transient_tools.add(&own),
-                Err(cause) => {
-                    effective.transient_tools = TransientTools::every();
-                    warnings.insert(0, transient::unread_line(&self.user.shown, &cause));
-                }
-            }
+        if user_path.is_some() {
+            self.user.lists_tools_in(&mut effective, &mut warnings);
         }
         // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
@@ -7910,7 +7972,7 @@ mod memory_switch {
         };
         let mut stands = |looked| {
             let mut read = tier(None);
-            assert!(held.misses_file(true, &mut read, looked));
+            assert!(held.misses_file(&mut read, looked));
             (read.value.is_some(), held.tier.missed.unwrap())
         };
         let lookup = |began, took| (start + began, start + began + took);
@@ -7925,24 +7987,6 @@ mod memory_switch {
         assert_eq!(stands(late), (true, late), "a first miss again");
         let slower = (late.1 + instant, late.0 + upper_age + instant);
         assert_eq!(stands(slower), (true, slower), "it began inside the wait");
-        // A list of transient tools stands in for a missing user's file, and for no project's, which cannot set one.
-        let lists = parse_tier(r#"{ "retention": { "transient_tools": ["vault"] } }"#)
-            .unwrap()
-            .0;
-        for is_user_tier in [true, false] {
-            let mut held = Admitted {
-                load: 1,
-                at: 1,
-                tier: tier(Some(lists.clone())),
-                seen: start - instant,
-            };
-            let mut read = tier(None);
-            assert_eq!(
-                held.misses_file(is_user_tier, &mut read, first),
-                is_user_tier
-            );
-            assert_eq!(read.value.is_some(), is_user_tier);
-        }
     }
 
     /// A load that answers from the held document has read no file, so its answer replaces no admission, however late the load began.
@@ -8041,28 +8085,28 @@ mod memory_switch {
         };
 
         let mut held = admitted();
-        assert!(held.misses_file(true, &mut tier(None), look(2)));
+        assert!(held.misses_file(&mut tier(None), look(2)));
         let mut late = found();
-        assert!(!held.misses_file(true, &mut late, look(1)));
+        assert!(!held.misses_file(&mut late, look(1)));
         assert!(!held.gives_way_to(2, &late));
         let mut absent = tier(None);
         let next = look(2 + u64::try_from(REMOVAL_WAIT.as_millis()).unwrap());
-        assert!(held.misses_file(true, &mut absent, next));
+        assert!(held.misses_file(&mut absent, next));
         assert!(absent.value.is_none(), "the removal is admitted");
 
         let mut held = admitted();
-        assert!(!held.misses_file(true, &mut found(), look(2)));
-        assert!(held.misses_file(true, &mut tier(None), look(1)));
+        assert!(!held.misses_file(&mut found(), look(2)));
+        assert!(held.misses_file(&mut tier(None), look(1)));
         assert!(held.tier.missed.is_none(), "the file was seen since");
-        assert!(held.misses_file(true, &mut tier(None), look(3)));
+        assert!(held.misses_file(&mut tier(None), look(3)));
         assert!(held.tier.missed.is_some(), "a first miss");
 
         // A look that found the file takes from 1 to 3 ms. It may have found it behind a miss at 2 ms, so it forgets that one.
         let slow = (look(1).0, look(3).1);
         let mut held = admitted();
-        assert!(held.misses_file(true, &mut tier(None), look(2)));
+        assert!(held.misses_file(&mut tier(None), look(2)));
         let mut overlaps = found();
-        assert!(!held.misses_file(true, &mut overlaps, slow));
+        assert!(!held.misses_file(&mut overlaps, slow));
         assert!(
             held.tier.missed.is_none(),
             "the file may have been seen since"
@@ -8071,10 +8115,10 @@ mod memory_switch {
 
         // It counts up to its end, also where an older look is taken in behind it.
         let mut held = admitted();
-        assert!(!held.misses_file(true, &mut found(), slow));
-        assert!(!held.misses_file(true, &mut found(), look(0)));
+        assert!(!held.misses_file(&mut found(), slow));
+        assert!(!held.misses_file(&mut found(), look(0)));
         for began in [2, 3] {
-            assert!(held.misses_file(true, &mut tier(None), look(began)));
+            assert!(held.misses_file(&mut tier(None), look(began)));
             assert!(held.tier.missed.is_none(), "it began at {began} ms");
         }
     }
@@ -8451,7 +8495,8 @@ mod memory_switch {
 
                 let config = load();
                 assert_eq!(config.memory_enabled, !held, "{row}: no link");
-                assert_eq!(config.opt_out_missing, held, "{row}: no link");
+                // A user's file that could not be looked up may have listed transient tools.
+                assert_eq!(config.opt_out_missing, held || user_tier, "{row}: no link");
             }
         }
     }
@@ -12521,6 +12566,45 @@ mod interleaved_loads {
             assert_eq!(removed.memory_enabled, !off_below, "{row}: removed");
             assert!(!removed.opt_out_missing, "{row}: removed");
         }
+    }
+
+    /// The load reads a list. Its file is then gone, and a load beside it admits the absence, so the load reads again and finds no file. The list holds for it and for the next loads, which come further apart than any open's two lookups, and nothing else that the file set does. The test sets the time of the miss by hand in place of waiting.
+    #[test]
+    fn a_list_that_a_load_read_ahead_of_its_reread_holds_alone_for_the_save_gap() {
+        let fixture = Fixture::new();
+        let text = r#"{ "history_summarizer": { "model": "model-a" }, "retention": { "transient_tools": ["vault"] } }"#;
+        std::fs::write(&fixture.user, text).unwrap();
+        let nested = fixture.clone();
+        let is_first = std::sync::atomic::AtomicBool::new(true);
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            let read = nested.read(project_root, held);
+            if project_root.is_none() && is_first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                std::fs::remove_file(&nested.user).unwrap();
+                let beside = nested.load_discovered();
+                assert_eq!(beside.transient_tools, TransientTools::default());
+            }
+            read
+        };
+        let listed = |config: &DaemonConfig| {
+            assert!(config.transient_tools.matches("vault"));
+            assert!(config.opt_out_missing && config.memory_enabled);
+            assert!(config.model_chain.is_empty(), "{:?}", config.model_chain);
+        };
+        let load = || ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        listed(&load());
+        let missed = |age| {
+            let missed = Instant::now().checked_sub(age).unwrap();
+            let mut cache = fixture.cache.lock().unwrap();
+            cache.kept_list.as_mut().unwrap().missed = Some((missed, missed));
+        };
+        for _ in 0..2 {
+            missed(crate::OPEN_LOAD_BOUND + REMOVAL_WAIT + Duration::from_millis(1));
+            listed(&fixture.load_discovered());
+        }
+        missed(REMOVAL_WAIT);
+        let removed = fixture.load_discovered();
+        assert_eq!(removed.transient_tools, TransientTools::default());
+        assert!(!removed.opt_out_missing);
     }
 
     /// A load has given up an opt-out whose file is gone. Another load of the root begins its lookup inside the wait, and a load of another root begins and ends behind the wait ahead of the first one's merge. The first still has memory off. A cache that drops the mark at the first lookup behind the wait answers it with memory on. The mark is set by hand, so that the wait ends between the two lookups.

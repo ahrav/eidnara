@@ -461,6 +461,36 @@ mod digest_tests {
         clipped
     }
 
+    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none.
+    #[test]
+    fn a_transient_outcome_is_the_status_and_the_size_alone() {
+        use memory_store::{OutputKind, ResultBlock, ResultBlockKind, ToolOutput};
+        let text = format!("amber first\n{}\ncopper last", filler());
+        let bytes = text.len();
+        let block = |text: String| ResultBlock {
+            kind: ResultBlockKind::Text { text },
+            provider_extras: Default::default(),
+        };
+        let long = ToolOutput::bare(OutputKind::Text { text });
+        let failed = ToolOutput::bare(OutputKind::ErrorContent {
+            blocks: vec![
+                block("amber first".to_owned()),
+                block("copper last".to_owned()),
+            ],
+        });
+        for (output, shown) in [
+            (long, format!("; completed; bytes={bytes}")),
+            (failed, "; error; bytes=23".to_owned()),
+        ] {
+            let durable = shown_outcome(false, &output);
+            assert!(
+                durable.contains("amber first") && durable.contains("copper last"),
+                "{durable}"
+            );
+            assert_eq!(shown_outcome(true, &output), shown);
+        }
+    }
+
     /// `sc-digest-bounded-deterministic-char-boundary`: CRLF lines lose their carriage returns and trailing whitespace; a single nonblank line is `head` alone; quotes and marker brackets become single quotes; only the first and last nonblank lines appear.
     #[test]
     fn a_digest_shows_status_bytes_and_the_outer_nonblank_lines() {
