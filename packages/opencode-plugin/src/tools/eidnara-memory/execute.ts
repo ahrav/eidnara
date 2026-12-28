@@ -48,7 +48,7 @@ import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage every tool-written decision names; revisions advance `source_revision`. */
+
 export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
@@ -358,9 +358,8 @@ function renderCommit(
         outcome: result.receipt.replayed ? "already applied" : "applied",
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
-        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId }),
+        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
         objects: result.tokens.map((token) => token.object_id),
-        ...(writtenObjectId === undefined ? {} : WRITE_SERVED),
     });
 }
 
@@ -594,8 +593,8 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
         commitSeq: row.object.created_commit_seq,
         knownAsOf: row.object.created_commit_seq,
         objectId: row.object.object_id,
-        objects: [row.object.object_id],
         ...WRITE_SERVED,
+        objects: [row.object.object_id],
     });
 }
 
