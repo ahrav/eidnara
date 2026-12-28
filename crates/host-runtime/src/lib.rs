@@ -101,6 +101,12 @@ pub use dispatch::stderr_line;
 
 pub use dispatch::start_stderr_writer;
 
+/// Installs the hook that redacts a handler's panics, as [`run`] does, for a process that wants it ahead of its first
+/// thread. The hook that stands is kept for all other panics. A second call does nothing.
+pub fn redact_handler_panics() {
+    panic_boundary::install();
+}
+
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
 /// callback runs. A worker thread a handler spawns enters it, so the worker's panics stay
 /// redacted too.

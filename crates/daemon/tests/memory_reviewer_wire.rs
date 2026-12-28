@@ -5,7 +5,7 @@ mod support;
 use daemon::dispatch::PreparedOutcome;
 use kernel::ReviewProposal;
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, envelope};
+use support::kernel_daemon::{KernelDaemon, envelope, insert_decision, state_kind};
 use support::memory_reviewer_publish::{
     PROJECT, abstain, activate_module_authority, begin_job, begin_job_again, commit_memory_domain,
     kernel_incarnation, now_ms, proposal, publish, publish_proposal,
@@ -1082,17 +1082,21 @@ async fn review_use_outcome_reads_the_kernel_under_a_bounded_budget() {
     let daemon = KernelDaemon::start().await;
     let project = daemon.project().to_path_buf();
     let kernel = daemon.store();
+    let laid = daemon.commit("laid", vec![insert_decision(0)]).await;
+    assert_eq!(state_kind(&laid), "available", "{laid}");
     let controlled = kernel.controlled_acquisitions_for_test();
     let answer = daemon
         .call(envelope(
             "review.use_outcome",
             &project,
-            json!({ "object_id": "never-served" }),
+            json!({ "object_id": "decision-object-0" }),
         ))
         .await;
     assert_eq!(answer["kind"], "counts", "{answer}");
-    assert!(
-        kernel.controlled_acquisitions_for_test() > controlled,
-        "the count read took an unbounded reader"
+    // One read holds the judgment of the row and its counts, so nothing is committed between the two.
+    assert_eq!(
+        kernel.controlled_acquisitions_for_test(),
+        controlled + 1,
+        "the count read took an unbounded reader or a second one"
     );
 }

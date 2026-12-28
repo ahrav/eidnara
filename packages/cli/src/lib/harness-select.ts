@@ -4,7 +4,7 @@
  */
 import { getAdapter, getInstalledAdapters } from "../adapters";
 import type { HarnessAdapter, HarnessKind } from "../adapters/types";
-import { log, selectMany, selectOne } from "./prompts";
+import { log, promptIO, selectMany, selectOne } from "./prompts";
 
 type HarnessFlagResult =
     | { kind: "absent" }
@@ -48,6 +48,17 @@ export async function resolveAdaptersForCommand(
     }
 
     const installed = getInstalledAdapters();
+
+    // A question that nobody can answer ends as a cancelled one, which does not say how to go on without a terminal.
+    if (installed.length !== 1 && !promptIO.interactive) {
+        const found =
+            installed.length === 0
+                ? "No supported harness was detected on PATH (opencode, pi)"
+                : `${installed.map((adapter) => adapter.displayName).join(" and ")} are both installed`;
+        throw new Error(
+            `${found}, and with no terminal nobody can say which one to ${options.verb}. Nothing was done. Name it with --harness opencode or --harness pi.`,
+        );
+    }
 
     if (installed.length === 0) {
         log.warn("No supported harness was detected on PATH (opencode, pi).");

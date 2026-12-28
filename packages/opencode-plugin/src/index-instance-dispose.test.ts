@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
+import { __closeWaitForTest, __linesOnTheirWayForTest } from "./hooks/context/hook";
 import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
@@ -21,7 +22,8 @@ import {
 function fakeClient() {
     return {
         config: {
-            providers: async () => ({ data: { providers: [] } }),
+            // An empty list counts as not said yet, and the first call of an instance waits two seconds for another.
+            providers: async () => ({ data: { providers: [{ id: "made", models: {} }] } }),
         },
         session: {
             list: async () => [],
@@ -40,6 +42,9 @@ describe("daemon transport teardown on instance disposal", () => {
     let restoreEnv: () => void;
 
     beforeEach(() => {
+        // Each test begins a quit of its own: the files of a run share this state, and closes within five seconds are one.
+        __closeWaitForTest.began = Number.NEGATIVE_INFINITY;
+        __linesOnTheirWayForTest.clear();
         directory = mkdtempSync(join(tmpdir(), "eidnara-dispose-project-"));
         otherDirectory = mkdtempSync(join(tmpdir(), "eidnara-dispose-other-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-config-"));
@@ -77,7 +82,9 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
-    test("the dispose hook says which command's line it loses before it waits, and cleans up once", async () => {
+    test("the dispose hook names the lines on their way at once and the one it loses ahead of its last wait, and cleans up once", async () => {
+        const wait = { ...__closeWaitForTest };
+        __closeWaitForTest.forMs = 20;
         const first = Promise.withResolvers<unknown>();
         let offers = 0;
         const callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -110,13 +117,23 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(offers).toBe(1);
             await submit(typed, { parts: [{ type: "subtask", command: "review" }] });
 
+            const about = () =>
+                logSpy.mock.calls
+                    .map(([message]) => String(message))
+                    .filter((message) => message.includes("a command's line"));
             const disposing = dispose();
-            // The close writes the log one timer behind its start, while the first offer still waits.
+            expect(about()).toEqual([
+                expect.stringContaining("on its way to the daemon (2 in all)"),
+            ]);
+            expect(flushSpy).toHaveBeenCalledTimes(1);
+            // The first offer has no answer yet, so the close is not over.
+            for (const end = Date.now() + 5_000; about().length < 2 && Date.now() < end; )
+                await Bun.sleep(1);
             await Bun.sleep(5);
-            expect(logSpy.mock.calls.map(([message]) => message)).toContain(
+            expect(about().slice(1)).toEqual([
                 "memory capture lost a command's line: capture closed before it was sent",
-            );
-            expect(flushSpy).toHaveBeenCalled();
+            ]);
+            expect(flushSpy).toHaveBeenCalledTimes(2);
             expect(endSpy).not.toHaveBeenCalled();
 
             first.resolve({ state: "accepted" });
@@ -126,6 +143,8 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(offers).toBe(1);
             expect(endSpy).toHaveBeenCalledTimes(1);
         } finally {
+            Object.assign(__closeWaitForTest, wait);
+            first.resolve({ state: "accepted" });
             callSpy.mockRestore();
             logSpy.mockRestore();
             flushSpy.mockRestore();
@@ -192,9 +211,14 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(request.json.method).toBe("memory.capture");
             return request;
         }
+        /** Answers the offer, and returns once its instance has taken the answer. */
         const accept = async (request: Awaited<ReturnType<typeof offered>>) => {
+            const open = __linesOnTheirWayForTest.size;
             harness.daemon.respond(request.header, { state: "accepted", jobs: [] });
-            await Bun.sleep(10);
+            for (const end = Date.now() + 5_000; __linesOnTheirWayForTest.size === open; ) {
+                if (Date.now() > end) throw new Error("the answer was not taken");
+                await Bun.sleep(1);
+            }
         };
         const closed = () => harness.clients.map((client) => client.isClosed);
 
@@ -213,10 +237,15 @@ describe("daemon transport teardown on instance disposal", () => {
             await accept(open);
             await staying.dispose();
             await Bun.sleep(10);
-            // A request that was cut, or still open at the second disposal, logs its line.
-            expect(
-                logSpy.mock.calls.filter(([message]) => String(message).includes("command's line")),
-            ).toEqual([]);
+            // The first close names what is on its way, of the other instance too. A request that was cut would be called
+            // lost or not confirmed behind that.
+            const about = logSpy.mock.calls
+                .map(([message]) => String(message))
+                .filter((message) => message.includes("command's line"));
+            expect(about).toEqual([
+                expect.stringContaining("on its way to the daemon (1 in all)"),
+                "memory capture took a command's line that was on its way at a close",
+            ]);
             expect(closed()).toEqual([true]);
             expect(projectsSpy).toHaveBeenCalledTimes(1);
         });

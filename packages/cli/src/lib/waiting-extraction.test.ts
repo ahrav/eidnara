@@ -1,9 +1,110 @@
 import { describe, expect, it } from "bun:test";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
-import { keylessModelNotice, waitingExtractionWarning } from "./waiting-extraction";
+import { CHOOSE_MODEL_ANSWER } from "@eidnara/opencode/shared/setup-answers";
+import {
+    endSetup,
+    keylessModelNotice,
+    proposedWithoutModelWarning,
+    uncallableModelWarning,
+    unlistedModelNotice,
+    waitingExtractionWarning,
+    waitsWhileOffNotice,
+} from "./waiting-extraction";
 
 const load = (config: unknown) => loadUserTierConfigText("/eidnara.jsonc", JSON.stringify(config));
+
+describe("a doctor's warning of a summarizer that the daemon cannot call", () => {
+    type Harness = "OpenCode" | "Pi";
+    const of = (history_summarizer: object, more = {}, harness: Harness = "OpenCode") =>
+        uncallableModelWarning(load({ history_summarizer, ...more }).config, harness);
+    const COPILOT = "github-copilot/gpt-5.4";
+    const CALLS = "It calls Anthropic, OpenAI, Google and Amazon Bedrock.";
+    const SETUP = `Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
+    const byHand = (models: string) =>
+        `Take ${models} out of history_summarizer.fallback_models by hand: setup leaves that key as it is.`;
+
+    it("names each such model by its key, and the step that ends the warning", () => {
+        const good = "openai/gpt-6";
+        // The block, what it says of the models, its steps, and the block as it stands behind them.
+        for (const [block, named, steps, then] of [
+            [
+                { model: `github-copilot /gpt-5.4`, thinking_level: "medium" },
+                `${COPILOT}, which history_summarizer.model names, so it does not use it`,
+                SETUP,
+                { model: good },
+            ],
+            [
+                { model: good, fallback_models: ["openrouter/a", COPILOT] },
+                `openrouter/a or ${COPILOT}, which history_summarizer.fallback_models names, so it does not use them`,
+                byHand(`openrouter/a and ${COPILOT}`),
+                { model: good, fallback_models: [] },
+            ],
+            // A fallback is asked first where no model stands ahead of it.
+            [
+                { fallback_models: [COPILOT] },
+                `${COPILOT}, which history_summarizer.fallback_models names, so it does not use it`,
+                byHand(COPILOT),
+                {},
+            ],
+            [
+                { model: "openrouter/a", fallback_models: [good, COPILOT] },
+                `openrouter/a, which history_summarizer.model names, or ${COPILOT}, which history_summarizer.fallback_models names, so it does not use them`,
+                `${SETUP} ${byHand(COPILOT)}`,
+                { model: good, fallback_models: [good] },
+            ],
+            // Setup takes both keys of the module out, and then the third one counts again.
+            [
+                {
+                    module_model: good,
+                    module_fallback_models: ["openrouter/a"],
+                    fallback_models: [COPILOT],
+                },
+                "openrouter/a, which history_summarizer.module_fallback_models names, so it does not use it",
+                `${SETUP} ${byHand(COPILOT)}`,
+                { model: good, fallback_models: [] },
+            ],
+        ] as const) {
+            expect(of(block)).toBe(
+                `The daemon cannot call ${named} to fold history and sort memories. ${CALLS} ${steps}`,
+            );
+            expect(of(then)).toBeUndefined();
+        }
+    });
+
+    it("tells OpenCode's user how a name that Pi alone has is written there", () => {
+        for (const [model, written] of [
+            ["openai-codex/gpt-6", "openai/gpt-6"],
+            ["google-antigravity/gemini-3-flash", "google/gemini-3-flash"],
+        ] as const) {
+            expect(of({ model })).toBe(
+                `The daemon cannot call ${model}, which history_summarizer.model names, so it does not use it to fold history and sort memories. ${CALLS} Write ${written} for ${model}, a name that Pi alone has.`,
+            );
+            expect(of({ model: written })).toBeUndefined();
+            expect(of({ model }, {}, "Pi")).toBeUndefined();
+            // The line on a missing key would say that the daemon asks this model.
+            const { config } = load({ history_summarizer: { model } });
+            expect(keylessModelNotice(config, {}, "OpenCode")).toBeUndefined();
+            expect(keylessModelNotice(config, {}, "Pi")).toContain(`The daemon asks ${model} to`);
+        }
+    });
+
+    it("says nothing of a model that the daemon calls, or where it calls none", () => {
+        for (const harness of ["OpenCode", "Pi"] as const)
+            for (const model of [
+                "anthropic/claude-haiku-4-5",
+                "openai/gpt-6",
+                "google/gemini-3-flash",
+                "amazon-bedrock/claude-haiku-4-5",
+            ])
+                expect(of({ model }, {}, harness)).toBeUndefined();
+        expect(of({})).toBeUndefined();
+        expect(of({ model: COPILOT, disable: true })).toBeUndefined();
+        expect(of({ model: COPILOT }, { enabled: false })).toBeUndefined();
+        const idle = { compaction: { enabled: false }, memory: { enabled: false } };
+        expect(of({ model: COPILOT }, idle)).toBeUndefined();
+    });
+});
 
 describe("the notice of a shell without a key for the first model", () => {
     const of = (model: string | undefined, env: Record<string, string> = {}, more = {}) =>
@@ -55,6 +156,116 @@ describe("the notice of a shell without a key for the first model", () => {
         expect(of(haiku, {}, { enabled: false })).toBeUndefined();
         const host = { connection_file: "/run/connection.json" };
         expect(of(haiku, {}, { host })).toBeUndefined();
+    });
+});
+
+describe("setup's word on a model that the harness does not list", () => {
+    const of = (block: object, models: string[], more = {}) =>
+        unlistedModelNotice(load({ history_summarizer: block, ...more }).config, {
+            harness: "OpenCode",
+            models,
+        });
+    const haiku = { model: "anthropic/claude-haiku-4-5" };
+
+    it("says that nothing typed there becomes a memory, and what helps", () => {
+        const notice = of(haiku, ["openai/gpt-6"]);
+        expect(notice).toStartWith("OpenCode lists no model anthropic/claude-haiku-4-5. ");
+        expect(notice).toContain(" so it becomes no memory until you connect its provider in ");
+        expect(notice).toEndWith("Summaries are the daemon's and go by its own key.");
+        const two = { ...haiku, fallback_models: ["google/gemini-3-flash"] };
+        expect(of(two, ["openai/gpt-6"])).toContain("4-5 or google/gemini-3-flash. ");
+    });
+
+    it("is absent where one of the chain is listed in any spelling, and where nothing is read or known", () => {
+        expect(of(haiku, ["openai/gpt-6", haiku.model])).toBeUndefined();
+        expect(of({ model: "openai/gpt-6" }, ["openai-codex/gpt-6"])).toBeUndefined();
+        expect(
+            of({ ...haiku, fallback_models: ["openai/gpt-6"] }, ["openai/gpt-6"]),
+        ).toBeUndefined();
+        // Its short ids name a model that is listed by a longer one.
+        expect(of({ model: "amazon-bedrock/claude-haiku-4-5" }, ["openai/gpt-6"])).toBeUndefined();
+        expect(of(haiku, [])).toBeUndefined();
+        expect(of({}, ["openai/gpt-6"])).toBeUndefined();
+        for (const more of [{ enabled: false }, { memory: { auto_capture: false } }])
+            expect(of(haiku, ["openai/gpt-6"], more)).toBeUndefined();
+    });
+});
+
+describe("what doctor says of messages that wait while the summarizer is off", () => {
+    const model = "anthropic/claude-haiku-4-5";
+    const off = { history_summarizer: { model, disable: true } };
+    const waits = (once: string) =>
+        `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+
+    it("says that they wait, and how to keep none", () => {
+        expect(waitsWhileOffNotice(load(off))).toBe(
+            `By the files that doctor reads: ${waits("take the key out")}`,
+        );
+        // Without a model nothing reads them once the key is out.
+        expect(waitsWhileOffNotice(load({ history_summarizer: { disable: true } }))).toBe(
+            `By the files that doctor reads: ${waits("take the key out and name a summarizer model")}`,
+        );
+        for (const block of [{ module_model: model }, { fallback_models: [model] }]) {
+            const config = { history_summarizer: { ...block, disable: true } };
+            expect(waitsWhileOffNotice(load(config))).toContain("take the key out. ");
+        }
+        const host = { connection_file: "/run/connection.json" };
+        expect(waitsWhileOffNotice(load({ ...off, host }))).toBe(
+            `By the files that doctor reads, and the daemon of your host.connection_file can go by others: ${waits("take the key out")}`,
+        );
+    });
+
+    it("says nothing where the key is not set, or where none is queued", () => {
+        for (const config of [
+            {},
+            { history_summarizer: { model } },
+            { history_summarizer: { model, disable: false } },
+            { ...off, enabled: false },
+            { ...off, memory: { auto_capture: false } },
+            { ...off, memory: { enabled: false } },
+        ])
+            expect(waitsWhileOffNotice(load(config))).toBeUndefined();
+        expect(waitsWhileOffNotice(load(off), "no entry loads Eidnara")).toBeUndefined();
+        expect(waitsWhileOffNotice(undefined)).toBeUndefined();
+    });
+});
+
+describe("what setup says where the user's own key turns the summarizer off", () => {
+    const model = "anthropic/claude-haiku-4-5";
+    const off = (more = {}) => ({ history_summarizer: { ...more, disable: true } });
+
+    it("says that taking the key out brings it back only where a model stands beside it", () => {
+        for (const [more, alone] of [
+            [{ model }, "take that key out of the file, or "],
+            [{ fallback_models: [model] }, "take that key out of the file, or "],
+            [{}, ""],
+        ] as const) {
+            let last = "";
+            const prompts = {
+                log: { message: () => {}, warn: () => {} },
+                outro: (text: string) => {
+                    last = text;
+                },
+            } as unknown as Parameters<typeof endSetup>[0];
+            endSetup(prompts, off(more), "Done.", { harness: "Pi", models: [] });
+            expect(last).toBe(
+                `history_summarizer.disable is true: Eidnara makes no summaries and no memories. To have them, ${alone}run this again and choose "${CHOOSE_MODEL_ANSWER}".`,
+            );
+        }
+    });
+
+    it("says of the file that it is about to write what ends the wait", () => {
+        for (const [more, does, until] of [
+            [{ model }, "(history_summarizer.disable)", "it is on again"],
+            [
+                {},
+                "(history_summarizer.disable) and names no model for it",
+                "it is on again and has one",
+            ],
+        ] as const)
+            expect(proposedWithoutModelWarning(load(off(more)))).toStartWith(
+                `The proposed user configuration turns the summarizer off ${does}. Until ${until}, memory extraction waits. `,
+            );
     });
 });
 

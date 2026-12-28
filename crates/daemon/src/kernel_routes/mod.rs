@@ -368,10 +368,8 @@ impl KernelOpenCoordinator {
                     if open_failure_may_pass(error) && started.elapsed() < policy.wait_window =>
                 {
                     if error != KernelError::Held && attempt == 0 {
-                        reportln!(
-                            "daemon: kernel store open attempt failed: {error}; trying again for up to {}s",
-                            policy.wait_window.as_secs()
-                        );
+                        let line = open_attempt_line(&root, policy.wait_window, error).await;
+                        reportln!("{line}");
                     }
                     if error == KernelError::Held && !waiting {
                         waiting = true;
@@ -405,7 +403,8 @@ impl KernelOpenCoordinator {
                     } else {
                         None
                     };
-                    reportln!("{}", open_failure_line(&root, elapsed, error, refused));
+                    let line = last_failure_line(&root, elapsed, error, refused).await;
+                    reportln!("{line}");
                     return;
                 }
             }
@@ -437,6 +436,65 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
         | KernelOutcome::Conflict { .. }
         | KernelOutcome::Invalid { .. } => UnavailableKind::Store,
     }
+}
+
+/// The log's line for the first failed attempt to open the store under `root`, which is tried again for `window`.
+async fn open_attempt_line(root: &Path, window: Duration, error: KernelError) -> String {
+    format!(
+        "daemon: kernel store open attempt failed: {error}; trying again for up to {}s{}",
+        window.as_secs(),
+        unwritable_files(root, error).await
+    )
+}
+
+/// [`open_failure_line`] with what [`unwritable_files`] adds at its end.
+async fn last_failure_line(
+    root: &Path,
+    elapsed: Duration,
+    error: KernelError,
+    by: Option<[PathBuf; 2]>,
+) -> String {
+    open_failure_line(root, elapsed, error, by) + &unwritable_files(root, error).await
+}
+
+/// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among
+/// `kernel.sqlite`, `kernel.sqlite-wal` and `kernel.sqlite-shm` for which the process lacks write access, with its
+/// mode. Empty where there is none, and for every other error. The metadata calls run on the blocking pool: on a
+/// runtime worker they would hold it while a volume stalls.
+async fn unwritable_files(root: &Path, error: KernelError) -> String {
+    use rustix::{fs::Access, io::Errno};
+    use std::os::unix::fs::PermissionsExt as _;
+    if error != KernelError::Io {
+        return String::new();
+    }
+    let root = root.to_path_buf();
+    let look = move || {
+        // The store refuses a root that is a link, whatever the modes of the files behind it.
+        if !std::fs::symlink_metadata(&root).is_ok_and(|found| found.is_dir()) {
+            return String::new();
+        }
+        let files = ["kernel.sqlite", "kernel.sqlite-wal", "kernel.sqlite-shm"]
+            .iter()
+            .filter_map(|name| {
+                let path = root.join(name);
+                let found = std::fs::symlink_metadata(&path).ok()?;
+                if !found.is_file() {
+                    return None;
+                }
+                let refused = matches!(
+                    rustix::fs::access(&path, Access::WRITE_OK),
+                    Err(Errno::ACCESS | Errno::PERM | Errno::ROFS)
+                );
+                let mode = found.permissions().mode() & 0o7777;
+                refused.then(|| format!("{path:?} (mode {mode:04o})"))
+            })
+            .collect::<Vec<_>>();
+        if files.is_empty() {
+            return String::new();
+        }
+        format!("; the daemon's user may not write {}", files.join(", "))
+    };
+    tokio::task::spawn_blocking(look).await.unwrap_or_default()
 }
 
 /// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error, the
@@ -480,7 +538,10 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            reportln!("daemon: kernel store open worker failed: {error}");
+            reportln!(
+                "daemon: kernel store open worker failed: {}",
+                crate::panic_words::how_it_ended(&error)
+            );
             Err(KernelError::Fault)
         }
     }
@@ -575,7 +636,7 @@ impl HandlerCore {
         Ok(RouteScope {
             store,
             scope_lists,
-            project: binding.kernel_project,
+            project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,
@@ -681,13 +742,14 @@ pub async fn store_jobs_ended() {
 }
 
 /// Runs kernel work off the async workers; a panic inside the store closure is
-/// reported as an unavailable store rather than taking the handler down.
+/// reported as an unavailable store rather than taking the handler down. Its message can quote what
+/// the closure works on, a user's text among it, so the log says no more than that there was one.
 /// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
     let token = STORE_JOBS.token();
-    tokio::task::spawn_blocking(move || (work(), token))
+    tokio::task::spawn_blocking(move || (host_runtime::redact_panics(work), token))
         .await
         .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
@@ -845,6 +907,92 @@ mod tests {
         );
     }
 
+    /// A root whose store's file has mode 0400, beside a log that can be written and a link in the wal-index's place.
+    /// Its path holds a line break. The third value is the store's file as a line of the log names it, up to the closing
+    /// quote, so that a sidecar's suffix can follow.
+    fn read_only_root() -> (tempfile::TempDir, PathBuf, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data\nroot");
+        std::fs::create_dir(&root).unwrap();
+        let store = root.join("kernel.sqlite");
+        std::fs::write(&store, b"").unwrap();
+        std::fs::write(root.join("kernel.sqlite-wal"), b"").unwrap();
+        std::os::unix::fs::symlink(&store, root.join("kernel.sqlite-shm")).unwrap();
+        set_mode(&store, 0o400);
+        let named = format!("\"{}/data\\nroot/kernel.sqlite", dir.path().display());
+        (dir, root, named)
+    }
+
+    async fn failure_line(root: &Path, error: KernelError) -> String {
+        last_failure_line(root, Duration::from_millis(1_250), error, None).await
+    }
+
+    /// Behind an I/O failure the line ends with the files of the store that the daemon's user may not write, each with
+    /// its mode, and with nothing where there is none. The line of another error does not change.
+    #[tokio::test]
+    async fn the_line_of_a_refused_open_names_the_file_its_user_may_not_write() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root may write a file of any mode.
+        }
+        let (dir, root, named) = read_only_root();
+        let failed = format!(
+            "daemon: kernel store open failed after 1.25s: kernel store I/O failed: {named}\""
+        );
+        let and = |files: &str| format!("{failed}; the daemon's user may not write {files}");
+        let store = format!("{named}\" (mode 0400)");
+        assert_eq!(failure_line(&root, KernelError::Io).await, and(&store));
+        for error in KernelError::ALL.iter().copied() {
+            if error != KernelError::Io {
+                assert_eq!(unwritable_files(&root, error).await, "", "{error:?}");
+            }
+        }
+        let linked = dir.path().join("linked");
+        std::os::unix::fs::symlink(&root, &linked).unwrap();
+        let refused = KernelStore::open(&linked).map(drop);
+        assert_eq!(refused, Err(KernelError::Io));
+        assert_eq!(unwritable_files(&linked, KernelError::Io).await, "");
+
+        let (log, index) = (
+            root.join("kernel.sqlite-wal"),
+            root.join("kernel.sqlite-shm"),
+        );
+        std::fs::remove_file(&index).unwrap();
+        std::fs::write(&index, b"").unwrap();
+        set_mode(&log, 0o440);
+        set_mode(&index, 0o460);
+        let index_named = format!("{named}-shm\" (mode 0460)");
+        let sidecars = format!("{named}-wal\" (mode 0440), {index_named}");
+        let all = format!("{store}, {sidecars}");
+        assert_eq!(failure_line(&root, KernelError::Io).await, and(&all));
+        set_mode(&root.join("kernel.sqlite"), 0o600);
+        assert_eq!(failure_line(&root, KernelError::Io).await, and(&sidecars));
+        set_mode(&log, 0o600);
+        assert_eq!(
+            failure_line(&root, KernelError::Io).await,
+            and(&index_named)
+        );
+        set_mode(&index, 0o600);
+        assert_eq!(failure_line(&root, KernelError::Io).await, failed);
+    }
+
+    /// The line of the first failed attempt, a minute ahead of the last one's, names the same files.
+    #[tokio::test]
+    async fn the_line_of_a_failed_attempt_names_the_file_its_user_may_not_write() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root may write a file of any mode.
+        }
+        let (_dir, root, named) = read_only_root();
+        let line = || open_attempt_line(&root, Duration::from_secs(60), KernelError::Io);
+        let attempted = "daemon: kernel store open attempt failed: kernel store I/O failed; \
+                         trying again for up to 60s";
+        assert_eq!(
+            line().await,
+            format!("{attempted}; the daemon's user may not write {named}\" (mode 0400)")
+        );
+        set_mode(&root.join("kernel.sqlite"), 0o600);
+        assert_eq!(line().await, attempted);
+    }
+
     /// Opens a kernel store in a fresh directory and returns both, so the
     /// returned store holds the directory's lease until dropped.
     fn held_root() -> (tempfile::TempDir, KernelStore) {
@@ -992,9 +1140,9 @@ mod tests {
         (dir, parent, root)
     }
 
-    fn set_mode(directory: &Path, mode: u32) {
+    fn set_mode(path: &Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     }
 
     #[tokio::test(start_paused = true)]
@@ -1026,6 +1174,37 @@ mod tests {
             KernelState::Starting,
             "the open ended at its first failed attempt"
         );
+        task.await.unwrap();
+        assert_eq!(coordinator.state(), KernelState::Ready);
+        assert_eq!(started.elapsed(), Duration::from_millis(250));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_store_file_read_only_for_a_moment_is_named_and_opens_on_the_next_attempt() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, _parent, root) = root_below_a_parent();
+        let (store, log) = (root.join("kernel.sqlite"), root.join("kernel.sqlite-wal"));
+        set_mode(&store, 0o400);
+        let coordinator = Arc::new(KernelOpenCoordinator::new());
+        let started = tokio::time::Instant::now();
+        let task = tokio::spawn({
+            let (coordinator, root) = (Arc::clone(&coordinator), root.clone());
+            let window = policy(Duration::from_secs(60));
+            async move {
+                coordinator
+                    .open(root, window, CancellationToken::new())
+                    .await
+            }
+        });
+        wait_for_first_backoff().await;
+        assert_eq!(coordinator.state(), KernelState::Starting);
+        assert_eq!(
+            unwritable_files(&root, KernelError::Io).await,
+            format!("; the daemon's user may not write {store:?} (mode 0400), {log:?} (mode 0400)")
+        );
+        set_mode(&store, 0o600);
         task.await.unwrap();
         assert_eq!(coordinator.state(), KernelState::Ready);
         assert_eq!(started.elapsed(), Duration::from_millis(250));

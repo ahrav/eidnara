@@ -1,6 +1,6 @@
 /**
  * Standalone release check on a disposable store, not a live downgrade procedure.
- * Set EIDNARA_E2E_REQUIRE_RELEASE=1 and EIDNARA_E2E_FROM_RELEASE to contract-release-1 or eidnara-2026.12.27.
+ * Set EIDNARA_E2E_REQUIRE_RELEASE=1 and EIDNARA_E2E_FROM_RELEASE to one of `RELEASES`.
  * The driver supplies a fixture and built Pi plugin from that release, and from the candidate.
  * Finish capture before changing binaries: this check does not carry queued or frozen plans across a boot.
  */
@@ -44,11 +44,13 @@ import {
 const RUN = process.env.EIDNARA_E2E_REQUIRE_RELEASE === "1";
 if (!RUN) console.log("[release-return] NOT READ: set EIDNARA_E2E_REQUIRE_RELEASE=1 to run alone");
 
-function earlierRelease(): "contract-release-1" | "eidnara-2026.12.27" {
-    const from = process.env.EIDNARA_E2E_FROM_RELEASE;
-    if (from !== "contract-release-1" && from !== "eidnara-2026.12.27")
+const RELEASES = ["contract-release-1", "eidnara-2026.12.27", "eidnara-2026.12.27.2"] as const;
+
+function earlierRelease(): (typeof RELEASES)[number] {
+    const from = RELEASES.find((name) => name === process.env.EIDNARA_E2E_FROM_RELEASE);
+    if (from === undefined)
         throw new Error(
-            "NOT READ: EIDNARA_E2E_FROM_RELEASE must name contract-release-1 or eidnara-2026.12.27",
+            `NOT READ: EIDNARA_E2E_FROM_RELEASE must name one of ${RELEASES.join(", ")}`,
         );
     return from;
 }

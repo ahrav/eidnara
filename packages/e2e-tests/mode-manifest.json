@@ -479,7 +479,7 @@
         {
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
-            "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
+            "rationale": "thinking-block wire safety: no nudge text in a signed assistant",
             "contract_refs": [
                 "U5-PORT"
             ]

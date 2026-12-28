@@ -95,14 +95,17 @@ interface Waiting {
 }
 
 const NOT_COUNTED = "The messages that wait could not be counted. Nothing was dropped.";
-const NOT_KNOWN =
-    "No answer says what was dropped, so some of the messages may be. /eidnara-status says how many wait in this project.";
+const NOT_KNOWN = "No answer says what was dropped, so some of the messages may be.";
 const OUTDATED =
     'This yes answers no question that Eidnara\'s daemon asked about these messages. The question was about another project or harness or had another "all", or the daemon was started anew since then. Nothing was dropped.';
 
 function messages(count: number): string {
     return `${count} ${count === 1 ? "message" : "messages"}`;
 }
+
+/** What a receipt is no promise of: it names the messages that were in the queue, and shuts no way into it or out of it. */
+const NO_FENCE =
+    "A message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.";
 
 /** How far a drop reaches, for the question and for the receipt. */
 function promise({ count, reviewOf }: Waiting): string {
@@ -179,7 +182,11 @@ export async function dropWaitingMessages(
         } catch (error) {
             why = error instanceof Error ? `\n\n${error.message}` : "";
         }
-        return failed(`${preview ? NOT_COUNTED : NOT_KNOWN}${why}`);
+        if (preview) return failed(`${NOT_COUNTED}${why}`);
+        // The status counts one project, and where none waits it says nothing of it.
+        return failed(
+            `${NOT_KNOWN} To see how many still wait, run:\n${again}\nIt drops none without your yes.${why}`,
+        );
     };
     // A sign-in serves every project of the harness, and the status counts one.
     const others = ({ elsewhere }: Waiting): string[] => {
@@ -256,6 +263,7 @@ export async function dropWaitingMessages(
             `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped)}`,
             ...later(dropped),
             ...others(dropped),
+            NO_FENCE,
             `${input.harness} still has its sessions: one that you open again sends its history to the model that you then use.`,
         ].join("\n\n"),
     };
