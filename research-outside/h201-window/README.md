@@ -59,3 +59,5 @@ to-do list, and other sizes of turn were not run. The spread between two runs of
   fixture, kept from the first build): nineteen came out equal in every count.
 - `docs`: one `ARCHITECTURE.md` of a stated size in the work directory (`--doc-kb`, `--doc-kind cjk`), for the
   `<project-docs>` block against the window.
+- `long`: three of the tip's dead cells of OpenCode again, with the driver told to go on for 60 turns without an
+  answer (`--give-up 60`): every one of the 60 messages is refused.

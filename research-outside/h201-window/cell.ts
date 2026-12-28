@@ -34,6 +34,8 @@ const budget = arg("budget", "");
 const ruleKind = arg("rule-kind", "prose");
 const [switchTurn, switchWindow] = arg("model-switch", "0:0").split(":").map(Number);
 const noteCount = Number(arg("notes", "0"));
+// A cell ends at so many turns in a row with no answer.
+const giveUp = Number(arg("give-up", "5"));
 const todoCount = Number(arg("todos", "0"));
 const toolPlan = new Map<number, { name: string; input: Record<string, unknown> }>();
 const todoList = (done: number) =>
@@ -525,7 +527,7 @@ for (let turn = 1; turn <= turns; turn += 1) {
     } else failures = 0;
     if (row.latestSeen && !row.full) firstCut ??= turn;
     if (row.refused > 0) firstRefused ??= turn;
-    if (failures >= 5) break;
+    if (failures >= giveUp) break;
     if (turn % 50 === 0) note(`turn ${turn} done`);
 }
 control.turn = 9999;
