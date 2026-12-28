@@ -1,0 +1,33 @@
+// Seat h209's probe: pasted at the end of the tests module of crates/daemon/src/codec/pi.rs in a scratch state of the
+// checkout, run with H209_PNG=<file> cargo test -p daemon --lib --locked codec::pi::tests::h209_probe -- --nocapture,
+// and taken out again. It was never committed.
+
+    /// Seat h209's probe, never committed: the bytes and tokens of a tool result's block that holds a picture.
+    #[test]
+    fn h209_probe_picture_block_bytes() {
+        use base64::Engine;
+        let path = std::env::var("H209_PNG").unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(&path).unwrap());
+        let row = Arc::new(json!({ "id": "00000009", "message": {
+            "role": "toolResult", "toolCallId": "call-1", "toolName": "read",
+            "content": [
+                { "type": "text", "text": "Read image file [image/png]" },
+                { "type": "image", "mimeType": "image/png", "data": data }
+            ],
+            "isError": false, "timestamp": 9
+        } }));
+        let (_, native, role) = classify_row(0, &row).unwrap();
+        let (decoded, _) = decode_content(native, role, 1);
+        let mut scratch = crate::served_json::CanonicalScratch::default();
+        for block in &decoded {
+            let text = crate::served_json::canonical_block_text(&mut scratch, block).unwrap();
+            eprintln!(
+                "h209 probe {path}: base64 chars={} tokens of the base64={} | block bytes={} block tokens={} copies of the base64 in the block={}",
+                data.len(),
+                tokenizer::estimate_tokens(&data),
+                text.len(),
+                tokenizer::estimate_tokens(&text),
+                text.matches(&data[..200]).count()
+            );
+        }
+    }

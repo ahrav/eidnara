@@ -31,6 +31,8 @@ and the branch opens no pull request.
   `long-cells.txt`, `kb-cells.txt`, `png-cells.txt`, `proto-cells.txt`, `nul-cells.txt`, `shot3-cells.txt`, `enforce-cells.txt`, `two-cells.txt`: the lists
   the batches ran (`xargs -P 12 -L 1`).
 - `collect.ts`, `table.ts`: one record a cell (`cells.json`) and the three tables of the result.
+- `probe-picture-block.rs.txt`: a test pasted into `crates/daemon/src/codec/pi.rs`, run and taken out again: the bytes and
+  tokens of a Pi tool result's block that holds a picture, by the daemon's own decode (`tests/probe-picture-block.txt`).
 - `tokcount/`: the product's own `tokenizer::estimate_tokens` over a file's bytes and over its base64.
 
 ## The evidence (`runs/`)

@@ -1,0 +1,4 @@
+h209 probe img50k.png: base64 chars=69372 tokens of the base64=49717 | block bytes=139225 block tokens=99571 copies of the base64 in the block=2
+h209 probe png100.png: base64 chars=42424 tokens of the base64=30412 | block bytes=85329 block tokens=60961 copies of the base64 in the block=2
+h209 probe png115.png: base64 chars=56032 tokens of the base64=40183 | block bytes=112545 block tokens=80503 copies of the base64 in the block=2
+h209 probe shot400k.png: base64 chars=565672 tokens of the base64=405391 | block bytes=1131825 block tokens=810919 copies of the base64 in the block=2
