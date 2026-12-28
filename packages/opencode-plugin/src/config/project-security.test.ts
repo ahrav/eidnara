@@ -325,8 +325,9 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
-    it("strips keep_subagents, memory.auto_inject, and memory.injection_budget_tokens from project config", () => {
+    it("strips transient_tools, keep_subagents, memory.auto_inject, and memory.injection_budget_tokens from project config", () => {
         const raw: Record<string, unknown> = {
+            transient_tools: ["read"],
             keep_subagents: true,
             memory: {
                 injection_budget_tokens: 20_000,
@@ -340,6 +341,7 @@ describe("stripUnsafeProjectConfigFields", () => {
 
         expect(raw).toEqual({ memory: { enabled: true }, context_researcher: { model: "x" } });
         expect(warnings).toEqual([
+            expect.stringContaining("transient_tools"),
             expect.stringContaining("keep_subagents"),
             expect.stringContaining("memory.auto_inject"),
             expect.stringContaining("memory.injection_budget_tokens"),

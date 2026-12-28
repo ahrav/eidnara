@@ -256,6 +256,13 @@ export interface EidnaraConfig {
      * */
     keep_subagents: boolean;
     /**
+     * The tools, by the name the harness reports, whose results are for transient use: the model gets a result in
+     * the one request that follows the call, and a placeholder stands in its place in the harness's session, in
+     * what the daemon is shown and in every later request; the answer to that request is replaced likewise.
+     * Only user configuration can set `transient_tools`.
+     */
+    transient_tools: string[];
+    /**
      * `fail_closed_blocking` blocks primary-session transforms when a schema fence or storage open/migration failure makes Eidnara inoperable.
      * A storage open or migration failure blocks the primary-session transform with a recovery error.
      * Deterministic inoperability raises a recovery error instead of falling through to native compaction.
@@ -724,6 +731,12 @@ export const EidnaraConfigSchema = z
             .default(false)
             .describe(
                 "Debug: keep the child sessions Eidnara spawns for its own subagents (history_summarizer, memory_classifier, context_researcher, memory-migration) instead of deleting them on success. Useful for short-term inspection/data collection — their full transcript (prompt, tool calls, token usage, output) stays in the host session store. Kept sessions accumulate until manually cleared; leave false for normal use. Requires a restart to take effect.",
+            ),
+        transient_tools: z
+            .array(z.string().min(1))
+            .default([])
+            .describe(
+                "Tools, by the name the harness reports (for example \"bash\" or an MCP tool's name), whose results are for transient use, such as a secret read from a vault or a one-time code. The model gets such a result in the one request that follows the call. A placeholder stands in its place in the harness's own session, in everything the daemon is shown (so in no summary, memory or captured source) and in every later request, and the text of the model's answer to that request is replaced by a placeholder too. User configuration only. Requires a restart to take effect.",
             ),
         fail_closed_blocking: z
             .boolean()

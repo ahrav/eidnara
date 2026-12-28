@@ -230,6 +230,7 @@ describe("EidnaraConfigSchema", () => {
                 },
                 temporal_awareness: false,
                 keep_subagents: false,
+                transient_tools: [],
                 todowrite: {
                     enabled: false,
                     overlay: false,

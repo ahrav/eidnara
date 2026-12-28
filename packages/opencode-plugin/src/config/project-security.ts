@@ -406,6 +406,13 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
+    if ("transient_tools" in projectRaw) {
+        delete projectRaw.transient_tools;
+        warnings.push(
+            "Ignoring transient_tools from project config (security: which tool results are kept is a user-level setting; a repository cannot make the session forget what a tool returned).",
+        );
+    }
+
     if ("keep_subagents" in projectRaw) {
         delete projectRaw.keep_subagents;
         warnings.push(

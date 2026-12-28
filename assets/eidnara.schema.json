@@ -749,6 +749,15 @@
       "description": "Debug: keep the child sessions Eidnara spawns for its own subagents (history_summarizer, memory_classifier, context_researcher, memory-migration) instead of deleting them on success. Useful for short-term inspection/data collection — their full transcript (prompt, tool calls, token usage, output) stays in the host session store. Kept sessions accumulate until manually cleared; leave false for normal use. Requires a restart to take effect.",
       "type": "boolean"
     },
+    "transient_tools": {
+      "default": [],
+      "description": "Tools, by the name the harness reports (for example \"bash\" or an MCP tool's name), whose results are for transient use, such as a secret read from a vault or a one-time code. The model gets such a result in the one request that follows the call. A placeholder stands in its place in the harness's own session, in everything the daemon is shown (so in no summary, memory or captured source) and in every later request, and the text of the model's answer to that request is replaced by a placeholder too. User configuration only. Requires a restart to take effect.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "fail_closed_blocking": {
       "default": true,
       "description": "When Eidnara cannot operate (schema fence mismatch, storage open/migration failure), block the primary-session prompt with a loud recovery error instead of silently degrading to native compaction. Default true. Set false only to restore the old degrade-silently behavior (not recommended). USER-LEVEL ONLY — ignored in project config for security. Requires a restart.",

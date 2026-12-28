@@ -13,10 +13,13 @@ import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
     BuildSystemPromptOptions,
+    ContextEvent,
+    ContextEventResult,
     ExtensionAPI,
     ExtensionContext,
     SessionEntry,
     SessionMessageEntry,
+    ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
     contextResearcherOffText,
@@ -126,6 +129,11 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import {
+    TRANSIENT_ANSWER_PLACEHOLDER,
+    TransientResults,
+    transientResultPlaceholder,
+} from "@eidnara/opencode/shared/transient-results";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -1125,7 +1133,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ExtensionContext["sessionManager"],
         WeakRef<BuildSystemPromptOptions> | boolean
     >();
-    pi.on("context", async (event, ctx) => {
+    /** The daemon's pass over the messages of a request: Pi's replacement array, or nothing where Pi keeps its own. */
+    const passContext = async (
+        event: ContextEvent,
+        ctx: ExtensionContext,
+    ): Promise<ContextEventResult | undefined> => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
@@ -1256,6 +1268,94 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } finally {
             offerTyped?.();
         }
+    };
+
+    // The results of the user's `transient_tools`. Pi stores the placeholder that `tool_result` returns, so its
+    // session file, the daemon and every later request hold the placeholder alone. The `context` handler carries
+    // the text behind the daemon's pass, into the one request that no answer of the model stands behind yet.
+    const transientResults = new TransientResults<ToolResultEvent["content"]>();
+    pi.on("tool_result", (event, ctx) => {
+        try {
+            const sessionId = sessionIdFromContext(ctx);
+            const names = resolveCurrentProjectDeps(ctx).config.transient_tools;
+            if (!sessionId || !transientResults.isTransient(names, event.toolName))
+                return undefined;
+            transientResults.hold(sessionId, event.toolCallId, event.content);
+            const text = transientResultPlaceholder(event.toolName, event.toolCallId);
+            // A tool's details can repeat what it returned, as a shell's truncated output does.
+            return { content: [{ type: "text" as const, text }], details: {} };
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "tool_result: transient result not held:", error);
+            return undefined;
+        }
+    });
+    /** The messages of a request with each held result in its placeholder's place, or nothing where none is held. */
+    const carryTransient = (
+        shown: ContextEvent["messages"],
+        ctx: ExtensionContext,
+    ): ContextEventResult | undefined => {
+        const sessionId = readableSessionId(ctx);
+        if (!sessionId) return undefined;
+        transientResults.requestBegins(sessionId);
+        if (!transientResults.holdsAny(sessionId)) return undefined;
+        const messages = shown as unknown as Array<{
+            role: string;
+            toolCallId?: unknown;
+            toolName?: unknown;
+            stopReason?: unknown;
+            content?: unknown;
+        }>;
+        // A result is unanswered while no answer of the model stands behind it.
+        let lastAnswer = -1;
+        for (const [index, message] of messages.entries()) {
+            if (message.role === "assistant" && message.stopReason !== "error") lastAnswer = index;
+        }
+        const carried = [...messages];
+        for (const [index, message] of messages.entries()) {
+            if (message.role !== "toolResult" || typeof message.toolCallId !== "string") continue;
+            if (index < lastAnswer) {
+                transientResults.drop(sessionId, message.toolCallId);
+                continue;
+            }
+            const held = transientResults.carry(sessionId, message.toolCallId);
+            if (held === undefined) continue;
+            const placeholder = transientResultPlaceholder(
+                String(message.toolName),
+                message.toolCallId,
+            );
+            const shown: unknown[] = Array.isArray(message.content) ? message.content : [];
+            const at = shown.findIndex(
+                (part) =>
+                    (part as { type?: unknown }).type === "text" &&
+                    String((part as { text?: unknown }).text).includes(placeholder),
+            );
+            const text = held.every((part) => part.type === "text")
+                ? held.map((part) => (part as { text: string }).text).join("\n")
+                : undefined;
+            // The message is replaced and never written into: the pass above holds the same object in what it
+            // sent the daemon. The daemon's pass may have put a tag ahead of the placeholder, which stays
+            // ahead of the text.
+            const content =
+                at >= 0 && text !== undefined
+                    ? shown.map((part, index) =>
+                          index === at
+                              ? {
+                                    ...(part as object),
+                                    text: (part as { text: string }).text.replace(
+                                        placeholder,
+                                        () => text,
+                                    ),
+                                }
+                              : part,
+                      )
+                    : held;
+            carried[index] = { ...message, content };
+        }
+        return { messages: carried as unknown as ContextEvent["messages"] };
+    };
+    pi.on("context", async (event, ctx) => {
+        const passed = await passContext(event, ctx);
+        return carryTransient(passed?.messages ?? event.messages, ctx) ?? passed;
     });
     info("registered context transform handler");
 
@@ -2258,6 +2358,25 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Mutating `event.message` changes the message persisted by `sessionManager.appendMessage`.
     // Unstripped prefixes appear in assistant responses in Pi's UI.
     pi.on("message_end", async (event, ctx) => {
+        // The text of the answer to a request that carried a transient result is not kept: Pi persists the
+        // message as it stands behind this handler.
+        try {
+            const sessionId = readableSessionId(ctx);
+            const message = event.message as { role: string; content?: unknown };
+            if (
+                sessionId &&
+                message.role === "assistant" &&
+                transientResults.answersTransient(sessionId) &&
+                Array.isArray(message.content)
+            ) {
+                for (const part of message.content as Array<{ type?: unknown; text?: unknown }>) {
+                    if (part.type === "text" && typeof part.text === "string" && part.text !== "")
+                        part.text = TRANSIENT_ANSWER_PLACEHOLDER;
+                }
+            }
+        } catch (err) {
+            warnFailed(readableSessionId(ctx), "message_end: transient answer not replaced:", err);
+        }
         try {
             const msg = event.message as unknown;
             if (servesTags(ctx) && msg !== null && typeof msg === "object") {
@@ -2323,6 +2442,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         foreignSessions.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
+        transientResults.clear(sessionId);
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);

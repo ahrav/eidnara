@@ -70,6 +70,13 @@ import { openCodeAddressSource, watchAddresses } from "./shared/provider-address
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import {
+    carryTransientResults,
+    TRANSIENT_ANSWER_PLACEHOLDER,
+    TransientResults,
+    takeToolOutput,
+    transientResultPlaceholder,
+} from "./shared/transient-results";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 /**
@@ -498,6 +505,12 @@ const server: Plugin = async (ctx) => {
         return disposal;
     };
 
+    const transformMessages = createMessagesTransformHandler({
+        eidnara,
+        getEidnara: () => eidnara,
+    });
+    const transientResults = new TransientResults<string>();
+
     liveInstances += 1;
     return {
         tool: tools,
@@ -514,9 +527,14 @@ const server: Plugin = async (ctx) => {
             },
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.
-        "experimental.chat.messages.transform": createMessagesTransformHandler({
-            eidnara,
-            getEidnara: () => eidnara,
+        // SAFETY: as above. The results of the user's `transient_tools` go back into the request behind the daemon's pass.
+        "experimental.chat.messages.transform": (async (
+            input: Record<string, never>,
+            output: Parameters<typeof transformMessages>[1],
+        ) => {
+            const result = await transformMessages(input, output);
+            carryTransientResults(transientResults, output.messages);
+            return result;
         }) as unknown as NonNullable<Hooks["experimental.chat.messages.transform"]>,
         "experimental.chat.system.transform": async (input, output) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
@@ -548,13 +566,26 @@ const server: Plugin = async (ctx) => {
             notifySummarizerOff();
             await eidnara?.["chat.message"]?.(input, output);
         },
-        "tool.execute.after": async (input, _output) => {
+        "tool.execute.after": async (input, output) => {
+            // OpenCode stores the tool's part as it stands behind this hook, so its store holds the placeholder.
+            if (
+                pluginConfig.enabled === true &&
+                transientResults.isTransient(pluginConfig.transient_tools, input.tool)
+            ) {
+                const placeholder = transientResultPlaceholder(input.tool, input.callID);
+                const taken = takeToolOutput(output, placeholder);
+                if (taken !== undefined)
+                    transientResults.hold(input.sessionID, input.callID, taken);
+            }
             await eidnara?.["tool.execute.after"]?.(input);
         },
         "experimental.session.compacting": async (input) => {
             await eidnara?.["experimental.session.compacting"]?.(input);
         },
         "experimental.text.complete": async (input, output) => {
+            // The text of the answer to a request that carried a transient result is not kept.
+            if (transientResults.answersTransient(input.sessionID) && output.text !== "")
+                output.text = TRANSIENT_ANSWER_PLACEHOLDER;
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
         config: async (config) => {

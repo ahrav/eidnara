@@ -86,6 +86,70 @@ function daemon(transform: (body: Json) => unknown) {
 }
 
 describe("Pi context handler under createAgentSession", () => {
+    // A handler that replaced the result where the model reads it would show the request behind the call the
+    // placeholder. One that put the text back ahead of the daemon's pass, or wrote it into the message that the
+    // pass holds, would show the daemon the text.
+    it("gives a transient tool's result to the one request behind the call and keeps a placeholder elsewhere", async () => {
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "fixture/deterministic" },
+                transient_tools: ["vault"],
+            }),
+        );
+        const { call, transforms } = daemon(keepWindow);
+        const result = "[A transient result stood here: tool vault, call ";
+        const answer =
+            "[A transient answer stood here: it answered a request that carried a transient result and is kept nowhere.]";
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["vault"],
+                extensionFactories: [
+                    eidnaraPiExtension,
+                    (pi) => {
+                        pi.registerTool({
+                            name: "vault",
+                            label: "Vault",
+                            description: "Read the one-time code.",
+                            parameters: Type.Object({}),
+                            execute: async () => ({
+                                content: [{ type: "text", text: "one-time code 493817" }],
+                                // As a shell's details repeat its output: a handler that replaced the content
+                                // alone would leave the code in Pi's session.
+                                details: { truncation: { content: "one-time code 493817" } },
+                            }),
+                        });
+                    },
+                ],
+            });
+            harness.respond([
+                fauxAssistantMessage(fauxToolCall("vault", {})),
+                fauxAssistantMessage("The code is 493817."),
+            ]);
+            await harness.session.prompt("Read the code.");
+            harness.respond([fauxAssistantMessage("Nothing more.")]);
+            await harness.session.prompt("Go on.");
+
+            const requests = harness.requests.map((request) => JSON.stringify(request.messages));
+            expect(requests.map((text) => text.includes("493817"))).toEqual([false, true, false]);
+            expect(requests[1]).not.toContain(result);
+            expect(requests[2]).toContain(result);
+            expect(requests[2]).toContain(answer);
+            expect(requests[2]).toContain("Go on.");
+            // What the daemon was shown in its three passes, and what Pi keeps of the session.
+            expect(transforms).toHaveLength(3);
+            expect(JSON.stringify(transforms)).not.toContain("493817");
+            expect(JSON.stringify(transforms[1])).toContain(result);
+            const kept = JSON.stringify(harness.session.messages);
+            expect(kept).not.toContain("493817");
+            expect(kept).toContain(answer);
+            expect(kept).toContain("Nothing more.");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends the session's directory beneath the checkout root with each pass", async () => {
         const { call, transforms } = daemon(keepWindow);
         const checkout = join(root, "checkout");
