@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
-import { confirm } from "./prompts";
+import { confirm, selectAutocomplete } from "./prompts";
 
 /**
  * Asks each question behind the one before it, and types `keys` one at a time. A number is a rest, in milliseconds. `ahead`
@@ -81,5 +81,35 @@ describe("a question with Yes and No", () => {
             const moved = await typed(["\x1b[C", "\r"], [["Go on?", defaultYes]]);
             expect(moved.answers).toEqual([!defaultYes]);
         }
+    });
+});
+
+describe("a list that is searched by typing", () => {
+    const [HAIKU, SONNET] = ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-5"];
+
+    async function searched(keys: string[]) {
+        const [input, output] = [new PassThrough(), new PassThrough()];
+        let screen = "";
+        output.on("data", (drawn) => {
+            screen += drawn;
+        });
+        const options = [HAIKU, SONNET].map((value) => ({ label: value, value }));
+        const over = selectAutocomplete("Which?", options, {}, { input, output });
+        for (const key of keys) {
+            await Bun.sleep(20);
+            input.write(key);
+        }
+        return { answer: await over, screen: stripVTControlCharacters(screen) };
+    }
+
+    it("stays where nothing matches, says so, and goes on with the word once it is mended", async () => {
+        const [BACK, ENTER] = ["\u007f", "\r"];
+        const { answer, screen } = await searched(["sonet", ENTER, BACK, BACK, "net", ENTER]);
+        expect(answer).toBe(SONNET);
+        expect(screen).toContain("No line of the list has that. Change what you typed.");
+    });
+
+    it("finds a word with blanks around it", async () => {
+        expect((await searched([" Haiku ", "\r"])).answer).toBe(HAIKU);
     });
 });

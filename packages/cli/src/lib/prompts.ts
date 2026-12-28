@@ -290,24 +290,36 @@ export async function selectMany(
 /** What a list without an initial value opens on. The prompt always has some option under its cursor, and Enter takes it. */
 const NONE: SelectOption = { label: "(none)", value: "" };
 
+/** Whether a line of a list is shown for what was typed. A blank around the word is no part of it, as behind a paste. */
+function matchesSearch(search: string, { label, hint, value }: SelectOption): boolean {
+    const word = search.trim().toLowerCase();
+    return [label, hint, value].some((text) => text?.toLowerCase().includes(word));
+}
+
 export async function selectAutocomplete(
     message: string,
     options: SelectOption[],
     opts: { placeholder?: string; maxItems?: number; initialValue?: string } = {},
+    terminal: { input?: Readable; output?: Writable } = {},
 ): Promise<string> {
     const { initialValue } = opts;
     const listed = initialValue === undefined ? [NONE, ...options] : options;
-    await dropKeysTypedAhead();
+    await dropKeysTypedAhead(terminal.input);
     const result = await clackAutocomplete<string>({
+        ...terminal,
         message,
         options: listed.map(toClackOption) as ClackOptionsArray,
         placeholder: opts.placeholder,
         maxItems: opts.maxItems ?? 10,
         initialValue,
-        validate: (value) =>
-            value === NONE.value
+        filter: (search, option) => matchesSearch(search, option as SelectOption),
+        validate: (value) => {
+            // The prompt has no value where no line is left to choose.
+            if (value === undefined) return "No line of the list has that. Change what you typed.";
+            return value === NONE.value
                 ? "Nothing is chosen yet. Type a word to search for, or move to a line."
-                : undefined,
+                : undefined;
+        },
     });
     handleCancel(result);
     return result as string;
