@@ -6,6 +6,7 @@ import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import { modelName } from "../model-name";
 import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
@@ -40,10 +41,10 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
 
 /** A reading work item names this model, so it meets the bounds the daemon applies to every
  * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
- * without the whitespace around it. */
+ * without the whitespace around it and around its provider. */
 export const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
     (value) => {
-        const model = value.trim();
+        const model = modelName(value);
         return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
     },
     { message: "Use a provider/model reference of at most 512 bytes without control characters." },

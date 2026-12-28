@@ -5,7 +5,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
 import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
@@ -2599,6 +2601,7 @@ describe("fold-authority parity fixture", () => {
         const longest = `provider/${"m".repeat(503)}`;
         for (const [model, kept] of [
             [longest, true],
+            [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
@@ -2612,6 +2615,21 @@ describe("fold-authority parity fixture", () => {
             ).config;
             expect(loaded.memory.statement_reading?.enabled).toBe(true);
             expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
+        // Both sides go by one value, so the plugin says of its provider where the calls go.
+        expect(readingModels.length).toBeGreaterThan(0);
+        for (const { value, model } of readingModels) {
+            const statement_reading = { enabled: true, model: value };
+            const { config: loaded } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { statement_reading } }) },
+                {},
+            );
+            const isWarned = loaded.configWarnings?.some((w) => w.includes("statement_reading"));
+            expect([value, askedModels(loaded), isWarned === true]).toEqual([
+                value,
+                model === null ? [] : [model],
+                model === null,
+            ]);
         }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),

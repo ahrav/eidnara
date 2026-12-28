@@ -9965,7 +9965,7 @@ mod memory_switch {
 mod memory_reviewer_model_parity {
     use super::*;
 
-    const FIXTURE: &str = include_str!(
+    pub(super) const FIXTURE: &str = include_str!(
         "../../../packages/opencode-plugin/src/config/__fixtures__/memory-reviewer-model-parity.json"
     );
 
@@ -10200,6 +10200,23 @@ mod verifier_parity {
             Some("provider/reader")
         );
         assert!(warnings.is_empty(), "{warnings:?}");
+
+        // The white space around the slash is no part of the name, and the bound is the name's.
+        let fixture: Value = serde_json::from_str(super::memory_reviewer_model_parity::FIXTURE)
+            .expect("the fixture");
+        let longest = format!("provider/{}", "m".repeat(503));
+        let mut rows = fixture["reading"].as_array().expect("rows").clone();
+        rows.push(serde_json::json!({ "value": longest.replace('/', " /\t"), "model": longest }));
+        for row in rows {
+            let (cfg, warnings) =
+                read(serde_json::json!({ "enabled": true, "model": row["value"] }));
+            assert_eq!(
+                cfg.statement_reading.model.as_deref(),
+                row["model"].as_str(),
+                "{row}"
+            );
+            assert_eq!(warnings.is_empty(), row["model"].is_string(), "{row}");
+        }
 
         // A model a capture work item cannot name leaves the reading on the
         // model that an extraction issued in its place would name.
