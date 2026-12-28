@@ -10,7 +10,8 @@ export type PairRefusal =
 /**
  * The first ground on which `pair` is no fresh and aged pair, or `undefined` for a sound one.
  * Each member's turns are replayed for the value they state last, since the two lists of facts
- * agree also where a turn states another value. The first link of a `multi_hop` fact is not replayed.
+ * agree also where a turn states another value. The check goes by the ids that each turn names and
+ * by the words it shows: it does not notice that both members call the listed value wrong.
  */
 export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
     const listed = (fact?: Fact) =>
@@ -35,7 +36,18 @@ export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
     );
     if (file !== undefined) return { kind: "current_value_changed", member: "aged", fact: file };
 
-    const [freshTurns, agedTurns] = [flatTurns(fresh), flatTurns(aged)];
+    const [freshTurns, agedTurns] = [asLived(turnsOf(fresh)), asLived(turnsOf(aged))];
+    // Behind any earlier value, the aged member states and asks each fact as the fresh one does.
+    for (const { id: fact, subject } of fresh.facts) {
+        // A `hop:<queue>` id stands for the `multi_hop` fact of that queue.
+        const ids = [fact, `hop:${subject.split(" via ")[1]}`];
+        const [was, is] = [fresh, aged].map((world) =>
+            asLived(turnsOf(world).filter((turn) => turn.factIds.some((id) => ids.includes(id)))),
+        ) as [string[], string[]];
+        if (was.join("\n") === is.slice(-was.length).join("\n")) continue;
+        return { kind: "current_value_changed", member: "aged", fact };
+    }
+
     if (
         aged.sessions.length <= fresh.sessions.length ||
         agedTurns.length <= freshTurns.length ||
@@ -51,8 +63,7 @@ export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
 
 /** Each id that a fact turn names, with the turn, in the order the sessions are lived. */
 function statements(world: World): { id: string; turn: Turn }[] {
-    return world.sessions
-        .flatMap((session) => session.turns)
+    return turnsOf(world)
         .filter((turn) => turn.kind === "fact")
         .flatMap((turn) => turn.factIds.map((id) => ({ id, turn })));
 }
@@ -64,18 +75,22 @@ function holds(world: World, fact: Fact, last: Map<string, Turn>): boolean {
     const turn = last.get(fact.id);
     if (fact.kind === "abstain") return turn === undefined;
     if (fact.kind === "repo_fact") {
-        const config = world.files[`src/${fact.subject.split(" ")[0]}/config.ts`];
-        return config !== undefined && carries(config, fact.answer);
+        const [comp, key] = fact.subject.split(" ");
+        const lines = world.files[`src/${comp}/config.ts`]?.split("\n") ?? [];
+        return lines.some((line) => line.trim() === `${key}: ${fact.answer},`);
     }
     return turn !== undefined && shows(world, turn, fact.answer);
 }
 
+/** A command of the two scripts, with the numbers where each script reads them. */
+const LOG = /^\.\/scripts\/(test(?!.* --t)|logs(?=.* --t))\.sh (\S+)(?: --tail \d+)? --run (\d+)$/;
+
 /** Whether `turn` shows `value` in its text or in the log file that its `bash` step prints. */
 function shows(world: World, turn: Turn, value: string): boolean {
-    const texts = turn.steps.map((step) => {
+    const texts = reached(turn).map((step) => {
         if (step.kind === "text") return step.text;
         if (step.tool === "read") return "";
-        const run = /^\.\/scripts\/(test|logs)\.sh (\S+) .*--run (\d+)$/.exec(step.command);
+        const run = LOG.exec(step.command);
         return (run && world.files[`.runs/${run[1]}-${run[2]}-${run[3]}.log`]) ?? "";
     });
     return [turn.user, ...texts].some((text) => carries(text, value));
@@ -93,9 +108,17 @@ function competing(world: World): number {
     }).length;
 }
 
-/** The turns across sessions, each as the text a model is given, with no index and no id. */
-function flatTurns(world: World): string[] {
-    return world.sessions
-        .flatMap((session) => session.turns)
-        .map((turn) => JSON.stringify([turn.user, turn.steps]));
+function turnsOf(world: World): Turn[] {
+    return world.sessions.flatMap((session) => session.turns);
+}
+
+/** The steps that a run reaches: a text step ends its turn. */
+function reached({ steps }: Turn): Turn["steps"] {
+    return steps.filter((_, i) => !steps.slice(0, i).some(({ kind }) => kind === "text"));
+}
+
+/** Each turn as a run lives it, with no index and no id. */
+function asLived(turns: Turn[]): string[] {
+    const members = (turn: Turn) => reached(turn).map((step) => Object.entries(step).sort());
+    return turns.map((turn) => JSON.stringify([turn.user, members(turn)]));
 }

@@ -76,8 +76,8 @@ export interface History {
      */
     replaced: number;
     /**
-     * Decisions of subjects that no current fact has. A project of few components runs out of
-     * subjects under a long history, which throws.
+     * Decisions of subjects that no current fact has, stated in turns with the id `other:<subject>`.
+     * A project of few components runs out of subjects under a long history, which throws.
      */
     others: number;
 }

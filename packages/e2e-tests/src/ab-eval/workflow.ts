@@ -91,7 +91,7 @@ function array(value: unknown, at: string): unknown[] {
     return Array.isArray(value) ? value : refuse(at, "is not an array");
 }
 
-function checkStep(value: unknown, at: string): void {
+function checkStep(value: unknown, at: string, last: boolean): void {
     const { tool } = object(value, at);
     let names = ["text"];
     if (tool === "read") names = ["tool", "path"];
@@ -99,6 +99,7 @@ function checkStep(value: unknown, at: string): void {
     else if (tool !== undefined) refuse(`${at}.tool`, "is not a tool of the form");
     const step = members(value, at, names);
     for (const name of names) string(step[name], `${at}.${name}`);
+    if (!last && tool === undefined) refuse(at, "is a text ahead of another step");
 }
 
 /** Checks one project and returns the ids of the tasks it asks, in order. */
@@ -126,8 +127,8 @@ function checkProject(value: unknown, at: string): string[] {
             }
             const { user, steps } = members(turn, here, ["user", "steps"]);
             string(user, `${here}.user`);
-            array(steps, `${here}.steps`).forEach((step, n) => {
-                checkStep(step, `${here}.steps[${n}]`);
+            array(steps, `${here}.steps`).forEach((step, n, all) => {
+                checkStep(step, `${here}.steps[${n}]`, n === all.length - 1);
             });
             return [];
         }),

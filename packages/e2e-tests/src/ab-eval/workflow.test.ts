@@ -106,6 +106,7 @@ describe("readWorkflow", () => {
         [[...AGED, "sessions", 0, 0, "steps", 0, "tool"], "write", "steps[0].tool is not a tool"],
         [[...AGED, "sessions", 0, 0, "steps", 0, "path"], undefined, "steps[0].path is absent"],
         [[...AGED, "sessions", 0, 0, "steps", 2, "text"], 1, "steps[2].text is not a string"],
+        [[...AGED, "sessions", 0, 0, "steps", 0], { text: "" }, "steps[0] is a text ahead of"],
         [["tasks", 0, "prompt"], "", "$.tasks[0].prompt is empty"],
         [["tasks", 1, "id"], "task-001", "$.tasks holds one id twice"],
         [[...FRESH, "sessions", 1, 1], { task: "task-001" }, "fresh.sessions does not ask every"],

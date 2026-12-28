@@ -14,10 +14,17 @@ describe("A/B world", () => {
 
     it("keeps the bytes of the worlds that earlier runs were made on", () => {
         // The digest at commit 48d13c92c0b2, ahead of the first change that shares the generator.
-        const digest = createHash("sha256")
-            .update(JSON.stringify(buildWorld(7, "xs")))
-            .digest("hex");
-        expect(digest).toBe("cc5f868562461fe9aa5e79d1cdf80982c48be60fddb31bff9eb4c89c1d7e2426");
+        for (const [seed, tier, components, digest] of [
+            [7, "xs", 16, "cc5f868562461fe9aa5e79d1cdf80982c48be60fddb31bff9eb4c89c1d7e2426"],
+            [21, "m", 16, "fae598aa621dc8b7c31aead48d79b5efc604b3337f0a73e4828b7ae62a619425"],
+            [7, "s", 64, "c6d1407efd65fbc4194207784d315a8024d89b990c3d7959dc5e315d37ab043d"],
+        ] as const) {
+            const world = JSON.stringify(buildWorld(seed, tier, components));
+            expect([tier, createHash("sha256").update(world).digest("hex")]).toEqual([
+                tier,
+                digest,
+            ]);
+        }
     });
 
     for (const tier of Object.keys(TIERS)) {
@@ -176,9 +183,20 @@ describe("repository setup", () => {
             const probe = `import { initRepo } from ${JSON.stringify(join(import.meta.dir, "world.ts"))}; initRepo(${JSON.stringify(repo)}); console.log("committed");`;
             const result = spawnSync(process.execPath, ["-e", probe], {
                 encoding: "utf8",
-                env: { ...GIT_FREE, GIT_CONFIG_GLOBAL: join(root, "gitconfig") },
+                env: {
+                    ...GIT_FREE,
+                    GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+                    GIT_AUTHOR_DATE: "2026-01-02T03:04:05Z",
+                },
             });
             expect(result.stdout.trim()).toBe("committed");
+            // The call with no date runs Git in its caller's environment.
+            const shown = spawnSync("git", ["log", "-1", "--format=%aI"], {
+                cwd: repo,
+                encoding: "utf8",
+                env: GIT_FREE,
+            });
+            expect(shown.stdout.trim()).toMatch(/^2026-01-02T03:04:05(Z|\+00:00)$/);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
