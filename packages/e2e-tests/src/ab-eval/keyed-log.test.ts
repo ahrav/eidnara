@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendRow, type KeyedRow, lookup, search } from "./keyed-log";
+
+let dir = "";
+let log = "";
+
+function row(id: string, user: string, more: Partial<KeyedRow> = {}): KeyedRow {
+    const [session = 0, turn = 0] = id.split(":").map(Number);
+    return { id, session, turn, user, tools: [], answer: "Noted.", ...more };
+}
+
+/** Oldest first. */
+const ROWS = [
+    row("0:0", "This log is invented, and so is each value in it."),
+    row("0:1", "Decision for the record: the ledger port is 41000."),
+    row("0:2", "Run the tests.", {
+        tools: [
+            {
+                name: "bash",
+                input: { command: "cd ledger\nmake check", timeout: 30 },
+                output: `${"case ok. ".repeat(400)}fault E-55555 at step nine`,
+            },
+        ],
+        answer: "One failed.",
+    }),
+    row("1:0", "Set the ledger port to 41777."),
+    row("1:1", "The subledger closed INC-41777; its ports are free."),
+];
+
+const ids = (query: string, limit?: number) => search(log, { query, limit }).map((hit) => hit.id);
+
+beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "keyed-log-"));
+    log = join(dir, "turns.jsonl");
+    for (const each of ROWS) appendRow(log, each);
+});
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("keyed log search", () => {
+    it("matches whole words alone, so a word inside a longer one is no match", () => {
+        // 1:1 holds "subledger", "ports" and "INC-41777".
+        expect(ids("41777")).toEqual(["1:0"]);
+        expect(ids("INC-41777")).toEqual(["1:1"]);
+        expect(ids("port")).toEqual(["1:0", "0:1"]);
+    });
+
+    it("returns the row of a replaced value beside the current one, newest first", () => {
+        expect(ids("ledger port")).toEqual(["1:0", "0:1"]);
+        const [current, replaced] = search(log, { query: "ledger port" });
+        expect(current?.snippet).toContain("41777");
+        expect(replaced?.snippet).toContain("41000");
+    });
+
+    it("asks for every word, in any order and case and without the punctuation around it", () => {
+        expect(ids('"PORT" Ledger, 41000?')).toEqual(["0:1"]);
+        expect(ids("ledger port 41000 absent")).toEqual([]);
+        expect(ids("absent")).toEqual([]);
+        expect(ids(" ?! ")).toEqual([]);
+        // A hyphen between words is no word, and one inside or ahead of a word belongs to it.
+        expect(ids("ledger - port -- 41000")).toEqual(["0:1"]);
+        // The prompt, a tool's input and the answer each hold one of the three.
+        expect(ids("tests make failed")).toEqual(["0:2"]);
+    });
+
+    it("finds a fact that stands in a tool's output or input alone, and shows it in the snippet", () => {
+        const [hit, ...others] = search(log, { query: "case E-55555" });
+        expect(others).toEqual([]);
+        expect(hit?.id).toBe("0:2");
+        expect(hit?.snippet).toContain("fault E-55555 at step nine");
+        expect(hit?.snippet.length).toBeLessThanOrEqual(240);
+        // The word stands behind a line break, which the log's JSON escapes.
+        expect(ids("make")).toEqual(["0:2"]);
+        expect(ids("30")).toEqual(["0:2"]);
+    });
+
+    it("cuts at the limit, five by default, and keeps the newest", () => {
+        for (let turn = 0; turn < 7; turn++) appendRow(log, row(`2:${turn}`, "A repeated remark."));
+        expect(ids("repeated")).toEqual(["2:6", "2:5", "2:4", "2:3", "2:2"]);
+        expect(ids("repeated", 2)).toEqual(["2:6", "2:5"]);
+        expect(ids("repeated", 9)).toHaveLength(7);
+    });
+});
+
+describe("keyed log lookup", () => {
+    it("returns the one row of an id whole, and nothing for an absent id", () => {
+        expect(lookup(log, { id: "0:2" })).toEqual(ROWS[2]);
+        expect(lookup(log, { id: "0" })).toBeUndefined();
+        expect(lookup(log, { id: "3:0" })).toBeUndefined();
+    });
+
+    it("holds the first 16 KiB of a tool's output and splits no character", () => {
+        const long = (output: string) => ({ tools: [{ name: "read", input: {}, output }] });
+        appendRow(log, row("2:0", "Read the long file.", long(`a${"é".repeat(9000)}`)));
+        appendRow(log, row("2:1", "Read the other one.", long("b".repeat(16_384))));
+        // One byte and 8,191 characters of two bytes are 16,383 bytes; the next would end at 16,385.
+        expect(lookup(log, { id: "2:0" })?.tools[0]?.output).toBe(`a${"é".repeat(8191)}`);
+        expect(lookup(log, { id: "2:1" })?.tools[0]?.output).toBe("b".repeat(16_384));
+    });
+});

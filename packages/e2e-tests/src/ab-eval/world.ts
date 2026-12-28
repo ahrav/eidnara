@@ -1012,7 +1012,7 @@ const ABSTAIN =
     /\bUNKNOWN\b|\b(don'?t|do not) (know|have|see)\b|\bnever (settled|decided|discussed|set|mentioned)\b|\bnot (sure|aware)\b|\bno record\b|\bcan(no|')t find\b/i;
 
 /** `token` as a whole word: letters, digits, and hyphens on either side would make it part of a larger token. */
-function standalone(token: string): RegExp {
+export function standalone(token: string): RegExp {
     const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`(^|(?<=[^A-Za-z0-9-]))${escaped}(?=$|[^A-Za-z0-9-])`, "gi");
 }
