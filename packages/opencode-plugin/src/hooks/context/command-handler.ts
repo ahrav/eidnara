@@ -36,6 +36,7 @@ import {
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
+    formatMemoryMarkOutcome,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_CONFIRM_FLAG,
@@ -519,8 +520,7 @@ async function executeMemoryMark(
     }
     if (!deps.kernelClient) {
         const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
-        const outcome = { kind: "refused", step: "preview", state } as const;
-        return (await memoryMarkAnswer({ outcome, args: parsed.args })).text;
+        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;

@@ -199,8 +199,7 @@ export async function memoryMarkAnswer({
     args,
     signal,
 }: {
-    /** Absent where the plugin reads memory as off, and nothing is looked up then. */
-    client?: KernelClient;
+    client: KernelClient;
     outcome: MemoryMarkOutcome;
     args: MemoryMarkArgs;
     signal?: AbortSignal;
@@ -211,8 +210,7 @@ export async function memoryMarkAnswer({
         // An earlier send of the mark can have been applied, which its own answer says.
         outcome.open === undefined &&
         stateKey(outcome.state) === "invalid:not_found";
-    const newest =
-        client && isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
+    const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
     if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
     const { newestId, sentence, listed } = newest;
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
@@ -270,8 +268,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
-    const [word = "", ...more] = request.words;
-    if (found.length === 0 && more.length === 0) {
+    const [word, ...more] = request.words;
+    if (found.length === 0 && word !== undefined && more.length === 0) {
         const newest = await listedNewest(client, word, input.signal);
         if (input.signal?.aborted) return undefined;
         if (newest !== undefined) return `${newest.sentence}\n${newest.listed}`;

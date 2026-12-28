@@ -1570,6 +1570,29 @@ describe("eidnara_search through the fused route", () => {
             expect(lookups()).toEqual([[id(1), id(11)]]);
         });
 
+        it("gives a place of the limit to a newest version that is served alone, and names what it shows", async () => {
+            const expired = renderAntiMemoryContent({
+                trigger: "a rename",
+                rejectedStrategy: "Keep both names",
+                rejectionReason: "it confuses",
+                expiresAt: 1_000,
+            });
+            for (const ranked of [true, false]) {
+                const { kernel, run } = revised(1, 2, 3);
+                const { decision } = kernel.objects.get(id(11)) ?? {};
+                if (decision) {
+                    decision.decision_kind = "REJECTED_APPROACH";
+                    decision.payload.summary = expired;
+                }
+                if (ranked) kernel.routeReply = ranksLive(kernel);
+                const found = await run({ query: [1, 2, 3].map(id).join(" "), limit: 1 });
+                if (found.status !== "complete") throw new Error(found.text);
+                expect(found.delivered.map(({ objectId }) => objectId)).toEqual([id(12)]);
+                expect(found.text).toStartWith(sentence(2));
+                for (const other of [id(11), id(13)]) expect(found.text).not.toContain(other);
+            }
+        });
+
         it("tells nothing of a newest version that is hidden, beside one that is served", async () => {
             for (const ranked of [true, false]) {
                 const { kernel, run } = revised(1, 2);

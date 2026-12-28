@@ -4,6 +4,7 @@
  */
 
 import { HostCallError } from "../shared/host-client/errors";
+import { renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 
 export const PROJECT = "/repo/project";
@@ -51,12 +52,30 @@ function lookupAnswers(chain: () => Record<string, unknown>): FakeKernelTranspor
     return transport;
 }
 
-function retiredHead(): FakeKernelTransport {
+/** The lookup finds the head, and the read behind it fails. */
+function headReadFails(): FakeKernelTransport {
     const transport = revisedOnce();
-    const head = transport.kernel.objects.get(NEWEST);
-    if (head) head.invalidated_commit_seq = head.created_commit_seq;
+    const reply = transport.kernel.reply.bind(transport.kernel);
+    let isLookedUp = false;
+    transport.kernel.reply = (call) => {
+        const isHeadRead = isLookedUp && call.method === "kernel.read";
+        if (isHeadRead || call.method === "kernel.chain") isLookedUp = !isHeadRead;
+        if (isHeadRead) throw new HostCallError("terminal", "the read went", "internal");
+        return reply(call);
+    };
     return transport;
 }
+
+/** The daemon serves the row, and each door leaves it out by its date. */
+const EXPIRED: Head = {
+    decision_kind: "REJECTED_APPROACH",
+    summary: renderAntiMemoryContent({
+        trigger: "a slow build",
+        rejectedStrategy: "Skip clippy",
+        rejectionReason: "it finds bugs",
+        expiresAt: 1_000,
+    }),
+};
 
 const RANKING_OFF =
     "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.";
@@ -82,7 +101,8 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers][] = [
     ["a rejected head", () => revisedOnce({ disposition: "rejected" }), MISS_ANSWERS],
     ["a quarantined head", () => revisedOnce({ disposition: "quarantined" }), MISS_ANSWERS],
     ["a head of another project", () => revisedOnce({ projectRoot: "/repo/b" }), MISS_ANSWERS],
-    ["a retired head", retiredHead, MISS_ANSWERS],
+    ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS],
+    ["a head whose read fails", headReadFails, MISS_ANSWERS],
     [
         "a chain that is unresolved",
         () =>

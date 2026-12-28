@@ -611,6 +611,11 @@ describe("renderMemoryList", () => {
         // The second request asks for the newest version of the id, and the third would read it.
         expect(await reads(2, `list ${id(5)}`)).toEqual(["cancelled", 2]);
         expect(await reads(0, `list ${id(5)}`)).toEqual([expect.stringContaining(id(6)), 3]);
+        // An id beside a word is a search for both.
+        expect(await reads(0, `list ${id(5)} tabs`)).toEqual([
+            expect.stringContaining("The newest rows of "),
+            1,
+        ]);
     });
 
     test("shows a long text of several lines as one short line", async () => {

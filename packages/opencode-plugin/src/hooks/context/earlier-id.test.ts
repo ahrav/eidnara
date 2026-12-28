@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
-import { answerOf } from "../../testing/command-answer";
+import { answerOf, expectSentinel } from "../../testing/command-answer";
 import {
     answersFor,
     commitsSent,
@@ -18,17 +19,32 @@ import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
 import { createEidnaraCommandHandler } from "./command-handler";
 
-function doorsOf(transport: FakeKernelTransport): Doors {
-    const kernelClient = (scope: { sessionId: string; projectRoot: string }) =>
+const clientOver =
+    (transport: FakeKernelTransport) => (scope: { sessionId: string; projectRoot: string }) =>
         new KernelClient({ transport, enabled: true, ...scope });
+
+/** What OpenCode runs for `/eidnara-memory-mark` in the session that `lifetimes` can end. */
+function commandOver(transport: FakeKernelTransport, lifetimes = createCommandLifetimes()) {
     const handler = createEidnaraCommandHandler({
         moduleClient: { call: async () => ({ ok: true }) },
         isSubagentSession: () => false,
         showToast: () => undefined,
         researcherOffText: "",
-        kernelClient,
+        kernelClient: clientOver(transport),
         namedProjectRoot: async () => PROJECT,
+        lifetimes,
     });
+    return (words: string) =>
+        handler["command.execute.before"](
+            { command: "eidnara-memory-mark", sessionID: "ses-doors", arguments: words },
+            { parts: [{ type: "text", text: "" }] },
+            {},
+        );
+}
+
+function doorsOf(transport: FakeKernelTransport): Doors {
+    const run = commandOver(transport);
+    const kernelClient = clientOver(transport);
     const deps = { kernelClient, resolveProjectPath: () => "git:project" };
     const tools = { ...createEidnaraSearchTools(deps), ...createEidnaraMemoryTools(deps) };
     const call = async (name: string, args: Record<string, unknown>) => {
@@ -36,14 +52,7 @@ function doorsOf(transport: FakeKernelTransport): Doors {
         return String(await tools[name]?.execute(args as never, context as never));
     };
     return {
-        command: (words) =>
-            answerOf(
-                handler["command.execute.before"](
-                    { command: "eidnara-memory-mark", sessionID: "ses-doors", arguments: words },
-                    { parts: [{ type: "text", text: "" }] },
-                    {},
-                ),
-            ),
+        command: (words) => answerOf(run(words)),
         search: (query) => call("eidnara_search", { query }),
         get: (...objectIds) => call("eidnara_memory", { action: "get", objectIds }),
     };
@@ -92,6 +101,23 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         expect(answer).toContain(SENTENCE);
         const line = `${event} ${NEWEST}${flags.includes(evidence) ? ` ${evidence}` : ""}`;
         expect(answer.split("\n")).toContain(`/eidnara-memory-mark ${line}`);
+    });
+
+    test.each([
+        1, 2, 3,
+    ])("OpenCode: a session that ends in reply %i is asked for nothing more, and gets no answer", async (endsAt) => {
+        const lifetimes = createCommandLifetimes();
+        const transport = revisedOnce();
+        const reply = transport.call.bind(transport);
+        transport.call = async (args) => {
+            const answer = await reply(args);
+            if (transport.calls.length === endsAt) lifetimes.end("ses-doors");
+            return answer;
+        };
+        const run = commandOver(transport, lifetimes);
+        await expectSentinel(run(`mark_stale ${EARLIER}`), "eidnara-memory-mark");
+        const asked = ["kernel.commit", "kernel.chain", "kernel.read"];
+        expect(transport.methods()).toEqual(asked.slice(0, endsAt));
     });
 
     test("a dispute whose evidence is unknown is refused as it is, and calls no memory its own earlier version", async () => {

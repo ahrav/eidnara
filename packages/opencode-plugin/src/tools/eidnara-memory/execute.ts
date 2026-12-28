@@ -117,27 +117,31 @@ function serializedBytes(view: Record<string, unknown>): number {
 }
 
 /** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
-function boundedMemoryViewWithinBudget(row: ReadRow): Record<string, unknown> | null {
+function boundedMemoryViewWithinBudget(
+    row: ReadRow,
+    budgetBytes: number,
+): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
         const view = boundedMemoryView(row, fieldBytes);
-        if (serializedBytes(view) <= EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) return view;
+        if (serializedBytes(view) <= budgetBytes) return view;
     }
     return null;
 }
 
-/** Retains the leading rows whose serialized views fit `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the rendered response never exceeds it; the row is elided only when no field cap fits. */
+/** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the rendered response never exceeds it; the row is elided only when no field cap fits. */
 function packMemoryViews(
     rows: readonly ReadRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
+    budgetBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
     const views: Record<string, unknown>[] = [];
     let usedBytes = 0;
     for (const [index, row] of rows.entries()) {
         const view = viewOf(row);
         const cost = serializedBytes(view);
-        if (usedBytes + cost > EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) {
+        if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row);
+            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -666,23 +670,24 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
         );
         const foundIds = new Set(found.map((row) => row.object.object_id));
-        const unread = wanted.filter((id) => !returnedIds.has(id));
-        const newest = await readNewestVersions(client, unread, foundIds, nowMs, signal);
+        const unreturned = wanted.filter((id) => !returnedIds.has(id));
+        const newest = await readNewestVersions(client, unreturned, foundIds, nowMs, signal);
         found.push(...newest.rows);
-        for (const [id] of newest.heads) foundIds.add(id);
+        const answered = new Set([...foundIds, ...newest.heads.map(([id]) => id)]);
         const notes = newest.heads.map(([id, head]) => earlierVersionText(id, head));
+        const budgetBytes =
+            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+            (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView);
+        const packed = packMemoryViews(found, memoryView, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
-        const notServed = wanted.filter((id) => !foundIds.has(id));
+        const notServed = wanted.filter((id) => !answered.has(id));
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
         const hidden = notServed.filter((id) => returnedIds.has(id));
         const absent = notServed.filter((id) => !returnedIds.has(id));
         let remainingBytes =
-            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
-            (notes.length > 0 ? serializedBytes({ notes }) : 0) -
-            packed.views.reduce((total, view) => total + serializedBytes(view), 0);
+            budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);
         const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
         remainingBytes -= missing.usedBytes;
         const unresolved = read.truncated

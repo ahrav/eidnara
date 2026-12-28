@@ -305,7 +305,7 @@ export async function executeEidnaraSearch(
     return withSummaries(await withNewestVersions(pass, answer));
 }
 
-/** What one pass of a search reads with. Both passes of a search rank inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
+/** What one pass of a search reads with. Every pass of a search ranks inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
 interface SearchPass {
     client: KernelClient;
     query: string;
@@ -467,9 +467,9 @@ function canonicalTipNote(state: MemoryState): string | undefined {
 }
 
 /**
- * `answer`, or for a query of ids that names earlier versions of memories the answer of one more pass, which reads their
+ * `answer`, or for a query of ids that names earlier versions of memories the answer of a further pass, which reads their
  * newest versions in their place and says so. A pass can say of a memory that it could not be read, so where one leaves
- * out a newest version, the last pass is one that did not ask for it, and a hidden memory is not told of.
+ * out a newest version, the next one does not ask for it: the pass that answers tells nothing of a hidden memory.
  */
 async function withNewestVersions(
     pass: SearchPass,
@@ -477,30 +477,38 @@ async function withNewestVersions(
 ): Promise<EidnaraSearchExecution> {
     const { ids } = pass;
     if (ids === null || answer.status !== "complete") return answer;
-    const found = idsOf(answer);
+    const found = idsOf(answer.prePack);
     const unfound = ids.filter((id) => !found.has(id));
     let heads = await newestVersions(pass.client, unfound, pass.toolContext.abort);
     while (heads.size > 0) {
-        const query = [...new Set(ids.map((id) => heads.get(id) ?? id))];
-        const sentences = [...heads].map(([id, head]) => earlierVersionText(id, head));
+        const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
+        const query = newestIds.join(" ");
+        const asked = [...heads];
+        let served: ReadonlySet<string> = new Set();
         const newest = await searchPass({
             ...pass,
-            query: query.join(" "),
-            ids: query,
-            snapshotQuery: query.join(" "),
-            completeFrom: (results, note) =>
-                pass.completeFrom(results, [...sentences, ...(note ? [note] : [])].join("\n")),
+            query,
+            ids: newestIds,
+            snapshotQuery: query,
+            // Each id has a place here, so one that is not served takes none from another, and the caller's limit cuts what is.
+            limit: Math.max(pass.limit, newestIds.length),
+            completeFrom: (results, note) => {
+                served = idsOf(results);
+                const shown = results.slice(0, pass.limit);
+                const shownIds = idsOf(shown);
+                const notes = asked
+                    .filter(([, head]) => shownIds.has(head))
+                    .map(([id, head]) => earlierVersionText(id, head));
+                return pass.completeFrom(shown, [...notes, ...(note ? [note] : [])].join("\n"));
+            },
         });
-        const served = idsOf(newest);
-        const kept = new Map([...heads].filter(([, head]) => served.has(head)));
-        if (kept.size === heads.size) return newest;
-        heads = kept;
+        const kept = asked.filter(([, head]) => served.has(head));
+        if (kept.length === asked.length) return newest;
+        heads = new Map(kept);
     }
     return answer;
 }
 
-/** The memories that a pass ranked, also those that its text has no room for. */
-function idsOf(answer: EidnaraSearchExecution): ReadonlySet<string> {
-    const ranked = answer.status === "complete" ? answer.prePack : [];
-    return new Set(ranked.map((result) => result.objectId));
+function idsOf(results: readonly KernelMemorySearchResult[]): ReadonlySet<string> {
+    return new Set(results.map((result) => result.objectId));
 }

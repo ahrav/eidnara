@@ -567,6 +567,30 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
         expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
     });
+
+    test("the notes of twenty earlier ids stay inside the response budget", async () => {
+        const { kernel, client } = harness();
+        const seed = (prefix: string, n: number) => ({
+            object_id: `mem_${prefix.repeat(30)}${n + 10}`,
+            decision_kind: "ARCHITECTURE",
+            summary: "x".repeat(700),
+        });
+        const objectIds = Array.from({ length: 20 }, (_, n) => {
+            const { object_id } = kernel.seedDecision(seed("a", n));
+            kernel.seedCorrection(object_id, seed("b", n));
+            return object_id;
+        });
+        const text = await run(client, "get", { objectIds }, "call-get-twenty");
+        const reply = JSON.parse(text);
+        expect(reply.notes).toHaveLength(20);
+        expect(reply.memories.length + reply.elidedObjectIds.length).toBe(20);
+        expect(reply.missingObjectIds).toEqual([]);
+        // The slack is the one that the test of the echoed ids gives the keys around them, and the ids elided by name.
+        const elided = Buffer.byteLength(JSON.stringify(reply.elidedObjectIds), "utf8");
+        expect(Buffer.byteLength(text, "utf8")).toBeLessThan(
+            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES + 512 + elided,
+        );
+    });
 });
 
 describe("executeEidnaraMemory get expiry", () => {

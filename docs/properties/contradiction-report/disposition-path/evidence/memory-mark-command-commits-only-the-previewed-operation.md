@@ -24,7 +24,7 @@ today.
   moved the derivation to the callers, in the current tree `command-handler.ts:532`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:195`); `cause =
   commandLine(args)`, which appends the evidence flags
-  (`memory-mark-command.ts#commandLine`);
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
   `sourceKind` defaults to `"user"` (`memory-mark-command.ts:399` and `:404`).
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's (`:315-323`).
@@ -39,7 +39,7 @@ today.
   verdict is `unavailable("outcome_unknown")` because a receipt exists
   (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
   otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
-- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:474`),
+- Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:744-751`), so a disposition commit

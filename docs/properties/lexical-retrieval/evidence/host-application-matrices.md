@@ -37,7 +37,7 @@ Host wire and application:
   `occurrence_id`, `position`, the contributing `lanes` (`:526`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
   fused payload carries one `LaneStatus` per lane (`:535`, `:541`).
-- `wire.test.ts:482` parses a lexical status of `incomplete` with reason
+- `wire.test.ts:483` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -139,7 +139,7 @@ is unset.
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
-  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:482`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:483`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),

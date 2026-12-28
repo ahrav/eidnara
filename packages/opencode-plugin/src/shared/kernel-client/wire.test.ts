@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import chainReply from "../../../../../crates/daemon/tests/fixtures/kernel-routes/chain-available-three-states.json";
 import {
     isMemoryDecisionRow,
     parseChainHeads,
@@ -530,20 +531,27 @@ describe("parseChainHeads", () => {
     test("reads each entry apart, and gives a head for a live one alone", () => {
         const resolved = { state: "resolved", head_id: "newest", head_live: true };
         const chains = [
-            resolved,
-            { ...resolved, head_id: "itself" },
             { state: "absent" },
+            resolved,
             { state: "unresolved" },
+            { ...resolved, head_id: "itself" },
             { ...resolved, head_live: false },
             { ...resolved, head_live: "true" },
             { ...resolved, head_id: 7 },
             { ...resolved, state: "moved" },
         ];
-        const ids = ["first", "itself", "gone", "bound", "retired", "text", "number", "word"];
+        const ids = ["gone", "first", "bound", "itself", "retired", "text", "number", "word"];
         const { payload } = parseChainHeads({ state, chains }, ids);
         expect([...(payload?.heads ?? [])]).toEqual([
             ["first", "newest"],
             ["itself", "itself"],
+        ]);
+    });
+
+    test("reads the reply that the daemon's own tests hold", () => {
+        const ids = ["chain-l-1", "chain-l-1024", "never-written", "other"];
+        expect([...(parseChainHeads(chainReply, ids).payload?.heads ?? [])]).toEqual([
+            ["chain-l-1", "chain-l-1025"],
         ]);
     });
 
