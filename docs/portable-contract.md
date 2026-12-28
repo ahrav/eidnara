@@ -1472,15 +1472,22 @@ says so.
   where memory is turned off. A delete is an erase of every record of the workspace, the records that one principal
   alone reads among them: `done` and `pending` mean for all of them what they mean for one, and `done` means also that
   the call cleared the text of each captured message of the workspace that it found waiting to become a record, so
-  that none of these becomes one, and that it truncated the Memory Store's write-ahead log. `pending` with `records`
-  means that the call ended where records or such messages can be left, which a repeat of the same request goes on to
-  take. A workspace of which the store holds nothing answers `done`, unless a log could not be truncated or a search
-  projection stands that is being built, or that another store or a commit that this one has not reached built, so an id
-  that was never written answers `done` too. A delete leaves for every record what an erase leaves. Of a captured
-  message whose text it cleared, it can leave a copy of that text in a gap left by a moved row in the Memory Store's
-  file. It does not take observations, captured source messages, or the records of which memories a session was
-  served; and for a workspace mapped to a project it does not take what the harness's sessions stored outside the
-  Kernel: their histories and summaries and the project's notes. It stops no writer: a write that lands behind it is
+  that none of these becomes one, and that it truncated the Memory Store's write-ahead log. Of a delete, `done` means
+  also that no live row, of this workspace or of another, cites what the daemon published from the records. `pending`
+  with `records` means that the call ended where records or such messages can be left, which a repeat of the same
+  request goes on to take. A workspace of which the store holds no record, live or retired, and no waiting message
+  answers `done`, unless the call ended with `records`, a log could not be truncated, or a search projection stands that
+  the daemon cannot tell to be of the store's present history, as one that is being built, one that another store built,
+  or one built from a commit that this store has not reached. An id that was never written is such a workspace, so a
+  mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
+  holds nothing of can answer `done` while a search projection built from the discarded history still holds that
+  workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
+  an erase leaves. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
+  moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
+  memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
+  stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
+  descriptors published from the deleted records' text but leaves other observations, the sources retained by source
+  capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it becomes a record as any other, and a write repeated
   under an operation key that was used before the delete is answered from its stored receipt and stores nothing. The
   workspace's id stays in use.

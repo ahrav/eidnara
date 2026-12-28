@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
+use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, pi_units};
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
     memory_decision_spec, read_request, route_identity, sha256_hex,
@@ -14,13 +15,16 @@ use daemon::kernel_route_fixtures::{
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use daemon::search_seed::SeedVerification;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
-use kernel::{ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, SourceClass, TaintClass};
+use kernel::{
+    ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, Sensitivity,
+    SessionRole, SourceClass, TaintClass, UseOutcomeSpec,
+};
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, live, materialize_within};
+use super::claims::{NOW, cite, evidence_of, live, materialize_within};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
@@ -1505,4 +1509,164 @@ async fn a_replayed_batch_ends_the_call() {
     let unavailable = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
     assert_eq!(refused, unavailable);
     assert_eq!((daemon.tip(), left(root)), (request, 1));
+}
+
+/// A key that a `done` delete spent under the resolved root answers for no request that names the link: the refusal
+/// stands ahead of the receipt's look-up, so the link's spelling replays nothing, where the resolved form replays.
+#[tokio::test]
+async fn a_spent_key_under_the_links_spelling_is_refused_and_replays_nothing() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let route = daemon.bind_root(9, &link).await;
+    let asked = async |root: &Path| {
+        let request = commit_request(root, "delete", "delete", vec![delete()]);
+        daemon.call_on(route, request).await
+    };
+    let spent = asked(daemon.project()).await;
+    assert_eq!(erased(&spent), &done());
+    let commit = &spent["receipt"]["commit_seq"];
+    let replayed = asked(daemon.project()).await;
+    assert_eq!(
+        replayed["receipt"],
+        json!({"commit_seq": commit, "replayed": true})
+    );
+    let tip = daemon.tip();
+    let refused = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    assert_eq!(asked(&link).await, refused);
+    assert_eq!(daemon.tip(), tip);
+}
+
+/// A live decision of another project that cites evidence of the deleted one keeps that evidence with its artifact, and
+/// the delete `pending` with `claim_artifacts`, also where a record of the other project has the same words, so that
+/// other live evidence names the bytes. Behind that decision's retirement the repeat is `done`, and the artifact stays
+/// only where the other project's record holds its bytes.
+#[tokio::test]
+async fn a_citation_by_another_projects_decision_keeps_the_delete_pending() {
+    for shared in [false, true] {
+        let daemon = KernelDaemon::start().await;
+        let (root, store) = (daemon.data_home(), daemon.store());
+        ClaimMaterializer::register(&store, NOW).unwrap();
+        write(&daemon, "ours", vec![insert("ours", "same")]).await;
+        materialize(&store);
+        let cited = evidence_of(root, &prose("same", 12));
+        let elsewhere = tempfile::tempdir().unwrap();
+        let route = daemon.bind_root(9, elsewhere.path()).await;
+        let asked = async |key: &str, operations: Vec<Value>| {
+            let request = commit_request(elsewhere.path(), key, key, operations);
+            let answer = daemon.call_on(route, request).await;
+            assert_eq!(state_kind(&answer), "available", "{answer}");
+        };
+        let mut theirs = vec![insert("citer", "citer")];
+        if shared {
+            theirs.push(insert("theirs", "same"));
+        }
+        asked("theirs", theirs).await;
+        cite(&store, "dec-citer", &cited);
+        materialize(&store);
+        let same = sha256_hex(prose("same", 12).as_bytes());
+        let object = format!("artifacts/objects/{}/{}", &same[..2], &same[2..]);
+        let object = root.join("eidnara/context/kernel").join(object);
+        let others = live(root, "evidence") - 2;
+
+        write(&daemon, "delete", vec![delete()]).await;
+        materialize(&store);
+        let held = write(&daemon, "delete", vec![delete()]).await;
+        assert_eq!(held["erase"], pending("claim_artifacts"), "{shared}");
+        assert_eq!(live(root, "evidence"), others + 1, "{shared}");
+        assert!(object.is_file(), "{shared}");
+        asked("retire", vec![retire_decision("citer")]).await;
+        materialize(&store);
+        write(&daemon, "delete", vec![delete()]).await;
+        materialize(&store);
+        let answer = write(&daemon, "delete", vec![delete()]).await;
+        assert_eq!(answer["erase"], done(), "{shared}");
+        assert_eq!(object.exists(), shared);
+    }
+}
+
+/// What a delete leaves (Section 7.17): a source message that source capture stored under the project's scope, with its
+/// descriptor, its evidence and its artifact, and the record that a session was served a decision which the delete
+/// takes. Each row that names one of them, and the artifact's file, stand unchanged behind `done`.
+#[tokio::test]
+async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let said = "The stored source message names port 4321zq.";
+    let entry = json!({
+        "type": "message", "id": "m-1", "parentId": null, "timestamp": "2026-04-27T10:32:43.588Z",
+        "message": {"role": "user", "content": said, "timestamp": 5_500},
+    });
+    let served_at = daemon.tip();
+    let placed = std::cell::RefCell::new(Vec::new());
+    let place = store.commit(intent("placed"), |envelope| {
+        let (project_digest, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "harness-capture")?;
+        let served = envelope.insert_use_outcome(UseOutcomeSpec {
+            project_digest: project_digest.clone(),
+            harness: "pi".to_owned(),
+            session_id: SESSION.to_owned(),
+            served_set_digest: kernel::served_set_digest(["note"]),
+            composition_revision: 1,
+            served_commit_seq: served_at,
+            session_role: SessionRole::Primary,
+            recorded_at: NOW,
+            decision_object_ids: vec!["note".to_owned()],
+        })?;
+        *placed.borrow_mut() = vec![project_digest, scope, served];
+        Ok(String::new())
+    });
+    place.unwrap();
+    let [project_id, scope, served] = placed.into_inner().try_into().unwrap();
+    let session = SessionIdentity {
+        project_id,
+        harness: Harness::Pi,
+        session_id: SESSION.to_owned(),
+    };
+    let publisher = SourcePublisher {
+        kernel: &store,
+        domain_id: "harness-capture",
+        scope_id: Some(&scope),
+        egress: ProviderEgress::LocalOnly,
+        sensitivity: Sensitivity::Sensitive,
+    };
+    let units = pi_units(&session, &entry).unwrap();
+    assert_eq!(units.len(), 1);
+    let source = publisher.publish(&units[0], NOW).unwrap();
+    let marks = [
+        source.object_id,
+        source.evidence_object_id,
+        source.evidence_id,
+        served,
+    ];
+    let kept = || {
+        let mut rows = rows(root);
+        rows.retain(|_, lines| {
+            lines.retain(|line| marks.iter().any(|mark| line.contains(mark)));
+            !lines.is_empty()
+        });
+        let mut files = holding(root, &[said]).remove(0);
+        files.retain(|file| file.contains("artifacts/objects"));
+        (rows, files)
+    };
+    let stood = kept();
+    let tables = [
+        "observations",
+        "evidence_meta",
+        "use_outcomes",
+        "use_outcome_decisions",
+    ];
+    for table in tables {
+        assert!(stood.0.contains_key(table), "{table}: {stood:?}");
+    }
+    assert_eq!(stood.1.len(), 1, "{stood:?}");
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
+
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&answer["erase"], left(root)), (&done(), 0));
+    assert_eq!(kept(), stood);
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
 }
