@@ -4105,6 +4105,37 @@ describe("eidnara hook", () => {
             expect(told).toEqual([0, 0, 0, 0, 1]);
         });
 
+        it("tells of a failed extraction where the notice of four days was not shown and does not come again", async () => {
+            useTempDataHome("capture-refused-once-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            let days = 0;
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return extractionWork;
+                if (method === "memory.capture") return { state: "accepted" };
+                return { state: "pending", oldest_unread_at_ms: Date.now() - days * DAY_MS };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+            showToast.mockImplementationOnce(async () => ({ error: new Error("no terminal") }));
+            try {
+                for (days of [1, 1, 5, 1]) {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                }
+            } finally {
+                delete shown[UNREAD_NOTICE_SHOWN];
+            }
+            expect(
+                showToast.mock.calls.map(([toast]) => (toast as { body: TuiToast }).body.message),
+            ).toEqual([expect.stringContaining("has waited 5 days"), EXTRACTION_FAILED]);
+        });
+
         it("shows what a refused call costs in place of the warning of the third failure", async () => {
             useTempDataHome("capture-refused-");
             const shown = globalThis as Record<symbol, unknown>;
@@ -4298,8 +4329,8 @@ describe("eidnara hook", () => {
                 expect(again.fake.calls).toEqual([]);
             });
 
-            it("sends the noted deletions first, which no prompt of a run awaits and a close ends", async () => {
-                for (const end of ["answered", "closed"]) {
+            it("sends the noted deletions first, which no prompt of a run awaits and a close or a deletion ends", async () => {
+                for (const end of ["answered", "closed", "deleted"]) {
                     const opening = openingHook({ processArgv: RUN });
                     const { hook, fake, client, prompt, claims, answer } = opening;
                     fake.deleteSession.mockImplementationOnce(async () => {
@@ -4317,14 +4348,37 @@ describe("eidnara hook", () => {
                     expect(await claims()).toEqual([]);
                     expect(fake.deleteSession).toHaveBeenCalledTimes(2);
                     if (end === "closed") await hook.closeMemoryCapture();
+                    if (end === "deleted")
+                        await hook.event({
+                            event: {
+                                type: "session.deleted",
+                                properties: { info: { id: SESSION } },
+                            },
+                        });
                     const reads = (client.session.get as ReturnType<typeof mock>).mock.calls.length;
                     deleted.resolve();
                     await Bun.sleep(0);
-                    expect([end, (await claims()).length]).toEqual([end, end === "closed" ? 0 : 1]);
+                    expect([end, (await claims()).length]).toEqual([
+                        end,
+                        end === "answered" ? 1 : 0,
+                    ]);
                     // OpenCode can begin an ended instance anew for a call.
                     expect(client.session.get).toHaveBeenCalledTimes(reads);
                     answer();
                 }
+            });
+
+            it("asks behind a drain that runs, since that one can keep to the text of its own session", async () => {
+                const { hook, created, claims, answer } = openingHook();
+                await created();
+                await created("capture-other");
+                expect(await claims()).toHaveLength(1);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                expect((await claims()).map(({ sessionId }) => sessionId)).toEqual([
+                    SESSION,
+                    "capture-other",
+                ]);
             });
 
             it("takes no turn's place in the queue, so that turn's failure is told", async () => {
