@@ -212,7 +212,7 @@ type PendingControl = {
     timer: ReturnType<typeof setTimeout>;
 };
 
-/** When the process at `pid` started, in epoch milliseconds, read from `ps`; `null` without a live process. */
+/** When the process at `pid` started, in epoch milliseconds, read from `ps`; `null` without a live process, or where `ps` could not run. */
 export function processStartTimeMs(pid: number): number | null {
     const result = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
         encoding: "utf8",
@@ -321,8 +321,10 @@ function isAbandonedRecord(record: RustE2ePidFile | null, nowMs: number): boolea
     if (!Array.isArray(record.pids)) throw new Error("it names no processes");
     if (!isStaleRustE2ePidRecord(record.createdAtMs, nowMs)) return false;
     const startedAt = processStartTimeMs(holder.pid);
-    // `ps` tells nothing of a process that is gone, and nothing where it could not run.
-    if (startedAt === null) return !existsSync(`/proc/${holder.pid}`);
+    if (startedAt === null) {
+        // Without `ps` the sweep could not tell the recorded process either, and would lose its record.
+        return !existsSync(`/proc/${holder.pid}`) && processStartTimeMs(process.pid) !== null;
+    }
     return Math.abs(startedAt - holder.startedAtMs) > START_TOLERANCE_MS;
 }
 
@@ -342,12 +344,12 @@ function reapRecordedRustProcesses(scanned = resolve(tmpdir()), nowMs = Date.now
     for (const dataRoot of dataRoots) {
         const pidPath = join(managedSubtreePath(dataRoot), PID_FILE);
         if (!existsSync(pidPath)) continue;
-        let stale = false;
+        let abandoned = false;
         try {
             requireOwnRecordFile(pidPath, dataRoot, scanned);
             const record = JSON.parse(readFileSync(pidPath, "utf8")) as RustE2ePidFile;
-            stale = isAbandonedRecord(record, nowMs);
-            if (!stale) continue;
+            abandoned = isAbandonedRecord(record, nowMs);
+            if (!abandoned) continue;
             const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
             for (const entry of record.pids) {
                 if (
@@ -377,7 +379,7 @@ function reapRecordedRustProcesses(scanned = resolve(tmpdir()), nowMs = Date.now
             // A fixture that stops takes its record away.
             if (existsSync(pidPath)) nameLeft(pidPath, (error as Error).message);
         } finally {
-            if (stale) rmSync(pidPath, { force: true });
+            if (abandoned) rmSync(pidPath, { force: true });
         }
     }
 }

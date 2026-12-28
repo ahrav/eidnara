@@ -45,9 +45,9 @@ receipt consumed by later delivery rows does not.
   turn a refused answer into a typed failure and hand the receipt to
   `delivered` only when the sink status is `Accepted`; `fixture-success` is the
   fallback for a prompt with no presented records.
-- [Control tests](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L126-L390)
+- [Control tests](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L127-L392)
   cover readiness, reply validation, permissions, redaction, counters, and
-  cleanup. The [script test](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L392-L597)
+  cleanup. The [script test](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L394-L599)
   constructs a valid alias binding, unknown IDs, an over-bound and an oversized
   selection, a mismatched request, and queue exhaustion, and asserts the typed
   failures. Status: `unaudited`.

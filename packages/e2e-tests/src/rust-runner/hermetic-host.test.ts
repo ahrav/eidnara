@@ -6,6 +6,7 @@ import {
     lstatSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -269,6 +270,7 @@ describe("direct host fixture contract", () => {
                     readFileSync(join(managedSubtreePath(root), "rust-e2e-pids.json"), "utf8"),
                 );
                 // It names its owner, and this process as a holder that still runs.
+                expect(record.pids).toMatchObject([{ executable: realpathSync(fixtureBin) }]);
                 expect(record.holder).toEqual({
                     pid: process.pid,
                     startedAtMs: processStartTimeMs(process.pid),
