@@ -1929,6 +1929,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** What kept the latest attempt from its model. A drain that ends pending can have asked none, as while a message
          * rests, and says nothing of it. */
         let obstacle: string | undefined;
+        /** The notice of unread text says more than that of a failed extraction, which is not told beside it. */
+        let isUnreadTold = false;
         const tell = (notice: string): boolean => {
             if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
             return latest.ctx.hasUI;
@@ -1942,7 +1944,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             },
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) => {
-                    if (result !== "pending") obstacle = undefined;
+                    if (result !== "pending") {
+                        obstacle = undefined;
+                        isUnreadTold = false;
+                    }
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"
@@ -1974,12 +1979,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     const failure = obstacle ?? captureFailure(sessionId, error);
                     setCaptureStatus(latest.ctx, `Memory capture: ${failure}`);
                     // A message that was given up is tried no more, and its own notice has just said so.
-                    if (failed && !isLossTold) noticeFailedExtraction(failed, tell);
+                    if (failed && !isLossTold && !isUnreadTold)
+                        noticeFailedExtraction(failed, tell);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     const isTurnedOff = isSummarizerTurnedOff(config);
-                    noticeUnreadText({ ...unread, isTurnedOff }, tell);
+                    noticeUnreadText({ ...unread, isTurnedOff }, (notice) => {
+                        isUnreadTold = tell(notice);
+                        return isUnreadTold;
+                    });
                 },
                 onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);

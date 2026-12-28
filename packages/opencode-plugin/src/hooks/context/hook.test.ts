@@ -4251,6 +4251,25 @@ describe("eidnara hook", () => {
             expect(await turn()).toEqual([3, first]);
         });
 
+        it("counts no reading by a model that OpenCode does not list toward the notice of failed extractions", async () => {
+            useTempDataHome("capture-unlisted-counts-nothing-");
+            delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];
+            const { asked, client, showToast, read } = unlisting();
+            const told = () =>
+                showToast.mock.calls.filter(([toast]) => toast.body.message === EXTRACTION_FAILED);
+            await read();
+            await read();
+            asked.model = "provider/listed";
+            client.session.prompt = (async () => {
+                throw new Error("the endpoint is gone");
+            }) as never;
+            await read();
+            await read();
+            expect(told()).toHaveLength(0);
+            await read();
+            expect(told()).toHaveLength(1);
+        });
+
         it("tells it once for all directories of the process, and counts no toast that nobody can see", async () => {
             useTempDataHome("capture-unlisted-twice-");
             delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];

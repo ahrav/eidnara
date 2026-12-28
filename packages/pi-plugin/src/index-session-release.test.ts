@@ -1655,6 +1655,29 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(told).toEqual([[], [said(NO_ANSWER)]]);
         });
 
+        it("is not told beside the notice of text that waits for days, which says more", async () => {
+            const UNREAD = Symbol.for("eidnara.unread-notice-shown");
+            delete kept[UNREAD];
+            const errorMessage = "529 Overloaded";
+            const submitted = { oldest_unread_at_ms: Date.now() - 5 * DAY_MS };
+            try {
+                const { told } = await failedDrains([
+                    { errorMessage, submitted },
+                    { errorMessage, submitted },
+                    { claimed: { state: "ready" } },
+                    { errorMessage },
+                ]);
+                expect(told).toEqual([
+                    [[expect.stringContaining("has waited 5 days"), "warning"]],
+                    [],
+                    [],
+                    [said(NO_ANSWER)],
+                ]);
+            } finally {
+                delete kept[UNREAD];
+            }
+        });
+
         it("leaves a message that was given up to the word on that", async () => {
             const errorMessage = "529 Overloaded";
             const { told } = await failedDrains([
