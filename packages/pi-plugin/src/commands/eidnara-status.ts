@@ -1,5 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import {
+    isStatusNotUp,
+    NOT_UP_STATUS,
+    statusTimeoutMs,
+} from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -56,11 +61,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
             const root = resolveProjectRootDirectory(ctx.cwd);
 
             const readDaemonStatus = async (looks: boolean) =>
-                (await callDaemonSession(deps, ctx, "session.status", {
-                    method: "session.status",
-                    session_id: sessionId,
-                    ...(looks ? { looks } : {}),
-                })) as RustSessionStatus;
+                (await callDaemonSession(
+                    deps,
+                    ctx,
+                    "session.status",
+                    {
+                        method: "session.status",
+                        session_id: sessionId,
+                        ...(looks ? { looks } : {}),
+                    },
+                    looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
+                )) as RustSessionStatus;
 
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
@@ -70,6 +81,14 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
+                if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
+                    sendCtxStatusMessage(pi, {
+                        title: "/eidnara-status",
+                        text: NOT_UP_STATUS,
+                        level: "info",
+                    });
+                    return;
+                }
             }
 
             try {

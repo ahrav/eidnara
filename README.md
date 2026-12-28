@@ -197,7 +197,9 @@ sessions, and a long session keeps working inside its context window.
   earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
+  serves. In either harness a notice says once that a request went out without the project's memory because the daemon
+  was not up yet, and once more when a request carries it again.
+  A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some

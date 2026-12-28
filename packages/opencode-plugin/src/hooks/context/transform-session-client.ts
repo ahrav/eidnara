@@ -32,6 +32,7 @@ import {
 import {
     answersLater,
     isModuleTransportGenerationChangedResult,
+    isNotUp,
     type Later,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
@@ -1063,6 +1064,14 @@ export const BARE_NOTICE =
     "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
     "Eidnara's log has the reason.";
 
+/** Shown once in a session whose pass was declined with `isNotUp`. */
+export const NOT_UP_NOTICE =
+    "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+
+/** Shown once behind {@link NOT_UP_NOTICE}, at the session's first request that has the memory block. */
+export const UP_AGAIN_NOTICE =
+    "Eidnara's daemon is up: this request carries the project's memory again.";
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -1071,6 +1080,8 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
+          /** The published output has a project-memory block. */
+          readonly hasProjectMemory?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -1093,6 +1104,8 @@ export type TransformPassOutcome =
            * known to have a summary, and nothing else was said of it.
            */
           readonly isBareAgain?: true;
+          /** The harness's own messages were left as they are, since the daemon is not up yet. It takes the place of `isBareAgain`. */
+          readonly isNotUp?: true;
       };
 
 export interface TransformSessionClient {
@@ -2886,10 +2899,13 @@ export function createTransformSessionClient(
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const refusedModels = reportedRefusedModels(response);
+                const memory = response.project_memory;
+                const hasProjectMemory = isRecord(memory) && memory.kind === "canonical";
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
+                    ...(hasProjectMemory ? { hasProjectMemory } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
@@ -3049,7 +3065,10 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
+                const isDown = isWhole && isNotUp(options.moduleClient, sessionId, later);
+                if (isDown) deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
+                    !isDown &&
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
                     !deliveries.outcome.sessionStateUnsupported &&

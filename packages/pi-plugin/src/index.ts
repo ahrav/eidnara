@@ -54,12 +54,15 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
+import { isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
     BARE_NOTICE,
+    NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
+    UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     activeReviewer,
@@ -1121,6 +1124,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
+    const notUpNoticed = new Set<string>();
+    const upAgainNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1216,9 +1221,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             });
             const { outcome } = result;
             const declined = outcome?.kind === "declined" ? outcome : undefined;
+            const isBack = outcome?.kind === "applied" && outcome.hasProjectMemory;
+            // With no project, or with memory or its block off by the user's own setting, no request lacks it.
+            const { enabled, auto_inject } = deps.config.memory;
+            const isOwed = deps.projectIdentity && enabled && auto_inject.enabled;
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
                 [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [isOwed && declined?.isNotUp, notUpNoticed, NOT_UP_NOTICE],
+                [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
@@ -1788,9 +1799,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const captureByProject = new Map<string, ProjectCapture>();
     /** Set as this runtime begins to end. From then on nothing claims model work for it. */
     let isEnding = false;
-    /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
+    /** Project roots whose latest checkpoint failed, each with what its last failure said; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
-    const unconfirmedCheckpoints = new Set<string>();
+    const failedCheckpoints = new Map<string, string>();
+    /** What the status line says of a checkpoint or a drain that failed with `error`. */
+    function captureFailure(sessionId: string | undefined, error: unknown): string {
+        return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
+            ? "daemon still starting"
+            : "unconfirmed";
+    }
     /** The sessions the daemon refuses because their memory belongs to another folder, each with
      * the folder it was refused in and whether its user was told. Pi can take one session through
      * several folders, and its own folder still accepts it. */
@@ -1815,9 +1832,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
         if (projectRoot && refused?.projectRoot === projectRoot)
             return "Memory capture: refused, session of another folder";
-        return projectRoot && unconfirmedCheckpoints.has(projectRoot)
-            ? "Memory capture: unconfirmed"
-            : undefined;
+        const failure = projectRoot && failedCheckpoints.get(projectRoot);
+        return failure ? `Memory capture: ${failure}` : undefined;
     }
     activeMemoryCaptureDrains = () =>
         [...captureByProject.values()].map((capture) => capture.drain);
@@ -1860,10 +1876,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     )
                         ctx.ui.notify(text, "warning");
                 },
-                onFailed: ({ sessionId }, error) => {
+                onFailed: ({ sessionId, projectRoot }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
-                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? "unconfirmed"}`);
+                    const failure = captureFailure(sessionId, error);
+                    if (failedCheckpoints.has(projectRoot))
+                        failedCheckpoints.set(projectRoot, failure);
+                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? failure}`);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
@@ -2003,7 +2022,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // refused earlier checkpoint stays unconfirmed.
             if (accepted === "accepted") {
                 if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
-                unconfirmedCheckpoints.delete(scope.projectRoot);
+                failedCheckpoints.delete(scope.projectRoot);
                 // A checkpoint that had nothing to send asked no daemon whose session it is.
                 const refused = foreignSessions.get(scope.sessionId);
                 if (offer.maybeStored && refused?.projectRoot === scope.projectRoot)
@@ -2016,8 +2035,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 tellForeignSession(ctx, scope);
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
-                if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-                setCaptureStatus(ctx, "Memory capture: unconfirmed");
+                const failure = captureFailure(sessionId, error);
+                if (scope) failedCheckpoints.set(scope.projectRoot, failure);
+                setCaptureStatus(ctx, `Memory capture: ${failure}`);
             }
         }
         return scope;
@@ -2333,6 +2353,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        notUpNoticed.delete(sessionId);
+        upAgainNoticed.delete(sessionId);
         stateNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);

@@ -18,6 +18,7 @@ import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks"
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostCallError } from "../../shared/host-client/errors";
+import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
@@ -909,6 +910,59 @@ describe("eidnara hook", () => {
             await idle();
             expect(offered()).toHaveLength(1);
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("the_toast_says_that_the_daemon_is_still_starting", async () => {
+            const STARTING = "Not handed in for memory: Eidnara's daemon is still starting.";
+            const INCOMPLETE =
+                "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.";
+            const waits = () => Promise.reject(new WaiterDetachedError("deadline"));
+            const refuses = (state: string) => () => ({ state });
+            const cases: [string, boolean | undefined, () => unknown, string][] = [
+                ["a call that waited for the start", false, waits, STARTING],
+                [
+                    "nothing that answers",
+                    false,
+                    () =>
+                        Promise.reject(Object.assign(new Error("dial"), { code: "ECONNREFUSED" })),
+                    STARTING,
+                ],
+                [
+                    "a busy daemon that serves the session",
+                    true,
+                    () => Promise.reject(new HostCallError("terminal", "busy", "server_busy")),
+                    INCOMPLETE,
+                ],
+                ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
+                // The transport's reader takes this word for a daemon that is not there.
+                ["the daemon's full queue", false, refuses("queue_full"), INCOMPLETE],
+                ["the daemon's failed store", false, refuses("store_failed"), INCOMPLETE],
+            ];
+            for (const failsFirst of ["a command's line", "the checkpoint", "the drain"]) {
+                const failing =
+                    failsFirst === "the drain" ? "memory.capture.next" : "memory.capture";
+                for (const [name, isServed, fail, said] of cases) {
+                    useTempDataHome("capture-still-starting-");
+                    const fake = createFakeModuleClient(({ method }) => {
+                        if (method === failing) return fail();
+                        return { state: method === "memory.capture.next" ? "ready" : "accepted" };
+                    });
+                    if (isServed !== undefined) fake.client.hasSessionRoute = () => isServed;
+                    const { client, submit, idle } = subtaskHook({
+                        rustModeModuleClient: fake.client,
+                    });
+                    if (failsFirst === "a command's line") {
+                        await submit("native-one", ARGUMENTS, [subtask()]);
+                        await Bun.sleep(0);
+                    }
+                    await submit("native-two", "", [body()]);
+                    await idle();
+                    const messages = client.tui.showToast.mock.calls.map(
+                        ([toast]) => (toast as { body: { message: string } }).body.message,
+                    );
+                    expect([failsFirst, name, messages]).toEqual([failsFirst, name, [said]]);
+                }
+            }
         });
 
         it("stops a line that waits behind an offer while its session is deleted", async () => {
@@ -4248,6 +4302,145 @@ describe("eidnara hook", () => {
         expect(client.tui.showToast).toHaveBeenLastCalledWith({
             body: { title: "Eidnara memory", message: BARE_NOTICE, variant: "warning" },
         });
+    });
+
+    it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        type Answer =
+            | "not up"
+            | "no store"
+            | "store opens"
+            | "fails"
+            | "served"
+            | "served with a summary";
+        const cases: [string, [Answer, string[]][], { isChild?: true; memory?: object }][] = [
+            [
+                "a first start",
+                [
+                    ["not up", [WITHOUT]],
+                    ["not up", []],
+                    ["store opens", []],
+                    ["no store", []],
+                    ["served", [AGAIN]],
+                    ["served", []],
+                    // The last output of the daemon goes out in its place, with the block in it.
+                    ["not up", []],
+                ],
+                {},
+            ],
+            [
+                "what the daemon served last",
+                [
+                    ["served", []],
+                    ["not up", []],
+                    ["served", []],
+                ],
+                {},
+            ],
+            [
+                "a session that has a summary",
+                [
+                    ["served with a summary", []],
+                    ["not up", [WITHOUT]],
+                    ["not up", []],
+                    ["not up", []],
+                    ["served with a summary", [AGAIN]],
+                ],
+                {},
+            ],
+            [
+                "another failure in a session that has a summary",
+                [
+                    ["served with a summary", []],
+                    ["fails", []],
+                    ["fails", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                {},
+            ],
+            [
+                "a subagent",
+                [
+                    ["not up", []],
+                    ["not up", []],
+                    ["served", []],
+                ],
+                { isChild: true },
+            ],
+            [
+                "memory that the user has turned off",
+                [
+                    ["not up", []],
+                    ["served", []],
+                ],
+                { memory: { enabled: false } },
+            ],
+            [
+                "the block of memory that the user has turned off",
+                [
+                    ["not up", []],
+                    ["served", []],
+                ],
+                { memory: { auto_inject: { enabled: false } } },
+            ],
+        ];
+        for (const [name, requests, { isChild, memory }] of cases) {
+            useTempDataHome("hook-not-up-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const sessionId = "ses-not-up";
+            if (isChild) liveSessionState.subagentSessions.add(sessionId);
+            let answer: Answer = "served";
+            const fake = createFakeModuleClient(({ body }) => {
+                if (answer === "not up") throw new WaiterDetachedError("deadline", "while queued");
+                if (answer === "fails") throw new Error("the store is locked");
+                const { native_messages: window } = body as { native_messages: MessageLike[] };
+                if (answer === "no store" || answer === "store opens")
+                    return recipeResponse(body, window, {
+                        project_memory: {
+                            kind: "withheld",
+                            state: `unavailable:${answer === "no store" ? "store_unavailable" : "store_starting"}`,
+                        },
+                    });
+                const output = [memoryBlock(sessionId), ...window];
+                const project_memory = { kind: "canonical" };
+                if (answer === "served") return recipeResponse(body, output, { project_memory });
+                const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
+                return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
+            });
+            fake.client.hasSessionRoute = () => false;
+            const { config } = createDeps();
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        liveSessionState,
+                        rustModeModuleClient: fake.client,
+                        config: {
+                            ...config,
+                            memory: { ...config.memory, ...memory } as typeof config.memory,
+                        },
+                    }),
+                ),
+            );
+            const messages = installOneRawMessage(sessionId);
+            for (const [index, [next, told]] of requests.entries()) {
+                answer = next;
+                client.tui.showToast.mockClear();
+                messages.push({
+                    info: { id: `m-${index + 2}`, role: "user", sessionID: sessionId },
+                    parts: [{ type: "text", text: "go on" }],
+                });
+                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+                await Bun.sleep(0);
+                const said = client.tui.showToast.mock.calls
+                    .map(([toast]) => (toast as { body: { message: string } }).body.message)
+                    .filter((message) => [WITHOUT, AGAIN, BARE_NOTICE].includes(message));
+                expect([name, index, next, said]).toEqual([name, index, next, told]);
+            }
+        }
     });
 
     it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {

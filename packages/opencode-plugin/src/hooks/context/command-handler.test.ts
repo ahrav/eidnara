@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
+import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
@@ -22,7 +23,7 @@ import {
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -42,6 +43,7 @@ type Deps = Parameters<typeof createEidnaraCommandHandler>[0];
 function setup(
     respond: (call: RecordedCall) => unknown = () => ({ ok: true }),
     extra: Partial<Omit<Deps, "moduleClient">> = {},
+    client: Partial<RustModeModuleClient> = {},
 ) {
     const calls: RecordedCall[] = [];
     const moduleClient: RustModeModuleClient = {
@@ -55,6 +57,7 @@ function setup(
             calls.push(call);
             return respond(call);
         },
+        ...client,
     };
     const showToast = mock((_toast: unknown) => undefined);
     const handler = createEidnaraCommandHandler({
@@ -891,6 +894,118 @@ describe("createEidnaraCommandHandler", () => {
 
             expect(text).toContain("**Compaction:** disabled at plugin startup (a cause) ");
             expect(text).toContain("Session status is unavailable: daemon unavailable");
+        });
+
+        const NOT_UP =
+            "Eidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.";
+
+        it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
+            const received = connectTui("ses-held");
+            // A daemon that a start holds: each call waits for it until its own time is over.
+            const held = new HostModuleTransport({
+                demandStart: ({ deadlineMs }) =>
+                    new Promise((_, reject) =>
+                        setTimeout(() => reject(new WaiterDetachedError("deadline")), deadlineMs),
+                    ),
+            });
+            const { run } = setup(
+                undefined,
+                { compactionOff: "a cause", offersCapture: () => true },
+                {
+                    call: (args) => held.call(args),
+                    hasSessionRoute: (sessionId) => held.hasSessionRoute(sessionId),
+                },
+            );
+            const began = performance.now();
+
+            const text = await answerOf(run("eidnara-status", "ses-held"));
+
+            // The transport gives a call that names no time of its own 15 seconds.
+            const isAhead = performance.now() - began < 15_000;
+            const shown = received.map(({ type, payload }) => [
+                type,
+                payload.action,
+                payload.message,
+            ]);
+            expect({ text, isAhead, shown }).toEqual({
+                text: `Eidnara Status: Unavailable\n\n${NOT_UP}`,
+                isAhead: true,
+                shown: [["toast", undefined, `## Eidnara Status: Unavailable\n\n${NOT_UP}`]],
+            });
+        }, 20_000);
+
+        it("tells a daemon that is not up from every other status that was not read", async () => {
+            const refused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
+            const start = () => new WaiterDetachedError("deadline");
+            const cases: [string, boolean | undefined, () => Error, boolean][] = [
+                ["the start", false, start, true],
+                ["the start of a daemon that takes the place of another", true, start, true],
+                ["nothing that answers", false, refused, true],
+                ["nothing that answers a session that is served", true, refused, false],
+                ["a client that cannot tell of routes", undefined, start, false],
+                // The time can run out on a daemon that is up and slow.
+                [
+                    "a route that took too long",
+                    false,
+                    () => new WaiterDetachedError("deadline", "while its route opened"),
+                    false,
+                ],
+                [
+                    "a request that was not sent in time",
+                    false,
+                    () => new HostCallError("not_sent", "late", "deadline_expired"),
+                    false,
+                ],
+                ["a failed store", false, () => new Error("the store is locked"), false],
+            ];
+            for (const [name, isServed, error, isNotUp] of cases) {
+                for (const toastDurationMs of [undefined, 0]) {
+                    const received = connectTui("ses-unread");
+                    const { run } = setup(
+                        () => {
+                            throw error();
+                        },
+                        { toastDurationMs },
+                        isServed === undefined ? {} : { hasSessionRoute: () => isServed },
+                    );
+                    const text = await answerOf(run("eidnara-status", "ses-unread"));
+                    const failure = `Session status is unavailable: ${error().message}`;
+                    expect([name, text === `Eidnara Status: Unavailable\n\n${NOT_UP}`]).toEqual([
+                        name,
+                        isNotUp,
+                    ]);
+                    expect(text.includes(failure)).toBe(!isNotUp);
+                    // With toasts turned off our terminal shows none, so the text has a dialog there.
+                    const shown = isNotUp && toastDurationMs !== 0 ? "toast" : "show-result-dialog";
+                    expect(
+                        received.map(({ type, payload }) => [name, payload.action ?? type]),
+                    ).toEqual([[name, shown]]);
+                    __resetNotificationStateForTests();
+                }
+            }
+        });
+
+        it("a_served_session_keeps_its_status_call", async () => {
+            const answers: [boolean | undefined, number | undefined, unknown, string][] = [];
+            for (const isServed of [true, undefined, false]) {
+                const received = connectTui("ses-served");
+                const { run, calls } = setup(
+                    () => STATUS_RESPONSE,
+                    {},
+                    isServed === undefined ? {} : { hasSessionRoute: () => isServed },
+                );
+                const text = await answerOf(run("eidnara-status", "ses-served"));
+                answers.push([isServed, calls[0]?.timeoutMs, received[0]?.payload.action, text]);
+                __resetNotificationStateForTests();
+            }
+            const [, , , served] = answers[0] ?? [];
+            expect(served).toContain("- Usage: 42,000 / 100,000 tokens");
+            // The first status of a session has the bound, and beside a daemon that is up the same answer.
+            expect(answers).toEqual([
+                [true, undefined, "show-status-dialog", served as string],
+                [undefined, undefined, "show-status-dialog", served as string],
+                [false, 2_000, "show-status-dialog", served as string],
+            ]);
         });
     });
 

@@ -841,6 +841,20 @@ export function answersLater(error: unknown): Later | undefined {
         : undefined;
 }
 
+/**
+ * Whether a failed call of the session, by what {@link answersLater} says of it, met a daemon that is not up yet. A
+ * daemon that serves the session is up, whatever kept one call from it. A client that cannot tell of routes says nothing.
+ */
+export function isNotUp(
+    client: { hasSessionRoute?(sessionId: string): boolean },
+    sessionId: string,
+    later: Later | "unasked" | undefined,
+): boolean {
+    const isServed = client.hasSessionRoute?.(sessionId);
+    if (isServed === undefined) return false;
+    return later === "starting" || (later === "absent" && !isServed);
+}
+
 /** The facade throws `HostCallError` only before any body write. */
 function isStaleRouteHandleFailure(error: unknown): boolean {
     if (error instanceof StaleRouteHandleError) return true;

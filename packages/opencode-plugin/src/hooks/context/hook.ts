@@ -91,6 +91,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
+import { isCaptureNotUp } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -107,8 +108,10 @@ import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
+    NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
     type RustModeModuleClient,
+    UP_AGAIN_NOTICE,
 } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
@@ -381,11 +384,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             variant: "warning",
             ...(duration === undefined ? {} : { duration }),
         });
-    const warnCaptureIncomplete = (projectRoot: string): void => {
+    const warnCaptureIncomplete = (
+        projectRoot: string,
+        sessionId: string,
+        error: unknown,
+    ): void => {
         if (captureWarned.has(projectRoot)) return;
         captureWarned.add(projectRoot);
         void showCaptureWarning(
-            "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+            isCaptureNotUp(moduleClient, sessionId, error)
+                ? "Not handed in for memory: Eidnara's daemon is still starting."
+                : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
         ).then((isShown) => {
             if (!isShown) captureWarned.delete(projectRoot);
         });
@@ -471,7 +480,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // or counted here then, so a later failure is told as if it were this one.
             if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
-                warnCaptureIncomplete(scope.projectRoot);
+                warnCaptureIncomplete(scope.projectRoot, scope.sessionId, error);
                 return;
             }
             const failures = (failedExtractions.get(scope.projectRoot) ?? 0) + 1;
@@ -731,6 +740,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     else
                         warnCaptureIncomplete(
                             sessionDirectoryBySession.get(sessionId) ?? deps.directory,
+                            sessionId,
+                            error,
                         );
                 },
             )
@@ -923,7 +934,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (captureClosed) return;
             if (refusesForeignSession(error)) warnForeignSession(sessionId);
-            else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
+            else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory, sessionId, error);
         } finally {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
@@ -1041,6 +1052,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const notUpNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const upAgainNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
@@ -1196,7 +1209,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
             noticeKernelRefusal(outcome.kernelStoreRefused);
+        if (outcome?.kind === "applied" && outcome.hasProjectMemory && notUpNoticed.has(sessionId))
+            noticeOnce(upAgainNoticed, sessionId, UP_AGAIN_NOTICE);
         if (outcome?.kind !== "declined") return;
+        // With memory or its block off by the user's own setting, no request lacks it.
+        const { enabled, auto_inject } = deps.config.memory ?? {};
+        if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
+            noticeOnce(notUpNoticed, sessionId, NOT_UP_NOTICE);
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
         if (outcome.sessionStateUnsupported)
@@ -1236,6 +1255,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            notUpNoticed.delete(sessionId);
+            upAgainNoticed.delete(sessionId);
             stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
