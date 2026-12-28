@@ -163,6 +163,7 @@ mod tests {
             kernel_project: crate::kernel_routes::ProjectBinding::new(root),
             harness: "daemon-test".to_owned(),
             session: "session".to_owned(),
+            principal: None,
             model_key: None,
             config: crate::config::DaemonConfig::default(),
             history_budget_tokens: crate::memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,

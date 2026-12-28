@@ -29,8 +29,8 @@ use super::{
 
 /// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Opened {
-    root: PathBuf,
+pub(super) struct Opened {
+    pub(super) root: PathBuf,
     is_off: bool,
 }
 
@@ -45,36 +45,38 @@ type Fails = Option<CallFailed>;
 
 /// What a further route's open meets: it fails with the cause, it never ends, or it succeeds while something appears at
 /// the path, which refuses an unmapped workspace.
-enum AtOpen {
+pub(super) enum AtOpen {
     Fail(Cause),
     Pend,
     Reserve(PathBuf),
 }
 
-/// What a close of a further route meets where it does not end that route alone.
+/// What a close meets where it does not end its route alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum AtClose {
+pub(super) enum AtClose {
     Pend,
     EndConnection,
 }
 
 #[derive(Default)]
-struct Store {
+pub(super) struct Store {
     memories: BTreeMap<PathBuf, Vec<Stored>>,
     tip: i64,
     /// The workspaces whose memory is off, which a route reads as it opens.
     off: BTreeSet<PathBuf>,
     /// The routes that stand, in the order of their opens.
-    open: Vec<Opened>,
+    pub(super) open: Vec<Opened>,
     /// The connections a gateway took: one for each route that no other stood beside.
-    connects: usize,
+    pub(super) connects: usize,
     /// What happens at a further route's open once as many as the count have opened.
-    at_open: Option<(usize, AtOpen)>,
-    at_close: Option<AtClose>,
+    pub(super) at_open: Option<(usize, AtOpen)>,
+    pub(super) at_close: Option<AtClose>,
+    /// The roots of the routes that a close ended, in the order of the closes.
+    pub(super) closed: Vec<PathBuf>,
     /// Each call by its route's root and its kind: `page`, `look` for a read of no object, `heads` or `chain`.
-    calls: Vec<(PathBuf, &'static str)>,
+    pub(super) calls: Vec<(PathBuf, &'static str)>,
     /// How a call of the kind is answered on the route at the root.
-    failing: Vec<(PathBuf, &'static str, Fails)>,
+    pub(super) failing: Vec<(PathBuf, &'static str, Fails)>,
     /// The members that take the place of its own in the next answer to a call of the kind on the route at the root.
     alters: Option<(PathBuf, &'static str, Value)>,
     /// The commit that hid each object id.
@@ -84,22 +86,22 @@ struct Store {
     behind: Option<Behind>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
-    elapsed: Duration,
+    pub(super) elapsed: Duration,
     /// The time that passes behind each reading of the clock.
     tick: Duration,
 }
 
 /// A daemon that holds the memory of several workspaces, each under its root.
 #[derive(Clone, Default)]
-struct Workspaces(Arc<Mutex<Store>>);
+pub(super) struct Workspaces(Arc<Mutex<Store>>);
 
 impl Workspaces {
-    fn store(&self) -> MutexGuard<'_, Store> {
+    pub(super) fn store(&self) -> MutexGuard<'_, Store> {
         self.0.lock().unwrap()
     }
 
     /// Writes a memory of the unmapped `workspace` at the commit `seq`.
-    fn write(&self, workspace: &str, seq: i64, id: &str, summary: &str) {
+    pub(super) fn write(&self, workspace: &str, seq: i64, id: &str, summary: &str) {
         self.store().write(workspace, seq, id, summary);
     }
 
@@ -209,13 +211,21 @@ impl Seam for Workspaces {
     }
 
     async fn close_beside(&self, route: &Opened) -> bool {
-        let at_close = self.store().at_close.take();
+        let at_close = {
+            let mut store = self.store();
+            // As the client does it: the route goes ahead of the wait, and a second close of it sends nothing.
+            match store.open.iter().position(|open| open == route) {
+                Some(position) => {
+                    store.open.remove(position);
+                    store.closed.push(route.root.clone());
+                }
+                None => assert!(store.closed.contains(&route.root), "{route:?} was opened"),
+            }
+            store.at_close.take()
+        };
         if at_close == Some(AtClose::Pend) {
             std::future::pending::<()>().await;
         }
-        let mut store = self.store();
-        let position = store.open.iter().position(|open| open == route);
-        store.open.remove(position.expect("the route stands"));
         at_close.is_none()
     }
 
@@ -291,7 +301,7 @@ impl Seam for Workspaces {
 }
 
 /// The source of the candidates a Find carries.
-const HOST: &str = "host_records";
+pub(super) const HOST: &str = "host_records";
 
 fn candidate(key: &str, text: &str) -> Candidate {
     Candidate {
@@ -303,7 +313,7 @@ fn candidate(key: &str, text: &str) -> Candidate {
 }
 
 /// A Bind of the workspace `own` at version 2 that allows Find, Read and a `reach` of `aliases`, and `host_records`.
-fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
+pub(super) fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
     let sources = ["memory", HOST].iter().chain(aliases);
     BindRequest {
         sources: sources.map(|source| (*source).to_owned()).collect(),
@@ -313,7 +323,7 @@ fn bind_of(own: &str, aliases: &[&str]) -> BindRequest {
 }
 
 /// A `reach` that maps each alias to the unmapped workspace beside it.
-fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
+pub(super) fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
     let entries = entries.iter().map(|(source, workspace)| ReachSource {
         source: (*source).to_owned(),
         workspace: (*workspace).to_owned(),
@@ -328,7 +338,7 @@ fn reach_of(handle: &str, entries: &[(&str, &str)]) -> ReachRequest {
 }
 
 /// A Find of `query` over `sources`.
-fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindRequest {
+pub(super) fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindRequest {
     FindRequest {
         sources: sources.iter().map(|source| (*source).to_owned()).collect(),
         ..find_request(handle, query, limit, 1000)
@@ -336,18 +346,18 @@ fn find_over(handle: &str, sources: &[&str], query: &str, limit: u32) -> FindReq
 }
 
 /// A gateway on the double, bound to `ws-own`, with the binding's handle.
-struct Bound {
-    gateway: Gateway<Workspaces>,
+pub(super) struct Bound {
+    pub(super) gateway: Gateway<Workspaces>,
     double: Workspaces,
-    handle: String,
+    pub(super) handle: String,
     /// What a Find of `host_records` carries.
     candidates: Vec<Candidate>,
-    began: Instant,
+    pub(super) began: Instant,
     scratch: tempfile::TempDir,
 }
 
 impl Bound {
-    async fn new(double: &Workspaces, bind: &BindRequest) -> Self {
+    pub(super) async fn new(double: &Workspaces, bind: &BindRequest) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let config = GatewayConfig::new(scratch.path().join("connection.json"))
             .with_home(None)
@@ -373,19 +383,28 @@ impl Bound {
     /// [`Bound::new`] behind a `reach` that maps each alias to the workspace beside it.
     async fn reached(double: &Workspaces, entries: &[(&str, &str)]) -> Self {
         let aliases: Vec<&str> = entries.iter().map(|(alias, _)| *alias).collect();
-        let mut bound = Self::new(double, &bind_of("ws-own", &aliases)).await;
+        Self::reached_by(double, &bind_of("ws-own", &aliases), entries).await
+    }
+
+    /// [`Bound::reached`] with the Bind `bind`.
+    pub(super) async fn reached_by(
+        double: &Workspaces,
+        bind: &BindRequest,
+        entries: &[(&str, &str)],
+    ) -> Self {
+        let mut bound = Self::new(double, bind).await;
         assert_eq!(bound.reach(entries).await, json!({"outcome": "reached"}));
         bound.double.store().calls.clear();
         bound
     }
 
     /// The answer to a `reach` under the binding's handle, without its request id.
-    async fn reach(&mut self, entries: &[(&str, &str)]) -> Value {
+    pub(super) async fn reach(&mut self, entries: &[(&str, &str)]) -> Value {
         let answer = self.gateway.reach(&reach_of(&self.handle, entries)).await;
         without_id(serde_json::to_value(answer).unwrap(), "h-1")
     }
 
-    async fn find(&self, sources: &[&str], query: &str, limit: u32) -> Value {
+    pub(super) async fn find(&self, sources: &[&str], query: &str, limit: u32) -> Value {
         let received = Received {
             at: self.began + self.double.store().elapsed,
             unix_ms: 1_000_000,
@@ -406,18 +425,21 @@ impl Bound {
     }
 
     /// Serves `requests` as lines, and answers how the serving ended, the answers and the log.
-    async fn serve(&mut self, requests: &[Request]) -> (Served, Vec<Value>, Vec<Value>) {
-        let lines = requests
-            .iter()
-            .map(|request| json!(request).to_string() + "\n");
-        let input: String = lines.collect();
+    pub(super) async fn serve(&mut self, requests: &[Request]) -> (Served, Vec<Value>, Vec<Value>) {
+        let input = lines(requests);
         let (mut output, mut log) = (Vec::new(), Vec::new());
         let served = serve(&mut self.gateway, input.as_bytes(), &mut output, &mut log);
         (served.await.unwrap(), json_lines(output), json_lines(log))
     }
 }
 
-fn without_id(mut answer: Value, id: &str) -> Value {
+/// The requests as a host writes them, a line for each.
+pub(super) fn lines(requests: &[Request]) -> String {
+    let lines = requests.iter().map(|request| json!(request).to_string());
+    lines.map(|line| line + "\n").collect()
+}
+
+pub(super) fn without_id(mut answer: Value, id: &str) -> Value {
     assert_eq!(
         answer.as_object_mut().unwrap().remove("request_id"),
         Some(json!(id))
@@ -425,7 +447,7 @@ fn without_id(mut answer: Value, id: &str) -> Value {
     answer
 }
 
-fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
+pub(super) fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
     let results = results.iter().map(|(source, key)| {
         let mut result = json!({"source": source, "key": key, "revision": 1});
         if *source != HOST {
@@ -436,7 +458,7 @@ fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
     json!({"results": results.collect::<Vec<_>>(), "sources": reports})
 }
 
-fn complete(source: &str) -> Value {
+pub(super) fn complete(source: &str) -> Value {
     json!({"source": source, "outcome": "complete", "freshness": "current"})
 }
 
@@ -448,7 +470,7 @@ fn interrupted(source: &str) -> Value {
     json!({"source": source, "outcome": "partial", "gap": "read_interrupted", "freshness": "current"})
 }
 
-fn word(source: &str, outcome: &str) -> Value {
+pub(super) fn word(source: &str, outcome: &str) -> Value {
     json!({"source": source, "outcome": outcome})
 }
 
@@ -1180,13 +1202,14 @@ async fn a_reach_through_a_seam_with_no_further_routes_panics() {
 }
 
 /// A `reach` that its caller drops, at an open that does not end or at a close of its rollback, maps nothing, and the
-/// next one closes what it left ahead of its first open: Bind's route and the three that are mapped then stand alone.
+/// next one closes what it left ahead of its first open: Bind's route and the three that are mapped then stand alone. The
+/// close that was dropped had taken its route.
 #[tokio::test]
 async fn a_dropped_reach_leaves_its_routes_to_the_next_one() {
     let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c")];
-    for (at_open, at_close) in [
-        (AtOpen::Pend, None),
-        (AtOpen::Fail(Cause::RouteNotOpened), Some(AtClose::Pend)),
+    for (at_open, at_close, left) in [
+        (AtOpen::Pend, None, 3),
+        (AtOpen::Fail(Cause::RouteNotOpened), Some(AtClose::Pend), 2),
     ] {
         let double = Workspaces::default();
         let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "c"])).await;
@@ -1194,7 +1217,7 @@ async fn a_dropped_reach_leaves_its_routes_to_the_next_one() {
         double.store().at_close = at_close;
         let dropped = tokio::time::timeout(Duration::ZERO, bound.reach(&entries)).await;
         assert!(dropped.is_err());
-        assert_eq!(double.store().open.len(), 3);
+        assert_eq!(double.store().open.len(), left);
         assert_eq!(bound.reach(&entries).await, json!({"outcome": "reached"}));
         assert_eq!(double.store().open.len(), 4);
     }
@@ -1482,6 +1505,8 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
     assert!(wire.close_beside(&closed).await, "the connection stands");
     let alone = wire.chain(&closed, &["key"], limit).await;
     assert_eq!(alone, Err(CallFailed::RouteEnded));
+    let again = wire.close_beside(&closed).await;
+    assert!(again, "a route that is gone is no lost connection");
     drop(host);
     for call in ["the first", "the second"] {
         let ended = wire.chain(&alias, &["key"], limit).await;
