@@ -29,6 +29,7 @@ import {
     openCodeQuestionAnswers,
     piCaptureMessages,
     piUserOffer,
+    SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
     WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
@@ -75,7 +76,7 @@ describe("a configuration file that the daemon cannot read", () => {
             async (notice, isFirst) => {
                 firsts.push(isFirst);
                 const isShown = (await tries.shift()?.()) ?? true;
-                if (isShown) shown.push(notice);
+                if (isShown) shown.push(notice());
                 return isShown;
             },
         );
@@ -129,6 +130,16 @@ describe("a configuration file that the daemon cannot read", () => {
                 expect(shown[0]).toEndWith(ends);
                 expect([named, shown[0]?.includes(dot)]).toEqual([named, hasDot]);
             }
+            // One that waits is made when its turn has come, by the file as it is then.
+            writeFileSync(file, '{ "first": 1 }');
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => unread }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
+            writeFileSync(file, '{ "second": 1 }');
+            expect((await waiting.promise)()).toContain('configuration key "second"');
             for (const text of ["{", "{}"]) {
                 writeFileSync(file, text);
                 const { shown } = await told([unread]);
@@ -219,6 +230,25 @@ describe("a configuration file that the daemon cannot read", () => {
         await Bun.sleep(0);
         expect(firsts).toEqual([true, true]);
     });
+
+    it("holds until the daemon has read the file", async () => {
+        const holds: (() => boolean)[] = [];
+        const queue = [unread, { state: "pending" }, unread, { state: "ready" }, unread];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        expect(seen).toEqual([[true], [true], [true], [false], [false, true]]);
+    });
 });
 
 describe("capture that came on again behind the user's no", () => {
@@ -249,7 +279,7 @@ describe("capture that came on again behind the user's no", () => {
             },
             { host: { connection_file: "/run/host.json" } },
             (notice, isFirst) => {
-                shown.push([notice, isFirst]);
+                shown.push([notice(), isFirst]);
                 return seen.shift() ?? true;
             },
         );
@@ -276,7 +306,30 @@ describe("capture that came on again behind the user's no", () => {
         ]);
     });
 
-    it("names the file that turns it off no longer, and says so where none is there", () => {
+    it("holds until capture is off again, or came on once more", async () => {
+        const holds: (() => boolean)[] = [];
+        const off = { state: "disabled" };
+        // An answer that names no time says nothing of the switch.
+        const others = ["pending", "stale", "store_failed", "accepted"].map((state) => ({ state }));
+        const queue = [accepted(5), off, ...others, accepted(5), accepted(), accepted(9)];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        const isOff = others.map(() => [false]);
+        expect(seen).toEqual([[true], [false], ...isOff, [true], [true], [false, true]]);
+    });
+
+    it("names the file that turns it off no longer, and says so where none is there when it is told", async () => {
         const was = process.env.XDG_CONFIG_HOME;
         const base = mkdtempSync(join(tmpdir(), "came-on-"));
         process.env.XDG_CONFIG_HOME = base;
@@ -284,8 +337,15 @@ describe("capture that came on again behind the user's no", () => {
             const file = join(base, "eidnara", "eidnara.jsonc");
             const named = `your configuration file (most likely ${shownFilePath(file)})`;
             expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
             mkdirSync(join(base, "eidnara"));
             writeFileSync(file, "{}");
+            expect((await waiting.promise)()).toContain(`${named} turns it off no longer`);
             expect(captureCameOnNotice(undefined)).toContain(`${named} turns it off no longer`);
         } finally {
             rmSync(base, { recursive: true, force: true });
@@ -296,24 +356,23 @@ describe("capture that came on again behind the user's no", () => {
 });
 
 describe("memory extraction notice", () => {
+    const admitted = { status: "admitted" } as const;
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
-            expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
-        }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toStartWith(
+            "Memory extraction waits for a summarizer model. ",
+        );
         // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
             " Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
         );
-        expect(MEMORY_EXTRACTION_WAITS_STATUS).toEndWith("To choose one, run: eidnara setup");
+        expect(MEMORY_EXTRACTION_WAITS_STATUS).toBe("Memory waits for a model: run eidnara setup");
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
         expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
-        // A footer shows one line of 80 columns or so.
-        expect(MEMORY_EXTRACTION_WAITS_STATUS.length).toBeLessThan(90);
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
-            expect(memoryExtractionNotice({ history_summarizer })).toBe(
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
             );
-            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+            expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
                 MEMORY_EXTRACTION_WAITS_STATUS,
             );
         }
@@ -322,17 +381,42 @@ describe("memory extraction notice", () => {
     it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
         for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
             const history_summarizer = { ...models, disable: true };
-            expect(memoryExtractionNotice({ history_summarizer })).toBe(
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
                 "history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
             );
             // A footer names the key too, and not the setup that would write a model.
-            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+            expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
                 "history_summarizer.disable is true: no memory is taken from new messages",
             );
             const memory = { auto_capture: false };
-            expect(memoryExtractionNotice({ history_summarizer, memory })).toBeUndefined();
-            expect(memoryExtractionStatus({ history_summarizer, memory })).toBeUndefined();
+            expect(
+                memoryExtractionNotice({ history_summarizer, memory }, admitted),
+            ).toBeUndefined();
+            expect(
+                memoryExtractionStatus({ history_summarizer, memory }, admitted),
+            ).toBeUndefined();
         }
+    });
+
+    it("names the refused file and no model to choose where the loader gave no chain for it", () => {
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const history_summarizer of [undefined, {}, { disable: true }]) {
+            expect(memoryExtractionNotice({ history_summarizer }, refused)).toBe(
+                "Eidnara's settings are refused as they stand. `eidnara doctor` names the file and the reason. Put it right and start again.",
+            );
+            const line = memoryExtractionStatus({ history_summarizer }, refused);
+            expect(line).toBe("Eidnara's settings are refused: run eidnara doctor");
+        }
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        expect(memoryExtractionNotice(chain, refused)).toBeUndefined();
+        expect(memoryExtractionStatus(chain, refused)).toBeUndefined();
+        expect(memoryExtractionNotice({}, admitted)).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
+    });
+
+    it("shows its command in a footer of 80 columns, behind the line that stands ahead of it", () => {
+        const ahead = "eidnara: 128K (100%) · wrapup ";
+        for (const line of [MEMORY_EXTRACTION_WAITS_STATUS, SETTINGS_REFUSED_STATUS])
+            expect(`${ahead}${line}`.length).toBeLessThanOrEqual(80);
     });
 
     it("is absent under a summarizer chain or with capture off", () => {
@@ -341,10 +425,12 @@ describe("memory extraction notice", () => {
             { module_model: "provider/summarizer" },
             { fallback_models: ["provider/fallback"] },
         ]) {
-            expect(memoryExtractionNotice({ history_summarizer })).toBeUndefined();
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBeUndefined();
         }
-        expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
-        expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
+        expect(memoryExtractionNotice({ memory: { enabled: false } }, admitted)).toBeUndefined();
+        expect(
+            memoryExtractionNotice({ memory: { auto_capture: false } }, admitted),
+        ).toBeUndefined();
     });
 });
 

@@ -65,7 +65,8 @@ impl EligibilityCandidate {
     }
 }
 
-/// The exact `project` term value a stored scope must carry for its rows to serve.
+/// The terms a stored scope must carry for its rows to serve one reader: the exact `project` value, and no `entity`
+/// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScope {
     context: ScopeMatchContext,
@@ -80,6 +81,13 @@ impl ProjectScope {
         Ok(Self {
             context: ScopeMatchContext::new().with_value(Dimension::Project, project_digest),
         })
+    }
+
+    /// The scope of a reader that also resolves the `entity` dimension to `value`: it names the scopes the project alone names and those whose exact `entity` term is `value`.
+    #[must_use = "returns a new scope; the receiver is consumed"]
+    pub fn with_entity(mut self, value: &str) -> Self {
+        self.context = self.context.with_value(Dimension::Entity, value);
+        self
     }
 
     /// The digest the scope was made from: the value of the project term it names.
@@ -633,7 +641,7 @@ impl KernelStore {
 }
 
 impl ProjectScope {
-    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. An `exact` project term is judged first, by the one column it uses: a stored value that reads as text, is not empty and is not this project's answers `false` with nothing else of the scope read. A value the redactor rewrote is such a value, since a redacted term matches no project for certain. No load of such a scope names the project, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
+    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. Its `exact` project and `entity` terms are judged first, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
     pub fn names_stored(
         &self,
         envelope: &crate::Envelope<'_>,
@@ -644,18 +652,25 @@ impl ProjectScope {
 
     /// [`Self::names_stored`] inside `tx`.
     fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
-        let digest = self.context.value(Dimension::Project);
-        let another = |value: String| !value.is_empty() && digest.is_some_and(|own| own != value);
+        let own = [Dimension::Project, Dimension::Entity]
+            .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
+        let another = |dimension: String, value: String| {
+            let own = own.iter().find(|(known, _)| *known == dimension);
+            !value.is_empty() && own.is_some_and(|(_, own)| *own != Some(value.as_str()))
+        };
         let mut exact = tx
             .prepare_cached(
-                "SELECT exact_value FROM scope_term WHERE scope_id=?1 AND dimension=?2 AND operator='exact'",
+                "SELECT dimension,exact_value FROM scope_term
+                  WHERE scope_id=?1 AND dimension IN (?2,?3) AND operator='exact'",
             )
             .map_err(crate::map_sqlite)?;
         let mut values = exact
-            .query([scope_id, Dimension::Project.as_str()])
+            .query([scope_id, own[0].0, own[1].0])
             .map_err(crate::map_sqlite)?;
         while let Some(row) = values.next().map_err(crate::map_sqlite)? {
-            if row.get::<_, String>(0).is_ok_and(another) {
+            if let (Ok(dimension), Ok(value)) = (row.get(0), row.get(1))
+                && another(dimension, value)
+            {
                 return Ok(false);
             }
         }
@@ -719,8 +734,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(stored_as, "text");
+        // Her scope: the project's term, and an `entity` term with a damaged unused column.
+        db.execute_batch(
+            "INSERT INTO scopes VALUES('hers');
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+              SELECT 'hers',0,dimension,operator,exact_value,NULL FROM scope_term WHERE scope_id='own';
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+              VALUES('hers',1,'entity','exact','principal:hers',x'');",
+        )
+        .unwrap();
         let project = ProjectScope::new(&own).unwrap();
         let tx = db.transaction().unwrap();
+        // Her `entity` value settles the scope for another principal and for a reader that names none. For her own
+        // reader it settles nothing, and the damage shows.
+        let reader = |name| project.clone().with_entity(name);
+        for other in [project.clone(), reader("principal:his")] {
+            let named = other.names_stored_in(&tx, "hers");
+            assert!(matches!(named, Ok(false)), "{named:?}");
+        }
+        let named = reader("principal:hers").names_stored_in(&tx, "hers");
+        assert!(
+            matches!(named, Err(KernelError::CorruptCanonicalRow)),
+            "{named:?}"
+        );
         let names = |scope| project.names_stored_in(&tx, scope);
         assert!(matches!(names("own"), Ok(true)));
         // A value that reads and is not the caller's settles its scope with the unused column unread. A value

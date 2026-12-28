@@ -1789,7 +1789,7 @@ async fn a_pass_that_carries_memory_off_records_no_named_file() {
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
 /// session `session` made, or, with `captured` false, the same text as another writer's row.
 /// Returns the commit that recorded it.
-fn store_statement(
+pub(super) fn store_statement(
     handler: &Handler,
     project: &Path,
     (id, session, text): (&str, &str, &str),
@@ -1889,7 +1889,7 @@ fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(Str
     facts
 }
 
-fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
+pub(super) fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
     named_files::record(
         &handler.kernel.kernel_store().unwrap(),
         &session_binding(project, session).kernel_project,

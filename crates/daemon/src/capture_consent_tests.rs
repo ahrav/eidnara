@@ -50,6 +50,62 @@ async fn an_open_session_stores_no_message_once_the_user_turned_capture_off() {
     }
 }
 
+/// A write that waits for SQLite's lock keeps the store's connection, and the look at the user's file takes the switch's mark
+/// from that store. The file has two seconds to answer. A message that is handed in meanwhile is stored behind the write, and
+/// not turned away as if capture were off.
+#[tokio::test]
+async fn a_hand_in_outlasts_a_write_that_keeps_the_look_from_the_store() {
+    use crate::memory_capture::{UserConsent, switch::CaptureSwitch};
+    let (mut handler, store, _dir, project) = capturing().await;
+    // Without a file capture is on.
+    let home = tempfile::tempdir().unwrap();
+    let base = Some(home.path().as_os_str().to_owned());
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let switch = CaptureSwitch::new(Arc::clone(&core.store));
+    core.capture_consent =
+        UserConsent::of_user_file(move || (base.clone(), None), &switch).of_capture();
+    let (holds, held) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn({
+        let store = Arc::clone(&store);
+        move || {
+            store
+                .with_conn_for_test(|_| {
+                    holds.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(2_500));
+                    Ok(())
+                })
+                .unwrap();
+        }
+    });
+    held.recv().unwrap();
+    let offered = answer(&handler, "memory.capture", rule()).await;
+    writer.join().unwrap();
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 1);
+}
+
+/// A file that gives no answer at all is asked three times, and then the hand-in ends as with capture off.
+#[tokio::test]
+async fn a_hand_in_asks_a_file_without_an_answer_three_times() {
+    use crate::memory_capture::{UserConsent, switch::CaptureWord};
+    for (silent, state) in [(2, "accepted"), (usize::MAX, "disabled")] {
+        let (mut handler, _store, _dir, _project) = capturing().await;
+        let asks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let (file, asked) = (core.capture_consent.clone(), Arc::clone(&asks));
+        core.capture_consent = UserConsent::of(move || {
+            if asked.fetch_add(1, SeqCst) < silent {
+                return CaptureWord::Unanswered;
+            }
+            file.word()
+        });
+        let offered = answer(&handler, "memory.capture", rule()).await;
+        assert_eq!(offered["state"], state, "{offered}");
+        assert_eq!(asks.load(SeqCst), 3);
+    }
+}
+
 /// The no can come while the batch is made ready: the first look says yes then, and the last one no. That one stands
 /// behind the record of the dispatch, which can wait for another writer. The batch goes to nobody, so the record is
 /// taken back, and it counts for nothing in the source's retry delay.

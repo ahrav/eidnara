@@ -1553,9 +1553,17 @@ impl CaptureWork {
         let project = self.project();
         let session =
             (self.binding.config.capture_keeps_to_session).then_some(self.binding.session.as_str());
+        let (harness, now) = (&self.binding.harness, now_ms());
+        let had = (self.store)
+            .cap_memory_capture_pauses(&project, harness, now)
+            .map_err(|_| "store_failed")?;
+        if !had.is_empty() {
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            state.unanswered.note_capped_pauses(&had, now);
+        }
         let jobs = self
             .store
-            .pending_memory_captures_for(&project, &self.binding.harness, now_ms(), session)
+            .pending_memory_captures_for(&project, harness, now, session)
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.
@@ -1637,9 +1645,9 @@ impl CaptureWork {
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
         // third failure pauses the source, and the pause ends at a batch
-        // unless the source failed again meanwhile, while the clock stood
-        // further behind the pause's end than a pause lasts; the ninth of all
-        // abandons it.
+        // unless the source has ends without an answer counted, or a request
+        // that was out when the clock was set back failed meanwhile; the
+        // ninth of all abandons it.
         if stage >= 1 {
             unprepared.truncate(1);
         }

@@ -949,6 +949,7 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
                 project_root: project,
                 harness: "opencode".to_owned(),
                 session: "module-status".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
