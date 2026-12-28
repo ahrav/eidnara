@@ -2,8 +2,8 @@
 
 Campaign eid-1, 28 December 2026, default branch at `61d414d03`, host x86_64 (96 cores, 369 GB of memory, XFS on one
 NVMe disk). This directory holds the programs and the evidence of the seat. The findings are requests to the campaign's
-lead (`OUTSIDE-explore-*`). The one change of product code on this branch is the prototype that
-`OUTSIDE-explore-prototype` describes (the commit before this directory's). Nothing here is a ticket's change, and the
+lead (`OUTSIDE-explore-*`). The product code that this branch changes is the prototype that `OUTSIDE-explore-prototype`
+describes, in two commits: `ce9038654` (the start of both plugins and their tools) and `0bcc6904b` (a Pi child's search). Nothing here is a ticket's change, and the
 branch opens no pull request.
 
 ## The programs (`rig/`)
