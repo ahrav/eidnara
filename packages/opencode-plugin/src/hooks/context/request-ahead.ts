@@ -115,10 +115,9 @@ function isOpaque(part: Record<string, unknown>, key: string): boolean {
 
 /**
  * What an OpenCode tool had put out when it was interrupted. OpenCode keeps it in the metadata of the failed
- * call and sends it as the result, in the place of the error.
+ * call, whose `state` this is, and sends it as the result, in the place of the error.
  */
-function interruptedOutput(state: Record<string, unknown>): string | undefined {
-    if (state.status !== "error") return undefined;
+export function interruptedOutput(state: Record<string, unknown>): string | undefined {
     const metadata = state.metadata as Record<string, unknown> | null | undefined;
     return metadata?.interrupted === true && typeof metadata.output === "string"
         ? metadata.output
@@ -163,7 +162,7 @@ function textBytesIn(value: unknown, isHarness: boolean, count: TextCount): numb
     }
     const members = value as Record<string, unknown>;
     if (isHarness && count.leavesOut(members)) return 0;
-    const output = isHarness ? interruptedOutput(members) : undefined;
+    const output = isHarness && members.status === "error" ? interruptedOutput(members) : undefined;
     if (output !== undefined) bytes += count.bytes(output);
     for (const [key, member] of Object.entries(members)) {
         if (isHarness && (UNSENT.has(key) || isOpaque(members, key))) continue;

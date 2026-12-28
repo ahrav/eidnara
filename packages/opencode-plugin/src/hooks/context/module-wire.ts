@@ -5,6 +5,7 @@ import {
     serializedJsonText,
     serializeJsonBody,
 } from "../../shared/host-client/serialized-json-body";
+import { interruptedOutput } from "./request-ahead";
 
 /** The module facade accepts request pages up to 512 KiB. */
 export const MODULE_PAGE_MAX_BYTES = 512 * 1024;
@@ -785,13 +786,14 @@ export function encodeOpenCodeMessagesToCk(
                 if (status === "completed" || status === "error") {
                     const isError = status === "error";
                     const outputValue =
-                        state.output !== undefined
+                        (isError ? interruptedOutput(state) : undefined) ??
+                        (state.output !== undefined
                             ? state.output
                             : state.error !== undefined
                               ? state.error
                               : part.output !== undefined
                                 ? part.output
-                                : part.error;
+                                : part.error);
                     const outputText = typeof outputValue === "string" ? outputValue : "";
                     content.push({
                         kind: {
