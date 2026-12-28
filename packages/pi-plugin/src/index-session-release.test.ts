@@ -7182,6 +7182,31 @@ describe("Pi daemon transport across runtime teardown", () => {
             }
         });
 
+        it.each([
+            "startup",
+            "fork",
+        ])("offers nothing inherited behind a step back in the tree to its own message, started with %s", async (reason) => {
+            const [first, second] = ["Releases need two reviews.", "Staging uses port 4321."];
+            const { requests, call } = captureRequests();
+            try {
+                const { file, other, sessions } = parentSession();
+                const fork = SessionManager.forkFrom(file, other, sessions);
+                const { type } = await started(fork, reason);
+                await type(first);
+                const own = fork.getLeafId() as string;
+                await type(second);
+                fork.branch(own);
+                await type("The linter runs in CI.");
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    [first],
+                    [second],
+                    ["The linter runs in CI."],
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
         it("offers an inherited message under its own session behind a step in the tree to ahead of the fork point", async () => {
             const { requests, call } = captureRequests();
             try {

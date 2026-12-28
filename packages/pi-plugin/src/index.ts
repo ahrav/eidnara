@@ -1429,6 +1429,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // A session's stored leaf stays for the runtime, which Pi ends at each change of session: the last
     // checkpoint reads it behind `session_before_switch`, which has released the session by then.
     const checkpointedLeafBySession = new Map<string, string>();
+    // The last entry that a fork inherited, noted at its start and kept as long as the stored leaf. A
+    // checkpoint reads behind it until one is stored, and again where a step back in the tree left the
+    // stored leaf off the branch.
+    const forkPointBySession = new Map<string, string>();
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
     // retry, so the fork starts past the fork point. Pi gives that start the reason `fork` only
@@ -1446,7 +1450,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         const sessionId = ctx.sessionManager.getSessionId();
         const leaf = ctx.sessionManager.getLeafId();
-        if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
+        if (sessionId && leaf) forkPointBySession.set(sessionId, leaf);
         if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
@@ -1496,7 +1500,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "fork's parent not read; capture starts at its leaf:", error);
             last = manager.getLeafId();
         }
-        if (last) checkpointedLeafBySession.set(sessionId, last);
+        if (last) forkPointBySession.set(sessionId, last);
     }
     /**
      * A fork whose point stands between an expanded entry and its record keeps the entry and loses
@@ -1851,7 +1855,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const stored = checkpointedLeafBySession.get(sessionId);
+            const stored =
+                checkpointedLeafBySession.get(sessionId) ?? forkPointBySession.get(sessionId);
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
@@ -2129,10 +2134,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const last = checkpointedLeafBySession.get(scope.sessionId);
+            const branch = branchOf(scope.sessionId);
+            branch.sync(ctx.sessionManager);
+            const isOnBranch = last !== undefined && branch.indexOf(last) !== undefined;
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
-                checkpointedLeafBySession.get(scope.sessionId),
+                isOnBranch ? last : forkPointBySession.get(scope.sessionId),
                 notBefore,
             );
             // By then the user can have gone to another branch, or the folder to another project.
