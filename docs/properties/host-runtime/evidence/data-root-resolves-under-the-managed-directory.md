@@ -31,7 +31,7 @@ socket's path fits no Unix socket address is refused as `DataDirTooLong`
 (`instance.rs:148-150`). A grep for `var_os` and `env::var` across
 `crates/host-runtime/src` finds no other reader of these two variables; the
 ModelExecution backends set `HOME` in child environments
-(`model_execution/opencode.rs:329`, `model_execution/pi.rs:539`) but do not
+(`model_execution/opencode.rs:359`, `model_execution/pi.rs:590`) but do not
 read it.
 
 Resolver. `default_data_root` (`instance.rs:164-171`) matches the two values

@@ -38,7 +38,7 @@ Composition. Both adapters start `child_env` from the row
 `provider_row`'s row, or, for `amazon-bedrock` under an AWS profile source, the
 leased access key, secret key, session token, and region. They append
 only adapter-owned variables. OpenCode
-(`crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`)
+(`crates/host-runtime/src/model_execution/opencode.rs:264-271`, `:325-364`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`,
 `OPENCODE_DISABLE_MODELS_FETCH`, `npm_config_offline`,
@@ -46,11 +46,11 @@ adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
 name that the Google client of OpenCode 1.19.6 reads. That name is measured for
 a release: no test asks a real OpenCode for it. Pi
-(`pi.rs:427-438`, `:566-581`) adds `EIDNARA_PI_SUBAGENT`,
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:490-495`).
+(`pi.rs:436-443`, `:572-590`) adds `EIDNARA_PI_SUBAGENT`,
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:584-589`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES`
-(`crates/host-runtime/src/model_execution/opencode.rs:219-231`).
+(`crates/host-runtime/src/model_execution/opencode.rs:226-237`).
 
 Spawn. `run` calls `.env_clear()` at `subprocess.rs:420` and then sets exactly
 the entries of `spec.env` at `:555-557`. The daemon's own environment is never
@@ -64,8 +64,8 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 - `env_snapshot_admission_charges_per_entry_overhead`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_admission_charges_per_entry_overhead`): 16,384
   one-byte variables are under the cap on string bytes alone
-  (`crates/host-runtime/tests/model_execution_subprocess.rs:4963-4973`)
-  yet rejected (`:4974-4978`); 100 ordinary variables admit (`:4980-4984`).
+  (`crates/host-runtime/tests/model_execution_subprocess.rs:5159-5169`)
+  yet rejected (`:5170-5174`); 100 ordinary variables admit (`:5176-5180`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#provider_rows_exclude_ambient_credentials_and_enforce_caps`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
@@ -124,7 +124,7 @@ The record's `Check` line puts "the 16 KiB per-value credential cap" on the
 values of the credential row: only a credential value is capped per-value
 (`crates/host-runtime/src/model_execution/subprocess.rs:240-242`).
 `OPENCODE_CONFIG_CONTENT` has its own cap at
-`crates/host-runtime/src/model_execution/opencode.rs:220`; the
+`crates/host-runtime/src/model_execution/opencode.rs:226`; the
 value of `GOOGLE_GENERATIVE_AI_API_KEY` is the row's, within the credential cap.
 A row holds at most four
 variables (`subprocess.rs:124-155`), each within the 16 KiB value cap.
@@ -149,8 +149,8 @@ row" at the spawn boundary rather than at the `provider_row` unit boundary.
 ### Q: Does the child receive the snapshot, or only the provider row?
 
 - Sources examined: `subprocess.rs:221-254`, `:420`, `:555-557`;
-  `crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`;
-  `pi.rs:427-438`, `:566-581`; the record's
+  `crates/host-runtime/src/model_execution/opencode.rs:264-271`, `:325-364`;
+  `pi.rs:436-443`, `:572-590`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly
