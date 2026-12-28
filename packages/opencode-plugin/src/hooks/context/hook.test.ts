@@ -4546,6 +4546,37 @@ describe("eidnara hook", () => {
                 await pass(5_000);
                 expect(offers()).toEqual([["/release v2"]]);
             });
+
+            it("charges a command that no listing has named no wait for a further checkpoint that fails", async () => {
+                const { client, transcript, offers, idle, pass, serve } = lateHook([0]);
+                await idle();
+                serve();
+                const command = typed(1);
+                const metadata = { "eidnara-typed": "/release v2" };
+                transcript.push({
+                    ...command,
+                    parts: [{ ...command.parts[0], metadata }],
+                } as never);
+                // The end of this turn is accepted and holds the watermark ahead of the command.
+                await idle();
+                const listing = client.session.messages;
+                const failed = mock(async () => {
+                    throw new Error("the read failed");
+                });
+                client.session.messages = failed as never;
+                await pass(5_000);
+                expect(failed).toHaveBeenCalledTimes(1);
+                client.session.messages = listing;
+                // The hold lasts two ends of a turn, and this is the second one.
+                await idle();
+                offers();
+                Object.assign(client, {
+                    command: { list: async () => ({ data: [{ name: "release" }] }) },
+                });
+                await idle();
+                expect(offers()).toEqual([["/release v2"]]);
+            });
+
             it("keeps a session waiting behind an empty listing, and lets a listing that fails make none wait", async () => {
                 const { client, transcript, offers, idle, pass, serve } = lateHook();
                 const listing = client.session.messages;

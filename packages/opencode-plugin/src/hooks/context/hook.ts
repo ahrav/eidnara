@@ -1082,9 +1082,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 });
         } catch (error) {
             // A held checkpoint whose read or batch failed is charged a wait as well, so the hold
-            // ends behind two checkpoints of either kind.
+            // ends behind two checkpoints of either kind. A further one charges none, as it leaves the
+            // watermark where it is accepted.
             const held = captureWatermark.peek(sessionId);
-            if (held && held.waits > 0 && held.waits < CAPTURE_WAITS)
+            if (!isFurther && held && held.waits > 0 && held.waits < CAPTURE_WAITS)
                 captureWatermark.set(sessionId, { ...held, waits: held.waits + 1 });
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
