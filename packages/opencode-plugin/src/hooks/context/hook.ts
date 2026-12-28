@@ -1464,6 +1464,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             memoryNoticed.delete(sessionId);
+            ended.delete(sessionId);
             stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);

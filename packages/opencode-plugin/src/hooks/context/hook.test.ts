@@ -5503,6 +5503,18 @@ describe("eidnara hook", () => {
         expect(await held.leave()).toEqual([2, 2]);
     });
 
+    it("tells no terminal of a request whose session is deleted while the word of it waits", async () => {
+        useTempDataHome("hook-not-up-deleted-");
+        const client = createClientMock(undefined, "/project");
+        const { hook, send } = startingHook(client);
+        const held = screenHeld(client);
+        expect(await send("ses-deleted")).toBe(false);
+        await hook.event({
+            event: { type: "session.deleted", properties: { info: { id: "ses-deleted" } } },
+        });
+        expect(await held.leave()).toEqual([0, 0]);
+    });
+
     it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {
         useTempDataHome("hook-not-up-limit-");
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(100_000);
