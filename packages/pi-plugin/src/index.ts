@@ -1341,9 +1341,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
     let captureContext: ExtensionContext | undefined;
     const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst) => {
-        if (isFirst) warn(notice);
+        const words = notice();
+        if (isFirst) warn(words);
         if (!captureContext?.hasUI) return false;
-        captureContext.ui.notify(notice, "warning");
+        captureContext.ui.notify(words, "warning");
         return true;
     });
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);

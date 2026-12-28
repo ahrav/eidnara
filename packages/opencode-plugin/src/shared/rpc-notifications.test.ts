@@ -312,7 +312,7 @@ describe("rpc notifications", () => {
     });
 
     /** Answers `command` with `title` and notes in `unshown` each notice, with whether the answer still waits. */
-    function answersOf(unshown: [string, boolean][]) {
+    function answersOf(unshown: [string, boolean][], shown: string[] = []) {
         return (command: string, title = command, sessionId = "ses_A") =>
             answerSession({
                 command,
@@ -320,6 +320,7 @@ describe("rpc notifications", () => {
                 type: "action",
                 payload: { action: "show-result-dialog", title },
                 onUnshown: (waits) => unshown.push([title, waits]),
+                onShown: () => shown.push(title),
             });
     }
 
@@ -334,7 +335,8 @@ describe("rpc notifications", () => {
 
     test("an answer is shown once a protocol 2 client acknowledges it, and its notice goes out where none does in time", async () => {
         const unshown: [string, boolean][] = [];
-        const answer = answersOf(unshown);
+        const shown: string[] = [];
+        const answer = answersOf(unshown, shown);
         const home = registerNotificationSink({ protocol: 2, send: () => undefined });
         const own = registerNotificationSink({
             sessionId: "ses_A",
@@ -356,8 +358,10 @@ describe("rpc notifications", () => {
             ["no client", true],
         ]);
         expect(waitingTitles("ses_A")).toEqual(["declined"]);
+        expect(shown).toEqual(["shown"]);
         acknowledge("declined");
         expect(waitingTitles("ses_A")).toEqual([]);
+        expect(shown).toEqual(["shown", "declined"]);
 
         own();
         home();
@@ -394,7 +398,8 @@ describe("rpc notifications", () => {
 
     test("a legacy client of the session has shown an answer that its socket took", async () => {
         const unshown: [string, boolean][] = [];
-        const answer = answersOf(unshown);
+        const shown: string[] = [];
+        const answer = answersOf(unshown, shown);
         registerNotificationSink({ protocol: 2, send: () => undefined });
         const legacy = registerNotificationSink({ sessionId: "ses_A", send: () => undefined });
         __setAnswerWaitForTests(20);
@@ -406,6 +411,7 @@ describe("rpc notifications", () => {
         expect(waitingTitles("ses_A")).toEqual(["dropped"]);
         await Bun.sleep(60);
         expect(unshown).toEqual([["dropped", true]]);
+        expect(shown).toEqual(["taken"]);
     });
 
     test("of one command and session the newest answer waits and no other", async () => {

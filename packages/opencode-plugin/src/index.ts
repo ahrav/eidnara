@@ -214,7 +214,7 @@ const server: Plugin = async (ctx) => {
     /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */
     const atItsTurn: Turn = { isAhead: true, holds: () => true };
     const showLong = (toast: TuiToast): boolean =>
-        showTuiToast(toast) && holdScreen(ctx.client, toast.duration);
+        showTuiToast(toast) && holdScreen(toast.duration);
     let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
     startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
@@ -378,23 +378,14 @@ const server: Plugin = async (ctx) => {
         });
         rpcServer.setHelloHandoff((send) => {
             const show = (toast: TuiToast) =>
-                send(liveNotification("toast", { ...toast })) &&
-                holdScreen(ctx.client, toast.duration);
+                send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
+            // It comes at once here too, and what a route was answered with leaves it its time.
+            const held = heldRefusal;
+            const isStale =
+                held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
+            if (held !== undefined && (isStale || show(held.toast))) heldRefusal = undefined;
             const tellRoute = () => routeNotices.deliver((text) => show(routeToast(text)));
             void inTurn(ctx.client, atItsTurn, tellRoute);
-            const tellRefusal = () => {
-                const held = heldRefusal;
-                if (held === undefined) return false;
-                if (
-                    (held.managedStartsOk !== undefined &&
-                        held.managedStartsOk !== managedStartsOk) ||
-                    show(held.toast)
-                ) {
-                    heldRefusal = undefined;
-                }
-                return heldRefusal === undefined;
-            };
-            void inTurn(ctx.client, atItsTurn, tellRefusal);
         });
 
         // Startup warms this instance's model context limits from OpenCode's SDK once.

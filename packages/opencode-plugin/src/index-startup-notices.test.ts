@@ -30,7 +30,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
-import { __longestTurnForTest, inTurn } from "./shared/notice-turn";
+import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
@@ -47,6 +47,7 @@ import {
     isolateEnv,
 } from "./testing/plugin-server";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "./testing/rpc-websocket";
+import { movedTurnClock, noNoticeWaits } from "./testing/turn-clock";
 
 const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
@@ -220,13 +221,13 @@ describe("automatic startup notices", () => {
         logWarnSpy = spyOn(logger.log, "warn");
         logErrorSpy = spyOn(logger.log, "error");
         __ignoredNotificationTest.setMidTurnDetector(() => false);
-        // A test of the turns gives them a time of its own.
-        __longestTurnForTest.ms = 0;
+        // A test of the turns gives them a clock of its own.
+        noNoticeWaits();
     });
 
     afterEach(() => {
         jest.useRealTimers();
-        __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+        __blankScreenForTest();
         for (const ws of sockets.splice(0)) ws.close();
         rpcStartSpy.mockRestore();
         lazyStartSpy.mockRestore();
@@ -648,8 +649,9 @@ describe("automatic startup notices", () => {
             );
             disconnect();
 
+            // What did not start comes ahead of what a route was answered with.
             const first = await tui(directory, "ses_A");
-            expect(toasts(first.notifications)).toEqual(expected);
+            expect(toasts(first.notifications)).toEqual(expected.toReversed());
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
         } finally {
@@ -790,20 +792,21 @@ describe("automatic startup notices", () => {
                 compaction: { enabled: false },
             }),
         );
-        const shown: { title: string; at: number }[] = [];
-        const send = ({ payload }: RpcNotification) =>
-            shown.push({ title: String(payload.title), at: performance.now() }) > 0;
+        const shown: string[] = [];
+        const send = ({ payload }: RpcNotification) => shown.push(String(payload.title)) > 0;
         const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
-        __longestTurnForTest.ms = 250;
+        const { move } = movedTurnClock();
+        holdScreen();
         const [route, off] = ["⚠️ Eidnara's daemon does less for this session", REFUSAL_TITLE];
-        const come = async (titles: string[]) => {
-            await waitFor(() => shown.length >= titles.length, "the notices");
-            expect(shown.map(({ title }) => title)).toEqual(titles);
-            const [before, last] = shown.slice(-2);
-            expect((last?.at ?? 0) - (before?.at ?? 0)).toBeGreaterThanOrEqual(249);
+        /** Each has the screen for twenty seconds. */
+        const comeInTurn = async (before: string[], titles: string[]) => {
+            await move(19_999);
+            expect(shown).toEqual(before);
+            await move(1);
+            expect(shown).toEqual(titles);
         };
         try {
             const answered = clientSpy.mock.calls.at(-1)?.[1];
@@ -813,13 +816,15 @@ describe("automatic startup notices", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(1));
             refuseStart("internal_error", "report_bug");
             handoff(send);
-            await come([route, off]);
+            // Another notice has the screen, and the daemon that did not start waits for none.
+            expect(shown).toEqual([off]);
+            await comeInTurn([off], [off, route]);
 
             registerNotificationSink({ sessionId: SESSION_ID, protocol: 2, send });
             refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
-            expect(shown.map(({ title }) => title)).toEqual([route, off, off]);
+            expect(shown).toEqual([off, route, off]);
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
-            await come([route, off, off, route]);
+            await comeInTurn([off, route, off], [off, route, off, route]);
         } finally {
             clientSpy.mockRestore();
             handoffSpy.mockRestore();
@@ -843,19 +848,19 @@ describe("automatic startup notices", () => {
         const hooks = await server({ directory, client });
         const file = join(getEidnaraStorageDir(), "notices", "summarizer-off-opencode");
         try {
-            __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+            const { move } = movedTurnClock();
             refuseStart("internal_error", "report_bug");
             await chatMessage(hooks, SESSION_ID);
-            await Bun.sleep(20);
-            // It waits for twenty seconds here, and the next start would find it untold.
+            await move(19_999);
+            // The next start finds it untold.
             expect([titles, existsSync(file)]).toEqual([[REFUSAL_TITLE], false]);
-            const last = inTurn(client, { isAhead: false, holds: () => true }, () => true);
             await disposeInstance(hooks, directory);
-            expect(await last).toBe(false);
+            await move(1);
+            expect([titles, existsSync(file)]).toEqual([[REFUSAL_TITLE], false]);
         } finally {
             await disposeInstance(hooks, directory);
         }
-        __longestTurnForTest.ms = 0;
+        noNoticeWaits();
         const next = await (await freshPluginServer())({
             directory,
             client: titledSessionClient().client,

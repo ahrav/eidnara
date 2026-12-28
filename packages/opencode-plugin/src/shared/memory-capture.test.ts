@@ -76,7 +76,7 @@ describe("a configuration file that the daemon cannot read", () => {
             async (notice, isFirst) => {
                 firsts.push(isFirst);
                 const isShown = (await tries.shift()?.()) ?? true;
-                if (isShown) shown.push(notice);
+                if (isShown) shown.push(notice());
                 return isShown;
             },
         );
@@ -130,6 +130,16 @@ describe("a configuration file that the daemon cannot read", () => {
                 expect(shown[0]).toEndWith(ends);
                 expect([named, shown[0]?.includes(dot)]).toEqual([named, hasDot]);
             }
+            // One that waits is made when its turn has come, by the file as it is then.
+            writeFileSync(file, '{ "first": 1 }');
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => unread }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
+            writeFileSync(file, '{ "second": 1 }');
+            expect((await waiting.promise)()).toContain('configuration key "second"');
             for (const text of ["{", "{}"]) {
                 writeFileSync(file, text);
                 const { shown } = await told([unread]);
@@ -269,7 +279,7 @@ describe("capture that came on again behind the user's no", () => {
             },
             { host: { connection_file: "/run/host.json" } },
             (notice, isFirst) => {
-                shown.push([notice, isFirst]);
+                shown.push([notice(), isFirst]);
                 return seen.shift() ?? true;
             },
         );
@@ -299,7 +309,9 @@ describe("capture that came on again behind the user's no", () => {
     it("holds until capture is off again, or came on once more", async () => {
         const holds: (() => boolean)[] = [];
         const off = { state: "disabled" };
-        const queue = [accepted(5), off, accepted(5), accepted(), accepted(9)];
+        // An answer that names no time says nothing of the switch.
+        const others = ["pending", "stale", "store_failed", "accepted"].map((state) => ({ state }));
+        const queue = [accepted(5), off, ...others, accepted(5), accepted(), accepted(9)];
         const client = tellingOfTheSwitch(
             { call: async () => queue.shift() },
             {},
@@ -313,10 +325,11 @@ describe("capture that came on again behind the user's no", () => {
             await client.call(request);
             seen.push(holds.map((isSo) => isSo()));
         }
-        expect(seen).toEqual([[true], [false], [true], [true], [false, true]]);
+        const isOff = others.map(() => [false]);
+        expect(seen).toEqual([[true], [false], ...isOff, [true], [true], [false, true]]);
     });
 
-    it("names the file that turns it off no longer, and says so where none is there", () => {
+    it("names the file that turns it off no longer, and says so where none is there when it is told", async () => {
         const was = process.env.XDG_CONFIG_HOME;
         const base = mkdtempSync(join(tmpdir(), "came-on-"));
         process.env.XDG_CONFIG_HOME = base;
@@ -324,8 +337,15 @@ describe("capture that came on again behind the user's no", () => {
             const file = join(base, "eidnara", "eidnara.jsonc");
             const named = `your configuration file (most likely ${shownFilePath(file)})`;
             expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
             mkdirSync(join(base, "eidnara"));
             writeFileSync(file, "{}");
+            expect((await waiting.promise)()).toContain(`${named} turns it off no longer`);
             expect(captureCameOnNotice(undefined)).toContain(`${named} turns it off no longer`);
         } finally {
             rmSync(base, { recursive: true, force: true });

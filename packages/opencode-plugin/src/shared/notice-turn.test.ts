@@ -1,33 +1,30 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { __longestTurnForTest, endTurns, holdScreen, inTurn, type Turn } from "./notice-turn";
+import { movedTurnClock } from "../testing/turn-clock";
+import { __blankScreenForTest, endTurns, holdScreen, inTurn, type Turn } from "./notice-turn";
 
 const STAND = 60;
 const BEHIND: Turn = { isAhead: false, holds: () => true };
 const AHEAD: Turn = { isAhead: true, holds: () => true };
 
-afterEach(() => {
-    __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
-});
+afterEach(() => __blankScreenForTest());
 
-/** What was shown on one client's screen, and how long each stood until the next one came. */
+/** One instance's client, and what was shown and when, on a clock that stands until the test moves it. */
 function screen() {
+    const clock = movedTurnClock();
     const client = {};
-    const shown: { name: string; at: number }[] = [];
-    const show = (name: string) => () => {
-        shown.push({ name, at: performance.now() });
-        return holdScreen(client, STAND);
-    };
-    return {
-        client,
-        show,
-        names: () => shown.map(({ name }) => name),
-        stood: () => shown.slice(1).map(({ at }, index) => at - (shown[index]?.at ?? 0)),
-    };
+    const shown: [name: string, at: number][] = [];
+    const show =
+        (name: string, forMs: number | undefined = STAND) =>
+        () => {
+            shown.push([name, clock.now()]);
+            return holdScreen(forMs);
+        };
+    return { client, clock, show, shown };
 }
 
 describe("a notice that comes once", () => {
     test("waits until the one before it has had its time, and one that says what is lost goes ahead", async () => {
-        const { client, show, names, stood } = screen();
+        const { client, clock, show, shown } = screen();
         const told = [
             inTurn(client, BEHIND, show("first")),
             inTurn(client, BEHIND, show("second")),
@@ -35,14 +32,19 @@ describe("a notice that comes once", () => {
             inTurn(client, AHEAD, show("lost too")),
         ];
         // The first one waits for nothing, and it comes ahead of whatever its caller does next.
-        expect(names()).toEqual(["first"]);
+        expect(shown).toEqual([["first", 0]]);
+        for (const step of [STAND - 1, 1, STAND, STAND]) await clock.move(step);
+        expect(shown).toEqual([
+            ["first", 0],
+            ["lost", STAND],
+            ["lost too", 2 * STAND],
+            ["second", 3 * STAND],
+        ]);
         expect(await Promise.all(told)).toEqual([true, true, true, true]);
-        expect(names()).toEqual(["first", "lost", "lost too", "second"]);
-        for (const time of stood()) expect(time).toBeGreaterThanOrEqual(STAND - 1);
     });
 
     test("leaves its time to the next where it was not shown, and says so", async () => {
-        const { client, show, names } = screen();
+        const { client, show, shown } = screen();
         const none = [
             inTurn(client, BEHIND, () => false),
             inTurn(client, BEHIND, async () => false),
@@ -51,79 +53,106 @@ describe("a notice that comes once", () => {
             }),
             inTurn(client, BEHIND, async () => Promise.reject(new Error("no terminal"))),
         ];
-        const next = inTurn(client, BEHIND, show("next"));
-        const before = performance.now();
+        const next = inTurn(client, BEHIND, show("next", 0));
         expect(await Promise.all(none)).toEqual([false, false, false, false]);
         expect(await next).toBe(true);
-        expect(names()).toEqual(["next"]);
-        expect(performance.now() - before).toBeLessThan(STAND);
         // The queue goes on behind a pause.
         expect(await inTurn(client, BEHIND, show("later"))).toBe(true);
+        expect(shown).toEqual([
+            ["next", 0],
+            ["later", 0],
+        ]);
     });
 
     test("is asked at its turn whether it still holds, and dropped where it does not", async () => {
-        const { client, show, names } = screen();
+        const { client, clock, show, shown } = screen();
         let isSo = true;
-        holdScreen(client, STAND);
+        holdScreen(STAND);
         const told = [
             inTurn(client, { isAhead: true, holds: () => isSo }, show("over")),
             inTurn(client, { isAhead: false, holds: () => !isSo }, show("so by then")),
         ];
         isSo = false;
+        await clock.move(STAND);
         expect(await Promise.all(told)).toEqual([false, true]);
-        expect(names()).toEqual(["so by then"]);
+        expect(shown).toEqual([["so by then", STAND]]);
     });
 
-    test("stays untold at the end of its instance, and so does each that comes later", async () => {
-        const { client, show, names } = screen();
+    test("stays untold at the end of its instance, as does each that comes later, and leaves the others theirs", async () => {
+        const { client, clock, show, shown } = screen();
+        const other = {};
         void inTurn(client, BEHIND, show("first"));
         const told = [inTurn(client, BEHIND, show("second")), inTurn(client, AHEAD, show("lost"))];
+        const others = inTurn(other, BEHIND, show("another instance's"));
         endTurns(client);
-        const began = performance.now();
+        // The clock stands, so this waits for no turn.
         expect(await Promise.all(told)).toEqual([false, false]);
-        expect(performance.now() - began).toBeLessThan(STAND);
         expect(await inTurn(client, AHEAD, show("later"))).toBe(false);
-        await Bun.sleep(STAND + 5);
-        expect(names()).toEqual(["first"]);
+        await clock.move(STAND);
+        expect(await others).toBe(true);
+        expect(shown).toEqual([
+            ["first", 0],
+            ["another instance's", STAND],
+        ]);
     });
 
     test("waits for one that came without a turn, also where that came while it waited", async () => {
-        const { client, show, names } = screen();
-        const began = performance.now();
-        holdScreen(client, STAND);
+        const { client, clock, show, shown } = screen();
+        holdScreen(STAND);
         const told = inTurn(client, BEHIND, show("once"));
-        await Bun.sleep(STAND / 2);
-        holdScreen(client, STAND);
-        expect(names()).toEqual([]);
-        await told;
-        expect(performance.now() - began).toBeGreaterThanOrEqual(STAND * 1.5 - 2);
+        await clock.move(STAND / 2);
+        holdScreen(STAND);
+        await clock.move(STAND - 1);
+        expect(shown).toEqual([]);
+        await clock.move(1);
+        expect(await told).toBe(true);
+        expect(shown).toEqual([["once", STAND * 1.5]]);
     });
 
     test("leaves the one before it its time also behind a toast that is muted", async () => {
-        const { client, show, names, stood } = screen();
+        const { client, clock, show, shown } = screen();
         void inTurn(client, BEHIND, show("first"));
-        const next = inTurn(client, BEHIND, show("next"));
+        void inTurn(client, BEHIND, show("next"));
         // `toast_duration_ms` is 0, so our terminal shows no word on a command at work.
-        holdScreen(client, 0);
-        expect(await next).toBe(true);
-        expect(names()).toEqual(["first", "next"]);
-        for (const time of stood()) expect(time).toBeGreaterThanOrEqual(STAND - 1);
+        holdScreen(0);
+        await clock.move(STAND - 1);
+        expect(shown).toHaveLength(1);
+        await clock.move(1);
+        expect(shown).toEqual([
+            ["first", 0],
+            ["next", STAND],
+        ]);
     });
 
-    test("waits for no notice of another client", async () => {
-        const one = screen();
-        const other = screen();
-        holdScreen(one.client, 60_000);
-        void inTurn(one.client, BEHIND, one.show("held"));
-        expect(await inTurn(other.client, BEHIND, other.show("free"))).toBe(true);
-        expect([one.names(), other.names()]).toEqual([[], ["free"]]);
+    test("waits for a notice of another directory's instance, which the same terminals show", async () => {
+        const { client, clock, show, shown } = screen();
+        const other = {};
+        void inTurn(client, BEHIND, show("one project's"));
+        void inTurn(other, BEHIND, show("another's"));
+        void inTurn(other, AHEAD, show("another's loss"));
+        for (const step of [STAND - 1, 1, STAND]) await clock.move(step);
+        expect(shown).toEqual([
+            ["one project's", 0],
+            ["another's loss", STAND],
+            ["another's", 2 * STAND],
+        ]);
     });
 
     test("has five seconds where it names no time, as OpenCode gives it", async () => {
-        const { client, show, names } = screen();
-        holdScreen(client);
+        const { client, clock, show, shown } = screen();
+        holdScreen();
         void inTurn(client, BEHIND, show("next"));
-        await Bun.sleep(STAND);
-        expect(names()).toEqual([]);
+        await clock.move(4_999);
+        expect(shown).toEqual([]);
+        await clock.move(1);
+        expect(shown).toEqual([["next", 5_000]]);
+    });
+
+    test("comes by itself on the clock of the process", async () => {
+        const began = performance.now();
+        holdScreen(STAND);
+        expect(await inTurn({}, BEHIND, () => true)).toBe(true);
+        // A slow host makes it later still, so the least time alone is asked for.
+        expect(performance.now() - began).toBeGreaterThanOrEqual(STAND - 1);
     });
 });

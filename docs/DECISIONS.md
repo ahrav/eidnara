@@ -2388,17 +2388,22 @@ exception and no precedent.
 
 - State: in force with the pull request that adds this entry.
 - Choice: a notice that comes once goes through `inTurn` (`packages/opencode-plugin/src/shared/notice-turn.ts`). It
-  waits until the notice before it has had its time, and counts as told only when it was shown. Each has to say how it
-  knows whether it still holds, and is asked at its turn: a user who reads that nothing is kept, while capture is on
-  again, takes their words for safe. Where the model lacks more of a session's history than an earlier notice says that
-  still waits, the later one alone is told. One that says where text goes, or that nothing is kept, goes ahead of the
-  others that wait. Each directory that OpenCode serves has a queue of its own, which ends with the plugin's instance
-  there and leaves what waits untold.
+  waits until the notice before it has had its time, and one that OpenCode or a terminal did not take counts as untold.
+  Each has to say how it knows whether the very thing that it tells still holds, and is asked at its turn, as are its
+  words where they can change: a user who reads that nothing is kept, while capture is on again, takes their words for
+  safe. An answer of the daemon that says nothing of a condition ends none. That messages were not read or offered is
+  true until a later checkpoint of that session has them, also where the daemon's queue is empty. Where the model lacks
+  more of a session's history than an earlier notice says that still waits, the later one alone is told. One that says
+  where text goes, or that nothing is kept, goes ahead of the others that wait. There is one queue for the process,
+  since a notice without a session reaches every terminal of it, whichever directory it is about. A plugin's instance
+  that ends takes its own notices out of it, untold.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
-  that the provider refused as too long, and a daemon that did not start. Each is about what the user does at that
-  moment, or replaces an earlier word of its kind. Nor does the count of messages that capture gave up on: the daemon
-  gives it out once, and one in 24 hours at most, and an instance that ends would take it along. It takes the place of
-  the notice that stands, as before this entry. The next notice in the queue leaves each of them its time.
+  that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
+  is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
+  that capture gave up on: the daemon gives it out once, and one in 24 hours at most, and an instance that ends would
+  take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue leaves
+  each of them its time, and so does the short word on a rule stated again, which goes to all terminals where that of
+  the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2407,12 +2412,14 @@ exception and no precedent.
   The queues of the model are made, so the numbers say which rule is better and not how often a user meets it.
 - Rejected: twelve seconds in place of twenty while another one waits. It loses more of them than it brings forward.
 - Known limits: Eidnara asks nothing anew at a notice's turn and goes by the daemon's latest answer. A file that was
-  mended with no request behind it is still said to be broken. A notice that does not wait still takes the place of one
-  that stands, and so do OpenCode's own errors, which nobody tells Eidnara of. A warning about the configuration that
-  the terminal's own plugin shows at its start, and the warnings that go into a session where no terminal takes them,
-  know nothing of the queue. The fifth of five notices comes after 80 seconds. The daemon says once as well that a
-  rule was stated again that the user had taken out of memory. That notice waits, and where its instance ends meanwhile,
-  the log alone has it. Pi writes each warning below the one before it, so it has no queue.
+  mended with no request behind it is still said to be broken. OpenCode does not say whether anybody saw a notice, and
+  `opencode run` draws none, so one can count as told that nobody read. A notice that does not wait still takes the
+  place of one that stands, and so do OpenCode's own errors and the notices of another process, which nobody tells
+  Eidnara of. A warning about the configuration that the terminal's own plugin shows at its start, and the warnings that
+  go into a session where no terminal takes them, know nothing of the queue. The fifth of five notices comes after 80
+  seconds. The daemon says once as well that a rule was stated again that the user had taken out of memory. That notice
+  waits, and where its instance ends meanwhile, the log alone has it. Pi writes each warning below the one before it, so
+  it has no queue.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
