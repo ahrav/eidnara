@@ -25,7 +25,7 @@ const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
 pub const NOW: i64 = 1_700_000_000_000;
 
 /// The daemon with the claim consumer registered ahead of every record.
-async fn start() -> KernelDaemon {
+pub async fn start() -> KernelDaemon {
     let daemon = KernelDaemon::start().await;
     ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
     daemon
@@ -55,7 +55,7 @@ fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
 }
 
 /// Whether an artifact of exactly the bytes `text` stands.
-fn published(daemon: &KernelDaemon, text: &str) -> bool {
+pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
     std::fs::read(object(daemon, text)).is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
@@ -85,7 +85,7 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
 }
 
 /// The evidence that the materializer published for the bytes `text`.
-fn evidence_of(root: &Path, text: &str) -> String {
+pub fn evidence_of(root: &Path, text: &str) -> String {
     let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
     kernel(root)
         .query_row(sql, [sha256_hex(text.as_bytes())], |row| row.get(0))
@@ -93,7 +93,7 @@ fn evidence_of(root: &Path, text: &str) -> String {
 }
 
 /// Has the live decision `decision_id` cite the evidence.
-fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
+pub fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
     let key = format!("cite:{decision_id}:{evidence}");
     let cite = store.commit(intent(&key), |envelope| {
         let event = DecisionEventSpec {

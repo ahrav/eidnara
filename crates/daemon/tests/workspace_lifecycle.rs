@@ -22,6 +22,8 @@ mod support;
 mod claims;
 #[path = "workspace_lifecycle/command.rs"]
 mod command;
+#[path = "workspace_lifecycle/evidence.rs"]
+mod evidence;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
 #[path = "workspace_lifecycle/projection.rs"]

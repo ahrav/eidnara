@@ -16,23 +16,33 @@ use super::claims::{NOW, late_publisher, materialize};
 use super::route::write;
 use super::scene::*;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
-use super::support::kernel_daemon::{KernelDaemon, envelope};
+use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
 use super::support::projection_gate::{campaign_json, manifest_json, write_records};
 
 /// The places a projection's database stands in, below the data root.
-const FAMILIES: &str = "search-families/";
-const SEEDS: &str = "eidnara/lifecycle/generations/";
+pub const FAMILIES: &str = "search-families/";
+pub const SEEDS: &str = "eidnara/lifecycle/generations/";
 const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
 async fn start() -> KernelDaemon {
+    start_as("test").await
+}
+
+/// [`start`] with the bound route of `harness`.
+pub async fn start_as(harness: &str) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let context = data.path().join("eidnara").join("context");
     drop(KernelStore::open(context.join("kernel")).unwrap());
     let identity = identity(&kernel_incarnation_id(&context));
     let hooks = manifest_json(&identity, &ProjectionHook::ALL);
     write_records(data.path(), &hooks, &campaign_json(&identity));
-    let daemon = KernelDaemon::start_in(data, None).await;
+    let options = StartOptions {
+        data: Some(data),
+        harness: harness.to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
     ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
     daemon
 }
@@ -57,7 +67,7 @@ async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
 }
 
 /// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
-async fn rebuild(daemon: &KernelDaemon) {
+pub async fn rebuild(daemon: &KernelDaemon) {
     current(daemon, None).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
