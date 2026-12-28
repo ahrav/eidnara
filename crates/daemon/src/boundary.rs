@@ -1542,9 +1542,10 @@ fn apply_head_cap(args: HeadCapArgs<'_>) -> HeadCapResult {
             fenced_by_open_arc: false,
         };
     }
-    let mut end =
+    let capped_end =
         args.index
             .find_head_end_for_cap(args.offset, args.protected_tail_start, args.cap_tokens);
+    let mut end = capped_end;
     let oversize_atomic_unit =
         end == args.offset + 1 && args.index.token_for_ordinal(args.offset) > args.cap_tokens;
     end = fence_boundary_for_completed_tool_arcs(end, args.arcs, args.offset);
@@ -1563,6 +1564,18 @@ fn apply_head_cap(args: HeadCapArgs<'_>) -> HeadCapResult {
     }
     end = fence_boundary_for_completed_tool_arcs(end, args.arcs, args.offset);
     if end <= args.offset && args.offset < args.protected_tail_start {
+        // A completed arc that opens the head and does not fit the cap is one unit over the cap, as a
+        // single message is, and the head takes it whole. Fenced back onto the head's own start it
+        // would stay there at every later pass, and nothing behind it would ever be eligible.
+        let behind_arc =
+            fence_boundary_for_completed_tool_arcs(capped_end, args.arcs, args.offset + 1);
+        if !fenced_by_open_arc && behind_arc > capped_end {
+            return HeadCapResult {
+                eligible_end_ordinal: behind_arc.min(args.protected_tail_start),
+                oversize_atomic_unit: true,
+                fenced_by_open_arc,
+            };
+        }
         return HeadCapResult {
             eligible_end_ordinal: args.offset,
             oversize_atomic_unit,
@@ -2606,6 +2619,40 @@ mod tests {
             fence_boundary_for_tool_arcs(candidate, &arcs, 98, candidate).boundary,
             candidate
         );
+    }
+
+    /// The cap of `ctx_for_tests` is 6,000 tokens: `usable` is 10,000, `n` is its floor of 2,000, and at
+    /// 81 percent usage the cap is `max(3n, 0.35 * usable)`.
+    #[test]
+    fn an_arc_over_the_cap_that_opens_the_head_is_taken_whole() {
+        let result = "row ".repeat(30_000);
+        assert!(estimate_tokens(&result) > 6_000);
+        let mut messages = vec![
+            text_msg(1, Role::User, "start"),
+            text_msg(2, Role::Assistant, "ok"),
+            tool_call_msg(3, "big"),
+            tool_result_msg(4, "big", &result),
+        ];
+        for ordinal in 5..=16 {
+            let role = if ordinal % 2 == 1 {
+                Role::Assistant
+            } else {
+                Role::User
+            };
+            messages.push(text_msg(ordinal, role, &"word ".repeat(500)));
+        }
+        let mut ctx = ctx_for_tests();
+        ctx.last_history_segment_end_ordinal = Some(2);
+
+        let got = resolve_protected_tail_boundary(&messages, &ctx);
+
+        assert!(got.protected_start_ordinal > 5, "{got:?}");
+        assert_eq!(
+            got.eligible_head,
+            3..5,
+            "the head is the call and its result, and no message behind them"
+        );
+        assert!(got.oversize_atomic_unit);
     }
 
     #[test]
