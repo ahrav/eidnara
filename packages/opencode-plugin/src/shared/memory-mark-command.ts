@@ -62,7 +62,7 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
 };
 
 export const MEMORY_MARK_USAGE = [
-    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
+    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}], or /${MEMORY_MARK_COMMAND} show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
     ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
@@ -651,4 +651,18 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             ].join("\n");
         }
     }
+}
+
+export type ParsedMemoryShowArgs =
+    | { ok: true; objectId: string }
+    | Extract<ParsedMemoryMarkArgs, { ok: false }>;
+
+/** The `show <object_id>` form; `undefined` for the command's other forms. It takes the id as `mark_stale` does. */
+export function parseMemoryShowArgs(raw: string): ParsedMemoryShowArgs | undefined {
+    const [first = "", ...rest] = raw.trim().split(/\s+/);
+    if (first.toLowerCase() !== "show") return undefined;
+    // The mark would take a flag of its own beside the id.
+    if (rest.length !== 1) return { ok: false, message: MEMORY_MARK_USAGE };
+    const named = parseMemoryMarkArgs(`mark_stale ${rest[0]}`);
+    return named.ok ? { ok: true, objectId: named.args.objectId } : named;
 }

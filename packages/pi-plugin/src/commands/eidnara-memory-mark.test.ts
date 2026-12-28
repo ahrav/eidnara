@@ -543,6 +543,81 @@ describe("Pi /eidnara-memory-mark", () => {
         });
     }
 
+    it.each([
+        "tui",
+        "rpc",
+        "json",
+        "print",
+    ] as const)("shows where a memory came from, and neither the session nor the log keeps it: %s", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                source_id: "memory_capture",
+                rationale: JSON.stringify({
+                    session: "ses-source",
+                    message: "msg-source",
+                    quote: "Always run clippy.",
+                    speaker: "user",
+                }),
+            });
+            let drawn: CtxStatusEntryData | undefined;
+            const logged = await loggedBy(async () => {
+                drawn = await h.run("show mem_rule", mode === "tui" || mode === "rpc");
+            });
+            expect(logged).toEqual([["pi-status", "/eidnara-memory-mark: showed a stored memory"]]);
+            const surfaces = {
+                tui: [drawn?.text],
+                rpc: h.notified.map(([text]) => text),
+                print: stderr.mock.calls.map(([text]) => text),
+            };
+            for (const [surface, texts] of Object.entries(surfaces)) {
+                const said = texts.filter((text) => String(text).includes("  session: ses-source"));
+                expect(said, surface).toHaveLength(surface === mode ? 1 : 0);
+            }
+            // The events of the JSON mode are its only output, and the session keeps each.
+            expect(h.entries).toHaveLength(mode === "tui" || mode === "json" ? 1 : 0);
+            for (const entry of h.entries) {
+                expect(entry.text).toContain("run /eidnara-memory-mark show with the memory's id");
+                for (const kept of ["mem_rule", "clippy", "ses-source", "msg-source"])
+                    expect(JSON.stringify(entry)).not.toContain(kept);
+            }
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
+    it("answers a wrong line of the show form with the usage, and no line in a home directory without a project", async () => {
+        const h = harness();
+        for (const line of ["show", "show mem_rule --yes"]) {
+            const wrong = await h.run(line);
+            expect(wrong.level).toBe("error");
+            expect(wrong.text).toStartWith("## Eidnara Memory: Invalid Arguments\n\nUsage: ");
+        }
+        const homeless = harness({ project: null });
+        expect((await homeless.run("show mem_rule")).text).toContain("no project");
+        expect([...h.transport.calls, ...homeless.transport.calls]).toEqual([]);
+    });
+
+    it("answers nowhere when the session's routes go while a memory is shown", async () => {
+        const h = harness();
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            h.releaseRoutes();
+            return answer;
+        };
+        expect(await loggedBy(() => h.run(`show mem_${"a".repeat(32)}`))).toEqual([]);
+        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.entries).toEqual([]);
+        expect(h.notified).toEqual([]);
+    });
+
     for (const mode of ["tui", "rpc", "json"] as const) {
         it(`asks with the id alone in the entry that stands for a missing dialog: ${mode}`, async () => {
             const h = harness({ mode });
@@ -798,9 +873,12 @@ describe("Pi /eidnara-memory-mark", () => {
         expect((await h.run("quarantine mem_verified")).text).toContain("active -> quarantined");
     });
 
-    it("answers nowhere when the session is replaced while the list is read", async () => {
+    it.each([
+        "list",
+        "show mem_rule",
+    ])("answers nowhere when the session is replaced while the memories are read: %s", async (line) => {
         const h = harness();
-        const running = h.run("list");
+        const running = h.run(line);
         h.leaveSession();
         expect(await running).toBeUndefined();
         expect(h.entries).toEqual([]);

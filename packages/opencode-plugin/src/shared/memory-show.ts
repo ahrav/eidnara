@@ -1,0 +1,137 @@
+/**
+ * The show form of `/eidnara-memory-mark`, which OpenCode and Pi share: what the row of one memory holds of its source,
+ * whether it can enter the block, and what replaced it. It reads as the list does and writes nothing.
+ */
+
+import { shownPlainText } from "../config/schema/eidnara";
+import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
+import {
+    capturedSource,
+    contestMemoryId,
+    type MemorySearchResult,
+} from "../tools/eidnara-search/kernel-memory-search";
+import type { KernelClient, ReadRow } from "./kernel-client";
+import {
+    BLOCK_CATEGORIES,
+    entersBlock,
+    KEPT_FOR_SEARCH,
+    type ListedMemory,
+    listedNewest,
+    MEMORY_LIST_TITLE,
+    type MemoryList,
+    noMemoryText,
+    readListedMemory,
+    readMemoryRow,
+    unreadMemoryList,
+} from "./memory-list";
+import { markableId } from "./memory-mark-command";
+
+const NOT_RECORDED = "not recorded";
+const SPEAKER = new Map<unknown, string>(
+    Object.entries({ user: "the user", other: "not the user" }),
+);
+
+/** A writer's text on one line, whole. */
+function whole(text: string): string {
+    return shownPlainText(text, Number.POSITIVE_INFINITY);
+}
+
+function quoted(text: string): string {
+    return `"${whole(text.replace(/\s+/g, " ").trim())}"`;
+}
+
+function sourceLines(row: ReadRow): string[] {
+    const line = capturedSource(row);
+    if (line === undefined) {
+        const lineage = row.object.source_id;
+        return [
+            lineage === EIDNARA_MEMORY_SOURCE_ID
+                ? "No source is kept: the memory tool or a gateway wrote this memory."
+                : `\`show\` reads the source of a captured memory alone; this one was written under the lineage ${whole(lineage)}.`,
+        ];
+    }
+    const named = (value: unknown) =>
+        typeof value === "string" && value !== "" ? whole(value) : NOT_RECORDED;
+    return [
+        "Source, as the stored line names it:",
+        `  who spoke: ${SPEAKER.get(line.speaker) ?? NOT_RECORDED}`,
+        `  session: ${named(line.session)}`,
+        `  message: ${named(line.message)}`,
+        typeof line.quote === "string"
+            ? `  quoted sentence: ${quoted(line.quote)}`
+            : "  no quoted sentence (a pasted block)",
+        ...(line.recorded_by === undefined ? [] : ["  recorded by a session review"]),
+    ];
+}
+
+/** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: a contested rule stays in the block. */
+async function blockSentence(
+    client: KernelClient,
+    { row, result, keptForSearch }: ListedMemory,
+    signal: AbortSignal | undefined,
+): Promise<string> {
+    if (entersBlock(row)) return "It can enter the block.";
+    const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
+        result.source === "memory" ? result : {};
+    const cannot = "It cannot enter the block:";
+    if (changedBy || work?.state === "ended") {
+        const id = changedBy ? changedBy.memory : work?.endedBy;
+        // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
+        const later = id !== undefined && contestMemoryId(id) === id ? id : undefined;
+        if (changedBy?.effect === "replaced") {
+            return `${cannot} replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
+        }
+        const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
+        if (later === undefined) return state;
+        const { row: stated } = await readMemoryRow(client, later, signal);
+        const text = capturedSource(stated)?.quote ?? stated?.decision?.payload.summary;
+        const sentence = typeof text === "string" ? `: ${quoted(text)}` : ".";
+        return `${state} The later memory is ${markableId(later)}${sentence}`;
+    }
+    const kind = row.decision?.decision_kind ?? "";
+    if (!BLOCK_CATEGORIES.has(kind)) {
+        return `${cannot} the block takes no memory of the kind ${whole(kind)}.`;
+    }
+    if (row.object.sensitivity !== "normal") {
+        return `${cannot} its sensitivity is ${row.object.sensitivity}, and the block takes normal alone.`;
+    }
+    if (keptForSearch) return `${cannot} ${KEPT_FOR_SEARCH}.`;
+    return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
+}
+
+function contestLines({ result }: ListedMemory): string[] {
+    const contest = result.source === "memory" ? result.contestedBy : undefined;
+    if (contest === undefined) return [];
+    const id = whole(contestMemoryId(contest.memory));
+    return contest.excerpt === undefined
+        ? [`It may be contested by ${id}, which could not be read.`]
+        : [`Contested by ${id}: ${whole(contest.excerpt)}`];
+}
+
+/** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. */
+export async function renderMemoryShow(
+    client: KernelClient,
+    projectRoot: string,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<MemoryList | undefined> {
+    const { state, memory: named } = await readListedMemory(client, objectId, signal);
+    if (state.kind !== "available") return signal?.aborted ? undefined : unreadMemoryList(state);
+    const newest = named ? undefined : await listedNewest(client, objectId, signal);
+    const memory = named ?? newest;
+    const block = memory && (await blockSentence(client, memory, signal));
+    if (signal?.aborted) return undefined;
+    const lines = memory
+        ? [
+              ...(newest ? [newest.sentence] : []),
+              memory.listed,
+              "",
+              ...sourceLines(memory.row),
+              "",
+              block,
+              ...contestLines(memory),
+              "No time is kept here; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+          ]
+        : [noMemoryText(projectRoot, markableId(objectId))];
+    return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };
+}

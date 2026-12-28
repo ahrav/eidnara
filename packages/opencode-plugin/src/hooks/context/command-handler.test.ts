@@ -1747,6 +1747,53 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        /** What capture stored of the sentence, whose session is not the one that asks. */
+        const SOURCE = {
+            rationale: JSON.stringify({
+                session: "ses-source",
+                message: "msg-source",
+                quote: "Always run clippy.",
+                speaker: "user",
+            }),
+        };
+
+        it("says where a memory came from, under the list's title and guards", async () => {
+            const { answer, kernel, scopes } = marked(SOURCE);
+            const shown = await answer(`show ${RULE}`);
+            expect(shown).toStartWith(
+                `Eidnara Memory\n\n- ${RULE}\n  block: User stated: Always run clippy.\n\nSource, `,
+            );
+            for (const said of ["session: ses-source", "message: msg-source", '"Always run'])
+                expect(shown).toContain(said);
+            expect(scopes).toEqual([{ sessionId: "ses-mark", projectRoot: "/repo/project" }]);
+            expect(kernel.receipts.size).toBe(0);
+
+            const usage = await answer("show");
+            expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
+            expect(usage).toContain(
+                ", or /eidnara-memory-mark show <object_id>\nshow: says where ",
+            );
+            for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
+                expect(await answer(wrong)).toBe(usage);
+            // The answers that carry a usage end as one another do.
+            const shell = (await answer("stale")).split("\n").at(-1);
+            expect(usage.split("\n").at(-1)).toBe(shell as string);
+            expect(scopes).toHaveLength(1);
+
+            const off = setup();
+            const nowhere = setup(undefined, {
+                kernelClient: kernelResolver(kernel),
+                namedProjectRoot: async () => undefined,
+            });
+            for (const [{ run }, says] of [
+                [off, "Memory is disabled"],
+                [nowhere, "OpenCode did not say for certain which project"],
+            ] as const) {
+                const refused = await answerOf(run(COMMAND, "ses-mark", `show ${RULE}`));
+                expect(refused).toStartWith(`Eidnara Memory: Unavailable\n\n${says}`);
+            }
+        });
+
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
             const { run, calls } = setup(
                 ({ body }) => ({
@@ -1817,6 +1864,9 @@ describe("createEidnaraCommandHandler", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n");
             expect(await list("ses-mark")).toBe(other.replace("\n\n", `\n\n${lead}\n\n`));
+            // They are the list's: the answer on one memory begins with that memory.
+            const shown = await answerOf(run(COMMAND, "ses-mark", `show ${RULE}`));
+            expect(shown).toStartWith("Eidnara Memory\n\nNo memory of /repo/project has ");
         });
 
         it("takes a rejection back with the mark its reply names, also after an earlier mark of that kind", async () => {
@@ -1892,6 +1942,14 @@ describe("createEidnaraCommandHandler", () => {
                 expect(h.showToast).not.toHaveBeenCalled();
             });
         }
+
+        it("looks for no newest version and answers nothing where a session ends while a memory is shown", async () => {
+            const received = connectTui("ses-mark");
+            const h = watched(new FakeKernel(), (_replies, end) => end());
+            await expectSentinel(h.run(COMMAND, "ses-mark", `show ${RULE}`), COMMAND);
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+            expect(received).toEqual([]);
+        });
 
         it.each([
             [2, ["kernel.commit", "kernel.read"]],

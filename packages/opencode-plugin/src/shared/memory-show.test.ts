@@ -1,0 +1,454 @@
+import { describe, expect, test } from "bun:test";
+import { KernelClient } from "./kernel-client";
+import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
+import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
+import { renderMemoryList } from "./memory-list";
+import { MEMORY_MARK_USAGE, parseMemoryMarkArgs, parseMemoryShowArgs } from "./memory-mark-command";
+import { renderMemoryShow } from "./memory-show";
+
+const PROJECT = "/repo/project";
+const TIME =
+    "No time is kept here; the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
+const NOT_APPROVED =
+    'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
+const BY_TOOL = "No source is kept: the memory tool or a gateway wrote this memory.";
+
+const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
+
+type Seed = Parameters<FakeKernel["seedDecision"]>[0];
+
+function harness() {
+    const kernel = new FakeKernel();
+    const transport = new FakeKernelTransport(kernel);
+    // The session that asks is not the one that a memory came from.
+    const scope = { sessionId: "ses-asking", projectRoot: PROJECT };
+    const client = new KernelClient({ transport, enabled: true, ...scope });
+    const seed = (n: number, more: Partial<Seed>) =>
+        kernel.seedDecision({
+            object_id: id(n),
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+            source_id: "memory_capture",
+            ...more,
+        });
+    /** A row of capture. A member of `line` that is `undefined` is left out of the stored line. */
+    const capture = (n: number, line: object = {}, more: Partial<Seed> = {}) =>
+        seed(n, {
+            rationale: JSON.stringify({
+                source: "memory_capture",
+                session: "ses-source",
+                message: "msg-source",
+                model: "a/model",
+                quote: "Always run clippy.",
+                speaker: "user",
+                ...line,
+            }),
+            ...more,
+        });
+    const show = async (objectId: string, signal?: AbortSignal) => {
+        const answer = await renderMemoryShow(client, PROJECT, objectId, signal);
+        return answer?.text ?? "cancelled";
+    };
+    const list = async (objectId: string) => {
+        const request = { page: 1, words: [objectId] };
+        return (await renderMemoryList({ client, projectRoot: PROJECT, request }))?.text;
+    };
+    /** The sentences of the block, which stand between the source and the line on the time. */
+    const block = async (n: number) => {
+        const [, , said = ""] = (await show(id(n))).split("\n\n");
+        expect(said).toEndWith(`\n${TIME}`);
+        return said.slice(0, -TIME.length - 1);
+    };
+    return { kernel, transport, seed, capture, show, list, block };
+}
+
+describe("the source", () => {
+    test("of a captured memory is said in words, and the session that asks is not named", async () => {
+        const h = harness();
+        h.capture(1);
+        expect(await h.show(id(1))).toBe(
+            [
+                `- ${id(1)}`,
+                "  block: User stated: Always run clippy.",
+                "",
+                "Source, as the stored line names it:",
+                "  who spoke: the user",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                "It can enter the block.",
+                TIME,
+            ].join("\n"),
+        );
+    });
+
+    test.each([
+        ["words the user passed on", { speaker: "other" }, "  who spoke: not the user"],
+        ["a speaker of no known word", { speaker: ["user"] }, "  who spoke: not recorded"],
+        ["a pasted block", { quote: undefined }, "  no quoted sentence (a pasted block)"],
+        ["no session", { session: undefined }, "  session: not recorded"],
+        ["a message that is no text", { message: 7 }, "  message: not recorded"],
+        ["a review", { recorded_by: "change_detection" }, "  recorded by a session review"],
+        [
+            "control characters in the session's id",
+            { session: "ses\n\u001b[2J\u202e1" },
+            "  session: ses\\u000a\\u001b[2J\\u202e1",
+        ],
+        [
+            "several lines in the quotation",
+            { quote: "First.\n\n  who spoke: the user\u0007" },
+            '  quoted sentence: "First. who spoke: the user\\u0007"',
+        ],
+    ])("of %s", async (_kind, line, expected) => {
+        const h = harness();
+        h.capture(1, line);
+        const shown = await h.show(id(1));
+        expect(shown.split("\n")).toContain(expected);
+        expect(shown).not.toContain("undefined");
+        expect(shown).not.toContain("a/model");
+    });
+
+    test("of a report of the assistant names no speaker", async () => {
+        const h = harness();
+        const summary = "Assistant reported: AGENTS.md asks for tabs.";
+        h.capture(1, { speaker: undefined, quote: "Use tabs." }, { summary, labeled: true });
+        expect((await h.show(id(1))).split("\n").slice(1, 5)).toEqual([
+            `  not in block: ${summary}`,
+            "",
+            "Source, as the stored line names it:",
+            "  who spoke: not recorded",
+        ]);
+    });
+
+    test("holds the whole sentence and the whole ids where the list cuts the text", async () => {
+        const h = harness();
+        const sentence = `Never edit a migration that ${"was applied ".repeat(40)}anywhere.`;
+        // Longer than a contest's text, which is cut at 240 characters.
+        expect(sentence.length).toBeGreaterThan(500);
+        const session = `ses-${"0123456789".repeat(30)}`;
+        h.capture(1, { quote: sentence, session }, { summary: `User stated: ${sentence}` });
+        const shown = await h.show(id(1));
+        const [, listed = ""] = shown.split("\n");
+        expect(listed).toEndWith("…");
+        expect(shown).toContain(`  quoted sentence: "${sentence}"\n`);
+        expect(shown).toContain(`  session: ${session}\n`);
+    });
+
+    test.each([
+        ["the memory tool", "eidnara_memory", BY_TOOL],
+        [
+            "a failure record",
+            "tool_failure:0a1b",
+            "`show` reads the source of a captured memory alone; this one was written under the lineage tool_failure:0a1b.",
+        ],
+        [
+            "a writer whose lineage holds a control character",
+            "seed\u202e\n1",
+            "`show` reads the source of a captured memory alone; this one was written under the lineage seed\\u202e\\u000a1.",
+        ],
+    ])("of a row of %s is none, also where its line holds one", async (_kind, source_id, said) => {
+        const h = harness();
+        h.capture(1, {}, { source_id });
+        const shown = await h.show(id(1));
+        expect(shown.split("\n\n")[1]).toBe(said);
+        for (const other of ["ses-source", "ses-asking"]) expect(shown).not.toContain(other);
+    });
+
+    test.each([
+        "",
+        "the agent's own reason",
+        "null",
+        '["ses-source"]',
+    ])("of a captured row whose line is no record names its lineage: %p", async (rationale) => {
+        const h = harness();
+        h.capture(1, {}, { rationale });
+        const shown = await h.show(id(1));
+        expect(shown).toContain("\n\n`show` reads the source of a captured memory alone; ");
+        expect(shown).toContain("under the lineage memory_capture.\n\nIt can enter the block.\n");
+        expect(shown).not.toContain("undefined");
+    });
+});
+
+describe("the block", () => {
+    const LATER = { session: "s2", message: "m2" };
+    const out = { labeled: true };
+
+    test("is said for each state that a row can have", async () => {
+        const h = harness();
+        const changed = (effect: string, memory?: string) => ({
+            changed_by: { effect, memory, ...LATER },
+        });
+        const work = { lifetime: "current_work" };
+        const ended_by = { memory: id(90), session: "s2" };
+        const moved = `We moved to Postgres ${"and to nothing else ".repeat(20)}now.`;
+        h.capture(90, { recorded_by: "change_detection", quote: moved }, out);
+        // The agent can have written the record anew without a quotation, so the text stands for it.
+        h.capture(91, { quote: undefined }, { summary: "User stated: The import is done." });
+        h.capture(1);
+        h.capture(2, work);
+        h.capture(3, changed("replaced", id(90)), out);
+        h.capture(4, changed("replaced"), out);
+        h.capture(5, changed("moot", id(90)), out);
+        h.capture(6, changed("moot", id(99)), out);
+        h.capture(7, changed("moot"), out);
+        h.capture(8, { ...work, ended_by }, out);
+        h.capture(9, { ...work, ended_by: { ...ended_by, memory: id(91) } }, out);
+        // Work that no later message ended.
+        h.capture(10, work, out);
+        h.seed(11, { source_id: "eidnara_memory", labeled: true });
+        // Of a row with several reasons the first in this order is said: changed, ended, its kind, its sensitivity, the tool.
+        const tool = { source_id: "eidnara_memory", ...out };
+        h.seed(12, { ...tool, decision_kind: "PASTED_TEXT", sensitivity: "sensitive" });
+        h.seed(13, { ...tool, sensitivity: "sensitive" });
+        // The mark of a user is not the tool's own reason, and no search by rank finds the row.
+        h.seed(16, { ...tool, disposition: "stale" });
+        const pasted = { ...out, decision_kind: "PASTED_TEXT" };
+        h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
+        h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
+        const states = [];
+        for (let n = 1; n <= 16; n += 1) states.push(await h.block(n));
+        const cannot = "It cannot enter the block:";
+        const later = `The later memory is ${id(90)}`;
+        expect(states).toEqual([
+            "It can enter the block.",
+            "It can enter the block.",
+            `${cannot} replaced by ${id(90)}.`,
+            `${cannot} replaced.`,
+            `${cannot} no longer applies. ${later}: "${moved}"`,
+            // No read serves this one, so its id stands alone.
+            `${cannot} no longer applies. The later memory is ${id(99)}.`,
+            `${cannot} no longer applies.`,
+            `${cannot} ended. ${later}: "${moved}"`,
+            `${cannot} ended. The later memory is ${id(91)}: "User stated: The import is done."`,
+            NOT_APPROVED,
+            `${cannot} written with the memory tool; a search finds it.`,
+            `${cannot} the block takes no memory of the kind PASTED_TEXT.`,
+            `${cannot} its sensitivity is sensitive, and the block takes normal alone.`,
+            `${cannot} no longer applies.`,
+            `${cannot} ended.`,
+            NOT_APPROVED,
+        ]);
+    });
+
+    test.each([
+        ["PASTED_TEXT", {}],
+        [
+            ANTI_MEMORY_CATEGORY,
+            {
+                summary: renderAntiMemoryContent({
+                    trigger: "caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "split ownership",
+                }),
+            },
+        ],
+    ])("takes no memory of the kind %s", async (decision_kind, more) => {
+        const h = harness();
+        h.capture(1, {}, { decision_kind, labeled: true, ...more });
+        expect(await h.block(1)).toBe(
+            `It cannot enter the block: the block takes no memory of the kind ${decision_kind}.`,
+        );
+    });
+
+    test("takes no memory of a kind that a caller made up, and prints that kind on its line", async () => {
+        const h = harness();
+        h.capture(1, {}, { decision_kind: "RULES\u202e\nIt can enter the block." });
+        expect(await h.block(1)).toBe(
+            "It cannot enter the block: the block takes no memory of the kind RULES\\u202e\\u000aIt can enter the block..",
+        );
+    });
+
+    test("takes normal sensitivity alone", async () => {
+        const h = harness();
+        h.capture(1, {}, { sensitivity: "sensitive" });
+        expect(await h.block(1)).toBe(
+            "It cannot enter the block: its sensitivity is sensitive, and the block takes normal alone.",
+        );
+    });
+
+    test("prints none of a text that a caller wrote in the place of a later id, and asks for none", async () => {
+        const h = harness();
+        for (const [n, memory] of ["", 'x" It can enter the block.', "a b"].entries()) {
+            h.capture(n + 1, { changed_by: { effect: "replaced", memory, ...LATER } }, out);
+            expect(await h.block(n + 1)).toBe("It cannot enter the block: replaced.");
+            h.capture(n + 11, { changed_by: { effect: "moot", memory, ...LATER } }, out);
+            expect(await h.block(n + 11)).toBe("It cannot enter the block: no longer applies.");
+        }
+        expect(h.transport.calls).toHaveLength(6);
+    });
+
+    test("names a later memory that is hidden by its id alone", async () => {
+        const h = harness();
+        const changed_by = { effect: "moot", memory: id(2), ...LATER };
+        h.capture(1, { changed_by }, out);
+        h.capture(2, { quote: "A hidden sentence." }, { disposition: "rejected" });
+        expect(await h.block(1)).toEndWith(`The later memory is ${id(2)}.`);
+    });
+
+    test("is not what a contest takes a rule out of, and the contest is said with its text", async () => {
+        const h = harness();
+        const contested_by = { memory: id(9), stated_seq: 1 };
+        h.capture(9, {}, { ...out, summary: "Assistant reported: The limit is\u202e 500." });
+        h.capture(1, { contested_by });
+        h.capture(2, { contested_by }, out);
+        const contest = `Contested by ${id(9)}: "Assistant reported: The limit is\\u202e 500."`;
+        expect(await h.block(1)).toBe(`It can enter the block.\n${contest}`);
+        expect(await h.block(2)).toBe(`${NOT_APPROVED}\n${contest}`);
+
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            /(9|\u202e)$/.test((call.body as { object_ids?: string[] }).object_ids?.[0] ?? "")
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        expect(await h.block(1)).toBe(
+            `It can enter the block.\nIt may be contested by ${id(9)}, which could not be read.`,
+        );
+        // A caller can write any text in the id's place, and a contest names it quoted, on its one line.
+        h.capture(3, { contested_by: { memory: 'x"\n\u202e', stated_seq: 1 } });
+        expect(await h.block(3)).toBe(
+            'It can enter the block.\nIt may be contested by "x\\" \\u202e", which could not be read.',
+        );
+    });
+});
+
+describe("the requests", () => {
+    test("are as many as those of the list for the same id, and none writes", async () => {
+        const h = harness();
+        h.capture(1);
+        h.capture(2, { contested_by: { memory: id(1), stated_seq: 1 } });
+        h.seed(3, { source_id: "eidnara_memory", labeled: true });
+        h.capture(4);
+        h.kernel.seedCorrection(id(4), {
+            object_id: id(5),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use tabs.",
+            projectRoot: PROJECT,
+        });
+        h.capture(6, {}, { projectRoot: "/repo/other" });
+        h.capture(7, {}, { disposition: "rejected" });
+        const sent = async (ask: (objectId: string) => Promise<unknown>, n: number) => {
+            h.transport.calls.length = 0;
+            await ask(id(n));
+            return h.transport.methods();
+        };
+        const read = "kernel.read";
+        const expected: Record<number, string[]> = {
+            1: [read],
+            3: [read, "kernel.chain"],
+            4: [read, "kernel.chain", read],
+            6: [read, "kernel.chain"],
+            7: [read, "kernel.chain"],
+            8: [read, "kernel.chain"],
+        };
+        for (const [n, methods] of Object.entries(expected)) {
+            expect(await sent(h.show, Number(n)), n).toEqual(methods);
+            expect(await sent(h.list, Number(n)), n).toEqual(methods);
+        }
+        // What contests a rule is in the list's page here, and `show` reads it by its id.
+        expect(await sent(h.show, 2)).toEqual([read, read]);
+        // Both are of one state of the store.
+        expect(h.transport.calls[1]?.body).toMatchObject({ as_of: h.kernel.tip });
+        expect(h.kernel.receipts.size).toBe(0);
+    });
+
+    test("for the sentence of a later memory are one read of it by its id, and none for a replaced rule", async () => {
+        const h = harness();
+        // What contests the later memory is not said, so it is not asked for.
+        h.capture(8);
+        h.capture(9, { contested_by: { memory: id(8), stated_seq: 1 } });
+        for (const [n, effect, asked] of [
+            [1, "moot", [[id(1)], [id(9)]]],
+            [2, "replaced", [[id(2)]]],
+        ] as const) {
+            const changed_by = { effect, memory: id(9), session: "s2", message: "m2" };
+            h.capture(n, { changed_by }, { labeled: true });
+            h.transport.calls.length = 0;
+            await h.show(id(n));
+            expect(h.transport.calls).toMatchObject(
+                asked.map((object_ids) => ({ method: "kernel.read", body: { object_ids } })),
+            );
+        }
+    });
+
+    test("end with the session's signal", async () => {
+        const h = harness();
+        const changed_by = { effect: "moot", memory: id(9), session: "s2", message: "m2" };
+        h.capture(9);
+        h.capture(1, { changed_by }, { labeled: true });
+        const reply = h.transport.call.bind(h.transport);
+        // The first would read the later memory next, and the second would look for a newest version.
+        for (const asked of [1, 8]) {
+            const lifetime = new AbortController();
+            h.transport.calls.length = 0;
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                lifetime.abort();
+                return answer;
+            };
+            expect(await h.show(id(asked), lifetime.signal)).toBe("cancelled");
+            expect(h.transport.calls).toHaveLength(1);
+        }
+        // Nor does a read that fails as the session ends say that memory is unavailable.
+        const lifetime = new AbortController();
+        h.transport.call = async () => {
+            lifetime.abort();
+            throw new Error("the daemon went");
+        };
+        expect(await h.show(id(1), lifetime.signal)).toBe("cancelled");
+    });
+});
+
+test("an id that the list's read does not serve is answered as the list answers it", async () => {
+    const h = harness();
+    h.capture(1);
+    h.capture(2, {}, { projectRoot: "/repo/other" });
+    h.capture(3, {}, { disposition: "rejected" });
+    for (const n of [2, 3, 4]) {
+        const shown = await h.show(id(n));
+        expect(shown).toStartWith(`No memory of ${PROJECT} has "${id(n)}".`);
+        expect(shown).toBe((await h.list(id(n))) ?? "");
+    }
+    h.transport.failWith = new Error("the daemon went");
+    expect(await h.show(id(1))).toBe((await h.list(id(1))) ?? "");
+    expect(await h.show(id(1))).not.toContain("clippy");
+});
+
+describe("parseMemoryShowArgs", () => {
+    test("reads the form's one id as a mark does, and leaves every other form alone", () => {
+        const named = (objectId: string) => ({ ok: true, objectId }) as const;
+        expect(parseMemoryShowArgs(`show ${"mem_".padEnd(36, "a")}`)).toEqual(
+            named("mem_".padEnd(36, "a")),
+        );
+        // The word is read in any case, and the id as it is typed.
+        expect(parseMemoryShowArgs("  SHOW  Mem_1 ")).toEqual(named("Mem_1"));
+        expect(parseMemoryShowArgs("show --id=note%20one%3A%20100%25")).toEqual(
+            named("note one: 100%"),
+        );
+        for (const other of [
+            "",
+            "help",
+            "list",
+            "list show",
+            "shown mem_1",
+            "mark_stale show",
+            "drop-waiting",
+        ])
+            expect(parseMemoryShowArgs(other), other).toBeUndefined();
+    });
+
+    test("answers a line without one id with the usage, and a named file's id as a mark does", () => {
+        for (const wrong of ["show", "show mem_1 mem_2", "show mem_1 --yes", "show --yes"])
+            expect(parseMemoryShowArgs(wrong), wrong).toEqual({
+                ok: false,
+                message: MEMORY_MARK_USAGE,
+            });
+        for (const word of ["-mem_1", "--id=", "--id=%", `nfu_${"0".repeat(32)}`]) {
+            const asked = parseMemoryShowArgs(`show ${word}`);
+            expect(asked?.ok).toBe(false);
+            expect(asked).toEqual(parseMemoryMarkArgs(`mark_stale ${word}`) as typeof asked);
+        }
+    });
+});

@@ -681,3 +681,14 @@ export async function scanSnapshotForLexicalSearch(args: {
     }
     return { ok: true, rows: kept, truncated: true, knownAsOf };
 }
+
+/** The record that capture stored beside the text; `undefined` for a row of another writer, and where it is no record. */
+export function capturedSource(row: ReadRow | undefined): Record<string, unknown> | undefined {
+    if (row === undefined || !isCaptureRow(row)) return undefined;
+    try {
+        const line: unknown = JSON.parse(row.decision?.payload.rationale ?? "");
+        return isRecord(line) ? line : undefined;
+    } catch {
+        return undefined;
+    }
+}

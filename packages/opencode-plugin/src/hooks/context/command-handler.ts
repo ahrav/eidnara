@@ -43,9 +43,11 @@ import {
     MEMORY_MARK_USAGE,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
+    parseMemoryShowArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
 import { statusProjectLines } from "../../shared/memory-project";
+import { renderMemoryShow } from "../../shared/memory-show";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
@@ -529,7 +531,9 @@ async function executeMemoryMark(
     /** Ends when the session is deleted. */
     signal: AbortSignal,
 ): Promise<string> {
-    const parsed = parseMemoryMarkArgs(rawArguments);
+    // A line of the show form with its one id is answered ahead of this.
+    const show = parseMemoryShowArgs(rawArguments);
+    const parsed = show?.ok === false ? show : parseMemoryMarkArgs(rawArguments);
     if (!parsed.ok) {
         const answer = formatMemoryMarkUsage(parsed);
         // The answer to a named file's id has no usage: no form of a mark takes such an id.
@@ -566,11 +570,12 @@ function memoryListReply({ title, text }: MemoryList): string {
     return `## ${title}\n\n${text}`;
 }
 
+/** A page of the list, or for an `objectId` what is known of that one memory. */
 async function executeMemoryList(
     deps: Parameters<typeof executeMemoryMark>[0] &
         Pick<CommandHandlerDeps, "memoryNotice" | "autoInject" | "rejectedRepeats">,
     sessionId: string,
-    request: MemoryListRequest,
+    request: MemoryListRequest | { objectId: string },
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
@@ -581,6 +586,13 @@ async function executeMemoryList(
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     if (projectRoot === undefined) return NO_PROJECT;
+    if ("objectId" in request) {
+        const client = deps.kernelClient({ sessionId, projectRoot });
+        const shown = await renderMemoryShow(client, projectRoot, request.objectId, signal);
+        return shown === undefined || isSessionDeleted()
+            ? throwSentinel(MEMORY_MARK_COMMAND)
+            : shown;
+    }
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
@@ -737,7 +749,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             }
 
             if (isMemoryMark) {
-                const listed = parseMemoryListArgs(input.arguments);
+                const show = parseMemoryShowArgs(input.arguments);
+                const listed = show?.ok ? show : parseMemoryListArgs(input.arguments);
                 const drops = parseDropWaitingArgs(input.arguments);
                 const answer = await lifetimes.run(sessionId, async (signal) => {
                     if (listed) {

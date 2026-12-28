@@ -16,17 +16,17 @@ const ACCEPTED = `memreview-decision-${"2".repeat(32)}`;
 export const REVIEWED = `memreview-decision-${"0123456789abcdef".repeat(4)}`;
 export const SENTENCE = `${EARLIER} is an earlier version of ${NEWEST}; this answer is for the newest.`;
 
-/** The four doors of one harness. `command` takes the words behind `/eidnara-memory-mark`. */
+/** The five doors of one harness. `command` takes the words behind `/eidnara-memory-mark`. */
 export interface Doors {
     command: (words: string) => Promise<string>;
     search: (query: string) => Promise<string>;
     get: (...objectIds: string[]) => Promise<string>;
 }
 
-type Door = "list" | "mark" | "search" | "get";
+type Door = "list" | "show" | "mark" | "search" | "get";
 type Answers = Record<Door, string>;
 
-/** The four answers for `objectId`, asked one behind the other; `answered` is told of each door once it has answered. */
+/** The five answers for `objectId`, asked one behind the other; `answered` is told of each door once it has answered. */
 export async function answersFor(
     doors: Doors,
     objectId: string,
@@ -34,6 +34,7 @@ export async function answersFor(
 ): Promise<Answers> {
     const ask: Record<Door, () => Promise<string>> = {
         list: () => doors.command(`list ${objectId}`),
+        show: () => doors.command(`show ${objectId}`),
         mark: () => doors.command(`mark_stale ${objectId}`),
         search: () => doors.search(objectId),
         get: () => doors.get(objectId),
@@ -103,6 +104,7 @@ interface Sent {
 type SentByDoor = Record<Door, Partial<Sent>>;
 const each = (sent: Partial<Sent>): SentByDoor => ({
     list: sent,
+    show: sent,
     mark: sent,
     search: sent,
     get: sent,
@@ -161,22 +163,28 @@ const LISTED = `- ${NEWEST}\n  block: Run clippy with --locked.`;
 
 const NEWEST_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}`,
+    show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nNo time is kept here; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${SENTENCE}\n${LISTED}\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`,
     search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\nRun clippy with --locked.`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
 };
 
-/** What the four doors answered for each id without a memory before they looked for a newest version. */
+const NOT_LISTED = `Eidnara Memory\n\nNo memory of ${PROJECT} has "${EARLIER}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
+
+/** What each door answers for an id without a memory. */
 const MISS_ANSWERS: Answers = {
-    list: `Eidnara Memory\n\nNo memory of ${PROJECT} has "${EARLIER}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
+    list: NOT_LISTED,
+    show: NOT_LISTED,
     mark: "Eidnara Memory: Preview Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)",
     search: `${RANKING_OFF}\n\nNo results found for "${EARLIER}" in the memories of ${PROJECT}.`,
     get: `{"action":"get","knownAsOf":3,"memories":[],"missingObjectIds":["${EARLIER}"]}`,
 };
 
 const AWAY = "Memory is unavailable because the daemon is not running.";
+const NOT_READ = `Eidnara Memory: Unavailable\n\n${AWAY} (unavailable:daemon_absent)`;
 const AWAY_ANSWERS: Answers = {
-    list: `Eidnara Memory: Unavailable\n\n${AWAY} (unavailable:daemon_absent)`,
+    list: NOT_READ,
+    show: NOT_READ,
     mark: `Eidnara Memory: Preview Refused\n\n${AWAY} (unavailable:daemon_absent)`,
     search: `Error: ${AWAY}`,
     get: `Error: ${AWAY}`,
@@ -198,6 +206,10 @@ const BY_TOOL = Object.fromEntries(
                 "  not in block (written with the memory tool; a search finds it):",
             )
             .replace(
+                "It can enter the block.",
+                "It cannot enter the block: written with the memory tool; a search finds it.",
+            )
+            .replace(
                 "match=exact",
                 "match=exact trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             )
@@ -205,7 +217,7 @@ const BY_TOOL = Object.fromEntries(
     ]),
 ) as Answers;
 
-/** The kind, the store, the four answers, what the doors sent behind their own reads, and the id asked where it is not `EARLIER`. */
+/** The kind, the store, the five answers, what the doors sent behind their own reads, and the id asked where it is not `EARLIER`. */
 export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentByDoor, string?][] =
     [
         ["a served head", revisedOnce, NEWEST_ANSWERS, READ_BY_EACH],
@@ -217,6 +229,7 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             {
                 ...READ_BY_EACH,
                 list: { lookups: 2, headReads: 1 },
+                show: { lookups: 2, headReads: 1 },
                 mark: { lookups: 2, headReads: 1 },
             },
         ],
