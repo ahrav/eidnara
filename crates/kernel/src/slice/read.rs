@@ -1,5 +1,7 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
+use std::borrow::Cow;
+
 use serde::Deserialize;
 
 use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
@@ -757,37 +759,43 @@ fn load_decision_payload_sizes(
     Ok(sizes)
 }
 
-/// The two texts of a stored payload and its attribution, whose members are read by their names alone: a payload stored
-/// as a list of the two texts names nobody.
-fn stored_payload(payload: &[u8]) -> serde_json::Result<(DecisionPayload, DecisionAttribution)> {
-    #[derive(Deserialize)]
-    struct Named {
-        summary: String,
-        rationale: String,
-        author: Option<String>,
-        applies_to: Option<String>,
+/// A stored decision payload as this store's reads decode one: its two texts, borrowed from the payload's bytes where they
+/// hold no escape, and the two names. A name that is no string, `null` apart, or that stands twice is an error, as a
+/// missing text is.
+#[derive(Deserialize)]
+pub struct StoredDecision<'a> {
+    #[serde(borrow)]
+    pub summary: Cow<'a, str>,
+    #[serde(borrow)]
+    pub rationale: Cow<'a, str>,
+    pub author: Option<String>,
+    pub applies_to: Option<String>,
+}
+
+impl<'a> StoredDecision<'a> {
+    /// Decodes `payload`, whose members are read by their names alone: a payload stored as a list of the two texts names
+    /// nobody.
+    pub fn decode(payload: &'a [u8]) -> serde_json::Result<Self> {
+        #[derive(Deserialize)]
+        struct Listed<'a>(#[serde(borrow)] Cow<'a, str>, #[serde(borrow)] Cow<'a, str>);
+        if payload.trim_ascii_start().starts_with(b"{") {
+            return serde_json::from_slice(payload);
+        }
+        let Listed(summary, rationale) = serde_json::from_slice(payload)?;
+        Ok(Self {
+            summary,
+            rationale,
+            author: None,
+            applies_to: None,
+        })
     }
-    if !payload.trim_ascii_start().starts_with(b"{") {
-        let listed = serde_json::from_slice(payload)?;
-        return Ok((listed, DecisionAttribution::default()));
-    }
-    let Named {
-        summary,
-        rationale,
-        author,
-        applies_to,
-    } = serde_json::from_slice(payload)?;
-    Ok((
-        DecisionPayload { summary, rationale },
-        DecisionAttribution { author, applies_to },
-    ))
 }
 
 /// Column order matches the shared decision-loader SELECT list.
 fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
     let stored = row.get::<_, Vec<u8>>(7)?;
     let sensitivity = row.get::<_, String>(9)?;
-    let (payload, attribution) = stored_payload(&stored).map_err(|error| {
+    let decoded = StoredDecision::decode(&stored).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(
             stored.len(),
             rusqlite::types::Type::Blob,
@@ -802,8 +810,14 @@ fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
         anchor_id: row.get(4)?,
         evidence_id: row.get(5)?,
         decision_kind: row.get(6)?,
-        payload,
-        attribution,
+        payload: DecisionPayload {
+            summary: decoded.summary.into_owned(),
+            rationale: decoded.rationale.into_owned(),
+        },
+        attribution: DecisionAttribution {
+            author: decoded.author,
+            applies_to: decoded.applies_to,
+        },
         created_commit_seq: row.get(8)?,
         sensitivity: Sensitivity::from_stored(&sensitivity),
     })

@@ -13,7 +13,8 @@ use context_core::redaction::{Findings, find_windowed_durable_text};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionAttribution, DecisionContent, DecisionRow, KernelError, KernelStore,
-    MatchingCandidate, ScopeListSlot, ServingPosition, Surface, VisibleAsOf, VisibleRow,
+    MatchingCandidate, ScopeListSlot, ServingPosition, StoredDecision, Surface, VisibleAsOf,
+    VisibleRow,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -355,6 +356,11 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
     Some(Scan::Masked(shown))
 }
 
+/// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.
+fn name_len(prefix: &[u8], name: Option<&str>) -> usize {
+    name.map_or(0, |name| prefix.len() + json_string_len(name))
+}
+
 /// A decision as a page serves it: its kind, and its payload as the JSON string tokens of the payload's two
 /// texts and of the names it stores, each the bytes `serde_json` writes for the field's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -393,12 +399,9 @@ impl PageDecision {
         rationale: &str,
         DecisionAttribution { author, applies_to }: &DecisionAttribution,
     ) -> Self {
-        let named = |prefix: &[u8], name: &Option<String>| {
-            let length = |name: &String| prefix.len() + json_string_len(name);
-            name.as_ref().map_or(0, length)
-        };
         let values = json_string_len(summary) + json_string_len(rationale);
-        let names = named(AUTHOR, author) + named(APPLIES_TO, applies_to);
+        let names =
+            name_len(AUTHOR, author.as_deref()) + name_len(APPLIES_TO, applies_to.as_deref());
         let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + names + 1);
         let mut push = |name: &[u8], value: &str| {
             text.extend_from_slice(name);
@@ -698,44 +701,6 @@ pub(crate) struct Matching {
     room: u64,
 }
 
-/// The two texts of a stored decision payload, borrowed from the payload's bytes where a text holds no escape.
-/// The type has the members of [`kernel::DecisionPayload`], and the read module's generated test holds its
-/// decode to that type's over the payload forms it draws.
-#[derive(Deserialize)]
-struct PayloadTexts<'a> {
-    #[serde(borrow)]
-    summary: Cow<'a, str>,
-    #[serde(borrow)]
-    rationale: Cow<'a, str>,
-}
-
-impl<'a> PayloadTexts<'a> {
-    /// The texts of a payload that the kernel's read decodes, its `stored_payload`; `None` for one it refuses, among them an
-    /// object with an `author` or an `applies_to` that is neither a string nor `null`.
-    fn of(payload: &'a [u8]) -> Option<Self> {
-        #[derive(Deserialize)]
-        struct Named<'a> {
-            #[serde(borrow)]
-            summary: Cow<'a, str>,
-            #[serde(borrow)]
-            rationale: Cow<'a, str>,
-            author: Option<String>,
-            applies_to: Option<String>,
-        }
-        if !payload.trim_ascii_start().starts_with(b"{") {
-            return serde_json::from_slice(payload).ok();
-        }
-        let Named {
-            summary,
-            rationale,
-            author,
-            applies_to,
-        } = serde_json::from_slice(payload).ok()?;
-        drop((author, applies_to));
-        Some(Self { summary, rationale })
-    }
-}
-
 impl Matching {
     fn new(query: &str, domain_id: &str, max_rows: usize) -> Self {
         let terms = portable_contract::TermMatcher::new(query);
@@ -760,19 +725,21 @@ impl Matching {
     /// a guess that is right costs the walk no more than one that is wrong.
     fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let texts = || {
-            let texts = PayloadTexts::of(payload)?;
-            Some([texts.summary, texts.rationale])
+            let stored = StoredDecision::decode(payload).ok()?;
+            Some([stored.summary, stored.rationale])
         };
         match scan(payload, texts) {
             Some(Scan::Masked(shown)) => {
                 let (held, count) = self.count_texts(&shown[0], &shown[1]);
                 let served = json_string_len(&shown[0]) + json_string_len(&shown[1]);
-                // What a payload stores of names behind the two texts is served as well, and leaves these no room.
+                // The names are served as well, whatever the payload's spelling, and leave the masked texts no room.
                 let room = || {
-                    let tokens = std::str::from_utf8(payload).ok().and_then(canonical_tokens);
-                    tokens.map_or(payload.len(), |tokens| tokens.rationale.end + 1)
+                    let stored = StoredDecision::decode(payload).ok()?;
+                    let names = name_len(AUTHOR, stored.author.as_deref())
+                        + name_len(APPLIES_TO, stored.applies_to.as_deref());
+                    Some(payload.len().saturating_sub(names))
                 };
-                (!held || served <= room()).then_some((held, count))
+                (!held || room().is_some_and(|room| served <= room)).then_some((held, count))
             }
             Some(Scan::Clean) | None => self.count_as_stored(payload, scratch),
         }
@@ -805,16 +772,20 @@ impl Matching {
     fn count_as_stored(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let ranks = self.top.is_some();
         let most = if ranks { usize::MAX } else { 1 };
-        let marks = |mark: &[u8]| memchr::memmem::find(payload, mark).is_some();
         let stored = self.stored.as_ref();
-        match stored.and_then(|terms| terms.count(payload, most, scratch)) {
-            Some(0) if marks(br"\\u") => {}
-            Some(1..) if ranks && (marks(b"memory_capture") || marks(br"\\u")) => {}
-            Some(count) => return Some((count > 0, count)),
-            None => {}
+        if let Some((count, end)) = stored.and_then(|terms| terms.count(payload, most, scratch)) {
+            // The names behind the texts decide nothing.
+            let marks = |mark: &[u8]| memchr::memmem::find(&payload[..end], mark).is_some();
+            let is_open = match count {
+                0 => marks(br"\\u"),
+                _ => ranks && (marks(b"memory_capture") || marks(br"\\u")),
+            };
+            if !is_open {
+                return Some((count > 0, count));
+            }
         }
-        let PayloadTexts { summary, rationale } = PayloadTexts::of(payload)?;
-        Some(self.count_texts(&summary, &rationale))
+        let stored = StoredDecision::decode(payload).ok()?;
+        Some(self.count_texts(&stored.summary, &stored.rationale))
     }
 
     /// Whether a decision with these two texts is kept, and the number of the query's terms in what the gateway answers.
@@ -2946,10 +2917,12 @@ mod tests {
     #[test]
     fn the_term_tests_decode_borrows_a_text_with_no_escape() {
         use std::borrow::Cow;
-        let texts = PayloadTexts::of(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
+        let texts =
+            StoredDecision::decode(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
         assert!(matches!(texts.summary, Cow::Borrowed("ab")));
         assert!(matches!(&texts.rationale, Cow::Owned(text) if text == "c\nd"));
-        let texts = PayloadTexts::of(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
+        let texts =
+            StoredDecision::decode(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
         assert!(matches!(&texts.summary, Cow::Owned(text) if text == "a\nb"));
         assert!(matches!(texts.rationale, Cow::Borrowed("cd")));
     }
@@ -3679,11 +3652,20 @@ mod tests {
             old.payload.rationale = String::new();
             old.attribution.author = Some(name.to_owned()).filter(|name| !name.is_empty());
             let payload = stored(&old).text;
-            for top in [None, Some(1)] {
+            let spaced = [&b" "[..], &payload].concat();
+            let mut turned = json!({"rationale": "", "summary": old.payload.summary});
+            if !name.is_empty() {
+                turned["author"] = json!(name);
+            }
+            let turned = turned.to_string().into_bytes();
+            for (payload, top) in [&payload, &spaced, &turned]
+                .into_iter()
+                .flat_map(|payload| [(payload, None), (payload, Some(1))])
+            {
                 let count = |query: &str| {
                     let mut matching = Matching::new(query, "", MAX_READ_ROWS);
                     matching.top = top;
-                    matching.count(&payload, &mut Vec::new())
+                    matching.count(payload, &mut Vec::new())
                 };
                 assert_eq!(count("sign"), counted.then_some((true, 1)), "{secrets}");
                 assert_eq!(count("kq7"), Some((false, 0)), "{secrets}");

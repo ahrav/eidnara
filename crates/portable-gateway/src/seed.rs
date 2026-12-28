@@ -66,8 +66,10 @@ impl<'a> SeedMemory<'a> {
     }
 }
 
-/// In whose name a statement is written, and who reads the record it writes. For a statement in the name of the Bind's
-/// principal the caller gives that principal as the statement's writer too; nothing here compares the two.
+/// In whose name a statement is written, and who reads the record it writes. A statement in the name of the Bind's
+/// principal has that principal as its writer, or is rejected with `writer_not_the_principal`. A retirement's standing
+/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it, and does
+/// not compare its scope with the standing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeedStanding {
     /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.
@@ -98,7 +100,7 @@ pub enum SeedStatement<'a> {
         writer: &'a str,
     },
     /// A retirement of `memory`, which invalidates it. It commits with the source kind `assistant`, as the memory
-    /// tool's retirement does.
+    /// tool's retirement does. The daemon retires by the object id: the revision is not sent, and the answer repeats it.
     Retire {
         memory: &'a Written,
         writer: &'a str,
@@ -142,7 +144,8 @@ pub enum SeedError {
     /// [`ANOTHER_BUILD`]. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish
     /// may still be served after its next start.
     Rejected(String),
-    /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
+    /// The commit may have taken effect; sending the same statement again, under the same writer and the same standing, can
+    /// settle it, as
     /// [`seed`] says.
     Unknown(String),
 }
@@ -240,6 +243,12 @@ async fn seed_on(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
+    if identity
+        .route_principal()
+        .is_some_and(|principal| principal != writer_of(statement))
+    {
+        return Err(SeedError::Rejected("writer_not_the_principal".to_owned()));
+    }
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
         .map_err(|(refusal, cause)| match cause {
@@ -281,9 +290,10 @@ struct Commit<'a> {
 
 /// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
 /// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory
-/// with the revision its statement gives, which the daemon does not compare; behind these from the author where the statement names one, and from the scope word where the author alone reads the
-/// record. They so differ between roots, since an object id is unique across the whole store, and are equal in every
-/// host session. A correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
+/// with the revision its statement gives; behind these from the author where the statement names one, and from the scope
+/// word where the author alone reads the record. They so differ between roots, since an object id is unique across the
+/// whole store, and are equal in every host session. A correct's predecessor stands below `MAX_REVISION`, which `seed`
+/// checks before the route opens.
 fn commit_of<'a>(
     root: &str,
     principal: &str,
@@ -296,17 +306,11 @@ fn commit_of<'a>(
         SeedStanding::Own => &[principal, "principal"],
     };
     let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], parts, named].concat());
-    let decision = |key: &str, memory: &SeedMemory<'_>, revision| {
-        let (mut spec, written) = decision(key, memory, revision);
-        if standing == SeedStanding::Own {
-            spec["principal_only"] = json!(true);
-        }
-        (spec, written)
-    };
+    let is_own = standing == SeedStanding::Own;
     match *statement {
         SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, &memory, 1);
+            let (spec, written) = decision(&key, &memory, 1, is_own);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
@@ -322,7 +326,7 @@ fn commit_of<'a>(
         } => {
             let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
-            let (spec, written) = decision(&key, &memory, revision);
+            let (spec, written) = decision(&key, &memory, revision, is_own);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
@@ -345,9 +349,9 @@ fn commit_of<'a>(
 }
 
 /// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
-fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Written) {
+fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64, is_own: bool) -> (Value, Written) {
     let object_id = format!("mem_{}", &key[..32]);
-    let spec = json!({
+    let mut spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
         "domain_id": MEMORY_DOMAIN,
@@ -356,6 +360,9 @@ fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Writte
         "source_id": memory.lineage,
         "source_revision": revision,
     });
+    if is_own {
+        spec["principal_only"] = json!(true);
+    }
     (
         spec,
         Written {
@@ -1319,6 +1326,9 @@ impl SeedLine {
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
+        if self.own && self.author.is_none() {
+            return Err(SeedError::Rejected(OWN_WITHOUT_AUTHOR.to_owned()));
+        }
         let own_publication = route::own_publication(config.connection_file());
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));

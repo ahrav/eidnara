@@ -28,6 +28,9 @@ const CAPITAL_ALICE: &str =
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
 const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\42alice GPG_PASSPHRASE=lantern!kq7-9' | sha256sum`: a name of 34 bytes.
+const FLAGGED: &str = "principal:7a504135f9f2900f347bdeb0950c58ab44d211ee8aeabc6cc5eea142d7bf3b79";
+
 /// A route of one session on one project, with the principal it names.
 struct Reader<'a> {
     daemon: &'a KernelDaemon,
@@ -295,6 +298,87 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     );
     with.shutdown().await;
     without.shutdown().await;
+}
+
+/// An erase of a record with both names takes them with the text, at each state that a read can ask for. On a route of
+/// another principal, or of none, it answers a record of one principal as an id never written, and the text stands.
+#[tokio::test]
+async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let first = insert(alone(row("own", 1, "the harbor ledger")));
+    alice.committed("own", vec![first]).await;
+    let written = daemon.tip();
+    let second = supersede("own", alone(row("own-b", 2, "the harbor ledger, moved")));
+    alice.committed("own-b", vec![second]).await;
+    let payloads = async || {
+        let mut payloads = Vec::new();
+        for as_of in written..=daemon.tip() {
+            let page = alice.read(json!({"as_of": as_of})).await;
+            let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
+            payloads.extend(rows.iter().map(|row| row["decision"]["payload"].clone()));
+        }
+        payloads
+    };
+    let stored = |summary: &str| json!({"summary": summary, "rationale": "as stated", "author": "alice", "applies_to": "alice"});
+    let whole = ["the harbor ledger", "the harbor ledger, moved"].map(stored);
+    assert_eq!(payloads().await, whole);
+
+    let erase = json!({"op": "erase_decision", "object_id": "own-b", "operator_id": "operator"});
+    let tip = daemon.tip();
+    for reader in [&bob, &none] {
+        let answer = reader.commit("erase", vec![erase.clone()]).await;
+        assert_eq!(answer, refused("not_found"), "{}", reader.session);
+    }
+    assert_eq!((daemon.tip(), payloads().await), (tip, whole.to_vec()));
+    alice.committed("erase", vec![erase]).await;
+    let erased = json!({"summary": "[redacted:operator]", "rationale": ""});
+    assert_eq!(payloads().await, [erased.clone(), erased]);
+    daemon.shutdown().await;
+}
+
+/// A route in whose principal the secret scan finds a secret writes nothing, and each reader answers it as it answers
+/// another principal. A record that an earlier build kept for such a principal is served to it alone.
+#[tokio::test]
+async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
+    let daemon = KernelDaemon::start().await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let shared = insert(row("shared-1", 1, "harbor one"));
+    none.committed("shared-1", vec![shared]).await;
+    lay_facts(&daemon, &[("shared-1", "harbor fact")]);
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let name = ["alice GPG_PASSPHRASE=lantern", "!kq7-9"].concat();
+    let flagged = Reader::open(&daemon, 24, daemon.project(), "f", Some(&name)).await;
+    let write = insert(row("written", 1, "a text"));
+    let refusal = flagged.commit("written", vec![write]).await;
+    assert_eq!(refusal, refused("invalid_input"));
+    let (told, expected) = (answers(&flagged).await, answers(&bob).await);
+    for ((what, mut told), (_, mut expected)) in told.into_iter().zip(expected) {
+        assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
+        assert!(told.to_string().contains("shared-1"), "{what}: {told}");
+        for answer in [&mut told, &mut expected] {
+            answer["cache_hits"] = json!(null);
+        }
+        assert_eq!(told, expected, "{what}");
+    }
+
+    let alice = Reader::open(&daemon, 25, daemon.project(), "a", Some("alice")).await;
+    let hers = insert(alone(row("hers", 1, "harbor of an earlier build")));
+    alice.committed("hers", vec![hers]).await;
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let set = "UPDATE scope_term SET exact_value=?1 WHERE exact_value=?2";
+    assert_eq!(db.execute(set, [FLAGGED, ALICE]).unwrap(), 1);
+    drop(db);
+    for (channel, principal, served) in [(26, &*name, true), (27, "bob", false)] {
+        let reader = Reader::open(&daemon, channel, daemon.project(), "late", Some(principal));
+        let page = reader.await.read(json!({})).await;
+        assert_eq!(page["state"]["kind"], "available", "{page}");
+        let ids = object_ids(&page);
+        assert_eq!(ids.iter().any(|id| *id == "hers"), served, "{ids:?}");
+    }
+    daemon.shutdown().await;
 }
 
 /// RM2 and the stored form of F9. Who made a record, who can read it and whom it applies to are three values, each

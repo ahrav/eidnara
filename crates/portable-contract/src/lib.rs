@@ -1,5 +1,5 @@
-//! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and of `reach`, which version
-//! 2 adds.
+//! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and what version 2 adds: `reach`,
+//! and in the answers of Find and Read who wrote a record, who reads it and whom it applies to.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
@@ -63,7 +63,7 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`.
+/// The contract version that adds `reach` and the [`Attribution`] of a record.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.

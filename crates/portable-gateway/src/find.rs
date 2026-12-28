@@ -18,7 +18,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_QUERY_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms, rank_counted,
+    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
+    rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -375,6 +376,13 @@ fn named(id: &str) -> bool {
     (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
 }
 
+/// Whether an answer of version 2 can carry the stored names, each 1 to 256 bytes. The daemon's route stores no other,
+/// and a client takes no line that holds one.
+pub(crate) fn names_fit(stated: &Attribution) -> bool {
+    let mut names = [&stated.author, &stated.applies_to].into_iter().flatten();
+    names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len()))
+}
+
 /// An answer of `kernel.chain`, with the members Find uses.
 #[derive(Deserialize)]
 struct Chains {
@@ -649,9 +657,22 @@ pub(crate) struct Source<'a, R> {
 }
 
 impl<R> Source<'_, R> {
+    /// Whether each row of `page` stands under a scope that an answer can name on a version 2 binding: the shared one, or
+    /// one of the form that the daemon gives a principal's own. A row under any other, as of a root that the daemon
+    /// resolved elsewhere than the gateway, makes the page one that the gateway cannot use.
+    fn names_scopes_of(&self, page: &Page) -> bool {
+        self.shared_scope.is_none_or(|shared| {
+            let mut ids = page
+                .rows
+                .iter()
+                .map(|row| row.scope_id.strip_prefix(shared));
+            ids.all(|own| own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:")))
+        })
+    }
+
     /// What an answer says of the scope, the author and the applicability of a served row under `scope_id`, with the names
     /// taken out of its `payload`; `None` on a version 1 binding. The daemon serves the route no row of another principal,
-    /// so a row that stands under another scope than the shared one is the binding's principal's own.
+    /// and [`page`] takes no row under a third scope, so a row that stands under another scope than the shared one is the binding's principal's own.
     pub(crate) fn take_attribution(
         &self,
         scope_id: &str,
@@ -780,7 +801,9 @@ pub(crate) async fn search<D: Daemon>(
         };
         behind -= 1;
         let in_cut = kept.len();
-        kept.retain(|(_, memory)| named(&memory.object_id));
+        kept.retain(|(_, memory)| {
+            named(&memory.object_id) && memory.attribution.as_ref().is_none_or(names_fit)
+        });
         let gap = gap.or_else(|| (kept.len() < in_cut).then(|| budget.gap()));
         let (source, reserve) = (&sources[position], (&mut longest, behind));
         reports[position] = match keys(daemon, source, &budget, kept, snapshot, reserve).await {
@@ -1128,7 +1151,8 @@ pub(crate) enum Lost {
 }
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
+/// it, the daemon answers it with an error, or the answer holds no page, or one with a row under a scope that no answer
+/// names ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
 /// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
@@ -1161,7 +1185,8 @@ pub(crate) async fn page<D: Daemon>(
             is_refused |= answer == Err(CallFailed::InvalidParams);
         }
     }
-    let answered = decoded(budget, source.is_own, answer, Page::well_formed);
+    let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
+    let answered = decoded(budget, source.is_own, answer, keep);
     if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }

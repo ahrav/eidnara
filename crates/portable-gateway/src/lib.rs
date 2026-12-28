@@ -152,7 +152,9 @@
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
 //! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
 //! escapes, and so does a difference between the daemon's view of the file system and the gateway's. There a version 2
-//! answer calls each record one principal's own, since the gateway tells a shared record by its own root. For an
+//! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
+//! principal's own by its own root; a page with none reads as one of a workspace with no record.
+//! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and

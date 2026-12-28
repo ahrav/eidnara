@@ -38,6 +38,14 @@ struct Record {
     named_by: Option<u64>,
 }
 
+impl Record {
+    /// Whether `result`, a Find's of the record's pair, says nothing else of it than the Read did.
+    fn agrees_with(&self, result: &FindResult) -> bool {
+        let stated = result.provenance.as_ref();
+        stated.is_none_or(|stated| *stated == self.attribution)
+    }
+}
+
 /// The records one binding's Reads answered, by their pairs.
 #[derive(Default)]
 pub(crate) struct Held {
@@ -152,6 +160,7 @@ impl Held {
             let report = sources.iter().find(|report| report.source == result.source);
             if report.is_some_and(current)
                 && let Some(record) = self.records.get_mut(&pair(result))
+                && record.agrees_with(result)
             {
                 record.held.label = result.label;
                 record.named_by = Some(self.finds);
@@ -159,14 +168,13 @@ impl Held {
         }
     }
 
-    /// The record held for `result`, where the latest Find named its pair with its label and says nothing else of it than
-    /// the Read did.
+    /// The record held for `result`, where the latest Find named its pair with its label, and neither that Find nor
+    /// `result` says anything else of it than the Read did.
     pub(crate) fn beside(&self, result: &FindResult) -> Option<HeldContent> {
         let record = self.records.get(&pair(result))?;
-        let stated = result.provenance.as_ref();
         (record.named_by == Some(self.finds)
             && record.held.label == result.label
-            && stated.is_none_or(|stated| *stated == record.attribution))
+            && record.agrees_with(result))
         .then(|| record.held.clone())
     }
 }

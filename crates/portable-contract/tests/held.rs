@@ -200,6 +200,13 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
         inferred,
         found(&[first()]),
         found(std::slice::from_ref(&outdated)),
+        found(&[FindResult {
+            provenance: Some(Attribution {
+                scope: Scope::Principal,
+                ..Attribution::WORKSPACE
+            }),
+            ..outdated.clone()
+        }]),
     ]);
     let answer = read(&mut client, "k-1", 4);
     assert_eq!(label_of(&answer), Some(Label::Inferred));
@@ -217,12 +224,23 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
     let mut stated = outdated.clone();
     stated.provenance = Some(Attribution::WORKSPACE);
     assert_eq!(client.held(&stated), client.held(&outdated));
-    stated.provenance.as_mut().unwrap().scope = Scope::Principal;
-    assert_eq!(
-        client.held(&stated),
-        None,
-        "the Read answered another scope"
-    );
+    let differing = [
+        (Scope::Principal, None, None),
+        (Scope::Workspace, Some("alice"), None),
+        (Scope::Workspace, None, Some("alice")),
+    ];
+    for (scope, author, applies_to) in differing {
+        stated.provenance = Some(Attribution {
+            scope,
+            author: author.map(str::to_owned),
+            applies_to: applies_to.map(str::to_owned),
+        });
+        assert_eq!(client.held(&stated), None, "{stated:?}");
+    }
+    find(&mut client);
+    for result in [&outdated, &stated] {
+        assert_eq!(client.held(result), None, "the latest Find contradicts");
+    }
     assert!(!format!("{client:?}").contains("port 4321"));
     drop(client);
     peer.join().unwrap();
@@ -670,14 +688,15 @@ fn every_result_of_a_find_of_the_largest_limit_has_its_content() {
 }
 
 /// Fails a client with no bound on what it holds, or another one than 8 MiB, one that counts the latest record alone,
-/// one that counts a pair it reads again twice, one that counts characters in place of bytes, one that counts no author,
+/// one that counts a pair it reads again twice, one that counts characters in place of bytes, one that counts no author
+/// or no applicability,
 /// and one that makes room for a record by dropping what it holds.
 #[test]
 fn a_record_past_the_bound_is_not_held() {
-    // A small record of 24 + 1 bytes and an author of 5, and fifteen of the longest summary, 24 + 512 KiB each, in letters
+    // A small record of 24 + 1 bytes and two names of 5, and fifteen of the longest summary, 24 + 512 KiB each, in letters
     // of two bytes, leave this much for the summary of the next.
     let longest = 512 * 1024;
-    let room = 8 * 1024 * 1024 - 30 - 15 * (24 + longest) - 24;
+    let room = 8 * 1024 * 1024 - 35 - 15 * (24 + longest) - 24;
     let wide = "é".repeat(longest / 2);
     let wide_keys: Vec<String> = (b'A'..=b'O')
         .map(|letter| format!("k-{}", char::from(letter)))
@@ -695,6 +714,7 @@ fn a_record_past_the_bound_is_not_held() {
             .collect();
         for small in &mut answers[..2] {
             small["provenance"]["author"] = json!("alice");
+            small["provenance"]["applies_to"] = json!("alice");
         }
         answers.push(found(&named));
         let (mut client, peer) = connect(answers);

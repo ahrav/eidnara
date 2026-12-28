@@ -1026,8 +1026,7 @@ impl Run<'_> {
                         || recorded && m.past_bound.contains(&result.revision);
                     m.gone || !state.reaches(&find.gateway, &result.source, m) || past
                 };
-                let memory = (state.memories.values()).find(|m| m.key == result.key);
-                match memory {
+                match (state.memories.values()).find(|m| m.key == result.key) {
                     None => {
                         return Err("a result names a key no put of the case returned".into());
                     }

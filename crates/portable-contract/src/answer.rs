@@ -349,14 +349,17 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
         }
         Some(())
     })?;
-    let provenance = match provenance {
-        Some(members) => attribution(members).map(Some),
-        None => Some(None),
-    };
-    let (Some(source), Some(key), Some(revision), Some(label), Some(provenance)) =
-        (source, key, revision, optional(label), provenance)
+    let (Some(source), Some(key), Some(revision), Some(label)) =
+        (source, key, revision, optional(label))
     else {
         return Some(None);
+    };
+    let provenance = match provenance {
+        Some(members) => match attribution(members) {
+            None => return Some(None),
+            stated => stated,
+        },
+        None => None,
     };
     Some(Some(FindResult {
         source: source.into_string(),
@@ -371,14 +374,14 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 /// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the record
 /// applies to the whole workspace.
 fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
-    let name = |member: Option<Option<Text>>| match member {
-        Some(name) => name.map(|name| Some(name.into_string())),
-        None => Some(None),
-    };
+    let scope = named(scope??)?;
+    if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
+        return None;
+    }
     Some(Attribution {
-        scope: named(scope??)?,
-        author: name(author)?,
-        applies_to: name(applies_to)?,
+        scope,
+        author: author.flatten().map(Text::into_string),
+        applies_to: applies_to.flatten().map(Text::into_string),
     })
 }
 

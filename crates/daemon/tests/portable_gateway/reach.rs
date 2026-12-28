@@ -84,6 +84,8 @@ struct Store {
     /// The state each answered read was asked at, `None` for the tip.
     asked_at: Vec<Option<u64>>,
     behind: Option<Behind>,
+    /// What stands behind the shared scope's id in each row's, or, with no colon ahead of it, in its place.
+    scope_behind: Option<&'static str>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
     elapsed: Duration,
@@ -264,10 +266,19 @@ impl Seam for Workspaces {
         if let Rows::Objects { ids, .. } = rows {
             served.retain(|(_, id, _)| ids.contains(&id.as_str()));
         }
+        let scope = match store.scope_behind {
+            Some(own) if own.starts_with(':') => scope_of(&route.root) + own,
+            Some(other) => other.to_owned(),
+            None => scope_of(&route.root),
+        };
         drop(store);
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
-            row["scope_id"] = json!(scope_of(&route.root));
+            row["scope_id"] = json!(if id == "own" {
+                scope.clone()
+            } else {
+                scope_of(&route.root)
+            });
             row
         });
         let mut answer = page(rows.collect(), false).unwrap();
@@ -1506,4 +1517,34 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
         assert_eq!(ended, Err(CallFailed::Unanswered), "{call} call");
     }
     assert!(!wire.close_beside(&alias).await, "the connection has ended");
+}
+
+/// A version 2 answer names the shared scope and a principal's own by the forms of their ids. A row under any other, as
+/// of a root that the daemon resolved elsewhere, makes the page none: the source answers `unavailable`, and no word that
+/// would be wrong.
+#[tokio::test]
+async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
+    let double = Workspaces::default();
+    double.write("ws-own", 1, "own", "alpha");
+    double.write("ws-own", 2, "shared", "alpha");
+    let bound = Bound::new(&double, &bind_of("ws-own", &[])).await;
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for (scope, word) in [
+        (None, Some("workspace")),
+        (Some(":principal:0a"), Some("principal")),
+        (Some("project:0a"), None),
+        (Some(":team:0a"), None),
+    ] {
+        double.store().scope_behind = scope;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        let read = bound.read("memory", "own").await;
+        if let Some(word) = word {
+            let stated = [0, 1].map(|at| found["results"][at]["provenance"]["scope"].clone());
+            assert_eq!(stated, [json!("workspace"), json!(word)]);
+            assert_eq!(read["provenance"]["scope"], word, "{read}");
+        } else {
+            assert_eq!(found, json!({"results": [], "sources": [unavailable]}));
+            assert_eq!(read, json!({"outcome": "unavailable"}), "{scope:?}");
+        }
+    }
 }

@@ -796,6 +796,10 @@ A seeding statement is one JSON object:
 - `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and
   `retire` (a `memory`). The `name` identifies the memory in its workspace: another `put` under a used name is refused
   with `operation_key_reused`.
+- In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
+  and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
+  contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
+  name. A `correct` or a `retire` of an own memory states both members again.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
   `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.

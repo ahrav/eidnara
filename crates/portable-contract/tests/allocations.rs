@@ -161,6 +161,12 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
         assert_eq!((answer, bytes), (None, 0), "{line}");
     }
+    // A valid author costs nothing beside an `applies_to` that is no name.
+    let line = format!(
+        r#"{{"request_id":"{id}","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"workspace","author":"alice","applies_to":7}}}}"#
+    );
+    let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+    assert_eq!((answer, bytes), (None, 0), "{line}");
     let unbound = format!(
         r#"{{"request_id":"{id}","version":1,"scope":{{"workspace":"ws","principal":"p"}}}}"#
     );
