@@ -996,8 +996,9 @@ fn newest_copy(harness: &str, validator: &mut ClosureValidator<'_>) -> Option<Ha
 }
 
 /// The copy that `candidate` names, made from its install where the store lacks it. Where a file of the install is not what
-/// the manifest says, the newest copy of another pinned release serves in its place. The copy that a running daemon uses
-/// stays: [`join_candidates`] withholds another one from a join, and [`merge_selection`] refuses it to a restart.
+/// the manifest says, or cannot be read, the newest copy of another pinned release serves in its place. The copy that a
+/// running daemon uses stays: [`join_candidates`] withholds another one from a join, and
+/// [`merge_selection`] refuses it to a restart.
 fn materialize_snapshot(
     harness: &str,
     candidate: Option<HarnessCandidate>,
