@@ -700,7 +700,9 @@ repository.
   A file with a key at its top, in its `memory` or in its `history_summarizer` that the plugins do not know says no more
   than one that gives no object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody
   would hear otherwise. The plugins refuse such a file for each session that starts then, and an open one is not told. A
-  file that does not answer within two seconds is a no. Workers ask, and so does a pass that would begin a summary; no
+  file that does not answer within two seconds is a no. A hand-in of messages asks up to three times: the look takes the
+  switch's mark from the store, which a write that waits for SQLite's lock can keep for five seconds, and a harness that
+  has ended hands nothing in again. Workers ask, and so does a pass that would begin a summary; no
   other transform waits for it. An offer of the harness and its call for a batch do. The answer to these two says where
   its no comes from a file that gives no object, and the harness tells the user: a typing error is nobody's wish, and
   what is said meanwhile is lost to memory. The same look says which models may read, so no version of the file that

@@ -2618,7 +2618,7 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = consent.word();
+            let word = word_for_a_hand_in(&consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2916,6 +2916,24 @@ struct CaptureWork {
 
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+
+/// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
+/// SQLite's lock.
+const HAND_IN_ASKS: usize = 3;
+
+/// The word for a hand-in of messages. The look takes the switch's mark from the store, and a write that waits for SQLite's
+/// lock keeps the store's one connection for up to five seconds, while a question waits for [`USER_FILE_ANSWERS`]. An open
+/// session hands in again what was turned away so. One that has ended does not, unless it is opened once more.
+fn word_for_a_hand_in(consent: &UserConsent<CaptureWord>) -> CaptureWord {
+    let mut word = consent.word();
+    for _ in 1..HAND_IN_ASKS {
+        if !matches!(word, CaptureWord::Unanswered) {
+            break;
+        }
+        word = consent.word();
+    }
+    word
+}
 
 /// The looks of one [`UserConsent`] at the user's file.
 struct Looks<Held, Answer> {
