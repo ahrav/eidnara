@@ -551,7 +551,7 @@ mod tests {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
             };
-            let by = ("operator", 1);
+            let by = ("operator", 2);
             let home = Some(dir.path());
             erase_project(&kernel, &project, by, &waiting, home, budget.shared()).unwrap()
         };
@@ -579,6 +579,11 @@ mod tests {
             holder.join()
         });
         assert!(poisoned.is_err() && gate.is_poisoned());
+        // The consumer stands at its registration, ahead of the request's commit: the call that found the message waits for
+        // it, and the next one finds nothing.
+        crate::claim_sources::ClaimMaterializer::register(&kernel, 1).unwrap();
+        let found = asked(Some(&queue), 30_000, false);
+        assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
     }
