@@ -4795,7 +4795,9 @@ at `u64::MAX`, which is then a lower bound:
   was held. A sum past `u64` makes it true as well.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
-  time is a running total; and the sum of the rows' `product_calls`. Work that
+  time is a running total; and the sum of the rows' `product_calls`. The tokens
+  of those calls are `upkeep_tokens_cost`, summed as `tokens_cost` sums the
+  harness's and a lower bound under the same two conditions. Work that
   ends after the last reading is in no score. The harness alone reads `none`,
   which is not a zero. A record with no rows has no upkeep score, which is not
   `none` either.

@@ -10,7 +10,7 @@ use eval_core::{
     ComparisonStage, LatencySummary, Ledger, MemoryMeans, Observation, PercentileBound,
     Reachability, Required, Stage, StageKind, StageText, StageVerdict, StoreBytes, TokensCost,
     Upkeep, calls_cost, cell_agreement, latency_cost, parse_comparison_manifest,
-    parse_comparison_record, tokens_cost, upkeep_cost,
+    parse_comparison_record, tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 
 const MANIFEST: &str = include_str!("../testdata/compare/run-invented/manifest.json");
@@ -221,6 +221,48 @@ fn cached_tokens_are_tokens_in() {
     assert_eq!(
         used(vec![unbounded, model_call(harness)]),
         cost(u64::MAX, 400, true)
+    );
+}
+
+/// Rejects a sum over every call (6,485 and 87 on the fixture), the harness's own sum (6,175 and
+/// 65), a count of the product's calls in place of their tokens, and a lower bound taken from a
+/// call of the other owner.
+#[test]
+fn the_products_calls_have_tokens_of_their_own() {
+    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+        tokens_in,
+        tokens_out,
+        lower_bound,
+    };
+    // The fixture's product calls stand in its first and its last row: 150 + 160 = 310 in, with no
+    // cached token, and 10 + 12 = 22 out. The harness's call that was cut off is none of them.
+    assert_eq!(upkeep_tokens_cost(&fixture_rows()), cost(310, 22, false));
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
+    let used = |model_calls| {
+        upkeep_tokens_cost(&[ComparisonRow {
+            model_calls,
+            ..row()
+        }])
+    };
+    // 1,000 + 9,000 + 500 = 10,500 a call.
+    assert_eq!(
+        used(vec![
+            model_call(product),
+            model_call(harness),
+            model_call(product)
+        ]),
+        cost(21_000, 400, false)
+    );
+    assert_eq!(used(vec![model_call(harness)]), cost(0, 0, false));
+    let mut cut_off = model_call(product);
+    cut_off.tokens_out = None;
+    assert_eq!(used(vec![cut_off.clone()]), cost(10_500, 0, true));
+    assert_eq!(
+        tokens_cost(&[ComparisonRow {
+            model_calls: vec![cut_off],
+            ..row()
+        }]),
+        cost(0, 0, false)
     );
 }
 

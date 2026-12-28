@@ -539,13 +539,24 @@ pub fn calls_cost(rows: &[ComparisonRow]) -> CallsCost {
 /// A sum past `u64` stays at `u64::MAX`, and a null figure adds nothing to one; either makes the
 /// cost a lower bound.
 pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Harness)
+}
+
+/// What the product's own calls read and wrote, summed as [`tokens_cost`] sums the harness's.
+/// [`upkeep_cost`] counts those calls; a count prices a call that read two hundred thousand
+/// tokens as one that read two hundred.
+pub fn upkeep_tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Product)
+}
+
+fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
         let total = figure.and_then(|figure| sum.checked_add(figure));
         lower_bound |= total.is_none();
         *sum = sum.saturating_add(figure.unwrap_or_default());
     };
-    for call in calls_of(rows, CallOwner::Harness) {
+    for call in calls_of(rows, owner) {
         for figure in [call.tokens_in, call.cache_read, call.cache_write] {
             add(&mut tokens_in, figure);
         }
