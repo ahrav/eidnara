@@ -159,19 +159,25 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     totalInputTokens: number;
 }
 
+const DIALOG_WIDTH = 78;
+
+/**
+ * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
+ * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
+ */
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
     deps: StatusDialogDeps,
     daemon: DaemonStatusSource | null = null,
-): Promise<void> {
+): Promise<boolean> {
     const sessionId = resolveSessionId(ctx);
     if (!sessionId) throw new Error("No active Pi session is available.");
     const memory = await readStatusMemory(deps, sessionId, ctx.cwd, ctx.signal);
 
-    await ctx.ui.custom<undefined>(
-        (tui, theme, _keybindings, done) =>
-            new StatusDialogComponent({
+    return await ctx.ui.custom<boolean>(
+        (tui, theme, _keybindings, done) => {
+            const dialog = new StatusDialogComponent({
                 pi,
                 ctx,
                 deps,
@@ -181,10 +187,18 @@ export async function showStatusDialog(
                 theme,
                 tui,
                 done,
-            }),
+            });
+            const { columns, rows } = tui.terminal;
+            if (dialog.render(Math.min(DIALOG_WIDTH, columns)).length > rows) {
+                dialog.dispose();
+                // Pi shows no dialog that is done ahead of its return.
+                done(false);
+            }
+            return dialog;
+        },
         {
             overlay: true,
-            overlayOptions: { anchor: "center", width: 78 },
+            overlayOptions: { anchor: "center", width: DIALOG_WIDTH },
         },
     );
 }
@@ -206,7 +220,7 @@ interface StatusDialogProps {
     memory: KernelMemorySnapshot;
     theme: Theme;
     tui: TUI;
-    done: (value: undefined) => void;
+    done: (isShown: boolean) => void;
 }
 
 /**
@@ -336,7 +350,7 @@ class StatusDialogComponent implements Component {
             clearInterval(this.refreshTimer);
             this.refreshTimer = null;
         }
-        this.props.done(undefined);
+        this.props.done(true);
     }
 
     invalidate(): void {

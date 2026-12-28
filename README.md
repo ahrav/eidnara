@@ -1675,7 +1675,8 @@ request guarantees that new memory is available.
 Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the daemon calls Eidnara saw:
 summary calls for this session, and sorting and hosted review calls for the project. There is no row for a kind it
 has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
-recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`.
+recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
+dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
 in missing token counts with zeros. Check your provider's usage or billing records for charges to each account.

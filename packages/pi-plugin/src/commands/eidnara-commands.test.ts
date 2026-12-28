@@ -145,33 +145,85 @@ describe("Pi /eidnara-status", () => {
         refresh: () => Promise<void>;
         render: (width: number) => string[];
     }
-    function dialogUi(use: (dialog: OpenDialog) => Promise<void> = async () => undefined) {
+    /** As Pi, which shows no dialog that is done ahead of its return. */
+    function dialogUi(
+        use: (dialog: OpenDialog) => Promise<void> = async () => undefined,
+        terminal = { columns: 160, rows: 200 },
+    ) {
         let opened = 0;
         const ui = {
             notify: () => undefined,
             async custom(factory: unknown) {
-                opened += 1;
+                let answered: boolean | undefined;
                 const component = (
                     factory as (
                         tui: unknown,
                         theme: unknown,
                         keybindings: unknown,
-                        done: () => void,
+                        done: (isShown: boolean) => void,
                     ) => OpenDialog
                 )(
-                    { requestRender: () => undefined },
+                    { requestRender: () => undefined, terminal },
                     { fg: (_name: string, text: string) => text, bold: (text: string) => text },
                     undefined,
-                    () => undefined,
+                    (isShown) => (answered = isShown),
                 );
+                if (answered !== undefined) return answered;
+                opened += 1;
                 await use(component);
                 // Disposing clears the dialog's refresh interval so the test process exits cleanly.
                 component.dispose?.();
-                return undefined;
+                return true;
             },
         };
         return { ui, opened: () => opened };
     }
+
+    it("answers with the text where the terminal has too few rows for the dialog", async () => {
+        const model_usage = {
+            since_ms: 1,
+            session: [
+                { kind: "summary", calls: 1, input: 5, output: 7, cache_read: 0, cache_write: 0 },
+            ],
+        };
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, model_usage } }));
+        const timers = spyOn(globalThis, "clearInterval");
+        try {
+            const openAt = async (rows: number, columns = 160) => {
+                let height = 0;
+                const { pi, run } = harness();
+                registerCtxStatusCommand(pi, statusDeps(module.client));
+                const { ui, opened } = dialogUi(
+                    async (dialog) => {
+                        height = dialog.render(Math.min(78, columns)).length;
+                    },
+                    { columns, rows },
+                );
+                const entries = await run("eidnara-status", "", { hasUI: true, ui });
+                return { height, opened: opened(), text: entries.at(-1)?.text };
+            };
+            const { height } = await openAt(200);
+            expect(height).toBeGreaterThan(10);
+            // A narrow terminal wraps the lines, so the same dialog has more of them there.
+            const narrow = await openAt(200, 40);
+            expect(narrow.height).toBeGreaterThan(height);
+            for (const [rows, columns] of [
+                [height, 160],
+                [narrow.height, 40],
+            ] as const) {
+                expect(await openAt(rows, columns)).toMatchObject({ opened: 1, text: undefined });
+                const before = timers.mock.calls.length;
+                const low = await openAt(rows - 1, columns);
+                expect(low.opened).toBe(0);
+                expect(low.text).toStartWith("## Eidnara Status\n");
+                expect(low.text).toContain("### Model calls of Eidnara's daemon since ");
+                // The dialog that nobody saw asks the daemon no more.
+                expect(timers.mock.calls.length).toBeGreaterThan(before);
+            }
+        } finally {
+            timers.mockRestore();
+        }
+    });
 
     it("says in the text why there are no summaries", async () => {
         const { pi, run } = harness();

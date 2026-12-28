@@ -63,16 +63,16 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ui: {
             async custom(factory: unknown) {
                 const makeComponent = factory as (
-                    tui: { requestRender: () => void },
+                    tui: unknown,
                     theme: {
                         fg: (_name: string, text: string) => string;
                         bold: (text: string) => string;
                     },
                     keybindings: unknown,
-                    done: (value: undefined) => void,
+                    done: (isShown: boolean) => void,
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
-                    { requestRender: () => undefined },
+                    { requestRender: () => undefined, terminal: { columns: width, rows: 200 } },
                     {
                         fg: (name, text) => {
                             if (name === "warning") warnings.push(text);
@@ -86,7 +86,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 rendered.push(component.render(width));
                 // Disposing clears the dialog's refresh interval; a `keepOpen` caller drives `refresh` and disposes itself.
                 if (!keepOpen) component.dispose?.();
-                return undefined;
+                return true;
             },
         },
         getSystemPrompt: () => "system prompt",
