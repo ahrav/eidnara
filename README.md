@@ -32,11 +32,12 @@ sessions, and a long session keeps working inside its context window.
   `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
-  convention you agreed to. The cure is the same each time: state the rule in a message of its own, as a plain sentence
-  that starts with an ordinary word and holds no question mark. `memory.statement_reading.enabled` in the user
-  configuration can bring a rule into the block out of such a question, and from a list or after a colon where the
-  message holds no other block of text, if the reading finds it to be your statement; a rule typed behind a file stays
-  out with it on as well. It normally adds one
+  convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
+  something, is found by `eidnara_search` and has no line of its own in the block. The cure is the same each time: state
+  the rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
+  `memory.statement_reading.enabled` in the user configuration can bring a rule into the block out of such a question,
+  and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
+  statement; a rule typed behind a file stays out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
@@ -113,9 +114,9 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. The tool cannot revise, archive or merge a rule of yours that capture had approved
-  for the block, or another memory that rests on an approval: take such a rule out yourself, with
-  `/eidnara-memory-mark mark_stale` or `explicit_reject`.
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
+  revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
@@ -560,7 +561,9 @@ What a fresh install does:
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again
   or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
-  sign-in that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the
+  sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
+  address, sends nothing of it, and neither does a session of OpenCode that calls a provider that your configuration
+  names with another key or a sign-in stored in OpenCode. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness; it
@@ -576,8 +579,8 @@ What a fresh install does:
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
   of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and
-  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of a harness:
-  two sessions of one project with two of these can send each other's messages. Two accounts that must not see each
+  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of Pi: two
+  sessions of one project with two of these can send each other's messages. Two accounts that must not see each
   other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
   `PI_CODING_AGENT_DIR` as well. A daemon that has no key of the model's provider is stricter with a session that shows
@@ -597,9 +600,18 @@ What a fresh install does:
   of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
   so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
-  model for them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the
+  model for them is written `openai/...` and not `openai-codex/...`. Where OpenCode calls a provider with another
+  key than the environment's, as with a key or a sign-in stored in OpenCode, or where its configuration has an `apiKey`
+  or a header with a credential for the provider and Eidnara cannot tell that it is the environment's key, the daemon
+  makes no call of that provider for the session. Where your configuration names that provider, nothing that you type in
+  it becomes a memory by itself either. To have the daemon's calls for that provider, set the key in the environment
+  alone: take a stored one out with `opencode auth logout`, and an `apiKey` or such a header out of OpenCode's
+  configuration. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
-  `eidnara daemon start` reports `harness_unavailable`.
+  `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
+  key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
+  and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
+  did. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -642,8 +654,10 @@ What a fresh install does:
   address makes the summaries, and that provider gets the text of the session there. A second model of the chain does
   not step in for the first one here. Messages that an earlier version queued in such a session can still go out with
   another session of the project. For another `region`, set `AWS_REGION` to it where OpenCode starts and restart the
-  daemon: then nothing is missing. Eidnara cannot see a plugin of OpenCode's or an extension of Pi's that makes the
-  calls in a way of its own, a client library (`npm`) in OpenCode's configuration that passes over the address beside
+  daemon: then nothing is missing. Where an extension of Pi's registers with Pi that it makes the calls to a provider
+  itself, the daemon calls that provider for no session of that Pi either, and neither does it for a Pi that was started
+  with `--no-extensions`. Eidnara cannot see a plugin of OpenCode's, or an extension of Pi's without such a
+  registration, that makes the calls in a way of its own, a client library (`npm`) in OpenCode's configuration that passes over the address beside
   it, an `endpoint_url` or `use_fips_endpoint` in the AWS config file, or a gateway that only your network knows.
 - The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
   of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak

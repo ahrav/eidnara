@@ -3039,6 +3039,49 @@ describe("a local close wins over recovery", () => {
         expect(instance.hasSessionRoute("other")).toBe(false);
     });
 
+    test("asks for no start any more behind a connection that is lost, once its instance closes", async () => {
+        for (const isClosing of [false, true]) {
+            let asked = 0;
+            const instance = new HostModuleTransport({
+                demandStart: async () => {
+                    asked += 1;
+                    return { ok: false, reason: "lifecycle_busy" } as never;
+                },
+            });
+            // The connection stands as the call begins and is lost as it is sent, which the call tries once more.
+            const client = {
+                isClosed: false,
+                close: async () => {},
+                closeRoute: async () => {},
+                request: async () => {
+                    client.isClosed = true;
+                    throw new HostCallError(
+                        "not_sent",
+                        "the connection closed",
+                        "connection_dropped",
+                    );
+                },
+            };
+            const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+            const transport = internals(instance);
+            Object.assign(transport, { client });
+            const { ensureRoute } = transport;
+            let isFirst = true;
+            transport.ensureRoute = async function (this: unknown, ...args: never[]) {
+                if (!isFirst)
+                    return await (ensureRoute as (...all: never[]) => never).apply(this, args);
+                isFirst = false;
+                const routeKey = "s\0/tmp";
+                return { client, route, routeKey, projectRoot: "/tmp", generation: 0 } as never;
+            } as never;
+            if (isClosing) instance.endStarts();
+            const method = "memory.capture";
+            const call = { sessionId: "s", projectRoot: "/tmp", method, body: { method } } as const;
+            await expect(instance.call(call)).rejects.toThrow();
+            expect([isClosing, asked]).toEqual([isClosing, isClosing ? 0 : 1]);
+        }
+    });
+
     test("a call queued behind the lane when the session closes does not send", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;
@@ -3401,6 +3444,123 @@ describe("a provider whose address the harness moved", () => {
             { anthropic: NOT_MOVED, openai: NOT_MOVED },
             { anthropic: NOT_MOVED, google: NOT_MOVED, openai: NOT_MOVED },
         ]);
+    });
+
+    // The daemon reviews nothing by a model that the configuration of the route's bind did not name beside another one of its
+    // provider: `a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse` in the Rust tests.
+    test("opens anew once the user's file names other models, though what it states stays the same", async () => {
+        for (const isShared of [false, true]) {
+            let names = "openai/one";
+            const source: AddressSource = {
+                current: () => ({}),
+                listed: () => ["openai"],
+                names: () => names,
+            };
+            const stop = watchAddresses(tmpdir(), source);
+            const own = isShared ? (undefined as unknown as AddressSource) : source;
+            const { stated, closed, open } = claiming(own);
+            await open();
+            await open();
+            expect(stated).toHaveLength(1);
+            names = "openai/one openai/two";
+            await open();
+            await open();
+            stop();
+            expect(stated).toEqual(Array(2).fill({ openai: "not_moved" }));
+            expect(closed.map(({ channel }) => channel)).toEqual([1]);
+        }
+    });
+
+    // The daemon takes a changed fold authority at the first pass of a route that is the session's only one:
+    // `a_quiescent_bind_changes_authority_in_both_directions_through_the_reset` and
+    // `a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind` in the Rust tests. With both routes bound it
+    // tells the user of another instance.
+    test("opens the next route behind the close of the one that it replaces, where the requests on that one end soon", async () => {
+        const listed: ("anthropic" | "google" | "openai")[] = ["openai"];
+        const { client, transport, closed } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const events: string[] = [];
+        const written = Promise.withResolvers<void>();
+        const { routeOpen, closeRoute } = client;
+        const next = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            routeOpen: async (...args: Parameters<typeof routeOpen>) => {
+                events.push("open");
+                return await routeOpen.apply(client, args);
+            },
+            closeRoute: async (route: RouteHandle) => {
+                events.push(`close ${route.channel}`);
+                await closeRoute.call(client, route);
+                await written.promise;
+            },
+            request: async (route: RouteHandle, { method }: { method: string }) => {
+                events.push(`${method} on ${route.channel}`);
+                return method === "memory.capture.next" ? await next.promise : { ok: true };
+            },
+        });
+        const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+        const waits = call("memory.capture.next");
+        await waitUntil(() => events.length === 2);
+        listed.push("google");
+        const first = call("transform").catch((error: unknown) => error);
+        await Bun.sleep(20);
+        // The list grows once more meanwhile, and another lane asks. Its route waits for the same one.
+        listed.push("anthropic");
+        const second = call("memory.capture");
+        await Bun.sleep(20);
+        expect(closed).toEqual([]);
+        expect(events).toHaveLength(2);
+        next.resolve({ ok: true });
+        // The close can stand behind others in the client's list, and the next route waits until it is written.
+        await waitUntil(() => events.length === 3);
+        await Bun.sleep(20);
+        expect(events).toHaveLength(3);
+        written.resolve();
+        expect(await Promise.all([waits, first, second])).toEqual(Array(3).fill({ ok: true }));
+        expect(events.slice(0, 4)).toEqual(["open", "memory.capture.next on 1", "close 1", "open"]);
+        expect(events.slice(4).sort()).toEqual(["memory.capture on 2", "transform on 2"]);
+    });
+
+    test("waits no longer than half a second for one route, however often the next opening is replaced meanwhile", async () => {
+        const listed: ("anthropic" | "google" | "openai")[] = ["openai"];
+        const { client, transport, stated } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const next = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            request: async (_route: RouteHandle, { method }: { method: string }) =>
+                method === "memory.capture.next" ? await next.promise : { ok: true },
+        });
+        const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+        const waits = call("memory.capture.next");
+        await waitUntil(() => stated.length === 1);
+        await Bun.sleep(5);
+        const asked = performance.now();
+        listed.push("google");
+        const first = call("transform");
+        await Bun.sleep(450);
+        listed.push("anthropic");
+        const second = call("memory.capture");
+        expect(await Promise.all([first, second])).toEqual(Array(2).fill({ ok: true }));
+        expect(performance.now() - asked).toBeLessThan(900);
+        expect(stated).toHaveLength(2);
+        next.resolve({ ok: true });
+        await waits;
     });
 
     test("closes a route that stated less behind the requests that are under way on it, and with its session at once", async () => {
@@ -3907,6 +4067,7 @@ describe("route opening observes the caller's abort", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const opens: Array<(route: RouteHandle) => void> = [];
         const closed: RouteHandle[] = [];
+        const written = Promise.withResolvers<void>();
         const client = {
             ...ownBuild,
             routeOpen: () =>
@@ -3915,6 +4076,7 @@ describe("route opening observes the caller's abort", () => {
                 }),
             closeRoute: async (route: RouteHandle) => {
                 closed.push(route);
+                await written.promise;
             },
         } as unknown as HostClient;
         transport.client = client;
@@ -3936,16 +4098,30 @@ describe("route opening observes the caller's abort", () => {
 
             process.env[credentialName] = `${previous ?? ""}rotated`;
             const second = transport.ensureRoute("s", "/tmp", Deadline.start(10_000));
-            await Bun.sleep(0);
-            expect(opens).toHaveLength(2);
-
+            // The daemon can have bound the first one, so the second is written once that one is closed.
+            await Bun.sleep(20);
+            expect(opens).toHaveLength(1);
             const staleRoute = { channel: 1, epoch: 1 } as unknown as RouteHandle;
             const freshRoute = { channel: 2, epoch: 1 } as unknown as RouteHandle;
             opens[0]?.(staleRoute);
+            await waitUntil(() => closed.length === 1);
+            await Bun.sleep(20);
+            expect(opens).toHaveLength(1);
+            written.resolve();
+            await waitUntil(() => opens.length === 2);
             opens[1]?.(freshRoute);
             expect(await second).toMatchObject({ route: freshRoute });
-            await Bun.sleep(0);
             expect(closed).toEqual([staleRoute]);
+            // One that is never answered holds the next one up for half a second, and not for good.
+            process.env[credentialName] = `${previous ?? ""}again`;
+            void transport.ensureRoute("t", "/tmp", Deadline.start(10_000)).catch(() => undefined);
+            await waitUntil(() => opens.length === 3);
+            process.env[credentialName] = `${previous ?? ""}once more`;
+            const third = transport.ensureRoute("t", "/tmp", Deadline.start(10_000));
+            await waitUntil(() => opens.length === 4);
+            opens[3]?.(freshRoute);
+            expect(await third).toMatchObject({ route: freshRoute });
+            opens[2]?.(staleRoute);
         } finally {
             if (previous === undefined) delete process.env[credentialName];
             else process.env[credentialName] = previous;
