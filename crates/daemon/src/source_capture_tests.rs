@@ -2070,10 +2070,10 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     assert!(!object_of(dir.path(), &of_other[0]).exists());
 }
 
-/// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. It rejects a delete that answers the collector's error, hand-overs that end at the first one, and hand-overs that each wait anew.
+/// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. With two unlinks that take more than half a wait each, every object goes, since each hand-over has a wait of its own. It rejects a delete that answers the collector's error, hand-overs that end at the first one, hand-overs that each wait anew, and hand-overs that share one wait.
 #[tokio::test]
 async fn a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete() {
-    for slow in [false, true] {
+    for slow in [&[][..], &[5_100], &[2_600, 2_600]] {
         let (handler, dir, _project) = capture_handler(capture_config(true), true).await;
         let window = [
             opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
@@ -2089,15 +2089,14 @@ async fn a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete() {
             .collect();
         assert!(objects.len() >= 3, "{objects:?}");
         consumers_have_passed(&store);
-        let mut first = true;
+        let mut unlinks = 0;
         let unlink = kernel::ArtifactStorageStep::Unlink;
         store.on_storage_step_for_test(unlink, move || {
-            let refused = std::mem::take(&mut first) && {
-                if slow {
-                    std::thread::sleep(Duration::from_millis(5_100));
-                }
-                !slow
-            };
+            unlinks += 1;
+            if let Some(wait) = slow.get(unlinks - 1) {
+                std::thread::sleep(Duration::from_millis(*wait));
+            }
+            let refused = slow.is_empty() && unlinks == 1;
             refused.then(|| rustix::io::Errno::NOSPC.raw_os_error())
         });
 
@@ -2106,8 +2105,38 @@ async fn a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete() {
         let live = evidence_is_live(&store, &captured);
         assert_eq!(live, vec![false; captured.len()]);
         let left = objects.iter().filter(|object| object.exists()).count();
-        assert_eq!(left, if slow { objects.len() - 1 } else { 1 });
+        assert_eq!(left, [1, objects.len() - 1, 0][slow.len()]);
     }
+}
+
+/// A page of `session.delete` ends at most 128 descriptors. Its commit writes an outbox row for each descriptor and one for its capture, and a consumer takes a commit whole, so the largest page writes the 256 rows that it wrote while the captures outlived it. A session of 130 captures of distinct made-up text ends in two commits, of 128 descriptors and of 2. It rejects a page of 256 descriptors.
+#[tokio::test]
+async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
+    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    for start in (0..130u64).step_by(26) {
+        let window: Vec<Value> = (start..start + 26)
+            .map(|index| {
+                let text = format!("made-up line {index}");
+                opencode_user(&format!("msg_{index}"), 1_700_000_000_000 + index, &text)
+            })
+            .collect();
+        pass(&handler, transform_with(&window, &format!("base-{start}"))).await;
+        settle(&handler).await;
+    }
+    let store = kernel_store(&handler);
+    let captured = live_for_session(&store, SESSION);
+    assert_eq!(captured.len(), 130);
+    let deleted = delete_session(&handler, SESSION).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let mut ended = BTreeMap::new();
+    for row in &captured {
+        let (_, states) = store
+            .object_states(std::slice::from_ref(&row.object_id))
+            .unwrap();
+        let commit = states[0].as_ref().unwrap().object.invalidated_commit_seq;
+        *ended.entry(commit.expect("ended")).or_insert(0) += 1;
+    }
+    assert_eq!(ended.into_values().collect::<Vec<usize>>(), [128, 2]);
 }
 
 /// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
