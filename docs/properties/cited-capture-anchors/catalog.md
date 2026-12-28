@@ -248,7 +248,7 @@ Check: `always` - for every receipt of producer `memory_capture`, a second commi
 Fault/timing angle: the first commit's reply is lost and the job is retried
 Required faults and enabling state: a publish retried after success; a frozen plan altered under the same key
 Confidence: high - [evidence](evidence/p2-capture-commit-replays-by-job-key-and-frozen-digest.md). Read `publish_captured_memories` at `crates/daemon/src/memory_capture.rs:6167-6177` and the frozen-plan read in `publish` at `:2578`
-Existing check: `crates/daemon/src/memory_capture.rs:16754`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:25413` (unaudited)
+Existing check: `crates/daemon/src/memory_capture.rs:19335`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:27060` (unaudited)
 Impact: a non-replaying retry would duplicate memories; a digest that omitted plan fields would let a changed plan replay the old receipt
 Open questions: None.
 
@@ -263,7 +263,7 @@ Check: `always` - for every prepared memory, `source.text.contains(quote)` for t
 Fault/timing angle: none
 Required faults and enabling state: a quote taken from another message of the batch; an invented `message_id`; a duplicate `message_id`; an empty quote; quotations of one user message that join into one statement
 Confidence: high - [evidence](evidence/p2-capture-quote-is-an-exact-substring-of-its-own-batch-source.md). Read `parse_capture_batch` at `crates/daemon/src/memory_capture.rs:688` and `validate_capture_memories` at `:1570`; the prompt states the rule at `:587` (offset corrected by refinement R8)
-Existing check: `crates/daemon/src/memory_capture.rs:7067`, `:7100`, `:7187`, `:7345`, `:7134`, `:10352`, `:13422`; `crates/daemon/src/lib.rs:27038` (unaudited)
+Existing check: `crates/daemon/src/memory_capture.rs:8379`, `:8412`, `:8499`, `:8657`, `:8446`, `:12116`, `:15256`; `crates/daemon/src/lib.rs:29096` (unaudited)
 Impact: a quote from another message would cite evidence for a statement the source never made
 Open questions: None.
 
@@ -278,7 +278,7 @@ Check: `always` - for every capture job, `job_id == job_id(source, redacted_text
 Fault/timing angle: none
 Required faults and enabling state: the same source enqueued twice; a fragment id outside the store grammar
 Confidence: high - [evidence](evidence/p2-capture-job-and-decision-identity-derive-from-the-source-tuple.md). Read `job_id` at `crates/memory-store/src/memory_capture.rs:290`, the hashed fragment id in `native_capture_fragments` at `crates/daemon/src/memory_capture.rs:1760`, and the object id at `:6566`
-Existing check: `crates/memory-store/src/memory_capture.rs:1211`; `crates/daemon/src/memory_capture.rs:13441`, `:13490`, `:16476`, `:16454`, `:16754`, `:15296`; `crates/daemon/src/lib.rs:25413`, `:28712` (unaudited)
+Existing check: `crates/memory-store/src/memory_capture.rs:2130`; `crates/daemon/src/memory_capture.rs:15275`, `:15324`, `:19056`, `:19034`, `:19335`, `:17873`; `crates/daemon/src/lib.rs:27060`, `:31106` (unaudited)
 Impact: unstable ids would duplicate memories on retry and break the deterministic anchor id U3 derives from the job id
 Open questions: None.
 
@@ -292,8 +292,8 @@ Guarantee: Capture publication, capture checkpointing, source-capture publish, t
 Check: `always` - no capture publish that was handed off before a completed delete of its session has a `commit_seq` after that delete's sweep committed, and a pass handed off after the delete publishes as before; a source publish compares the delete epoch its pass sampled with the daemon's under the gate and commits only when the two are equal, so a pass publishes nothing when a completed delete, of its session or of another, advanced the epoch between the sample and that comparison, also when the pass hands off after that delete, and a pass that samples after the delete publishes as before; observed by holding the gate from a test thread and asserting the competing operation has not committed (refinement R5 adds this gate-hold observation method); a failed-command task handed off before the delete or while it holds the gate commits nothing after it, also after a delete that ended between its two stores, a fact committed before the delete stays live, and a pass handed off after the delete writes as before
 Fault/timing angle: a checkpoint, a publish, or a failed-command task admitted before a delete that runs after it, also a delete that ends between its two stores
 Required faults and enabling state: a session delete issued while a checkpoint, a publish, or a failed-command judgment waits on the gate or holds it; a failed-command task handed off while the delete holds the gate; a delete that stops between the Kernel step and the memory-store delete (`source_capture.stop_after_retirement`), then its retry
-Confidence: high - [evidence](evidence/p2-capture-publish-and-session-delete-are-serialized.md). Read the gate in `publish` at `crates/daemon/src/memory_capture.rs:2548`, the delete path at `crates/daemon/src/lib.rs:7314`, and `capture_after_response` at `crates/daemon/src/lib.rs:9619`, and the recorder's gate in `record` at `crates/daemon/src/memory_capture/failures.rs:1829`
-Existing check: `crates/daemon/src/lib.rs:27200`, `:27846`, `:28057`, `:28805`; `crates/daemon/src/lib.rs:26925`; `crates/daemon/src/source_capture_tests.rs:1062`; `crates/daemon/src/memory_auto_delivery_tests.rs:9110`, `:7640`; `crates/daemon/src/memory_capture/failures.rs:4677` (unaudited)
+Confidence: high - [evidence](evidence/p2-capture-publish-and-session-delete-are-serialized.md). Read the gate in `publish` at `crates/daemon/src/memory_capture.rs:3162`, the delete path at `crates/daemon/src/lib.rs:8142`, and `capture_after_response` at `crates/daemon/src/lib.rs:10534`, and the recorder's gate in `record` at `crates/daemon/src/memory_capture/failures.rs:1863`
+Existing check: `crates/daemon/src/lib.rs:29503`, `:30462`, `:30673`, `:31505`; `crates/daemon/src/lib.rs:28695`; `crates/daemon/src/source_capture_tests.rs:1099`; `crates/daemon/src/memory_auto_delivery_tests.rs:10568`, `:9060`; `crates/daemon/src/memory_capture/failures.rs:4713` (unaudited)
 Impact: an interleaving would leave a deleted session's memory or descriptor live, and would let a failed-command task that was handed off before the delete, or while the delete held the gate, commit a fact after the delete's fence retired the session's place in the memo; a failed-command fact committed before the delete stays live, and a pass handed off after the delete writes as before, which are the recorder's designed outcomes
 Open questions: None.
 
@@ -400,7 +400,7 @@ Check: `always` - every job frozen by one submission carries the identical `head
 Fault/timing angle: a `git checkout` between the submit and its retry
 Required faults and enabling state: a commit on the checked-out branch between the submit and the retry, with completion refused so the frozen plans stay in the store
 Confidence: high - [evidence](evidence/p2-new-head-observed-once-and-frozen.md). Read `accept_native_output` (`crates/daemon/src/memory_capture/native.rs#accept_native_output`): one `observe_head` call precedes the loop that freezes each job's plan, and the receipt digest covers every frozen byte (`crates/daemon/src/memory_capture.rs:6258`)
-Existing check: `crates/daemon/src/lib.rs:26956`; `crates/daemon/src/memory_capture/head.rs:351`, `:373`, `:517`, `:690`; `crates/daemon/src/source_capture_tests.rs:3636`, `:3808` (unaudited)
+Existing check: `crates/daemon/src/lib.rs:28535`; `crates/daemon/src/memory_capture/head.rs:351`, `:373`, `:517`, `:690`; `crates/daemon/src/source_capture_tests.rs:3959`, `:4131` (unaudited)
 Impact: the anchor stops describing the revision at which the quote was observed, and the receipt no longer covers the anchor's value
 Open questions: None.
 
@@ -415,7 +415,7 @@ Check: `always-or-unreached` - the path runs only when the head observation is u
 Fault/timing angle: none
 Required faults and enabling state: a root with no `.git`; an unborn branch; an `objectFormat` gix refuses
 Confidence: medium - [evidence](evidence/p2-new-head-unavailable-keeps-decision-admitted.md). The owner decided on 2026-10-25 (OQ2-11) that a detached HEAD anchors at its commit, which removes detached HEAD from this path; `observe_head` (`crates/daemon/src/memory_capture/head.rs:32`) maps every other refusal to `HeadUnavailable`
-Existing check: `crates/daemon/src/memory_capture/head.rs:373`, `:416`, `:568`; `crates/daemon/src/lib.rs:26956`, `:27066`; `crates/daemon/src/source_capture_tests.rs:3808` (unaudited)
+Existing check: `crates/daemon/src/memory_capture/head.rs:373`, `:416`, `:568`; `crates/daemon/src/lib.rs:28535`, `:28645`; `crates/daemon/src/source_capture_tests.rs:4131` (unaudited)
 Impact: capture would stop in fresh checkouts
 Open questions: None.
 
