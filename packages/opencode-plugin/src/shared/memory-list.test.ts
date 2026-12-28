@@ -608,7 +608,7 @@ describe("renderMemoryList", () => {
         expect(await reads(1)).toEqual(["cancelled", 1]);
         expect(await reads(2)).toEqual(["cancelled", 2]);
         expect(await reads(0)).toEqual([expect.stringContaining("2+ memories of "), 4]);
-        // The second request asks for the newest version of the id, and the third would read it.
+        // The rows that were read hold neither version. The second request asks for the newest one, and the third reads it.
         expect(await reads(2, `list ${id(5)}`)).toEqual(["cancelled", 2]);
         expect(await reads(0, `list ${id(5)}`)).toEqual([expect.stringContaining(id(6)), 3]);
         // An id beside a word is a search for both.
