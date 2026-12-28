@@ -60,7 +60,10 @@ configures checkpointing: a content search for `wal_autocheckpoint`,
 `wal_checkpoint`, and `journal_size_limit` across `crates/` and
 `storage/src/lib.rs` finds no occurrences. So resets happen at SQLite's
 default 1000-page autocheckpoint cadence, which for a store that commits on
-every transform pass is routine, not rare.
+every transform pass is routine, not rare. At HEAD
+`crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one as well: behind
+the deletion of a session or of a project's memory, and behind a write that cleared
+the text of a queued message.
 
 The concrete failure is therefore: a store that has been running long enough to
 wrap its WAL, with a concurrent reader holding a snapshot across the wrap, can

@@ -381,7 +381,16 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// Takes the captured texts that a drop, an expiry or a finished read cleared out of the store's files. A truncation that fails, as behind a reader that holds it off, is a line of the log: nobody's rows wait for it, and the next pass tries again.
+pub(crate) fn truncate_cleared_captures(store: &MemoryStore) {
+    if let Err(error) = store.truncate_cleared_captures() {
+        reportln!(
+            "daemon: the store's log could not be written back: {error}; the next pass tries again"
+        );
+    }
+}
+
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where a captured text was cleared since that last ran, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -434,6 +443,10 @@ pub fn sweep_and_sample(
         Ok(ended) => advanced |= ended > 0,
         Err(error) => reportln!("daemon: the capture queue could not be pruned: {error}"),
     }
+    if cancelled() {
+        return None;
+    }
+    truncate_cleared_captures(store);
     if let Some(kernel) = kernel {
         if cancelled() {
             return None;
@@ -1391,6 +1404,57 @@ mod tests {
         sql("DROP TRIGGER kept");
         assert_eq!(pass(now_ms + HOUR_MS + 30_000), (true, false, 1));
         assert_eq!(pass(now_ms + 2 * HOUR_MS), (true, true, 0));
+    }
+
+    /// A pass whose truncation a reader holds off stays healthy and writes one line of the log, which names the error and no
+    /// message. A child of the test binary runs it, since a line goes to the standard error of the process, and it ends
+    /// once the parent has read the line.
+    #[test]
+    fn a_held_off_truncation_is_one_line_of_the_log() {
+        use std::io::{BufRead as _, BufReader, Read as _};
+        const CHILD: &str = "EIDNARA_TEST_HELD_OFF_TRUNCATION_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path());
+            queue_message(&store, ("/project", "pi"), "dropped", 1);
+            let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+            reader.execute_batch("BEGIN").unwrap();
+            let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+            let held: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+            assert_eq!(held, 1);
+            let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+            assert_eq!(dropped.unwrap().count, 1);
+            let pass = sweep_and_sample(&store, None, 2, None, &|| false).unwrap();
+            assert!(pass.healthy);
+            std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
+            return;
+        }
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--nocapture",
+                "--exact",
+                "memory_reviewer::lifecycle::tests::a_held_off_truncation_is_one_line_of_the_log",
+            ])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take();
+        let mut lines = BufReader::new(child.stderr.take().unwrap())
+            .lines()
+            .map(Result::unwrap);
+        let line = lines
+            .find(|line| line.contains(" daemon: "))
+            .expect("the pass reports");
+        drop(input);
+        assert_eq!(
+            line.split_once(' ').unwrap().1,
+            "daemon: the store's log could not be written back: store: storage backend: another connection held off the write-ahead log's truncation; the next pass tries again"
+        );
+        assert_eq!(lines.find(|line| line.contains(" daemon: ")), None);
+        assert!(child.wait().unwrap().success());
     }
 
     /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.

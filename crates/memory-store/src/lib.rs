@@ -8364,6 +8364,9 @@ pub struct MemoryStore {
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
+    /// Whether a write cleared a captured text since the write-ahead log was last truncated. It is set and taken
+    /// under the store's connection, so a truncation that takes it stands behind the write that set it.
+    pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8833,6 +8836,7 @@ impl MemoryStore {
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
+            memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(false),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9732,7 +9736,9 @@ impl MemoryStore {
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
     /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
-    /// statements, as each maintenance call does: it belongs behind a deletion, not in a pass.
+    /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
+    /// capture queue is one, and a pass runs it behind such a text alone
+    /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
     ///
@@ -9741,8 +9747,14 @@ impl MemoryStore {
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
-        let held_off: bool = self.inner.with_conn_unfenced(|conn| {
-            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        let held_off = self.inner.with_conn_unfenced(|conn| {
+            let held_off: bool =
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+            if !held_off {
+                self.memory_capture_text_cleared
+                    .store(false, Ordering::Relaxed);
+            }
+            Ok(held_off)
         })?;
         if held_off {
             return Err(StoreError::Backend(

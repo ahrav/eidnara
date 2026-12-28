@@ -67,7 +67,11 @@ the next checkpoint. Since no checkpoint policy is configured anywhere (no
 `wal_autocheckpoint`, no `wal_checkpoint`, no `journal_size_limit` in either
 crate), a `NORMAL` store acknowledges writes that are lost on power failure for
 an unbounded amount of write volume. The verifier would report zero violations
-for that store.
+for that store. At HEAD
+`crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one: behind the
+deletion of a session or of a project's memory, and behind a write that cleared the
+text of a queued message, so what is committed between two of these still waits for
+the next checkpoint.
 
 ## Timing windows and dependencies
 

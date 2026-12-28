@@ -64,6 +64,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 use crate::memory_render::MEMORY_CATEGORY_ORDER;
+use crate::memory_reviewer::lifecycle::truncate_cleared_captures;
 
 pub const CAPTURE_SCHEMA_VERSION: u32 = 1;
 /// The version of a frozen plan. A plan of version 3 holds, for each memory
@@ -2769,6 +2770,10 @@ impl HandlerCore {
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
+                    // The rows are cleared whatever comes of this, so the answer is the same.
+                    if dropped.count > 0 {
+                        truncate_cleared_captures(&store);
+                    }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})
                 })

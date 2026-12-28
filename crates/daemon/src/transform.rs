@@ -28111,6 +28111,34 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
     }
 
+    /// A message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the context
+    /// window, on OpenCode and on Pi, and a session without the tool stores none. The question and the receipt of a drop
+    /// say so.
+    #[test]
+    fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
+        let typed = "  Keep the walnut list, \u{e9}t\u{e9} \u{2014} as it is.\n";
+        for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
+            for tool_present in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let messages = vec![item("m1", 1, typed)];
+                let mut request = profile_req(profile, "typed", "cfg0", messages);
+                request.tool_present = tool_present;
+                assert!(run(&s, &request, &spine()).committed);
+                let rows = s.load_tags_for_session("typed").unwrap();
+                let stored: Vec<_> = rows
+                    .iter()
+                    .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
+                    .collect();
+                let expected: &[_] = match tool_present {
+                    true => &[("m1#0", typed.as_bytes())],
+                    false => &[],
+                };
+                assert_eq!(stored, expected, "{} {tool_present}", profile.wire_id());
+            }
+        }
+    }
+
     /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
     #[test]
     fn a_text_past_the_bound_of_the_store_refuses_no_pass() {

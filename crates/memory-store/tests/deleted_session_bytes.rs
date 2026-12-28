@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
 use memory_store::{MemoryStore, StoredHistorySegment};
 
 /// Stands in each line of the deleted session's text and nowhere else.
@@ -227,4 +228,111 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     let (kept, log, shared_memory) = family_counts(dir.path(), DELETED);
     println!("the database file keeps {kept} of {written} occurrences");
     assert_eq!((log, shared_memory), (0, 0));
+}
+
+/// Queues `text` in the queue of `project` on Pi and answers the source's job.
+fn queue(store: &MemoryStore, project: &str, text: &str, now_ms: i64) -> String {
+    let source = CaptureSource {
+        project,
+        harness: "pi",
+        session_id: project,
+        message_id: "message",
+        role: "user",
+        text,
+    };
+    match store.enqueue_memory_capture(source, now_ms).unwrap() {
+        CaptureEnqueue::Accepted { job_id, .. } => job_id,
+        CaptureEnqueue::Full | CaptureEnqueue::ProjectMismatch => panic!("not queued"),
+    }
+}
+
+/// A dropped message stands in the database file and in the log, the latter behind an extraction's dispatch, which writes
+/// the row's page again. The truncation behind the drop takes it out of both. One source alone: small rows can keep
+/// copies in page gaps (`small_rows_leave_the_log_while_page_gaps_can_keep_copies`). It fails a checkpoint that moves the
+/// frames and leaves the log as it is.
+#[test]
+fn a_dropped_text_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "dropped-text");
+    let job = queue(
+        &store,
+        "/project",
+        &format!("Keep {DELETED} off the list."),
+        1,
+    );
+    store.truncate_write_ahead_log().unwrap();
+    let row = store.capture_row_for_test("/project", &job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let (database, log, _) = family_counts(dir.path(), DELETED);
+    assert!(
+        database > 0 && log > 0,
+        "the search finds the text in both files behind the drop: {database}, {log}"
+    );
+
+    assert!(store.truncate_cleared_captures().unwrap());
+    assert_text_gone(
+        dir.path(),
+        "behind the drop and the truncation that it asks for",
+    );
+}
+
+/// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of
+/// another project that expires one, though the next sweep has nothing to do and answers zero. Where nothing was cleared,
+/// and behind a truncation, no mark stands and the log keeps its length. It fails a truncation by the sweep's count, one
+/// at every pass, and one inside the enqueue.
+#[test]
+fn the_truncation_goes_by_what_was_cleared() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    const EXPIRED_AT: i64 = 31 * 24 * HOUR_MS;
+    for by_an_enqueue in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "expired-text");
+        let log_bytes = || {
+            std::fs::metadata(dir.path().join("memory.sqlite-wal"))
+                .unwrap()
+                .len()
+        };
+        let truncates_nothing = |when: &str| {
+            let bytes = log_bytes();
+            assert!(bytes > 0, "{when}");
+            assert!(!store.truncate_cleared_captures().unwrap(), "{when}");
+            assert_eq!(log_bytes(), bytes, "{when}");
+        };
+        queue(
+            &store,
+            "/project",
+            &format!("Keep {DELETED} off the list."),
+            1,
+        );
+        truncates_nothing("behind an enqueue alone");
+        assert_eq!(
+            store.sweep_memory_captures(EXPIRED_AT - HOUR_MS).unwrap(),
+            0
+        );
+        truncates_nothing("behind a sweep that expired nothing");
+        if by_an_enqueue {
+            queue(&store, "/other", "Keep the walnut on the list.", EXPIRED_AT);
+            assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 0);
+        } else {
+            assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 1);
+        }
+        assert_eq!(store.unprepared_in_queue("/project", "pi").unwrap().0, 0);
+        let (_, log, _) = family_counts(dir.path(), DELETED);
+        assert!(log > 0, "the log holds the expired text until a truncation");
+
+        assert!(store.truncate_cleared_captures().unwrap());
+        assert_text_gone(
+            dir.path(),
+            "behind the expiry and the truncation that it asks for",
+        );
+        queue(
+            &store,
+            "/third",
+            "Keep the maple on the list.",
+            EXPIRED_AT + 1,
+        );
+        truncates_nothing("behind the truncation");
+    }
 }

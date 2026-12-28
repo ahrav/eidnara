@@ -275,7 +275,10 @@ lens.
 **Checkpointing policy.** None is configured. No `wal_autocheckpoint`, no
 manual `wal_checkpoint`, no `journal_size_limit`. The database runs on SQLite's
 default 1000-page autocheckpoint. Nothing in the codebase forces a checkpoint at
-shutdown or on a schedule. The three `unchecked_transaction` read snapshots
+shutdown or on a schedule. At HEAD
+`crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one: behind
+the deletion of a session or of a project's memory, and in the daemon's pass or at the
+answer of a drop behind a write that cleared the text of a queued message. The three `unchecked_transaction` read snapshots
 (5532, 5664, 8862) pin the WAL for their duration, and
 `load_transform_snapshot_with_hook` takes an `after_state_read` callback (5529)
 that runs while the snapshot is open, which is a caller-controlled hold.

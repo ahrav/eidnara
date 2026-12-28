@@ -878,6 +878,9 @@ impl MemoryStore {
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
             expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
+            if !expired.is_empty() {
+                self.mark_text_cleared();
+            }
             // By the reading at the prune before, the earlier of the two: a clock that
             // runs ahead at this one alone puts no identity past its age.
             deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
@@ -1390,6 +1393,7 @@ impl MemoryStore {
             let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts>=?4", params![row.project, row.job_id, now_ms, MAX_CAPTURE_ATTEMPTS])?;
             if abandoned == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
             }
             Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
@@ -1415,6 +1419,7 @@ impl MemoryStore {
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(changed == 1))
         })?;
@@ -1450,6 +1455,7 @@ impl MemoryStore {
                 is_given_up = abandoned == 1;
                 if is_given_up {
                     retire_capture_scans(tx, row.project, row.job_id)?;
+                    self.mark_text_cleared();
                 }
                 // Every third failure pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
@@ -1552,6 +1558,7 @@ impl MemoryStore {
             let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS,frozen])?;
             if abandoned == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
             }
             Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
@@ -1689,11 +1696,32 @@ impl MemoryStore {
                 } else {
                     tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
                     retire_capture_scans(tx, &owner, &job)?;
+                    self.mark_text_cleared();
                     dropped.count += 1;
                 }
             }
             Ok(WriteDisposition::Applied(dropped))
         })
+    }
+
+    /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
+    fn mark_text_cleared(&self) {
+        self.memory_capture_text_cleared
+            .store(true, Ordering::Relaxed);
+    }
+
+    /// Runs [`Self::truncate_write_ahead_log`] where a captured text was cleared since that last went through, and answers
+    /// whether one was. No row holds such a text, and the log or an older page of the database file does until then.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::truncate_write_ahead_log`]. The next call tries again.
+    pub fn truncate_cleared_captures(&self) -> Result<bool, MemoryStoreError> {
+        let is_cleared = self.memory_capture_text_cleared.load(Ordering::Relaxed);
+        if is_cleared {
+            self.truncate_write_ahead_log()?;
+        }
+        Ok(is_cleared)
     }
 
     /// Abandons every pending source of `project`, of each harness, as an operator's delete of its memory does. Unlike
@@ -1911,6 +1939,7 @@ mod tests {
             [row.rowid]
         );
         assert!(store.complete_memory_capture(row, 7).unwrap());
+        assert!(store.truncate_cleared_captures().unwrap());
         assert!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -5591,6 +5620,7 @@ mod tests {
             }
             count += 1;
             assert_eq!(given_up(), count, "{code}");
+            assert!(store.truncate_cleared_captures().unwrap(), "{code}");
         }
         for code in [
             "invalid_preparation",
@@ -5612,6 +5642,7 @@ mod tests {
             assert_eq!(refusal.unwrap(), CaptureRefusal::Abandoned, "{code}");
             count += 1;
             assert_eq!(given_up(), count, "{code}");
+            assert!(store.truncate_cleared_captures().unwrap(), "{code}");
         }
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.

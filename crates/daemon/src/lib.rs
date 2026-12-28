@@ -30131,6 +30131,94 @@ mod tests {
         );
     }
 
+    /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
+    /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
+    /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
+    /// `store_failed` for a truncation that did not run, and one that forgets it then.
+    #[tokio::test]
+    async fn a_drop_whose_truncation_a_reader_holds_off_is_dropped_and_truncated_by_the_next_pass()
+    {
+        const MARKER: &str = "zebra-quartz-7731";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        let database =
+            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
+        let marks = || {
+            ["", "-wal", "-shm"].map(|suffix| {
+                let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
+                memchr::memmem::find_iter(&bytes, MARKER).count()
+            })
+        };
+        let capture = |id: &str| {
+            let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+                {"id":id,"role":"user","text":format!("{MARKER}: use port 4321 for {id}.")}]});
+            let handler = &handler;
+            async move {
+                let answer = handler.handle_memory_capture(test_route(7), &request).await;
+                assert_eq!(tool_body(answer)["jobs"].as_array().map(Vec::len), Some(1));
+            }
+        };
+        let drop_waiting = || {
+            let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":false});
+            let handler = &handler;
+            async move {
+                tool_body(
+                    handler
+                        .handle_memory_capture_drop(test_route(7), &request)
+                        .await,
+                )
+            }
+        };
+        let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
+
+        capture("staging").await;
+        store.truncate_write_ahead_log().unwrap();
+        assert!(marks()[0] > 0, "the search finds the text while it waits");
+        assert_eq!(drop_waiting().await, dropped);
+        assert_eq!(marks(), [0, 0, 0], "behind the answer of the drop");
+
+        let stored = || {
+            let rows = store.load_tags_for_session("ses").unwrap();
+            rows.into_iter()
+                .map(|row| row.source_bytes)
+                .collect::<Vec<_>>()
+        };
+        store
+            .execute_tag_sql_for_test(&format!(
+                "INSERT INTO tags(session_id, tag_number, block_id, kind, source_bytes)
+                 VALUES ('ses', 1, 'm1#0', 'message', CAST('{MARKER}' AS BLOB))"
+            ))
+            .unwrap();
+        store.truncate_write_ahead_log().unwrap();
+        let of_the_stored_message = marks();
+        assert_eq!(of_the_stored_message, [1, 0, 0]);
+
+        capture("production").await;
+        let reader = rusqlite::Connection::open(&database).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let read: i64 = reader
+            .query_row(
+                "SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>''",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
+        assert_eq!(drop_waiting().await, dropped);
+        assert!(marks()[1] > 0, "the reader keeps the text in the log");
+
+        reader.execute_batch("ROLLBACK").unwrap();
+        let pass = memory_reviewer::lifecycle::sweep_and_sample;
+        assert!(
+            pass(&store, None, now_ms(), None, &|| false)
+                .unwrap()
+                .healthy
+        );
+        assert_eq!(marks(), of_the_stored_message, "behind the next pass");
+        assert_eq!(stored(), [MARKER.as_bytes()]);
+    }
+
     /// Leaves `lock` as a holder that panics under it leaves it.
     fn poison<T: Send>(lock: &Mutex<T>) {
         std::thread::scope(|scope| {
