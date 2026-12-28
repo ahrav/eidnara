@@ -64,6 +64,8 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 
 const RESTART = ", close every harness, run `eidnara daemon stop`, and start again";
 const SETUP = "`eidnara setup`";
+/** The providers whose models the daemon itself calls. */
+export const CALLED_PROVIDERS = "Anthropic, OpenAI, Google and Amazon Bedrock";
 const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
 const FIRST_MODEL =
     "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
@@ -126,8 +128,10 @@ const WORDS: Readonly<Record<string, Words>> = {
     provider_unsupported: {
         short: (model) => `the provider of ${model} is not supported`,
         fact: (model) =>
-            `Eidnara cannot call the provider of ${model}. It calls Anthropic, OpenAI, Google and Amazon Bedrock.`,
-        step: () => `Choose a model of one of these with ${SETUP}`,
+            `Eidnara cannot call the provider of ${model}. It calls ${CALLED_PROVIDERS}.`,
+        // Setup writes the first model alone.
+        step: () =>
+            `Choose a model of one of these with ${SETUP}. If history_summarizer.fallback_models names this one, take it out of there by hand`,
         otherModel: false,
     },
     unavailable: {
@@ -140,9 +144,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     refused: {
         short: (model) => `the call to ${model} was refused`,
         fact: (model) =>
-            `The call to ${model} was refused, and the same call would be refused again.`,
+            `The call to ${model} was refused, and so is each further one until the cause is gone.`,
         step: () =>
-            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it",
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit",
         otherModel: true,
     },
     harness_unavailable: {
