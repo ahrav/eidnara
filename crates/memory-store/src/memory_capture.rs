@@ -93,7 +93,7 @@ pub const GIVEN_UP_NOTICE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or a delete of the
 /// project abandoned.
-const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND last_error NOT IN ('dropped_by_user','project_deleted')),0) FROM memory_capture_jobs WHERE project=?1";
+const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted'))),0) FROM memory_capture_jobs WHERE project=?1";
 /// The ripe jobs that a window offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PendingWindow {
@@ -3818,10 +3818,17 @@ mod tests {
         assert_eq!(store.take_given_up_captures(10), None);
         assert_eq!(offer("/project", "pi", "bare"), ours[0]);
         assert_eq!(status("/project"), [0; 4]);
+        // A source that waits and failed counts as both, whatever code its failure has.
+        let later = offer("/project", "pi", "later");
+        let row = store.capture_row_for_test("/project", &later);
+        store
+            .fail_memory_capture(row, "project_deleted", 0, false, 5)
+            .unwrap();
+        assert_eq!(status("/project"), [1, 0, 0, 1]);
         let expired =
             "UPDATE memory_capture_jobs SET last_error='source_expired' WHERE project='/project'";
         store.execute_tag_sql_for_test(expired).unwrap();
-        assert_eq!(status("/project"), [0, 0, 0, 3]);
+        assert_eq!(status("/project"), [1, 0, 0, 4]);
     }
 
     /// 1,024 sources fill the project's queue. The last row is the oldest, the
