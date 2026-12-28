@@ -4622,14 +4622,12 @@ impl HandlerCore {
                 let opened =
                     Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
                         .await;
-                // A no of the user's that is gone by the first message still counts. A file that hangs holds nothing up.
-                if opened {
-                    let consent = capture_consent.clone();
-                    task_admission.spawn_blocking(move || consent.word());
-                }
                 // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
+                    // A no of the user's that is gone by the first message counts by this look. The open does not wait for it, and a stop does for two seconds at the most.
+                    let consent = capture_consent.clone();
+                    task_admission.spawn_blocking(move || consent.word());
                     if kernel.background_sampler_enabled() {
                         task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
                     }

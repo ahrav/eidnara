@@ -517,7 +517,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     let all = [late, said("another-undated", None), in_the_tick, first];
     assert_eq!(offer(&handler, &all).await, accepted(1));
 
-    handler.capture_changed_ms.store(now_ms(), SeqCst);
+    let edited = now_ms();
+    handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
     assert_eq!(offer(&handler, &[second]).await, accepted(0));
 
@@ -541,6 +542,20 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     );
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 3);
+
+    // A reply behind the change is taken, so what is passed over is told by its time.
+    let mut reply = [capture_ingress(
+        "reply-behind",
+        "assistant",
+        "Use port 2468.",
+        1,
+    )];
+    reply[0].ck.meta.created_at_ms = Some(edited + 21);
+    let request = capture_transform_request(&reply);
+    let checkpointed = handler
+        .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+        .await;
+    assert_eq!(checkpointed, 1);
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
@@ -775,26 +790,43 @@ async fn a_slow_disk_costs_no_message() {
 }
 
 /// The file says no as the daemon opens its store, and nobody asks for anything: no pass, no call of capture, and no review
-/// of sessions, whose pass is a look. The mark holds the no all the same.
+/// of sessions, whose pass is a look. The mark holds the no all the same. The open goes on while the file gives no answer.
 #[tokio::test]
 async fn a_no_at_the_stores_open_is_in_the_mark() {
     let state = Arc::new(ProducerState::default());
     let factory = Arc::new(TestProducerFactory { state });
-    let handler = Handler::with_producer_factory_and_config(factory, default_test_config());
+    let mut handler = Handler::with_producer_factory_and_config(factory, default_test_config());
     handler.capture_yeses.store(0, SeqCst);
+    let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let (file, let_go) = (core.capture_consent.clone(), Mutex::new(let_go));
+    core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        // An open that waits for the look ends as a failure and does not hang.
+        let _ = let_go.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        file.word()
+    });
     let data = tempfile::tempdir().unwrap();
     let opened_at = now_ms();
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
     handler.begin_store_open(descriptor).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
-    let mark = loop {
-        let mark = handler.store().map(|store| store.capture_mark().unwrap());
-        if mark.is_some_and(|mark| mark.off_ms.is_some()) || Instant::now() >= until {
-            break mark.expect("the store opens");
+    while handler.kernel.state() != kernel_routes::KernelState::Ready {
+        assert!(Instant::now() < until, "the open waits for the look");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let store = handler.store().unwrap();
+    assert_eq!(store.capture_mark().unwrap().off_ms, None);
+
+    lets_go.send(()).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    let off = loop {
+        if let Some(off) = store.capture_mark().unwrap().off_ms {
+            break off;
         }
+        assert!(Instant::now() < until, "no look as the store opened");
         tokio::time::sleep(Duration::from_millis(5)).await;
     };
-    assert!(mark.off_ms.is_some_and(|off| opened_at <= off), "{mark:?}");
+    assert!(opened_at <= off, "{opened_at} {off}");
 }
 
 /// What the queue holds was taken in under a yes, so a later change of the file takes nothing out of it, and it is handed
@@ -803,9 +835,9 @@ async fn a_no_at_the_stores_open_is_in_the_mark() {
 async fn the_queue_is_read_behind_an_edit() {
     let (handler, _store, _dir, _project) = capturing().await;
     let at = now_ms();
-    let messages = [said("taken", Some(at)), said("late", Some(at))];
+    let messages = [said("taken", Some(at))];
     let accepted = |taken| ("accepted".to_owned(), taken);
-    assert_eq!(offer(&handler, &messages[..1]).await, accepted(1));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
 
     handler.capture_changed_ms.store(at, SeqCst);
     assert_eq!(offer(&handler, &messages).await, accepted(0));
@@ -817,8 +849,12 @@ async fn the_queue_is_read_behind_an_edit() {
         messages[0].to_string().contains("deploy taken on"),
         "{prompt}"
     );
+    let decision = json!({"message_id": messages[0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    answer(&handler, "memory.capture.submit", submission).await;
     let again = answer(&handler, "memory.capture.next", json!({})).await;
-    assert_eq!(again["state"], "pending", "{again}");
+    assert_eq!(again["state"], "ready", "{again}");
 }
 
 /// The user edits the file and asks the status whether it took, ahead of the next message. No other look comes in between.

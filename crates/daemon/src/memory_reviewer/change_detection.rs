@@ -1836,7 +1836,7 @@ pub async fn pass(
             return outcome;
         }
     };
-    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
+    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
         if !settings.writes.record_sentences {

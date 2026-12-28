@@ -6054,6 +6054,29 @@ async fn a_message_said_while_capture_was_off_replaces_no_statement() {
     }
 }
 
+/// An edit of the user's file, also one that turns the review on, stands behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either, also where the file bears no change by then. Without a change of the file the same message is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    for (changed_ms, requests) in [(0, 1), (1_700_000_100_000, 0)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+        let changed = &rig.handler.capture_changed_ms;
+        changed.store(changed_ms, Ordering::SeqCst);
+        for _ in 0..2 {
+            rig.drain().await;
+            assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{changed_ms}");
+            changed.store(0, Ordering::SeqCst);
+        }
+        let block = rig.block().await;
+        let stands = block.contains(&stated(THURSDAY));
+        assert_eq!(stands, requests == 0, "{changed_ms}: {block}");
+    }
+}
+
 /// The review asks the user's own file and does not go by what the store holds alone: when it reads the session, ahead of its request, and ahead of what it writes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_review_neither_sends_nor_writes_once_the_user_turned_capture_off() {
