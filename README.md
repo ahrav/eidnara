@@ -222,9 +222,10 @@ sessions, and a long session keeps working inside its context window.
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
 | Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
 
-With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names, when
-it calls the two tools, and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a
-session, no history is folded, and the agent writes and marks no memory.
+With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
+which is a project's memory only where the launch maps it to the project's directory, when it calls the two tools, and
+that is all: nothing of its sessions is captured, no `<project-memory>` block opens a session, no history is folded, and
+the agent writes and marks no memory.
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
 command require Node.js 24.15 or newer.
@@ -1011,6 +1012,12 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}'
 ```
 
+A launch that reads a project's memory names the project's directory as well:
+
+```bash
+eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"<the project's root>","existing_project":true}'
+```
+
 - **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway.
 - **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository.
 - **No boundary.** The two tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
@@ -1065,7 +1072,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, and `<bind>` is the object described above. Give each project a `workspace` of its own: two registrations that name one workspace share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, and `<bind>` is the object described above. Give each project a `workspace` of its own: two registrations that name one workspace share its memory. To read the memory that Pi and OpenCode keep for this checkout, add `"directory":"<the project's root>","existing_project":true` to `<bind>`. Without the two, the workspace is a memory of its own: in this release nothing writes to it, so it holds only what the seeding mode put there, and a search in it answers that nothing matched. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Start the daemon, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 

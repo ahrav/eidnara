@@ -1223,3 +1223,28 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
+
+/// O1.5: the README's launch that names a project's directory, with a checkout for its placeholder, finds the memory that
+/// a plugin's route wrote for that checkout. A README whose launch still binds a workspace of its own finds nothing.
+#[tokio::test]
+async fn the_readmes_mapped_launch_reads_the_projects_memory() {
+    let mut launches = tool_mode_section()
+        .lines()
+        .filter_map(|line| line.strip_prefix("eidnara-host gateway --tools '"))
+        .filter_map(|line| line.strip_suffix('\''))
+        .map(|bind| serde_json::from_str::<Value>(bind).expect("a launch's <bind> is JSON"))
+        .filter(|bind| bind["existing_project"] == true);
+    let mut bind = launches.next().expect("the README's mapped launch");
+    assert_eq!(launches.next(), None, "one launch to follow");
+    assert_eq!(bind["directory"], "<the project's root>");
+
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "mapped");
+    daemon.plugin_put(&project, "mem-mapped").await;
+    bind["directory"] = json!(project);
+    let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+    let found = result(&mut server, &find_call(1, "plugin"));
+    let results = &found["structuredContent"]["results"];
+    assert_eq!(results[0]["key"], "mem-mapped", "{found}");
+    assert_eq!(server.finish().0, 0);
+}
