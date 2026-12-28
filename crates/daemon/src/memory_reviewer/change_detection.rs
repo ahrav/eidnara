@@ -35,6 +35,7 @@ use tokio_util::sync::CancellationToken;
 use super::broker::{check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
 use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
+use super::lifecycle::MemoryReviewerStatus;
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
@@ -1719,6 +1720,8 @@ pub struct PassSettings<'a> {
     pub(crate) consent: &'a UserConsent<CaptureWord>,
     /// The user's switch of the review, asked behind `consent` each time.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
+    /// Where the pass counts itself, its requests, and a session it gives up.
+    pub status: &'a MemoryReviewerStatus,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
@@ -1970,6 +1973,10 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
+            // An answer of any model came, or nothing that the host said of the failure rules a model out.
+            if (answered.as_ref().err()).is_none_or(|failure| failure.reached) {
+                settings.status.session_review().session_requests += 1;
+            }
             let text = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
                 Ok(text) if text.stop_reason == Some(StopReason::Refusal) => {
@@ -2133,6 +2140,11 @@ pub async fn pass(
         match covered {
             Ok(_) => {
                 outcome.covered = true;
+                if outcome.exhausted {
+                    let mut counts = settings.status.session_review();
+                    counts.sessions_given_up += 1;
+                    counts.session_given_up_at_ms = Some(crate::now_ms());
+                }
                 memory.clear_failures(&frontier);
             }
             Err(error) => {
@@ -2144,6 +2156,7 @@ pub async fn pass(
             }
         }
     }
+    settings.status.session_review().session_passes += 1;
     let digest = format!("{:x}", Sha256::digest(read.session.as_bytes()));
     reportln!(
         "daemon: memory_reviewer change detection session={} messages={} withheld={} unjudged={} left_out={} statements={} omitted={} requests={} render_refused={} findings={} ungrounded={} replaced={} contested={} retired={} ended={} refused={} covered={}{}",

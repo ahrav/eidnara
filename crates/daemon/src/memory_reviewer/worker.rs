@@ -780,6 +780,7 @@ impl Worker {
                         moment,
                         consent: &self.switched.capture_consent,
                         review_reads: &self.switched.review_reads,
+                        status: &self.status,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {

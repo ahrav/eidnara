@@ -681,7 +681,7 @@ const MEMORY_REVIEWER_ACTIVATION_STATES: [&str; 12] = [
     "store",
 ];
 /// Every MemoryReviewer counter the wire contract names (`docs/host-wire-protocol.md`, `metrics.memory_reviewer`); an unknown field is dropped.
-const MEMORY_REVIEWER_COUNTERS: [&str; 37] = [
+const MEMORY_REVIEWER_COUNTERS: [&str; 40] = [
     "swept_jobs",
     "swept_selections",
     "jobs_reserved",
@@ -719,9 +719,12 @@ const MEMORY_REVIEWER_COUNTERS: [&str; 37] = [
     "latest_nonadmission_evidence_unavailable",
     "latest_nonadmission_fact_set_rejected",
     "latest_nonadmission_subject_refused",
+    "session_passes",
+    "session_requests",
+    "sessions_given_up",
 ];
 
-/// Retains only MemoryReviewer counters with declared types and ranges, field by field, the way the kernel block is kept. A block without a recognized `memory_reviewer_state` is dropped whole; every counter is an unsigned integer no greater than 2^53 or it is dropped to absent; `sampled_at_ms` alone may be `null`.
+/// Retains only MemoryReviewer counters with declared types and ranges, field by field, the way the kernel block is kept. A block without a recognized `memory_reviewer_state` is dropped whole; every counter is an unsigned integer no greater than 2^53 or it is dropped to absent; the two times, `sampled_at_ms` and `session_given_up_at_ms`, alone may be `null`.
 fn sanitize_memory_reviewer_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
     let raw = raw.as_object()?;
     let state = raw
@@ -745,16 +748,12 @@ fn sanitize_memory_reviewer_block(raw: &serde_json::Value) -> Option<serde_json:
             serde_json::Value::String(activation.to_owned()),
         );
     }
-    match raw.get("sampled_at_ms") {
-        Some(serde_json::Value::Null) => {
-            block.insert("sampled_at_ms".to_owned(), serde_json::Value::Null);
+    for name in ["sampled_at_ms", "session_given_up_at_ms"] {
+        if let Some(value) = raw.get(name).filter(|value| {
+            value.is_null() || value.as_u64().is_some_and(|value| value <= MAX_COUNTER)
+        }) {
+            block.insert(name.to_owned(), value.clone());
         }
-        Some(value) => {
-            if let Some(value) = value.as_u64().filter(|value| *value <= MAX_COUNTER) {
-                block.insert("sampled_at_ms".to_owned(), serde_json::Value::from(value));
-            }
-        }
-        None => {}
     }
     for name in MEMORY_REVIEWER_COUNTERS {
         if let Some(value) = raw
@@ -2465,13 +2464,17 @@ mod memory_reviewer_block_tests {
             .cloned()
     }
 
-    /// Every declared counter passes; unknown, negative, oversized, string, and `null` counters are dropped to absent; `sampled_at_ms` alone may be `null`; a block without a valid state is dropped whole.
+    /// Every declared counter passes; unknown, negative, oversized, string, and `null` counters are dropped to absent; the two times alone may be `null`; a block without a valid state is dropped whole.
     #[test]
     fn memory_reviewer_block_is_sanitized_field_by_field() {
         let mut full = serde_json::Map::new();
         full.insert("memory_reviewer_state".into(), "ready".into());
         full.insert("activation_state".into(), "identity_mismatch".into());
         full.insert("sampled_at_ms".into(), 1_700_000_000_000_u64.into());
+        full.insert(
+            "session_given_up_at_ms".into(),
+            1_700_000_000_001_u64.into(),
+        );
         for (index, name) in MEMORY_REVIEWER_COUNTERS.iter().enumerate() {
             full.insert((*name).to_owned(), (index as u64).into());
         }
@@ -2479,7 +2482,8 @@ mod memory_reviewer_block_tests {
         let kept =
             memory_reviewer_of(&report(serde_json::Value::Object(full.clone()))).expect("kept");
         let kept = kept.as_object().unwrap();
-        assert_eq!(kept.len(), 3 + MEMORY_REVIEWER_COUNTERS.len());
+        assert_eq!(kept.len(), 4 + MEMORY_REVIEWER_COUNTERS.len());
+        assert_eq!(kept["session_given_up_at_ms"], 1_700_000_000_001_u64);
         assert_eq!(kept["activation_state"], "identity_mismatch");
         assert!(kept.get("job_ids").is_none(), "unknown fields are dropped");
         for (index, name) in MEMORY_REVIEWER_COUNTERS.iter().enumerate() {
@@ -2490,6 +2494,7 @@ mod memory_reviewer_block_tests {
             "memory_reviewer_state": "starting",
             "activation_state": "because I said so",
             "sampled_at_ms": null,
+            "session_given_up_at_ms": null,
             "jobs_ready": -1,
             "jobs_reserved": "many",
             "nonadmissions": 1_u64 << 60,
@@ -2502,9 +2507,30 @@ mod memory_reviewer_block_tests {
             serde_json::json!({
                 "memory_reviewer_state": "starting",
                 "sampled_at_ms": null,
+                "session_given_up_at_ms": null,
                 "metadata_headroom_bytes": 1_u64 << 53,
             })
         );
+        for (time, count) in [
+            (serde_json::json!("1700000000001"), serde_json::json!("one")),
+            (serde_json::json!(-1), serde_json::json!(-1)),
+            (
+                serde_json::json!((1_u64 << 53) + 1),
+                serde_json::Value::Null,
+            ),
+        ] {
+            assert_eq!(
+                memory_reviewer_of(&report(serde_json::json!({
+                    "memory_reviewer_state": "ready",
+                    "session_given_up_at_ms": time,
+                    "session_passes": count,
+                    "session_requests": count,
+                    "sessions_given_up": count,
+                }))),
+                Some(serde_json::json!({ "memory_reviewer_state": "ready" })),
+                "{time}"
+            );
+        }
 
         assert!(
             memory_reviewer_of(&report(
@@ -2544,10 +2570,15 @@ mod memory_reviewer_block_tests {
             })
             .collect();
         assert_eq!(
-            documented[..3],
-            ["memory_reviewer_state", "activation_state", "sampled_at_ms"]
+            documented[..4],
+            [
+                "memory_reviewer_state",
+                "activation_state",
+                "sampled_at_ms",
+                "session_given_up_at_ms",
+            ]
         );
-        assert_eq!(documented[3..], MEMORY_REVIEWER_COUNTERS);
+        assert_eq!(documented[4..], MEMORY_REVIEWER_COUNTERS);
     }
 }
 

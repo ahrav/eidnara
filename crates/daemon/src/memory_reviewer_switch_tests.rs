@@ -125,7 +125,12 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
                 &mut Default::default(),
             )
             .await;
-        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
+        let expected = HostFailure {
+            error,
+            sent,
+            reached: false,
+        };
+        assert_eq!(failed.unwrap_err(), expected, "{code}");
     }
 }
 
@@ -346,6 +351,33 @@ impl Rig {
             self._dir.path(),
             &self.status,
         )
+    }
+
+    /// Ends this daemon and starts another over the same stores: a worker and a status with nothing remembered.
+    fn start_another_daemon(&mut self) {
+        self.status = Arc::default();
+        self.worker = self.restarted();
+    }
+
+    /// What the block says of the session review: its passes, the requests that went to a model, and the sessions given up.
+    fn session_counts(&self) -> [u64; 3] {
+        let counts = self.status.reported().session_review;
+        [
+            counts.session_passes,
+            counts.session_requests,
+            counts.sessions_given_up,
+        ]
+    }
+
+    /// When the block says that a session was last given up.
+    fn given_up_at_ms(&self) -> Option<i64> {
+        self.status.reported().session_review.session_given_up_at_ms
+    }
+
+    /// Queues a request that the model gives no answer to in time.
+    fn times_out(&self) {
+        let mut results = self.state.await_results.lock().unwrap();
+        results.push_back(Err(HistorySummarizerProducerError::TimedOut));
     }
 
     /// Publishes `reports` as the assistant's messages of session `s1` and captures each as a lasting fact the assistant reported, which cites its message.
@@ -6252,11 +6284,13 @@ async fn a_session_whose_capture_time_cannot_be_read_stays_to_be_reviewed() {
     assert!(rig.store.capture_mark().is_err(), "enabling state");
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1);
+    assert_eq!(rig.session_counts(), [1, 1, 0], "no pass went on");
 
     turn("\"x\"", "0");
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
+    assert_eq!(rig.session_counts(), [2, 2, 0]);
     assert!(rig.block().await.contains(&stated(later)));
 }
 
@@ -7035,6 +7069,10 @@ async fn the_session_end_pass_runs_only_when_the_switch_reviews_sessions() {
     rig.decides(&[KEEP, KEEP, KEEP, KEEP]);
     rig.drain().await;
     assert!(detection_attempts(&rig).is_empty());
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([0, 0, 0], None)
+    );
     assert!(
         rig.attempts().iter().any(|attempt| attempt.model != MODEL),
         "the per-memory review asked its stage-one model"
@@ -7302,6 +7340,11 @@ async fn a_session_deleted_before_the_handoff_sends_no_request() {
         1,
         "the scripted answer is unread"
     );
+    assert_eq!(
+        rig.session_counts(),
+        [2, 1, 0],
+        "a request that a check held back is none"
+    );
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
@@ -7347,27 +7390,28 @@ async fn an_answer_that_is_malformed_or_cut_short_writes_nothing_and_is_asked_ag
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_as_none() {
     let later = "Branches are cut on Tuesdays from now on.";
-    let timed_out = |rig: &Rig| {
-        rig.state
-            .await_results
-            .lock()
-            .unwrap()
-            .push_back(Err(HistorySummarizerProducerError::TimedOut));
-    };
     let rig = thursday_stated().await;
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
     for attempt in 1..=2 {
-        timed_out(&rig);
+        rig.times_out();
         assert_eq!(rig.drain().await, 0, "attempt {attempt} covers nothing");
         rig.worker.end_detection_waits_for_test();
     }
-    timed_out(&rig);
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([3, 3, 0], None)
+    );
+    rig.times_out();
+    let before = crate::now_ms();
     assert_eq!(
         rig.drain().await,
         1,
         "the third counted failure covers the session"
     );
+    assert_eq!(rig.session_counts(), [4, 4, 1]);
+    let at = rig.given_up_at_ms().unwrap();
+    assert!((before..=crate::now_ms()).contains(&at), "{at}");
     assert_eq!(detection_attempts(&rig).len(), 4);
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
@@ -7376,6 +7420,11 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         detection_attempts(&rig).len(),
         4,
         "a covered session is asked no further"
+    );
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([4, 4, 1], Some(at)),
+        "and given up once"
     );
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 
@@ -7403,6 +7452,233 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         "the session is still read after three unsent attempts"
     );
     assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A session is given up where its receipt lands: a third counted failure whose receipt the Kernel does not take counts nothing, and the pass that writes the receipt counts it. Later messages of the session can be given up again, with a later time, and a daemon that starts over the same stores counts from zero.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_given_up_counts_with_its_receipt_and_again_for_later_messages() {
+    let mut rig = thursday_stated().await;
+    let fail_three_times = async |rig: &Rig, id: &str, at_ms: u64| {
+        rig.publish_later(id, at_ms, "Branches are cut on Tuesdays from now on.")
+            .await;
+        rig.settle_capture().await;
+        for _ in 0..3 {
+            rig.times_out();
+            rig.drain().await;
+            rig.worker.end_detection_waits_for_test();
+        }
+    };
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let refusal = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    refusal
+        .execute_batch(
+            "CREATE TRIGGER no_receipt BEFORE INSERT ON commit_log WHEN NEW.operation_key LIKE '%#pass#%'
+             BEGIN SELECT RAISE(ABORT, 'no receipt'); END;",
+        )
+        .unwrap();
+    fail_three_times(&rig, "later-1", 1_700_000_000_000).await;
+    assert_eq!(detection_attempts(&rig).len(), 4, "enabling state");
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([4, 4, 0], None)
+    );
+    refusal.execute_batch("DROP TRIGGER no_receipt").unwrap();
+    assert_eq!(rig.drain().await, 1, "the pass that writes the receipt");
+    assert_eq!(rig.session_counts(), [5, 4, 1]);
+    let first = rig.given_up_at_ms().unwrap();
+
+    let between = crate::now_ms();
+    fail_three_times(&rig, "later-2", 1_700_000_000_001).await;
+    assert_eq!(rig.session_counts(), [8, 7, 2]);
+    let second = rig.given_up_at_ms().unwrap();
+    assert!(first <= between && between < second, "{first} {second}");
+
+    rig.start_another_daemon();
+    rig.drain().await;
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([0, 0, 0], None)
+    );
+}
+
+/// The block counts a request where a model answered it, whichever model that is, or can have seen it. A connection that fails, a refusal of the host ahead of a run and the daemon's own cancel leave a pass and no request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn requests_that_a_model_can_have_seen_are_counted() {
+    let mut rig = thursday_stated().await;
+    rig.start_another_daemon();
+    for round in 0..5 {
+        let id = format!("later-{round}");
+        rig.publish_later(&id, 1_700_000_000_000 + round, "That went well.")
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[NO_CHANGES]);
+        assert_eq!(rig.drain().await, 1, "round {round}");
+    }
+    assert_eq!(rig.session_counts(), [5, 5, 0]);
+
+    rig.publish_later("later-5", 1_700_000_000_005, "That went well.")
+        .await;
+    rig.settle_capture().await;
+    for _ in 0..3 {
+        let refused = HistorySummarizerProducerError::TimedOut;
+        rig.state.connect_errors.lock().unwrap().push_back(refused);
+        assert_eq!(rig.drain().await, 0);
+        rig.worker.end_detection_waits_for_test();
+    }
+    assert_eq!(rig.session_counts(), [8, 5, 0], "refused connections");
+
+    let refused =
+        crate::history_summarizer_producer::host_terminal_for_test("credential_unavailable");
+    (rig.state.start_errors.lock().unwrap()).push_back(Err(refused));
+    assert_eq!(rig.drain().await, 0);
+    rig.worker.end_detection_waits_for_test();
+    assert_eq!(rig.session_counts(), [9, 5, 0], "refused ahead of a run");
+
+    let sent = detection_attempts(&rig).len();
+    rig.state.block_output.store(true, Ordering::SeqCst);
+    let cancel = CancellationToken::new();
+    let (worker, cancelled) = (Arc::clone(&rig.worker), cancel.clone());
+    let drain = tokio::spawn(async move { worker.drain(&cancelled).await });
+    for _ in 0..1_000 {
+        if detection_attempts(&rig).len() > sent {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(detection_attempts(&rig).len(), sent + 1, "enabling state");
+    cancel.cancel();
+    assert_eq!(drain.await.unwrap(), 0);
+    rig.state.block_output.store(false, Ordering::SeqCst);
+    assert_eq!(rig.session_counts(), [10, 5, 0], "cut off by the daemon");
+
+    rig.times_out();
+    assert_eq!(rig.drain().await, 0);
+    rig.worker.end_detection_waits_for_test();
+    assert_eq!(
+        rig.session_counts(),
+        [11, 6, 0],
+        "timed out behind its send"
+    );
+
+    rig.answers_from(Some("other/model"), &[NO_CHANGES]);
+    assert_eq!(rig.drain().await, 0);
+    assert_eq!(rig.session_counts(), [12, 7, 0], "another model's answer");
+}
+
+/// What the host says of a failed run decides whether its request counts. A run that reached no provider, a harness that could not run, a model that Pi does not have, a credential source that failed and a full queue each leave a pass and no request; a stop of the provider and its refusal of the credential came from the provider, so each is a request, and so is a send whose end nobody knows, also where its repeat is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
+    use crate::history_summarizer_producer::{
+        ErrorClass, ErrorClassification, HistorySummarizerCallFailure,
+        HistorySummarizerSendOutcome, host_terminal_for_test,
+    };
+    use host_runtime::model_execution::protocol::ErrorScope;
+    let mut rig = thursday_stated().await;
+    let failures = [
+        ("pi could not reach the provider", None, 0),
+        ("opencode could not reach the provider", None, 0),
+        ("opencode harness_unavailable: no program", None, 0),
+        ("pi has no model reviewer; it would use small", None, 0),
+        (
+            "the profile gave no credential",
+            Some((ErrorClass::AuthRequired, ErrorScope::CredentialSource)),
+            0,
+        ),
+        ("pi connection to the provider failed or broke off", None, 1),
+        ("pi provider ended the response without an answer", None, 1),
+        (
+            "provider returned 401",
+            Some((ErrorClass::AuthRequired, ErrorScope::Model)),
+            1,
+        ),
+    ];
+    for (round, (detail, found, requests)) in (0..).zip(failures) {
+        rig.publish_later(
+            &format!("later-{round}"),
+            1_700_000_000_000 + round,
+            "That went well.",
+        )
+        .await;
+        rig.settle_capture().await;
+        rig.start_another_daemon();
+        let failed = HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_string(),
+            detail: detail.to_string(),
+            classification: found.map(|(class, scope)| ErrorClassification {
+                class,
+                retry_after_secs: None,
+                scope,
+            }),
+            class_field_present: found.is_some(),
+        };
+        rig.state
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Err(failed));
+        rig.drain().await;
+        assert_eq!(rig.session_counts(), [1, requests, 0], "{detail}");
+    }
+
+    rig.start_another_daemon();
+    let full = host_terminal_for_test("queue_full");
+    rig.state.start_errors.lock().unwrap().push_back(Err(full));
+    rig.drain().await;
+    assert_eq!(rig.session_counts(), [1, 0, 0], "a full queue");
+
+    for repeats in [false, true] {
+        rig.start_another_daemon();
+        let mut starts = rig.state.start_errors.lock().unwrap();
+        let lost = HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::OutcomeUnknown,
+            "connection_lost",
+            "the connection ended behind the send".to_owned(),
+        );
+        starts.push_back(Err(HistorySummarizerProducerError::Call(lost)));
+        if repeats {
+            starts.push_back(Err(host_terminal_for_test("queue_full")));
+        }
+        drop(starts);
+        rig.state.repeats_unknown.store(repeats, Ordering::SeqCst);
+        rig.drain().await;
+        assert!(
+            rig.state.start_errors.lock().unwrap().is_empty(),
+            "enabling state"
+        );
+        assert_eq!(rig.session_counts(), [1, 1, 0], "sent again: {repeats}");
+    }
+}
+
+/// A pass over more statements than one request lists sends several, and each of them counts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_request_of_one_pass_is_counted() {
+    let rig = Rig::open_with(detection_config()).await;
+    let rules: Vec<(String, String)> = (0..70)
+        .map(|part| {
+            (
+                format!("m{part}"),
+                format!("Name the module of part {part} after its part number."),
+            )
+        })
+        .collect();
+    for stated in rules.chunks(25) {
+        let messages: Vec<(&str, &str, &str)> = stated
+            .iter()
+            .map(|(id, text)| (id.as_str(), "user", text.as_str()))
+            .collect();
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+    }
+    rig.publish_later("later-1", 1_700_000_000_000, "That went well.")
+        .await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    rig.times_out();
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "enabling state");
+    assert_eq!(rig.session_counts(), [1, 2, 0]);
 }
 
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
@@ -7509,18 +7785,27 @@ async fn a_failed_request_waits_before_the_session_is_asked_again() {
     )
     .await;
     rig.settle_capture().await;
-    rig.state
-        .await_results
-        .lock()
-        .unwrap()
-        .push_back(Err(HistorySummarizerProducerError::TimedOut));
+    rig.times_out();
     assert_eq!(rig.drain().await, 0, "a failed pass settles nothing");
     assert_eq!(detection_attempts(&rig).len(), 2);
+    assert_eq!(rig.drain().await, 0);
+    // The assistant's message moves the Kernel's tip and not the frontier, so the next pass reads the session again and finds it waiting.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let tip = kernel.tip().unwrap();
+    rig.publish("s2", "reply", "assistant", 1_700_000_000_001, "Noted.")
+        .await;
+    rig.settle_capture().await;
+    assert!(kernel.tip().unwrap() > tip, "enabling state");
     assert_eq!(rig.drain().await, 0);
     assert_eq!(
         detection_attempts(&rig).len(),
         2,
         "the session waits before its next attempt"
+    );
+    assert_eq!(
+        rig.session_counts(),
+        [2, 2, 0],
+        "a pass that finds it waiting is none"
     );
 }
 
@@ -7542,6 +7827,10 @@ async fn propose_keeps_the_per_memory_review() {
     rig.decides(&[KEEP, KEEP, KEEP, KEEP]);
     rig.drain().await;
     assert!(detection_attempts(&rig).is_empty());
+    assert_eq!(
+        (rig.session_counts(), rig.given_up_at_ms()),
+        ([0, 0, 0], None)
+    );
     assert!(
         rig.attempts().iter().any(|attempt| attempt.model != MODEL),
         "the per-memory review asked its stage-one model"

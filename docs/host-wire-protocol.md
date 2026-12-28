@@ -703,8 +703,7 @@ The `context` component MAY also carry a sanitized `metrics.memory_reviewer` obj
 describing MemoryReviewer review work in the Memory Store, produced by its own
 sampler with its own sample time and staleness. Like `kernel`, the block is
 sanitized field by field: it survives when `memory_reviewer_state` is valid, and every
-counter is kept or dropped on its own. Every counter is content-free: a count
-of rows in one closed state, or a byte total. No field carries an identity, a
+counter is kept or dropped on its own. Every counter is content-free: a count of rows in one closed state, a byte total, or, for the three counters of the session review, a count of events that is process-local and starts at zero when the daemon starts. Those three and `session_given_up_at_ms` come from no sample: the daemon sets them at each health answer, so a block carries them whatever its `memory_reviewer_state`. No field carries an identity, a
 payload, a reason string, or a project.
 
 | field | type | rule |
@@ -712,6 +711,7 @@ payload, a reason string, or a project.
 | `memory_reviewer_state` | `"ready" \| "starting" \| "unavailable"` | required; any other value, a non-string, or a non-object block drops `memory_reviewer` whole |
 | `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass found a project to review under the user tier's `memory_reviewer.enabled`; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
 | `sampled_at_ms` | unsigned integer or `null` | `null` means no sample yet; a `ready` block older than five minutes reports as `unavailable` |
+| `session_given_up_at_ms` | unsigned integer or `null` | when the session review last gave up a session's messages (`sessions_given_up`, below), in Unix milliseconds; `null` where it has given up none since the daemon started; any other value drops the field |
 | `swept_jobs`, `swept_selections` | unsigned integer | jobs and frozen selections the last expiry sweep closed |
 | `jobs_reserved`, `jobs_ready` | unsigned integer | pending review jobs by state |
 | `jobs_expired`, `jobs_expired_unseen`, `jobs_nonadmitted`, `jobs_failed`, `jobs_unknown`, `jobs_completed`, `jobs_abstained` | unsigned integer | terminal jobs by outcome; `jobs_expired_unseen` are expired jobs no receipt ever claimed |
@@ -722,6 +722,9 @@ payload, a reason string, or a project.
 | `projects_at_metadata_quota` | unsigned integer | projects whose review metadata leaves less than one job's charge and allowance under the per-project quota, so the store refuses a new review job for each until its pending jobs settle and release room for one job's charge and allowance, or older jobs retire |
 | `nonadmissions`, `sessions_with_reservation` | unsigned integer | producer-owned History Summarizer nonadmissions summed over sessions, and sessions whose producer state records a MemoryReviewer reservation |
 | `latest_nonadmission_memory_reviewer_unavailable`, `latest_nonadmission_capacity_full`, `latest_nonadmission_evidence_unavailable`, `latest_nonadmission_fact_set_rejected`, `latest_nonadmission_subject_refused` | unsigned integer | sessions whose latest nonadmission carries each closed code |
+| `session_passes` | unsigned integer | passes of the session review that read a session and went on with it, whether or not they sent a request; a pass that finds the session still waiting after a failed attempt, or that cannot tell which of its messages may be read, is not counted |
+| `session_requests` | unsigned integer | requests of those passes that went to a model; a request that failed is counted unless the daemon knows that no model received it, as where the connection failed, a check held the request back, or the host refused it before a run |
+| `sessions_given_up` | unsigned integer | times the session review gave up a session's messages: its attempts at them were spent, so it recorded them as read without a complete answer and asks about them no more; they can go along as context for a later message of the session, and a session with later messages can be given up again |
 
 The same integer rules as `kernel` apply: every counter MUST be no greater
 than 2^53; a larger, negative, non-integer, or `null` counter is dropped to
