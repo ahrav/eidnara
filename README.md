@@ -625,10 +625,11 @@ What a fresh install does:
   each provider, and it calls a provider only for a session whose harness calls it at the provider's own address, as
   that statement has it. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a
   session of it opens. A provider that you have only switched off in OpenCode, by `disabled_providers` or
-  `enabled_providers`, counts as called there, and so does one for which you have no key and OpenCode no sign-in. Neither
-  does where OpenCode's configuration has an entry for it under `provider`. The one that is switched off does not either
-  where an entry of any name there has an address or a client library of its own, such as a `baseURL` or an `npm`: a
-  gateway can serve that provider's models under another name.
+  `enabled_providers`, counts as called there, and so does one for which you have no key and OpenCode no sign-in. The
+  second one does not where its entry under `provider` in OpenCode's configuration has an address or a client library of
+  its own, such as a `baseURL` or an `npm`. The first one does not where it has any entry there, nor where one of another
+  name that is not switched off itself has such an address or library: a gateway can serve that provider's models under
+  another name.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
