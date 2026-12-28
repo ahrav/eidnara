@@ -25,11 +25,11 @@ use crate::instance::{
 };
 use crate::lifecycle::is_canonical_payload_digest;
 use crate::store_fs::{
-    HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir, exchange_dirs,
-    hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name, open_created_dir,
-    open_dir_for_removal, open_or_create_parents, open_rel_nofollow, path_names_descriptor,
-    read_dir_names, read_dir_names_partitioned, remove_tree, rename_no_replace, same_snapshot,
-    write_new_file_unsynced,
+    CopyError, HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir,
+    exchange_dirs, hash_copy_by_side, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name,
+    open_created_dir, open_dir_for_removal, open_or_create_parents, open_rel_nofollow,
+    path_names_descriptor, read_dir_names, read_dir_names_partitioned, remove_tree,
+    rename_no_replace, same_snapshot, write_new_file_unsynced,
 };
 
 const MANIFEST_NAME: &str = "manifest.json";
@@ -1042,19 +1042,27 @@ fn copy_node(
     rustix::fs::fchmod(&destination, Mode::from_raw_mode(raw_mode(node.mode)))
         .map_err(|_| invalid("closure node chmod failed"))?;
 
-    let (copied, sha256) =
-        hash_copy(&source, Some(&destination), node.size_bytes).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::InvalidData {
-                unfit_source("source node grew during copy")
-            } else {
-                invalid("closure node copy failed")
-            }
-        })?;
+    let (copied, sha256) = copy_bytes(&source, &destination, node.size_bytes)?;
     let after = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
     if !same_snapshot(&before, &after) || copied != node.size_bytes || sha256 != node.sha256 {
         return Err(unfit_source("source node bytes diverge from manifest"));
     }
     verify_secure_file(&destination, node.mode)
+}
+
+/// Copies `source` into the store. A failed read is a fault of the install, and a failed write one of the store.
+fn copy_bytes(
+    source: &OwnedFd,
+    destination: &OwnedFd,
+    size_bytes: u64,
+) -> Result<(u64, String), HarnessClosureError> {
+    hash_copy_by_side(source, destination, size_bytes).map_err(|error| match error {
+        CopyError::Read(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            unfit_source("source node grew during copy")
+        }
+        CopyError::Read(_) => unfit_source("source node read failed"),
+        CopyError::Write(_) => invalid("closure node copy failed"),
+    })
 }
 
 fn create_parent_dirs(
@@ -1553,6 +1561,30 @@ fn is_stale_temp(parent: &OwnedFd, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::store_fs::SYNCS;
+
+    /// Each failing descriptor is open the wrong way round, so a read and a write fail with one error, and only the side
+    /// tells them apart.
+    #[test]
+    fn a_failed_read_is_of_the_source_and_a_failed_write_of_the_store() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let file = temp.path().join("file");
+        let path = file.as_path();
+        std::fs::write(path, b"bytes").expect("file");
+        let open =
+            |way: OFlags| openat(CWD, path, way | OFlags::CLOEXEC, Mode::empty()).expect("open");
+        let (read, write) = (OFlags::RDONLY, OFlags::WRONLY);
+        for (source, destination, cap, detail, is_of_source) in [
+            (write, write, 5, "source node read failed", true),
+            (read, write, 4, "source node grew during copy", true),
+            (read, read, 5, "closure node copy failed", false),
+        ] {
+            let error = copy_bytes(&open(source), &open(destination), cap).expect_err(detail);
+            assert_eq!(
+                (error.detail(), error.is_of_source()),
+                (detail, is_of_source)
+            );
+        }
+    }
 
     /// The session that starts the daemon waits for the copy, so neither the copy nor the prune waits for the disk.
     #[test]

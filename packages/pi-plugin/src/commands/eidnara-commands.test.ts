@@ -226,11 +226,13 @@ describe("Pi /eidnara-status", () => {
         };
         try {
             // Of the two directories Pi reads the root of the checkout alone.
-            expect(await textAt(tree.below)).toEndWith(`\n\n### Memory Project\n- ${tree.first}`);
-            expect(await textAt(tree.belowLinked)).toEndWith(
-                `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`,
+            expect(await textAt(tree.below)).toEndWith(
+                `\n\n### Memory Project\n- ${tree.first}\n- Memories: 0`,
             );
-            const section = `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`;
+            expect(await textAt(tree.belowLinked)).toEndWith(
+                `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${OWN_PROJECT_SENTENCE}`,
+            );
+            const section = `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${OWN_PROJECT_SENTENCE}`;
             const withProject = await textAt(tree.linked);
             expect(withProject).toEndWith(section);
             const without = await textAt(tree.linked, "");
@@ -250,11 +252,82 @@ describe("Pi /eidnara-status", () => {
                 registerCtxStatusCommand(pi, statusDeps(moving.client));
                 const [during] = await run("eidnara-status", "", { cwd });
                 expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
-                expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}`);
+                expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}\n- Memories: 0`);
             }
         } finally {
             tree.remove();
         }
+    });
+
+    it("answers over RPC by a notification, where Pi draws neither a dialog nor an entry", async () => {
+        const answers = [{ result: DAEMON_STATUS }, new Error("the daemon is gone")];
+        const module = fakeModuleClient(() => {
+            const next = answers.shift();
+            if (next instanceof Error) throw next;
+            return next;
+        });
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const notified: string[] = [];
+        const { ui, opened } = dialogUi();
+        const rpc = {
+            hasUI: true,
+            mode: "rpc",
+            ui: {
+                ...ui,
+                notify: (text: string, level: string) => notified.push(`${level}: ${text}`),
+            },
+        };
+        await run("eidnara-status", "", rpc);
+        const entries = await run("eidnara-status", "", rpc);
+        expect(notified[0]).toStartWith("info: ## Eidnara Status\n");
+        expect(notified[0]).toContain("\n- Memories: 0");
+        expect(notified[1]).toContain("Session status is unavailable: the daemon is gone");
+        const refused = harness();
+        registerCtxStatusCommand(refused.pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => "Eidnara is off: a file is refused.",
+        });
+        await refused.run("eidnara-status", "", rpc);
+        expect(notified[2]).toBe("error: ## Eidnara Status\n\nEidnara is off: a file is refused.");
+        expect(notified).toHaveLength(3);
+        expect([entries.length, opened()]).toEqual([0, 0]);
+    });
+
+    it("counts the stored memories for who has not chosen a model, as the dialog does", async () => {
+        const fake = fakeKernelResolver();
+        for (const n of [1, 2, 3, 4])
+            fake.kernel.seedDecision({
+                object_id: `mem_${String(n).repeat(32)}`,
+                decision_kind: "NAMING",
+                summary: `Memory ${n}.`,
+                projectRoot: CWD_ROOT,
+                labeled: n === 3,
+                disposition: n === 4 ? "stale" : "active",
+            });
+        const answers = [{ result: DAEMON_STATUS }, { result: DAEMON_STATUS }];
+        const module = fakeModuleClient(() => {
+            const next = answers.shift();
+            if (next === undefined) throw new Error("the daemon is gone");
+            return next;
+        });
+        const textOf = async (projectIdentity: string) => {
+            const { pi, run } = harness();
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client, "no summarizer model is configured"),
+                kernelClient: fake.kernelClient,
+                resolveProjectSettings: () => ({ projectIdentity, beginsWithMemories: true }),
+            });
+            const [entry] = await run("eidnara-status", "", { hasUI: true });
+            return entry?.text ?? "";
+        };
+        expect(await textOf("proj")).toContain(
+            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 4, 1 by search alone (1 marked stale)`,
+        );
+        // Without a project nothing is counted, and without the daemon nobody can.
+        expect(await textOf("")).not.toContain("Memories:");
+        expect(await textOf("proj")).not.toContain("Memories:");
+        expect(fake.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("says in the text how many messages wait for a model", async () => {

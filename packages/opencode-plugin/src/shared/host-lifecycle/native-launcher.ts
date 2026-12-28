@@ -460,6 +460,9 @@ export async function runNativeLifecycle(
             env,
             cwd: "/",
             stdio,
+            // One that may go on behind the answer has a session of its own, so the end of the harness's terminal, and
+            // Ctrl+C or Ctrl+Z typed there, do not reach it.
+            detached: late !== undefined,
         });
     } catch {
         throw new NativeLaunchError("spawn_failed", "native spawn threw synchronously");

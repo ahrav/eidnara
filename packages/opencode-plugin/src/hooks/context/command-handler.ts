@@ -229,9 +229,15 @@ function reply(
     throwSentinel(command, `${title}\n\n${message}`);
 }
 
-/** Says that a command is at work. The toast is progress and no answer, so none waits for a terminal that comes later. */
-function announce(deps: ReplyDeps, sessionId: string, title: string, message: string): void {
-    const toast = { title, message, variant: "info" } as const;
+/** Says how a command goes on. The toast is progress and no answer, so none waits for a terminal that comes later. */
+function announce(
+    deps: ReplyDeps,
+    sessionId: string,
+    title: string,
+    message: string,
+    variant: "info" | "warning" = "info",
+): void {
+    const toast = { title, message, variant };
     if (notifySession("toast", { ...toast }, sessionId)) deps.holdScreen?.(deps.toastDurationMs);
     else deps.showToast?.(toast);
 }
@@ -427,13 +433,14 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    const augmentation = context_researcherResult
-        ? `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`
-        : undefined;
-    if (context_researcherResult) {
+    const augmentation =
+        context_researcherResult.kind === "found"
+            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            : undefined;
+    if (context_researcherResult.kind === "found") {
         sessionLog(
             sessionId,
-            `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
+            `/eidnara-aug: context_researcher returned ${context_researcherResult.text.length} chars`,
         );
     } else {
         sessionLog(
@@ -468,6 +475,15 @@ async function executeAugmentation(
         reply(deps, target, text, "text", { text: prompt, notice });
     }
 
+    // Behind the send, which has words of its own where it fails.
+    if (context_researcherResult.kind === "failed")
+        announce(
+            deps,
+            sessionId,
+            "/eidnara-aug",
+            "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+            "warning",
+        );
     // An earlier reply that still waits would tell the user to send again what has gone out now.
     dropGivenBackPrompt(target.command, sessionId, prompt);
     throwSentinel(target.command);
@@ -593,6 +609,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
+    /** What a notice said of the session's requests, as long as it holds. */
+    standingNotice?: (sessionId: string) => string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
@@ -764,7 +782,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     if (deps.refusedForLength?.(sessionId))
                         result += deps.foldsNothing?.(sessionId)
                             ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
-                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
+                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -861,6 +879,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [
+                    deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice),
                 ].filter((text) => text !== undefined);

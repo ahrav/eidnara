@@ -231,6 +231,24 @@ export async function readStatusMemory(
     return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
 }
 
+/** What the statuses count of one read of the memories. */
+function memoryCounts(
+    memory: KernelMemorySnapshot,
+    { beginsWithMemories }: Pick<StatusDialogDeps, "beginsWithMemories">,
+    now = Date.now(),
+) {
+    return {
+        ...countMemories(memory, now, beginsWithMemories),
+        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
+        memoryState: stateKey(memory.state),
+    };
+}
+
+/** The count of the dialog for an answer in text. */
+export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
+    return formatMemoryStatus(memoryCounts(...read));
+}
+
 /**
  * `handleInput` closes the dialog on Escape, Enter, and Ctrl+C.
  */
@@ -613,9 +631,7 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        ...countMemories(memory, now, deps.beginsWithMemories),
-        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
-        memoryState: stateKey(memory.state),
+        ...memoryCounts(memory, deps, now),
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
