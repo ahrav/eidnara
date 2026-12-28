@@ -6,7 +6,8 @@
 use std::time::Instant;
 
 use portable_contract::{
-    KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
+    Attribution, KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome,
+    ReadRequest,
 };
 
 use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, page};
@@ -51,7 +52,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     };
     if let Some(row) = head_row(daemon, source, budget, &head.id).await? {
-        return at_revision(request, head, row);
+        return at_revision(request, source, head, row);
     }
     let Resolved::Head(moved) = resolve(daemon, source, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
@@ -60,7 +61,7 @@ async fn answer<D: Daemon>(
         return Some(ReadOutcome::Missing);
     }
     if let Some(row) = head_row(daemon, source, budget, &moved.id).await? {
-        return at_revision(request, moved, row);
+        return at_revision(request, source, moved, row);
     }
     let Resolved::Head(again) = resolve(daemon, source, budget, &request.key).await? else {
         return Some(ReadOutcome::Missing);
@@ -103,9 +104,15 @@ async fn head_row<D: Daemon>(
 /// which no state of the store gives, and where the contract serves the row and it carries the labeled mark while
 /// the lookup gave no caution: the lookup read the head hidden or served with no label, and no word for its label
 /// was read.
-fn at_revision(request: &ReadRequest, head: Head, row: Row) -> Option<ReadOutcome> {
+fn at_revision<R>(
+    request: &ReadRequest,
+    source: &Source<'_, R>,
+    head: Head,
+    row: Row,
+) -> Option<ReadOutcome> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
-    (row.object.source_revision == head.revision && !unworded).then(|| compare(request, head, row))
+    (row.object.source_revision == head.revision && !unworded)
+        .then(|| compare(request, source, head, row))
 }
 
 /// What one lookup of a key gives.
@@ -162,16 +169,26 @@ async fn resolve<D: Daemon>(
 /// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
 /// the request names another key or another revision; else the content of that same row, its texts as
 /// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
-/// that resolved the key to this head. The head's own object id is no key and its length is
+/// that resolved the key to this head, with the scope, the author and the applicability that
+/// [`Source::attribution`](crate::find::Source::attribution) reads from it. The head's own object id is no key and its length is
 /// not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
-fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
+fn compare<R>(
+    request: &ReadRequest,
+    source: &Source<'_, R>,
+    head: Head,
+    mut row: Row,
+) -> ReadOutcome {
     let Head {
         current_key,
         caution,
         ..
     } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
-    let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
+    let ranks = row.ranks();
+    let attribution = source
+        .attribution(&mut row)
+        .unwrap_or(Attribution::WORKSPACE);
+    let (true, Some(revision), Some(decision)) = (ranks, revision, row.decision) else {
         return ReadOutcome::Missing;
     };
     if request.key != current_key || request.revision != revision {
@@ -192,7 +209,7 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
             label: caution,
-            scope: Scope::Workspace,
+            attribution,
         },
     }
 }

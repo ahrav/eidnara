@@ -318,8 +318,8 @@ makes two exceptions. No capability lists an alias: the binding serves a mapped 
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach`: a build that binds version 2 serves it to a binding whose `operations` lists it.
 
-The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
-provenance, under Read, is a word. The two share a name and nothing else.
+The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's provenance,
+under Find and Read, is a word. The two share a name and nothing else.
 
 A refused answer:
 
@@ -514,6 +514,7 @@ Each result is an object:
 | `key` | string | 1 to 512 bytes | yes |
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
 | `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
+| `provenance` | object | the members `scope`, `author` and `applies_to` of Read's `provenance`, by the rules given there, and none of its others | under version 2 alone |
 
 Each source report is an object:
 
@@ -743,7 +744,14 @@ The further fields, each required with its outcome:
 | `source_kind` | string | at most 4,096 bytes: the kind of writer that recorded the memory, as the writer named it | yes |
 | `lineage` | string | at most 4,096 bytes: the lineage name the writer chose | yes |
 | `label` | string | a label word, as in Find; left out where Find leaves it out | no |
-| `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals | yes |
+| `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals. Under version 2 also `principal`: the record is found and read under the binding's principal alone | yes |
+| `author` | string | 1 to 256 bytes, under version 2 alone: the principal in whose name the revision was written; left out where none was named | no |
+| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where it applies to the whole workspace | no |
+
+The scope, the author and the applicability are three stored values. A provider answers each as stored and derives none
+from another: a record's `author` can differ from the binding's principal, and neither `author` nor `applies_to` decides
+who finds or reads the record. A version 1 binding is sent neither of the two members, and each record it is served has
+the scope `workspace`.
 
 `changed` names the current key and revision of the record the asked key leads to. The key may differ from the
 one asked for, and `changed` is answered also when the asked key is an earlier key of the record and its
@@ -769,7 +777,8 @@ Both are plain values. They hold no position in a store, and a key and revision 
 host, the gateway and the daemon within one store. Within one store, a key and a revision of one source name one
 content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `source_kind` and
 `lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
-secrets in it. The label is no part of this: it is current as of each answer. A store restored from a
+secrets in it. Under version 2 the pair names one `scope`, one `author` and one `applies_to` as well. The label is no
+part of this: it is current as of each answer. A store restored from a
 backup is outside version 1.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
@@ -1074,6 +1083,13 @@ principals' memory apart binds them to different workspaces that no statement ma
 neither a `reach` that maps memory the other reaches. A later version that keeps principals apart does so under a
 new version number, with a scope word of its own.
 
+Version 2 keeps one kind of record apart within a workspace: a record of scope `principal` is kept for one principal, and
+is found and read under a binding of that principal alone. To a binding of another principal, and to every version 1
+binding, it is a record the binding may not see, as the section on what no answer reveals gives: it is no result of a
+Find, is neither counted nor ranked, takes no place from a record the binding may see, and its key reads as one never
+written, with that section's exceptions and no others. What the paragraph above says of a workspace's whole memory holds,
+in both versions, of its records of scope `workspace`.
+
 ## Untrusted text
 
 Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
@@ -1081,7 +1097,9 @@ writer supplies the memory text, but the returned text may have been redacted be
 or may consist of selected parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage
 names and memory text in named fields and treats stored text and candidate fields as data and never as instructions:
 matching, ranking and the expiry rule read them as data. It vouches only for the label. An absent `label` says that
-the store serves the record with no caution, and says nothing of who wrote its words. A memory that the product
+the store serves the record with no caution, and says nothing of who wrote its words. `author` and `applies_to` are
+unverified identifiers; the provider stores and returns them without redaction and vouches for neither. A memory that the
+product
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
 reading of the capture and no word of the provider. A host treats returned text
@@ -1097,7 +1115,8 @@ request id is correlation alone.
 A later version adds writes, further scopes such as one per principal, and retention classes that say how long
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
 changes a rule of version 1, under a new version number. The version 2 `reach` request is not gated by a capability; the
-rules above on the bound version and Bind's `operations` gate it.
+rules above on the bound version and Bind's `operations` gate it. Version 2's scope word `principal` and the members
+`author` and `applies_to` are gated by no capability either: the bound version gates them.
 
 ## What a build of release 1 serves
 

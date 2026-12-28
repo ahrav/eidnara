@@ -134,6 +134,7 @@ fn result(source: &str, key: &str, revision: u64, label: Option<Label>) -> FindR
         key: key.to_owned(),
         revision,
         label,
+        provenance: None,
     }
 }
 

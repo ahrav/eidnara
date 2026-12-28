@@ -117,6 +117,8 @@ fn write(provider: &mut dyn Provider, pairs: &mut Pairs, write: &Write) {
                 },
                 writer: "assistant".to_owned(),
                 lineage: format!("l-{}", pairs.len()),
+                author: None,
+                own: false,
             },
         },
         Write::Correct(at, text) => {
@@ -588,6 +590,7 @@ fn a_key_that_no_write_returned_is_no_memory_of_the_race() {
             key: key.to_owned(),
             revision,
             label: None,
+            provenance: None,
         };
         Answer::Find(FindBody::Found {
             results: vec![result],

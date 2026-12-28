@@ -238,8 +238,13 @@ impl Racing<'_> {
 impl Seam for Racing<'_> {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(
@@ -579,8 +584,13 @@ struct Counting {
 impl Seam for Counting {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(
@@ -707,6 +717,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
                 "source_kind": "assistant",
                 "source_revision": 2,
             },
+            "scope_id": "project:scope",
             "visibility": "visible",
         }],
     });

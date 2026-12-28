@@ -7,13 +7,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
+    StoreState, Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness,
-    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Attribution, BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest,
+    Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
 };
 use serde_json::{Map, Value, json};
 
@@ -22,15 +22,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 10);
+    assert_eq!(cases.len(), 12);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[10..], "one");
-    assert_eq!(both.cases[10..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[12..], "one");
+    assert_eq!(both.cases[12..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -105,6 +105,14 @@ enum Fault {
     NamesAnotherRevision,
     /// The store answers on behind its loss.
     PassesOverTheLoss,
+    /// Every binding is served as one of alice's.
+    BindsAsAlice,
+    /// A result under version 2 carries no provenance, or a host's own record does.
+    SendsNoProvenance,
+    SendsACandidatesProvenance,
+    /// A Read answers no author, or a note to the workspace answers its author as the one it applies to.
+    NamesNoAuthor,
+    AppliesANoteToItsAuthor,
 }
 
 #[test]
@@ -177,6 +185,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
+        (Fault::BindsAsAlice, "own-note", 12),
+        (Fault::MapsOnVersion1, "own-note", 17),
+        (Fault::SendsNoProvenance, "own-note", 7),
+        (Fault::NamesNoAuthor, "own-note", 8),
+        (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
+        (Fault::NamesNoAuthor, "author-of-a-note", 5),
+        (Fault::AppliesANoteToItsAuthor, "author-of-a-note", 5),
+        (Fault::MapsOnVersion1, "author-of-a-note", 8),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -242,6 +258,65 @@ fn text_of(file: &str) -> Value {
     let file = fixtures_version_2_dir().join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
     serde_json::from_slice(&text).expect("the case file parses")
+}
+
+/// The loader refuses a step of `own-note` once it states an own memory of a binding that no build serves it to, or its
+/// absence on the one that finds it, and a put that says whose own it is with no author or with one out of its bounds.
+#[test]
+fn the_loader_holds_an_own_memory_to_its_reader() {
+    let own = "/steps/3/put";
+    let reads = |outcome: &str| {
+        let mut expect = json!({"outcome": outcome});
+        if outcome == "content" {
+            expect["memory"] = json!("hers-in-a");
+        }
+        expect
+    };
+    let author = |bytes: usize| json!("a".repeat(bytes));
+    let rows = [
+        (
+            "/steps/8/read/expect",
+            reads("missing"),
+            Some("is not missing"),
+        ),
+        (
+            "/steps/14/read/expect",
+            reads("content"),
+            Some("one principal's own"),
+        ),
+        (
+            "/steps/18/read/expect",
+            reads("content"),
+            Some("one principal's own"),
+        ),
+        (
+            "/steps/12/find/expect",
+            json!({"includes": ["hers-in-a"]}),
+            Some("one principal's own"),
+        ),
+        ("/steps/3/put/author", author(0), Some("1 to 256 bytes")),
+        ("/steps/3/put/author", author(257), Some("1 to 256 bytes")),
+        (own, Value::Null, Some("names its author")),
+        ("/steps/8/read/expect", reads("content"), None),
+    ];
+    for (place, value, refusal) in rows {
+        let mut case = text_of("own-note");
+        if place == own {
+            let put = case.pointer_mut(own).unwrap().as_object_mut().unwrap();
+            put.remove("author");
+        } else {
+            *case.pointer_mut(place).expect("the place") = value;
+        }
+        let case: Case = serde_json::from_value(case).expect("the case decodes");
+        let checked = case.check();
+        match refusal {
+            Some(words) => {
+                let refused = checked.expect_err(place);
+                assert!(refused.contains(words), "{place}: {refused}");
+            }
+            None => assert_eq!(checked, Ok(()), "{place}"),
+        }
+    }
 }
 
 /// The judge holds the answers of an alias to its records also where the case states no memory and no outcome: each row
@@ -630,6 +705,9 @@ impl Provider for Faulty {
             altered.request.versions = vec![2];
         }
         let operations = &mut altered.request.operations;
+        if self.has(Fault::BindsAsAlice) {
+            altered.request.principal = "alice".into();
+        }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
         }
@@ -646,9 +724,11 @@ impl Provider for Faulty {
             version,
             handle,
             capabilities,
+            scope,
             ..
         } = &mut answer.body
         {
+            scope.principal.clone_from(&sent.request.principal);
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 capabilities[0].operations = vec![Operation::Find];
             }
@@ -839,6 +919,13 @@ impl Provider for Faulty {
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
             }
+            if self.has(Fault::SendsNoProvenance) {
+                results.iter_mut().for_each(|r| r.provenance = None);
+            }
+            if self.has(Fault::SendsACandidatesProvenance) {
+                let candidates = results.iter_mut().filter(|r| r.provenance.is_none());
+                candidates.for_each(|r| r.provenance = Some(Attribution::WORKSPACE));
+            }
             for report in sources.iter_mut() {
                 if self.has(Fault::SearchesADeniedSource) && report.coverage == Coverage::Denied {
                     let freshness = Freshness::Current;
@@ -870,6 +957,15 @@ impl Provider for Faulty {
             return self.inner.read(&gateway, &sent);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        if let ReadOutcome::Content { provenance, .. } = outcome {
+            let attribution = &mut provenance.attribution;
+            if self.has(Fault::NamesNoAuthor) {
+                attribution.author = None;
+            }
+            if self.has(Fault::AppliesANoteToItsAuthor) {
+                attribution.applies_to.clone_from(&attribution.author);
+            }
+        }
         if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {
             *outcome = ReadOutcome::Missing;
         }

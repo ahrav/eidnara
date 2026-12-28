@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_QUERY_BYTES,
-    ScannedRow, TermMatcher, expired, query_terms, rank_counted,
+    Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
+    MAX_QUERY_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -186,6 +186,9 @@ pub(crate) struct Row {
     pub(crate) decision: Option<Decision>,
     pub(crate) labeled: bool,
     pub(crate) object: Object,
+    /// The scope the row stands under.
+    #[serde(deserialize_with = "Option::deserialize")]
+    scope_id: Option<String>,
     /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
     pub(crate) visibility: String,
 }
@@ -197,11 +200,13 @@ pub(crate) struct Decision {
 }
 
 /// The texts of a decision as the daemon serves them, which no code outside this module reads: [`Payload::answered`]
-/// gives the texts a caller gets.
+/// gives the texts a caller gets, and [`Source::attribution`] the two stored names.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     summary: String,
     rationale: String,
+    author: Option<String>,
+    applies_to: Option<String>,
 }
 
 impl Payload {
@@ -338,7 +343,9 @@ impl Row {
         let object = &self.object;
         object.domain_id == MEMORY_DOMAIN
             && self.decision.as_ref().is_some_and(|decision| {
-                let Payload { summary, rationale } = &decision.payload;
+                let Payload {
+                    summary, rationale, ..
+                } = &decision.payload;
                 let longest_text = (decision.decision_kind.len())
                     .max(summary.len())
                     .max(rationale.len());
@@ -425,13 +432,21 @@ struct Memory {
     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
+    /// As the scan's row holds it, which the result answers.
+    attribution: Option<Attribution>,
 }
 
 impl Memory {
-    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text holds a
-    /// term of `terms`.
-    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+    /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
+    /// holds a term of `terms`.
+    fn of<R>(
+        mut row: Row,
+        source: &Source<'_, R>,
+        terms: &TermMatcher,
+        unix_ms: u64,
+    ) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
+        let attribution = source.attribution(&mut row);
         let decision = row.decision?;
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
@@ -446,6 +461,7 @@ impl Memory {
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
+            attribution,
         })
     }
 }
@@ -507,6 +523,7 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 key: sent[position].key.clone(),
                 revision: sent[position].revision,
                 label: None,
+                provenance: None,
             };
             Ranked::Candidate(counted[position].matched, result)
         })
@@ -632,6 +649,32 @@ pub(crate) struct Source<'a, R> {
     /// Whether the route is the Bind's own, whose end the gateway takes for the daemon's loss. The end of a route that a
     /// `reach` opened is the loss of its source alone.
     pub(crate) is_own: bool,
+    /// The scope id of the rows that every principal of the source's workspace reads, on a version 2 binding, whose
+    /// routes name its principal; `None` on a version 1 binding, which is sent no attribution.
+    pub(crate) shared_scope: Option<&'a str>,
+}
+
+impl<R> Source<'_, R> {
+    /// What an answer says of the scope, the author and the applicability of a served row; `None` on a version 1
+    /// binding. The daemon serves the route no row of another principal, so a row that stands under another scope than
+    /// the shared one is the binding's principal's own.
+    pub(crate) fn attribution(&self, row: &mut Row) -> Option<Attribution> {
+        let shared = self.shared_scope?;
+        let payload = row.decision.as_mut().map(|decision| &mut decision.payload);
+        let (author, applies_to) = payload.map_or((None, None), |payload| {
+            (payload.author.take(), payload.applies_to.take())
+        });
+        let is_shared = row.scope_id.as_deref().is_none_or(|scope| scope == shared);
+        Some(Attribution {
+            scope: if is_shared {
+                Scope::Workspace
+            } else {
+                Scope::Principal
+            },
+            author,
+            applies_to,
+        })
+    }
 }
 
 /// What the scan of one source gives.
@@ -782,6 +825,7 @@ pub(crate) async fn search<D: Daemon>(
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
                 label: keyed.caution,
+                provenance: keyed.memory.attribution,
             });
         }
     }
@@ -1011,7 +1055,7 @@ async fn scan<D: Daemon>(
                     break;
                 }
                 counted += 1;
-                memories.extend(Memory::of(row, terms, query.received.unix_ms));
+                memories.extend(Memory::of(row, source, terms, query.received.unix_ms));
             }
         }
         let over = cut.is_some_and(|count| count > left);

@@ -552,11 +552,23 @@ impl BuildProvider {
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
     /// word. [`SEED_WITHHELD`], alone or behind `unavailable: `, resets repeat detection.
-    fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
+    fn seeded(
+        &mut self,
+        workspace: &str,
+        memory: &Memory,
+        write: Value,
+    ) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
         let mut statement = stated.clone();
         statement["write"] = write;
+        // The pinned build of release 1 takes neither member, and its cases state none.
+        if let Some(author) = &memory.author {
+            statement["author"] = json!(author);
+        }
+        if memory.own {
+            statement["own"] = json!(true);
+        }
         self.mark()?;
         let text = statement.to_string();
         let mut args = vec!["gateway"];
@@ -735,7 +747,9 @@ impl Provider for BuildProvider {
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
                 let kept = Kept {
-                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
+                    head: receipt(self.seeded(workspace, memory, put)?, |head| {
+                        head.revision == 1
+                    })?,
                     workspace: workspace.clone(),
                     memory: memory.clone(),
                 };
@@ -752,7 +766,7 @@ impl Provider for BuildProvider {
                 kept.memory.content.rationale.clone_from(rationale);
                 let correct =
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
-                let head = self.seeded(&kept.workspace, correct)?;
+                let head = self.seeded(&kept.workspace, &kept.memory, correct)?;
                 kept.head = receipt(head, |head| {
                     head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
                 })?;
@@ -761,9 +775,10 @@ impl Provider for BuildProvider {
             Statement::Retire { key, revision } => {
                 let kept = self.take(key, *revision)?;
                 let retire = json!({"retire": {"memory": kept.head}});
-                receipt(self.seeded(&kept.workspace, retire)?, |head| {
-                    *head == kept.head
-                })?;
+                receipt(
+                    self.seeded(&kept.workspace, &kept.memory, retire)?,
+                    |head| *head == kept.head,
+                )?;
                 return Ok(None);
             }
             Statement::Caution { .. } => return Err(error("the build serves no caution")),

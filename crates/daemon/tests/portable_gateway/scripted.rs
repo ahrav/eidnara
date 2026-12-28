@@ -333,7 +333,7 @@ impl Scripted {
 impl Daemon for Scripted {
     type Route = ();
 
-    async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+    async fn open(&self, _root: &Path, _session: &str, _: Option<&str>) -> Result<(), Unreachable> {
         self.script.lock().unwrap().calls.push(Call::Open);
         if let Some(path) = self.reserve_on_open.lock().unwrap().as_ref() {
             std::fs::create_dir(path).unwrap();

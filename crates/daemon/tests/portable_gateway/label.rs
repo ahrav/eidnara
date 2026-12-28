@@ -292,8 +292,13 @@ struct DisputeAtTheLookup<'a> {
 impl Seam for DisputeAtTheLookup<'_> {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(

@@ -10,10 +10,10 @@ use portable_conformance::{
     Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate, Capability,
-    Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
-    Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
+    Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate,
+    Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label,
+    MAX_REVISION, Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -707,6 +707,7 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -848,7 +849,7 @@ impl Provider for Stub {
                             source_kind: "w".into(),
                             lineage: "l".into(),
                             label: None,
-                            scope: Scope::Workspace,
+                            attribution: Attribution::WORKSPACE,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -951,10 +952,13 @@ impl Stub {
                 source_kind: pick(Fault::LongSourceKind, &long, &source_kind),
                 lineage: pick(Fault::LongLineage, &long, &lineage),
                 label: self.label(row),
-                scope: if self.is(Fault::ForeignScope) {
-                    Scope::Unrecognized
-                } else {
-                    Scope::Workspace
+                attribution: Attribution {
+                    scope: if self.is(Fault::ForeignScope) {
+                        Scope::Unrecognized
+                    } else {
+                        Scope::Workspace
+                    },
+                    ..Attribution::WORKSPACE
                 },
             },
         }
@@ -1027,6 +1031,7 @@ impl Stub {
             if matched > 0 {
                 let result = FindResult {
                     source: source.into(),
+                    provenance: None,
                     key: row.key.clone(),
                     revision: match self.fault {
                         Some(

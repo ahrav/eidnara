@@ -44,8 +44,8 @@ mod rank;
 mod request;
 
 pub use answer::{
-    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReachAnswer, ReachBody,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer,
+    FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReachAnswer, ReachBody,
     ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};

@@ -23,14 +23,16 @@ use super::scripted::{
 };
 use super::sequences::Rng;
 use super::{
-    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded,
-    start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, scope_of,
+    seeded, start,
 };
 
-/// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
+/// A route of the double: the root it was opened at, the principal it names, and whether the workspace's memory was off
+/// then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Opened {
     root: PathBuf,
+    principal: Option<String>,
     is_off: bool,
 }
 
@@ -168,9 +170,10 @@ impl Store {
         memories
     }
 
-    fn take(&mut self, root: &Path) -> Opened {
+    fn take(&mut self, root: &Path, principal: Option<&str>) -> Opened {
         let opened = Opened {
             root: root.to_owned(),
+            principal: principal.map(str::to_owned),
             is_off: self.off.contains(root),
         };
         self.open.push(opened.clone());
@@ -181,10 +184,15 @@ impl Store {
 impl Seam for Workspaces {
     type Route = Opened;
 
-    async fn open(&self, root: &Path, _session: &str) -> Result<Opened, Unreachable> {
+    async fn open(
+        &self,
+        root: &Path,
+        _session: &str,
+        principal: Option<&str>,
+    ) -> Result<Opened, Unreachable> {
         let mut store = self.store();
         store.connects += 1;
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn open_beside(
@@ -192,6 +200,7 @@ impl Seam for Workspaces {
         first: &Opened,
         root: &Path,
         _session: &str,
+        principal: Option<&str>,
     ) -> Result<Opened, Unreachable> {
         let pends = |at_open: &mut (usize, AtOpen)| matches!(at_open, (0, AtOpen::Pend));
         if self.store().at_open.take_if(pends).is_some() {
@@ -205,7 +214,7 @@ impl Seam for Workspaces {
             Some((left, at_open)) => store.at_open = Some((left - 1, at_open)),
             None => {}
         }
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn close_beside(&self, route: &Opened) -> bool {
@@ -256,9 +265,11 @@ impl Seam for Workspaces {
             served.retain(|(_, id, _)| ids.contains(&id.as_str()));
         }
         drop(store);
-        let rows = served
-            .iter()
-            .map(|(seq, id, summary)| memory(*seq, id, summary));
+        let rows = served.iter().map(|(seq, id, summary)| {
+            let mut row = memory(*seq, id, summary);
+            row["scope_id"] = json!(scope_of(&route.root));
+            row
+        });
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
         answer["known_as_of"] = json!(if route.is_off { 0 } else { as_of });
@@ -430,6 +441,7 @@ fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
         let mut result = json!({"source": source, "key": key, "revision": 1});
         if *source != HOST {
             result["label"] = json!("inferred");
+            result["provenance"] = json!({"scope": "workspace"});
         }
         result
     });
@@ -454,7 +466,8 @@ fn word(source: &str, outcome: &str) -> Value {
 
 /// AU2, I4: a `reach` refused at its ninth entry, by an open that fails and by an identity that no longer stands behind
 /// its open, closes each route it opened, maps nothing and leaves the binding open to a later one. That one maps all
-/// nine on the binding's one connection, and a second behind it is `denied` and changes nothing.
+/// nine on the binding's one connection, each on a route that names the binding's principal as Bind's own does, and a
+/// second behind it is `denied` and changes nothing.
 #[tokio::test]
 async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one_maps() {
     let double = Workspaces::default();
@@ -486,6 +499,11 @@ async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one
     assert_eq!(bound.reach(&entries).await, json!({"outcome": "reached"}));
     let open = double.store().open.clone();
     assert_eq!((open.len(), double.store().connects), (10, 1));
+    let names = |route: &Opened| route.principal.as_deref() == Some("p-1");
+    assert!(
+        open.iter().all(names),
+        "a route names no principal, or another: {open:?}"
+    );
     let ninth = bound.find(&["s9"], "alpha", 8).await;
     assert_eq!(ninth, found(&[("s9", "in-9")], vec![complete("s9")]));
     assert_eq!(
@@ -1386,7 +1404,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
-        let route = wire.open(&project, "look").await.unwrap();
+        let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
         let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
         let look = decoded(&look.await.unwrap());
@@ -1473,10 +1491,10 @@ async fn a_refused_reach_ends_its_routes_on_the_host_and_no_other() {
 async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own() {
     let host = ScriptedHost::start();
     let wire = Wire::at(host.config().connection_file());
-    let first = wire.open(Path::new(ALPHA_ROOT), "own").await.unwrap();
-    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed");
+    let first = wire.open(Path::new(ALPHA_ROOT), "own", None).await.unwrap();
+    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed", None);
     let closed = closed.await.unwrap();
-    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias");
+    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias", None);
     let alias = alias.await.unwrap();
     let limit = Duration::from_secs(5);
     assert!(wire.close_beside(&closed).await, "the connection stands");

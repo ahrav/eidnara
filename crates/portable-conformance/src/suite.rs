@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
-    BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
-    Coverage, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES,
+    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Capability, Coverage, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES,
     MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     Malformed, MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest,
     ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
@@ -421,6 +421,8 @@ impl Run<'_> {
                     content,
                     writer: put.writer.clone(),
                     lineage: put.lineage.clone(),
+                    author: put.author.clone(),
+                    own: put.own,
                 };
                 let workspace = state.workspaces[&put.workspace].id.clone();
                 let statement = Statement::Put {
@@ -873,8 +875,28 @@ impl CaseState {
         let Some(grant) = self.grants.get(gateway) else {
             return true;
         };
+        let reader = memory.memory.author.as_ref().filter(|_| memory.memory.own);
+        if !grant.reads(reader) {
+            return false;
+        }
         let stated = |name: &str| &self.workspaces[name].statement;
         grant.source(&memory.home, stated) == Some(grant.records_source(source))
+    }
+
+    /// What a result on the gateway says of who finds and reads the memory, who wrote it and whom it applies to: the put's
+    /// own words under version 2, and `None` on another binding.
+    fn attribution(&self, gateway: &str, memory: &Remembered) -> Option<Attribution> {
+        let grant = self.grants.get(gateway)?;
+        let Memory { author, own, .. } = &memory.memory;
+        (grant.version == Some(CONTRACT_VERSION_2)).then(|| Attribution {
+            scope: if *own {
+                Scope::Principal
+            } else {
+                Scope::Workspace
+            },
+            author: author.clone(),
+            applies_to: author.clone().filter(|_| *own),
+        })
     }
 
     fn unwritten_key(&self) -> String {
@@ -967,6 +989,7 @@ impl Run<'_> {
         // is judged behind `found` and ahead of the joins, the loss and the mix behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
+        let mut misattributed = false;
         if let FindBody::Found { results, sources } = &answer.body {
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
@@ -987,6 +1010,9 @@ impl Run<'_> {
                 };
                 read && of_lost(&report.source)
             });
+            misattributed = (results.iter())
+                .filter(|result| supplied(&sent.request, result))
+                .any(|result| result.provenance.is_some());
             for result in results
                 .iter()
                 .filter(|result| !supplied(&sent.request, result))
@@ -1004,7 +1030,10 @@ impl Run<'_> {
                         || recorded && m.past_bound.contains(&result.revision);
                     m.gone || !state.reaches(&find.gateway, &result.source, m) || past
                 };
-                match (state.memories.values()).find(|m| m.key == result.key) {
+                let memory = (state.memories.values()).find(|m| m.key == result.key);
+                misattributed |= memory
+                    .is_some_and(|m| result.provenance != state.attribution(&find.gateway, m));
+                match memory {
                     None => {
                         return Err("a result names a key no put of the case returned".into());
                     }
@@ -1050,6 +1079,9 @@ impl Run<'_> {
         }
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
+        }
+        if misattributed {
+            return Err("a result's provenance is not its memory's scope, author and applicability, which a binding of version 2 is sent, or stands on a binding of version 1 or on a candidate".into());
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);
@@ -1399,10 +1431,15 @@ fn read_met(
                 Err("the provenance's source kind is not the memory's writer".into())
             } else if provenance.lineage != memory.lineage {
                 Err("the provenance's lineage is not the memory's".into())
-            } else if provenance.scope != Scope::Workspace {
-                Err("the provenance's scope is not workspace".into())
             } else {
-                Ok(())
+                // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
+                let expected = state.attribution(&read.gateway, remembered);
+                let expected = expected.unwrap_or(Attribution::WORKSPACE);
+                if provenance.attribution == expected {
+                    Ok(())
+                } else {
+                    Err("the provenance's scope, author and applicability are not the memory's, or not those of the binding's version".into())
+                }
             }
         }
         (ReadOutcome::Changed { .. }, ReadWord::Changed, Some(_))

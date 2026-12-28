@@ -15,10 +15,10 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT, Label,
-    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation,
-    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
+    Attribution, BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT,
+    Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
+    Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
     decode_request, query_terms,
 };
 use serde_json::Map;
@@ -360,6 +360,8 @@ fn put_content(
         content,
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     put_memory(provider, workspace, memory)
 }
@@ -597,6 +599,8 @@ fn an_unavailable_store_takes_no_memory_write() {
         },
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     let writes = [
         Statement::Put {
@@ -849,6 +853,8 @@ fn a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
                 },
                 writer,
                 lineage,
+                author: None,
+                own: false,
             },
         )
     };
@@ -1002,6 +1008,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 key: stored.key.clone(),
                 revision: stored.revision,
                 label: Some(*label),
+                provenance: None,
             })
             .collect();
         assert_eq!(
@@ -1081,6 +1088,7 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(label),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1167,6 +1175,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(Label::Inferred),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1676,6 +1685,8 @@ impl Provider for Broken {
                     content,
                     writer,
                     lineage,
+                    author: None,
+                    own: false,
                 };
                 (entry.key.clone(), memory)
             })
@@ -1748,6 +1759,7 @@ impl Provider for Broken {
                     },
                     revision: *revision,
                     label: Some(Label::Inferred),
+                    provenance: None,
                 }));
             }
             if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
@@ -1800,6 +1812,7 @@ impl Provider for Broken {
                         key,
                         revision,
                         label,
+                        provenance: None,
                     };
                     match results.last_mut() {
                         Some(last) if !inserts => *last = kept,
@@ -1834,7 +1847,7 @@ impl Provider for Broken {
                     source_kind: memory.writer.clone(),
                     lineage: memory.lineage.clone(),
                     label: Some(Label::Inferred),
-                    scope: Scope::Workspace,
+                    attribution: Attribution::WORKSPACE,
                 },
             };
             let (request_id, body) = (
@@ -2557,6 +2570,7 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             key: "k".into(),
             revision: 7,
             label: None,
+            provenance: None,
         }],
         sources: reports(&[(hosted, COMPLETE)]),
     };

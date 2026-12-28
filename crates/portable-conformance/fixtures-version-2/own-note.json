@@ -1,0 +1,28 @@
+{
+  "name": "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's note to the workspace", "writer": "assistant", "lineage": "shared", "author": "alice"}},
+    {"put": {"memory": "hers-in-a", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's own note, newer than the shared one", "writer": "assistant", "lineage": "hers-in-a", "author": "alice", "own": true}},
+    {"put": {"memory": "hers-in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "alice's own note in the workspace of an alias", "writer": "assistant", "lineage": "hers-in-b", "author": "alice", "own": true}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["shared", "hers-in-a", "hers-in-b"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers-in-a"}}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "hers-in-b"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers-in-b"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory", "north"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["hers-in-a", "hers-in-b"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"read": {"gateway": "h", "source": "north", "key": {"latest": "hers-in-b"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"bind": {"gateway": "k", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["hers-in-a"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"correct": {"memory": "hers-in-a", "summary": "delta echo", "rationale": "alice's own note, corrected"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "hers-in-a"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers-in-a"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"first": "hers-in-a"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

@@ -147,8 +147,8 @@ pub enum Statement {
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },
-    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer
-    /// and lineage, takes new text and gives the memory a revision it never held, and `seed` returns that key with
+    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer,
+    /// lineage and author, and whose own it is, takes new text and gives the memory a revision it never held, and `seed` returns that key with
     /// that revision. `changed.json` fails on a stub that gives it another key, and on one that keeps its revision
     /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`), and reads the corrected text with the put's
     /// category, writer and lineage.
@@ -202,6 +202,10 @@ pub struct Memory {
     pub writer: String,
     /// The lineage name the writer chose, which a Read's provenance answers as it stands.
     pub lineage: String,
+    /// The principal in whose name the memory is written, which an answer of version 2 names as its author.
+    pub author: Option<String>,
+    /// Whether the author alone finds and reads the memory, under version 2 alone, and it applies to that principal.
+    pub own: bool,
 }
 
 /// The key and revision a provider gave a memory when it stored a statement.

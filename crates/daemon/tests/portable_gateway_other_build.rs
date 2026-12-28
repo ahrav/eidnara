@@ -89,6 +89,8 @@ impl Host {
                 },
                 writer: "assistant".to_owned(),
                 lineage: "eidnara_memory".to_owned(),
+                author: None,
+                own: false,
             };
             let workspace = WORKSPACE.to_owned();
             let put = Statement::Put { workspace, memory };

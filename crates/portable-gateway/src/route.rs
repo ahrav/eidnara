@@ -301,14 +301,17 @@ pub trait Daemon: Sync {
     /// A route bound to one project root and session.
     type Route: Send + Sync;
 
-    /// Opens a route on the module `context` with harness `cli`, at `root` with `session`.
+    /// Opens a route on the module `context` with harness `cli`, at `root` with `session`, whose identity names `principal`
+    /// where there is one: such a route alone is served the records that this principal alone reads.
     fn open(
         &self,
         root: &Path,
         session: &str,
+        principal: Option<&str>,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
-    /// Opens a further route at `root` with `session` on the connection of `first`, a route that [`Daemon::open`] gave.
+    /// Opens a further route at `root` with `session` and `principal` on the connection of `first`, a route that
+    /// [`Daemon::open`] gave.
     /// The further route takes no connection of its own and ends with that one. A connection that has ended answers
     /// [`Cause::ConnectionRetired`]. The default, for an implementation whose callers send no `reach`, panics.
     fn open_beside(
@@ -316,6 +319,7 @@ pub trait Daemon: Sync {
         _first: &Self::Route,
         _root: &Path,
         _session: &str,
+        _principal: Option<&str>,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send {
         async { panic!("{} opens no further route", std::any::type_name::<Self>()) }
     }
@@ -372,12 +376,17 @@ impl Wire {
 impl Daemon for Wire {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
         let own = own_publication(&self.connection_file);
         let client = Client::connect_accepting(&self.connection_file, own)
             .await
             .map_err(|error| connect_failed(error.code()))?;
-        Route::opened(client, root, session).await
+        Route::opened(client, root, session, principal).await
     }
 
     async fn open_beside(
@@ -385,8 +394,9 @@ impl Daemon for Wire {
         first: &Route,
         root: &Path,
         session: &str,
+        principal: Option<&str>,
     ) -> Result<Route, Unreachable> {
-        let opened = Route::on(&first.client, root, session).await;
+        let opened = Route::on(&first.client, root, session, principal).await;
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = first.client.is_live();
         opened.map_err(|failed| if is_live { failed } else { ended })
@@ -465,7 +475,7 @@ pub struct Route {
     session: String,
 }
 
-/// Opens a route through `daemon` with the root and the session `identity`'s request derives. It answers Bind's
+/// Opens a route through `daemon` with the root, the session and the principal `identity` gives. It answers Bind's
 /// refusals for the identity first, then `daemon_busy` or `daemon_unreachable` when the route does not open.
 ///
 /// A connect that the daemon refuses with [`Unreachable::Busy`] is tried again after a pause on a timer, as long as
@@ -482,9 +492,13 @@ pub(crate) async fn open<D: Daemon>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
 ) -> Result<(D::Route, PathBuf), NotOpened> {
-    open_with(config, identity, async |root: &Path, session: &str| {
-        daemon.open(root, session).await
-    })
+    open_with(
+        config,
+        identity,
+        async |root: &Path, session: &str, principal: Option<&str>| {
+            daemon.open(root, session, principal).await
+        },
+    )
     .await
 }
 
@@ -492,10 +506,10 @@ pub(crate) async fn open<D: Daemon>(
 pub(crate) async fn open_with<R>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
-    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
+    open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<(R, PathBuf), NotOpened> {
     let project_root = (identity.resolved(config)).map_err(|refusal| (refusal, None))?;
-    let route = open_at(&project_root, &identity.session(), open_route).await?;
+    let route = open_at(&project_root, identity, open_route).await?;
     still_at(config, identity, &project_root)?;
     Ok((route, project_root))
 }
@@ -515,9 +529,10 @@ pub(crate) async fn open_all_beside<D: Daemon>(
 ) -> Result<(), NotOpened> {
     close_all_beside(daemon, met, routes).await;
     for (identity, project_root) in entries {
-        let open_route =
-            async |root: &Path, session: &str| daemon.open_beside(first, root, session).await;
-        let opened = open_at(project_root, &identity.session(), open_route).await;
+        let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
+            daemon.open_beside(first, root, session, principal).await
+        };
+        let opened = open_at(project_root, identity, open_route).await;
         let stands = opened.and_then(|route| {
             routes.push(route);
             still_at(config, identity, project_root)
@@ -541,17 +556,19 @@ async fn close_all_beside<D: Daemon>(daemon: &D, met: &Met, routes: &mut Vec<D::
     }
 }
 
-/// The route `open_route` opens at `project_root` with `session`, tried as [`open`] states. Each attempt calls a clone of
+/// The route `open_route` opens at `project_root` with the session and the principal of `identity`, tried as [`open`]
+/// states. Each attempt calls a clone of
 /// `open_route`: a bound of `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing
 /// the `Send` check of the daemon's tests.
 async fn open_at<R>(
     project_root: &Path,
-    session: &str,
-    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
+    identity: &Identity<'_>,
+    open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<R, NotOpened> {
+    let (session, principal) = (identity.session(), identity.route_principal());
     let started = tokio::time::Instant::now();
     loop {
-        match open_route.clone()(project_root, session).await {
+        match open_route.clone()(project_root, &session, principal).await {
             Ok(route) => return Ok(route),
             Err(Unreachable::Down(cause)) => {
                 return Err((Refusal::DaemonUnreachable, Some(cause)));
@@ -582,19 +599,21 @@ fn still_at(
 }
 
 impl Route {
-    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`; the client is
+    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`, whose identity names
+    /// `principal` where there is one; the client is
     /// closed where the route does not open. A daemon of another build is asked for no route.
     pub(crate) async fn opened(
         client: Client,
         root: &Path,
         session: &str,
+        principal: Option<&str>,
     ) -> Result<Self, Unreachable> {
         let client = Arc::new(client);
         let opening = async {
             let down = |cause| Err(Unreachable::Down(cause));
             match client.host_status().await {
                 Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
-                    Self::on(&client, root, session).await
+                    Self::on(&client, root, session, principal).await
                 }
                 Ok(_) => down(Cause::AnotherBuild),
                 Err(_) => down(Cause::RouteNotOpened),
@@ -611,7 +630,12 @@ impl Route {
 
     /// A route on the connection `client` at `root` with `session`; the connection stays as it is where the route does
     /// not open. Its daemon is of this build, as [`Route::opened`] found it.
-    async fn on(client: &Arc<Client>, root: &Path, session: &str) -> Result<Self, Unreachable> {
+    async fn on(
+        client: &Arc<Client>,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Self, Unreachable> {
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
@@ -620,7 +644,7 @@ impl Route {
             project_root: root.to_path_buf(),
             harness: HARNESS.to_owned(),
             session: session.to_owned(),
-            principal: None,
+            principal: principal.map(str::to_owned),
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
@@ -912,7 +936,12 @@ mod tests {
     impl Daemon for Refusing {
         type Route = ();
 
-        async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+        async fn open(
+            &self,
+            _root: &Path,
+            _session: &str,
+            _: Option<&str>,
+        ) -> Result<(), Unreachable> {
             self.starts.lock().unwrap().push(Instant::now());
             let next = self.script.lock().unwrap().pop_front();
             let (takes, answer) = next.unwrap_or((Duration::ZERO, Ok(())));

@@ -332,19 +332,29 @@ impl Sealed for FindAnswer {
 
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
-    let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
-    line.object(&["source", "key", "revision", "label"], |line, member| {
+    let (mut source, mut key, mut revision) = (None, None, None);
+    let (mut label, mut provenance) = (None, None);
+    let members = ["source", "key", "revision", "label", "provenance"];
+    line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
             1 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
             2 => revision = self::revision(line)?,
             3 => label = Some(line.string()?),
+            4 => {
+                let names = ["scope", "author", "applies_to"];
+                provenance = Some(strings(line, names, [ANY_LENGTH, NAME_BYTES, NAME_BYTES])?);
+            }
             _ => return None,
         }
         Some(())
     })?;
-    let (Some(source), Some(key), Some(revision), Some(label)) =
-        (source, key, revision, optional(label))
+    let provenance = match provenance {
+        Some(members) => attribution(members).map(Some),
+        None => Some(None),
+    };
+    let (Some(source), Some(key), Some(revision), Some(label), Some(provenance)) =
+        (source, key, revision, optional(label), provenance)
     else {
         return Some(None);
     };
@@ -353,7 +363,23 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
         key: key.into_string(),
         revision,
         label,
+        provenance,
     }))
+}
+
+/// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
+/// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the record
+/// applies to the whole workspace.
+fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
+    let name = |member: Option<Option<Text>>| match member {
+        Some(name) => name.map(|name| Some(name.into_string())),
+        None => Some(None),
+    };
+    Some(Attribution {
+        scope: named(scope??)?,
+        author: name(author)?,
+        applies_to: name(applies_to)?,
+    })
 }
 
 /// Reads one entry of `sources`, whose bit in `unsearched` is `place`; `None` within stands for an entry that is no
@@ -395,7 +421,7 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance) = ([None; 3], [None; 4]);
+        let (mut content, mut provenance) = ([None; 3], [None; 6]);
         let members = [
             "request_id",
             "outcome",
@@ -416,9 +442,23 @@ impl Sealed for ReadAnswer {
                     content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
                 }
                 5 => {
-                    let names = ["source_kind", "lineage", "label", "scope"];
-                    let (kind, lineage) = ((0, MAX_SOURCE_KIND_BYTES), (0, MAX_LINEAGE_BYTES));
-                    provenance = strings(line, names, [kind, lineage, ANY_LENGTH, ANY_LENGTH])?;
+                    let names = [
+                        "source_kind",
+                        "lineage",
+                        "label",
+                        "scope",
+                        "author",
+                        "applies_to",
+                    ];
+                    let bounds = [
+                        (0, MAX_SOURCE_KIND_BYTES),
+                        (0, MAX_LINEAGE_BYTES),
+                        ANY_LENGTH,
+                        ANY_LENGTH,
+                        NAME_BYTES,
+                        NAME_BYTES,
+                    ];
+                    provenance = strings(line, names, bounds)?;
                 }
                 _ => return None,
             }
@@ -439,11 +479,17 @@ impl Sealed for ReadAnswer {
                 else {
                     return None;
                 };
-                let [Some(Some(source_kind)), Some(Some(lineage)), label, scope] = provenance
+                let [
+                    Some(Some(source_kind)),
+                    Some(Some(lineage)),
+                    label,
+                    stored @ ..,
+                ] = provenance
                 else {
                     return None;
                 };
-                let (revision, label, scope) = (revision?, optional(label)?, named(scope??)?);
+                let (revision, label) = (revision?, optional(label)?);
+                let attribution = attribution(stored)?;
                 ReadOutcome::Content {
                     revision,
                     content: MemoryContent {
@@ -455,7 +501,7 @@ impl Sealed for ReadAnswer {
                         source_kind: source_kind.into_string(),
                         lineage: lineage.into_string(),
                         label,
-                        scope,
+                        attribution,
                     },
                 }
             }
@@ -664,6 +710,14 @@ pub struct FindResult {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
+    /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
+    /// version 1 binding is sent none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub provenance: Option<Attribution>,
 }
 
 /// What a Find did with one requested source.
@@ -850,17 +904,50 @@ pub struct Provenance {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
-    #[serde(deserialize_with = "word")]
-    pub scope: Scope,
+    #[serde(flatten)]
+    pub attribution: Attribution,
 }
 
-/// The part of its workspace a record belongs to.
+/// Three stored values of a record, each answered as stored and none derived from another. Neither `author` nor
+/// `applies_to` decides who finds or reads the record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attribution {
+    #[serde(deserialize_with = "word")]
+    pub scope: Scope,
+    /// The principal in whose name the revision was written; absent where none was named, and under version 1.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub author: Option<String>,
+    /// The one principal the record applies to; absent where it applies to the whole workspace, and under version 1.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub applies_to: Option<String>,
+}
+
+impl Attribution {
+    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author.
+    pub const WORKSPACE: Self = Self {
+        scope: Scope::Workspace,
+        author: None,
+        applies_to: None,
+    };
+}
+
+/// Who finds and reads a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Scope {
     /// The workspace whose memory the record's source is, shared by every principal bound to it.
     Workspace,
+    /// Version 2's word: the binding's principal alone finds and reads the record.
+    Principal,
     /// Decoded from a scope word this crate does not know; the caller shares the record no further than the
     /// binding. It is never encoded.
     #[serde(other, skip_serializing)]
@@ -883,6 +970,13 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
     let word = String::deserialize(deserializer)?;
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
+}
+
+/// Decodes an optional member only from a value of its own type, so a present `null` is none.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 fn request_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
@@ -1003,7 +1097,11 @@ mod tests {
                     source_kind: text(),
                     lineage: text(),
                     label: None,
-                    scope: Scope::Workspace,
+                    attribution: Attribution {
+                        scope: Scope::Principal,
+                        author: Some(text()),
+                        applies_to: Some(text()),
+                    },
                 },
             },
             ReadOutcome::Changed {

@@ -55,6 +55,13 @@ pub(crate) fn tagged_digest(tag: &[u8], parts: &[&str]) -> String {
     format!("{:x}", digest.finalize())
 }
 
+/// The scope id under which the daemon keeps the rows that every principal of the project at `root` reads: `project:` and
+/// the lower-case SHA-256 of the root's bytes. A row that one principal alone reads stands under another.
+pub(crate) fn shared_scope(root: &Path) -> String {
+    let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    format!("project:{digest:x}")
+}
+
 /// A handle: 256 bits from the operating system's random source, as 64 lower-case hexadecimal characters. It
 /// depends on no input of Bind.
 pub(crate) fn new_handle() -> String {
@@ -77,6 +84,8 @@ pub(crate) struct Identity<'a> {
     principal: &'a str,
     host_session: &'a str,
     statement: Statement<'a>,
+    /// Whether the identity's route names the principal to the daemon.
+    is_named: bool,
 }
 
 enum Statement<'a> {
@@ -108,11 +117,27 @@ impl<'a> Identity<'a> {
             principal: &request.principal,
             host_session: &request.host_session,
             statement: Statement::of(request.directory.as_deref(), request.existing_project),
+            is_named: false,
+        })
+    }
+
+    /// The identity of [`Identity::of`] with a route that names the principal, as a binding of version 2 opens. The daemon
+    /// takes no principal that holds a NUL, so such a request is refused as malformed.
+    pub(crate) fn named(request: &'a BindRequest) -> Result<Self, Malformed> {
+        let identity = Self::of(request)?;
+        if request.principal.contains('\0') {
+            return Err(Malformed {
+                request_id: Some(request.request_id.clone()),
+            });
+        }
+        Ok(Self {
+            is_named: true,
+            ..identity
         })
     }
 
     /// The identity that `entry`, of a `reach` that [`decodes`], names under Bind's rules, for the `principal` and the
-    /// `host_session` of the Bind.
+    /// `host_session` of the Bind, a binding of version 2, so its route names the principal too.
     pub(crate) fn of_entry(
         entry: &'a ReachSource,
         principal: &'a str,
@@ -123,12 +148,18 @@ impl<'a> Identity<'a> {
             principal,
             host_session,
             statement: Statement::of(entry.directory.as_deref(), entry.existing_project),
+            is_named: true,
         }
     }
 
     /// The internal session of the workspace, the principal and the host session.
     pub(crate) fn session(&self) -> String {
         internal_session(self.workspace, self.principal, self.host_session)
+    }
+
+    /// The principal that the identity's route names, where it names one.
+    pub(crate) fn route_principal(&self) -> Option<&'a str> {
+        self.is_named.then_some(self.principal)
     }
 
     /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or

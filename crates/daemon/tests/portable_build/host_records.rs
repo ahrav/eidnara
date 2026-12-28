@@ -47,6 +47,8 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
             },
             writer: "assistant".to_owned(),
             lineage: "test".to_owned(),
+            author: None,
+            own: false,
         },
     };
     provider.seed(&put).expect("the memory is seeded");
