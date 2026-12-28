@@ -1,0 +1,72 @@
+<project-memory>
+<PROJECT_RULES>
+mem_080da5215c8b56c5fadee91482c554ac: User stated: Name every scratch file of the zorv relay with the prefix ocb000_.
+mem_0b4e4b24a6b1855f60080a6ca4dfd303: User stated: Name every scratch file of the wexley index with the prefix pib020_.
+mem_1f63dd39fb21613b46c5efa8a564f23c: User stated: Name every scratch file of the wexley index with the prefix pib005_.
+mem_217f6cba0089a326f1216de8757fe4db: User stated: Name every scratch file of the fenwick scheduler with the prefix pib010_.
+mem_285fba665545970ad36435c3983742b4: User stated: Name every scratch file of the wexley index with the prefix ocb005_.
+mem_6cce5602468fe06b13c93a47735cdc9a: User stated: Name every scratch file of the fenwick scheduler with the prefix ocb025_.
+mem_79ea9f40665d4266af1e42d5ed37e888: User stated: Name every scratch file of the zorv relay with the prefix pib000_.
+mem_af8a7523d9ab41547fbbd30bf220a9a7: User stated: Name every scratch file of the fenwick scheduler with the prefix ocb010_.
+mem_b7800a010a0bcfcf2093b0922dfdfc8a: User stated: Name every scratch file of the fenwick scheduler with the prefix pib025_.
+mem_ba02782195af0a3e700014f73f1c8062: User stated: Name every scratch file of the wexley index with the prefix ocb020_.
+mem_cc7cda290fbfb6628427985be8c9c83b: User stated: Name every scratch file of the zorv relay with the prefix ocb015_.
+mem_d1ce48412bf07f37927156b0ec9bcee1: User stated: Name every scratch file of the zorv relay with the prefix pib015_.
+</PROJECT_RULES>
+<ARCHITECTURE>
+mem_126c19eaac69aa526723ffacd89cb4a6: User stated: We chose the thessaly client over the older ocb024 design for the session store.
+mem_680d57a804c03e458afe0a0f9166165f: User stated: We chose the thessaly client over the older ocb009 design for the session store.
+mem_6de6d3fb37b8ee388ff56ee0d25c4674: User stated: We chose the ostrin queue over the older ocb014 design for the session store.
+mem_785fb4d1a6e9a199a74c32516c92e057: User stated: We chose the velkar gateway over the older ocb019 design for the session store.
+mem_8adca76947765ad827aa858b921d73e8: User stated: We chose the velkar gateway over the older pib004 design for the session store.
+mem_97f8ca781c609c321ecf9c76a828007c: User stated: We chose the ostrin queue over the older pib029 design for the session store.
+mem_bedd356e8cf5ba84d9f587a8f931c069: User stated: We chose the thessaly client over the older pib009 design for the session store.
+mem_d01c36ba84ff091fa473ce0b11c0f9b0: User stated: We chose the velkar gateway over the older pib019 design for the session store.
+mem_d29c54843a959abdcc4da154174c3761: User stated: We chose the ostrin queue over the older ocb029 design for the session store.
+mem_d8d9025aa7c9eb7e7499b27599b48f09: User stated: We chose the ostrin queue over the older pib014 design for the session store.
+mem_f6f59eaf96df1cf77816abde44c9a2df: User stated: We chose the velkar gateway over the older ocb004 design for the session store.
+mem_fe9fbf329c2db12dcf77d3076ceebcba: User stated: We chose the thessaly client over the older pib024 design for the session store.
+</ARCHITECTURE>
+<CONSTRAINTS>
+mem_1cd16a76ee04addeb59e8a90bbd64f4c: User stated: Never run the marrow pipeline against the canary cluster pib007.
+mem_2013a6381b8e90680ea566ac24c8f774: User stated: Never run the tamsin archive against the canary cluster pib012.
+mem_23cb87254442321d390828aee54b1e57: User stated: Never run the marrow pipeline against the canary cluster ocb007.
+mem_45f3152f21e77d345f4f3f5543039df8: User stated: Never run the marrow pipeline against the canary cluster pib022.
+mem_47390e5277960a38b9406d5e62192ac4: User stated: Never run the harlow export against the canary cluster ocb002.
+mem_544d338f6a7f1e99e7ec50f4c307e95f: User stated: Never run the tamsin archive against the canary cluster ocb027.
+mem_7610bf202f10852caebde623262e111c: User stated: Never run the harlow export against the canary cluster ocb017.
+mem_7cde246f3caafd2a486720ac40d72608: User stated: Never run the harlow export against the canary cluster pib002.
+mem_b59c818c4f46e52ea5ced3649d137af8: User stated: Never run the marrow pipeline against the canary cluster ocb022.
+mem_e9993f2037e23c5a255ac3e79daa21e2: User stated: Never run the tamsin archive against the canary cluster ocb012.
+mem_f052b920ed4d6b5a037c6acfdfe97fa7: User stated: Never run the tamsin archive against the canary cluster pib027.
+mem_f26bba6c4f57ca42578d54e5e1895de3: User stated: Never run the harlow export against the canary cluster pib017.
+</CONSTRAINTS>
+<CONFIG_VALUES>
+mem_0138618e76952a36a4113a99ca5f938d: User stated: The brindle console listens on port 7016 under the name pib016.
+mem_0b4a08551b0bfef262a79c9309436341: User stated: The pellam ledger listens on port 7021 under the name pib021.
+mem_4cc50f533aa37958cf0ab8af76543b78: User stated: The pellam ledger listens on port 7006 under the name pib006.
+mem_65b26415ccc2a6b829e9d98e9494826a: User stated: The dunmore module listens on port 7011 under the name pib011.
+mem_71c31f9dbc70f9a7a979ca0ab4b1b364: User stated: The pellam ledger listens on port 7021 under the name ocb021.
+mem_8ba03c670475b791778496152627ff73: User stated: The brindle console listens on port 7001 under the name ocb001.
+mem_930d3a6aeed35db5bea88e9fe678f88b: User stated: The dunmore module listens on port 7026 under the name ocb026.
+mem_9bc50b8f348ad6fdaa826e42f6d67253: User stated: The pellam ledger listens on port 7006 under the name ocb006.
+mem_aed70651839a8a8dbc1cec8292a88486: User stated: The dunmore module listens on port 7026 under the name pib026.
+mem_bbc7b2cdba2e2ce7ed61907d6c397d74: User stated: The brindle console listens on port 7001 under the name pib001.
+mem_bc792801b178e4d9a07ac3e3245ce62e: User stated: The brindle console listens on port 7016 under the name ocb016.
+mem_d2f125ece8cbb5e9cfc908514d212814: User stated: The dunmore module listens on port 7011 under the name ocb011.
+</CONFIG_VALUES>
+<NAMING>
+mem_100ecf73ada0726462be2a82b528f396: User stated: Call the import job of the drennic cache the sifter pib013.
+mem_236874aac2f5d69976bac13086b8bc67: User stated: Call the import job of the drennic cache the sifter pib028.
+mem_23db3a39180ab1fe7b1624127dc38906: User stated: Call the import job of the corvane mirror the sifter pib008.
+mem_34786ad845e4f561445d6991150bc5e3: User stated: Call the import job of the drennic cache the sifter ocb028.
+mem_37cde33700334fe88ab1ed3c52e731b0: User stated: Call the import job of the corvane mirror the sifter ocb023.
+mem_3a4846e606a610ba644f309f9935fed1: User stated: Call the import job of the corvane mirror the sifter pib023.
+mem_3c46fe5e4b2b66149c9a0c4908ed18af: User stated: Call the import job of the quimby worker the sifter ocb018.
+mem_3f9d86537d72c30d9187cec608c839b7: User stated: Call the import job of the quimby worker the sifter pib003.
+mem_48c594bd7d6590a142d27e936a3f4ea1: User stated: Call the import job of the quimby worker the sifter pib018.
+mem_d1f48099daa8dc000e844729c15be5c0: User stated: Call the import job of the drennic cache the sifter ocb013.
+mem_e19f60ecfbc152cb4a1f9e3337187b6d: User stated: Call the import job of the quimby worker the sifter ocb003.
+mem_e4878ae658f717486573b851cee2bd35: User stated: Call the import job of the corvane mirror the sifter ocb008.
+</NAMING>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.

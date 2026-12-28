@@ -1,0 +1,7 @@
+## pia042: files under eidnara/ (occurrences)
+  context/store.db 5
+  table store.db:cache_state rows 4
+  table store.db:tags rows 1
+## new001: files under eidnara/ (occurrences)
+  context/store.db 1
+  table store.db:tags rows 1

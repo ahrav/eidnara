@@ -1,0 +1,12 @@
+## pia042: files under eidnara/ (occurrences)
+  context/kernel/artifacts/objects/* 2
+  context/kernel/kernel.sqlite 3
+  context/store.db 5
+  table store.db:cache_state rows 4
+  table store.db:tags rows 1
+  table kernel.sqlite:decisions rows 2
+## new001: files under eidnara/ (occurrences)
+  context/kernel/kernel.sqlite 3
+  context/store.db 1
+  table store.db:tags rows 1
+  table kernel.sqlite:decisions rows 2

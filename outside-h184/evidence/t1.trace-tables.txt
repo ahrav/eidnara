@@ -1,0 +1,393 @@
+# trace /data/tsw/tmp/h184.EqYr0V/t1.trace: 61.004 s between its first and last line
+# file | opens for reading | opens for writing | created | pread64 bytes | pwrite64 bytes | write bytes | syncs | truncations | unlinks | renamed from | renamed to
+. | 172 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+.eidnara-coordination | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+.eidnara-coordination/eidnara.log | 0 | 1 | 1 | 0 | 0 | 186 | 0 | 0 | 0 | 0 | 0
+.eidnara-coordination/lifetime.lock | 6 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+.eidnara-coordination/transaction.lock | 5 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara | 32 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/context | 4 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0
+eidnara/context/98cd9ba2453a56b5.lease | 0 | 2 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/context/kernel/acknowledged-commits | 2 | 1 | 0 | 0 | 32 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/00 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/01 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/02 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/03 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/04 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/05 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/06 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/07 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/08 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/09 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0b | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0d | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/0f | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/10 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/11 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/13 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/14 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/15 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/16 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/17 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/18 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/19 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/1a | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/1b | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/1e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/1f | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/20 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/22 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/23 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/24 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/25 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/26 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/28 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/29 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2b | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/2f | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/30 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/31 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/32 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/33 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/34 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/35 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/36 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/37 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/38 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/39 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/3a | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/3b | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/3d | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/3e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/40 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/41 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/43 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/44 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/45 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/46 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/47 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/48 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/49 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4a | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4b | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4d | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/4f | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/50 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/51 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/52 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/53 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/54 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/55 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/56 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/57 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/58 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/59 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5b | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/5f | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/60 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/61 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/62 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/63 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/64 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/65 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/66 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/67 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/68 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/69 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/6a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/6c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/6d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/6e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/6f | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/70 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/71 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/73 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/74 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/75 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/76 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/77 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/78 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/79 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/7c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/7d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/7e | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/7f | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/81 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/83 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/84 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/85 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/86 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/87 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/88 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/89 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8b | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/8f | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/90 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/91 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/92 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/93 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/94 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/95 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/96 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/98 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/99 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9a | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9b | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9c | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9d | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9e | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/9f | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a1 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a2 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a5 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a6 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a8 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/a9 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/aa | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ab | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ac | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ad | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ae | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/af | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b1 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b2 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b3 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b5 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b6 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b7 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b8 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/b9 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ba | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/bc | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/bd | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/be | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/bf | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c2 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c3 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c4 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c5 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c6 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c8 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/c9 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ca | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/cc | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/cd | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ce | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/cf | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d1 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d2 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d5 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d6 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d7 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d8 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/d9 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/da | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/db | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/dc | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/dd | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/de | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/df | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e1 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e2 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e4 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e5 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e7 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e8 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/e9 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ea | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/eb | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ec | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ed | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ee | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ef | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f1 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f2 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f5 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f6 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f7 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f8 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/f9 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/fa | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/fb | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/fc | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/fd | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/fe | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/objects/ff | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/artifacts/tmp | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/kernel.sqlite | 3 | 1 | 1 | 31990160 | 118784 | 0 | 1 | 1 | 0 | 0 | 0
+eidnara/context/kernel/kernel.sqlite-shm | 0 | 2 | 2 | 0 | 16 | 0 | 0 | 2 | 1 | 0 | 0
+eidnara/context/kernel/kernel.sqlite-wal | 0 | 4 | 4 | 192512 | 193672 | 0 | 6 | 0 | 1 | 0 | 0
+eidnara/context/kernel/leases/668a306215d86862.lease | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/kernel/purge-intent.jsonl | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/context/store.db | 3 | 2 | 2 | 209096 | 24576 | 0 | 1 | 1 | 0 | 0 | 0
+eidnara/context/store.db-shm | 0 | 1 | 1 | 0 | 8 | 0 | 0 | 1 | 1 | 0 | 0
+eidnara/context/store.db-wal | 0 | 1 | 1 | 32768 | 24752 | 0 | 3 | 0 | 1 | 0 | 0
+eidnara/harness-closures | 8 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/harness-closures/.tmp-9ed6b6d67ae97a0cd7ecb669 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0
+eidnara/harness-closures/active-selection.json | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1
+eidnara/lifecycle | 15 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0
+eidnara/lifecycle/.current-profile.json.8ddccb52fb8798a4.tmp | 0 | 1 | 1 | 0 | 0 | 89 | 1 | 0 | 0 | 0 | 0
+eidnara/lifecycle/current-profile.json | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations | 9 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/manifest.json | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/payload | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/payload/bin | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/payload/bin/eidnara-host | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/7992121e31b0d808aea751a446cd08762a2595784f54b7d7552dd0e506b033c6 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/7992121e31b0d808aea751a446cd08762a2595784f54b7d7552dd0e506b033c6/manifest.json | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/tmp-2ddcd13e852a2a8a | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/tmp-2ddcd13e852a2a8a/manifest.json | 0 | 1 | 1 | 0 | 0 | 467 | 1 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/tmp-2ddcd13e852a2a8a/payload | 3 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/tmp-2ddcd13e852a2a8a/payload/bin | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0
+eidnara/lifecycle/generations/tmp-2ddcd13e852a2a8a/payload/bin/eidnara-host | 0 | 1 | 1 | 0 | 0 | 76082896 | 0 | 0 | 0 | 0 | 0
+eidnara/model_execution | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/model_execution/runs | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/run | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/run/.connection.json.92611.f01604ea0d14d6111a27d6fce52692ab.tmp | 0 | 1 | 1 | 0 | 0 | 665 | 1 | 0 | 0 | 0 | 0
+eidnara/run/.host-lifecycle.json.92611.8492cdf7cb7bb19eb71d342b311c3d82.tmp | 0 | 1 | 1 | 0 | 0 | 248 | 1 | 0 | 0 | 0 | 0
+eidnara/run/.host-lifecycle.json.92611.bf892d02d1b618f442972e38768f4057.tmp | 0 | 1 | 1 | 0 | 0 | 249 | 0 | 0 | 0 | 0 | 0
+eidnara/run/.host-lifecycle.json.92611.d99d91907c0f063fc7d716078120458f.tmp | 0 | 1 | 1 | 0 | 0 | 249 | 0 | 0 | 0 | 0 | 0
+eidnara/run/connection.json | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/run/host-lifecycle.json | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+eidnara/run/setup.sock | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0
+eidnara/sqlite-tmp | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+
+# eidnara/context/kernel/kernel.sqlite: page size 4096; 47 frame headers written to its log; pages of each table with its indexes
+# table | pages before | pages after | pages a pread64 touched | pages a pwrite64 to the main file touched
+admission_decisions | 320 | 320 | 286 | 0
+alignment_projection | 4 | 4 | 4 | 0
+alignment_projection_state | 1 | 1 | 1 | 0
+anchors | 4 | 4 | 4 | 0
+artifact_ingestion_reservations | 5 | 5 | 5 | 0
+artifact_pending_unlinks | 3 | 3 | 3 | 0
+artifact_purge_tombstones | 4 | 4 | 4 | 0
+asserted_edges | 12 | 12 | 12 | 0
+candidate_scores | 2 | 2 | 2 | 0
+candidates | 4 | 4 | 3 | 0
+capture_pin_refs | 3 | 3 | 3 | 0
+capture_pins | 7 | 7 | 7 | 0
+change_event | 1067 | 1067 | 1066 | 5
+commit_log | 129 | 129 | 111 | 7
+consumer_abandonments | 5 | 5 | 5 | 0
+decision_events | 4 | 4 | 4 | 0
+decisions | 153 | 153 | 153 | 0
+deletion_backfill_barrier_consumers | 3 | 3 | 3 | 0
+deletion_backfill_barriers | 5 | 5 | 4 | 0
+domains | 7 | 7 | 7 | 0
+durable_text_redactions | 3 | 3 | 3 | 0
+entities | 6 | 6 | 6 | 0
+entity_aliases | 5 | 5 | 5 | 0
+evidence_meta | 288 | 288 | 288 | 0
+extraction_runs | 5 | 5 | 5 | 0
+kernel_format_marker | 1 | 1 | 1 | 0
+object_registry | 399 | 399 | 398 | 0
+observation_dependencies | 3 | 3 | 3 | 0
+observations | 632 | 632 | 632 | 0
+operation_receipts | 389 | 389 | 389 | 8
+outbox | 936 | 936 | 935 | 4
+outbox_consumers | 3 | 3 | 3 | 3
+outbox_publication | 1 | 1 | 1 | 0
+predicate_schemas | 6 | 6 | 4 | 0
+propositions | 8 | 8 | 8 | 0
+relation_registry | 6 | 6 | 5 | 0
+scope_term | 2 | 2 | 2 | 0
+scopes | 5 | 5 | 5 | 0
+sqlite_schema | 18 | 18 | 18 | 0
+sqlite_sequence | 1 | 1 | 1 | 1
+use_outcome_decisions | 157 | 157 | 157 | 0
+use_outcome_sessions | 3 | 3 | 3 | 0
+use_outcomes | 9 | 9 | 8 | 0
+writer_fence | 1 | 1 | 1 | 1
+
+# eidnara/context/store.db: page size 4096; 6 frame headers written to its log; pages of each table with its indexes
+# table | pages before | pages after | pages a pread64 touched | pages a pwrite64 to the main file touched
+authority | 3 | 3 | 0 | 0
+authority_route_bindings | 3 | 3 | 0 | 0
+authority_seed_rows | 2 | 2 | 0 | 0
+block_identities | 84 | 84 | 0 | 0
+cache_state | 65 | 65 | 0 | 0
+changefeed | 2 | 2 | 0 | 0
+channel1_appends | 3 | 3 | 0 | 0
+chunk_transcript_totals | 2 | 2 | 0 | 1
+chunk_transcripts | 4 | 4 | 0 | 4
+contradiction_candidate_totals | 1 | 1 | 0 | 0
+contradiction_candidates | 4 | 4 | 0 | 0
+covered_system_messages | 2 | 2 | 0 | 0
+facade_mutation_ledger | 3 | 3 | 0 | 0
+fence | 1 | 1 | 1 | 1
+field_scans | 564 | 564 | 0 | 0
+format_marker | 1 | 1 | 1 | 0
+history_segment_events | 2 | 2 | 0 | 0
+history_segments | 11 | 11 | 0 | 0
+history_summarizer_pending_publications | 2 | 2 | 0 | 0
+history_summarizer_side_channel_outbox | 4 | 4 | 0 | 0
+memory_capture_jobs | 99 | 99 | 0 | 0
+memory_classifier_attempts | 3 | 3 | 0 | 0
+memory_classifier_receipts | 2 | 2 | 0 | 0
+memory_reviewer_attempts | 2 | 2 | 0 | 0
+memory_reviewer_frozen_selections | 4 | 4 | 0 | 0
+memory_reviewer_jobs | 4 | 4 | 0 | 0
+memory_reviewer_metadata_totals | 2 | 2 | 0 | 0
+memory_reviewer_receipts | 3 | 3 | 0 | 0
+memory_reviewer_retired_generation | 1 | 1 | 0 | 0
+memory_reviewer_selection_cursors | 2 | 2 | 0 | 0
+memory_reviewer_store_identity | 1 | 1 | 0 | 0
+note_deliveries | 4 | 4 | 0 | 0
+note_eval_acquisitions | 2 | 2 | 0 | 0
+note_eval_claims | 7 | 7 | 0 | 0
+notes | 5 | 5 | 0 | 0
+overlay_frontiers | 2 | 2 | 0 | 0
+pass_trace | 40 | 40 | 0 | 0
+pending_agent_drops | 4 | 4 | 0 | 0
+primer_candidates | 4 | 4 | 0 | 0
+recomp_commands | 3 | 3 | 0 | 0
+reduce_command_ledger | 3 | 3 | 0 | 0
+scan_batches | 34 | 34 | 0 | 0
+scan_detections | 1 | 1 | 0 | 0
+scan_domain_owners | 62 | 62 | 0 | 0
+scan_owner_copies | 510 | 510 | 0 | 0
+scan_owner_scopes | 3 | 3 | 0 | 0
+sqlite_schema | 22 | 22 | 22 | 0
+sqlite_sequence | 1 | 1 | 0 | 0
+tags | 62 | 62 | 0 | 0
+temporal_marks | 24 | 24 | 0 | 0
+transform_session_roots | 2 | 2 | 0 | 0
+user_hints | 3 | 3 | 0 | 0
+user_memories | 2 | 2 | 0 | 0
+user_memory_candidates | 2 | 2 | 0 | 0
+workspace_members | 3 | 3 | 0 | 0
+workspaces | 2 | 2 | 0 | 0
+wrapup_commands | 3 | 3 | 0 | 0

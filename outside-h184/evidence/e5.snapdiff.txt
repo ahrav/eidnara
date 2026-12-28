@@ -1,0 +1,19 @@
+## files under eidnara/: base -> e5 (< gone or changed, > new or changed)
+< context/98cd9ba2453a56b5.lease 20 ad8324689b78cd6e
+< context/kernel/acknowledged-commits 32 28c20e0b945e4e16
+< context/kernel/kernel.sqlite 6189056 3b85e8ebdae4a518
+< context/kernel/leases/668a306215d86862.lease 20 ad8324689b78cd6e
+> context/98cd9ba2453a56b5.lease 20 720c1731450d7d8c
+> context/kernel/acknowledged-commits 32 bb280952823a5dc6
+## context/store.db: table rows(base) rows(e5) only-in-base only-in-e5 (tables with a difference)
+fence 1 1 1 1
+## context/kernel/kernel.sqlite: table rows(base) rows(e5) only-in-base only-in-e5 (tables with a difference)
+admission_decisions 685 1619 0 934
+change_event 1387 4191 0 2804
+commit_log 781 789 0 8
+evidence_meta 0 934 0 934
+object_registry 672 2540 0 1868
+observations 0 934 0 934
+operation_receipts 781 2651 0 1870
+outbox 1387 4191 0 2804
+writer_fence 1 1 1 1

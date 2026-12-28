@@ -1,0 +1,81 @@
+diff --git a/packages/e2e-tests/src/bedrock-peer/answers.ts b/packages/e2e-tests/src/bedrock-peer/answers.ts
+index ed79a9076..f1026a4c6 100644
+--- a/packages/e2e-tests/src/bedrock-peer/answers.ts
++++ b/packages/e2e-tests/src/bedrock-peer/answers.ts
+@@ -117,28 +117,52 @@ interface CaptureSource {
+ }
+ 
+ export function captureAnswer(prompt: string): string {
++    // Seat h184's fill (scratch tree alone): the scripted extractor quotes each line of `globalThis.__h184Captures`
++    // that a user message holds, with a lifetime and a replaced memory where the line names them.
++    const captures = ((globalThis as { __h184Captures?: H184Capture[] }).__h184Captures ?? [
++        { category: "CONFIG_VALUES", quote: CAPTURED_FACT },
++    ]) as H184Capture[];
+     let sources: CaptureSource[] = [];
++    let existing: Array<{ id?: unknown }> = [];
+     try {
+-        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as { messages?: unknown };
++        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
++            messages?: unknown;
++            existing_memories?: unknown;
++        };
+         if (Array.isArray(parsed.messages)) sources = parsed.messages as CaptureSource[];
++        if (Array.isArray(parsed.existing_memories))
++            existing = parsed.existing_memories as Array<{ id?: unknown }>;
+     } catch {
+         sources = [];
+     }
++    const replaced = (needle: string | undefined): string | undefined => {
++        if (needle === undefined) return undefined;
++        const id = existing.find((entry) => JSON.stringify(entry).includes(needle))?.id;
++        return typeof id === "string" ? id : undefined;
++    };
+     return JSON.stringify({
+         version: 1,
+         decisions: sources.map((source) => ({
+             message_id: source.id,
+-            memories:
+-                source.role === "user" && source.text.includes(CAPTURED_FACT)
+-                    ? [
+-                          {
+-                              category: "CONFIG_VALUES",
+-                              content: CAPTURED_FACT,
+-                              quote: CAPTURED_FACT,
+-                              speaker: "user",
+-                          },
+-                      ]
+-                    : [],
++            memories: captures
++                .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
++                .map(({ category, quote, replacesContaining, lifetime }) => ({
++                    category,
++                    content: quote,
++                    quote,
++                    speaker: "user",
++                    ...(lifetime === undefined ? {} : { lifetime }),
++                    ...(replaced(replacesContaining) === undefined
++                        ? {}
++                        : { replaces: replaced(replacesContaining) }),
++                })),
+         })),
+     });
+ }
++
++export interface H184Capture {
++    readonly category: string;
++    readonly quote: string;
++    readonly replacesContaining?: string;
++    readonly lifetime?: string;
++}
+diff --git a/packages/e2e-tests/src/bedrock-peer/server.ts b/packages/e2e-tests/src/bedrock-peer/server.ts
+index f451dfe58..83f011a6f 100644
+--- a/packages/e2e-tests/src/bedrock-peer/server.ts
++++ b/packages/e2e-tests/src/bedrock-peer/server.ts
+@@ -207,6 +207,7 @@ export class BedrockPeer {
+                 return errorReply(400, "ValidationException", "malformed body");
+             }
+             capture.caller = callerOf(request);
++            (capture as { request?: unknown }).request = request; // seat h184, scratch tree alone: the tip keeps it too
+             capture.system = request.system;
+             capture.lastUser = request.lastUser.slice(0, 4_000);
+             const text = answer(capture.caller, request);

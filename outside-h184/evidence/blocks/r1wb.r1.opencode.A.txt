@@ -1,0 +1,102 @@
+<project-memory>
+<PROJECT_RULES>
+mem_03a55fc1ac06fe95f427e21d0960349c: User stated: Name every scratch file of the wexley index with the prefix oca095_.
+mem_0c2c44c29b6796581283c0658851b04d: User stated: Name every scratch file of the zorv relay with the prefix piw000_.
+mem_12b9babb1b22446a6b15804d8542a5fa: User stated: Name every scratch file of the fenwick scheduler with the prefix oca085_.
+mem_1e1e95e2a54e01235705d200779158aa: User stated: Name every scratch file of the zorv relay with the prefix ocg000_.
+mem_412f7561819b96c256e1f8affca7ee6a: User stated: Name every scratch file of the zorv relay with the prefix oca090_.
+mem_4362363be3b3e3d062fe3513f42e06bf: User stated: Name every scratch file of the zorv relay with the prefix oca045_.
+mem_55c5b0d2d03b370f7677eb812691a799: User stated: Name every scratch file of the fenwick scheduler with the prefix oca055_.
+mem_56c175db520650c47fb7637c50ec3e1c: User stated: Name every scratch file of the wexley index with the prefix piw005_.
+mem_5b3e7a0221bd3023ad13ff6e2116ac5d: User stated: Name every scratch file of the wexley index with the prefix oca035_.
+mem_75c7acc66647c42da069e3b71b666817: User stated: Name every scratch file of the wexley index with the prefix oca050_.
+mem_8192b74c9f7b248817e138f3a36a0c84: User stated: Name every scratch file of the wexley index with the prefix ocg005_.
+mem_a42390e0cc39b2db16418c25cb886cc1: User stated: Name every scratch file of the fenwick scheduler with the prefix oca040_.
+mem_c9284bf5afe674ea0770dff39501ed54: User stated: Name every scratch file of the zorv relay with the prefix oca075_.
+mem_d86f78bb358415d1cfcccd4a6e590368: User stated: Name every scratch file of the wexley index with the prefix oca065_.
+mem_e7ed9e926f9189d852e2d26b50179cdd: User stated: Name every scratch file of the zorv relay with the prefix oca060_.
+mem_ec085f8d68f343480249cda8d68f68ce: User stated: Name every scratch file of the wexley index with the prefix oca080_.
+mem_eeaededfe8aa6f0076767c05f7445326: User stated: Name every scratch file of the fenwick scheduler with the prefix oca070_.
+</PROJECT_RULES>
+<ARCHITECTURE>
+mem_00bb837340d76ec1090ff2fdbeb9ed3d: User stated: We chose the velkar gateway over the older oca064 design for the session store.
+mem_063167ec8cea5a7ae039e110a26f58c9: User stated: We chose the ostrin queue over the older oca074 design for the session store.
+mem_10bbe3d04c30031c0212e73681e71b4d: User stated: We chose the ostrin queue over the older oca059 design for the session store.
+mem_11e76f72c57e209ee2fae0918f50ba64: User stated: We chose the thessaly client over the older oca084 design for the session store.
+mem_1c8519dcca894c347e538c7114fa1bd2: User stated: We chose the velkar gateway over the older oca034 design for the session store.
+mem_3609464b10a4cbfd072bcb9304589d89: User stated: We chose the velkar gateway over the older oca094 design for the session store.
+mem_4c26e072d47fbe4730f459f6385b5932: User stated: We chose the thessaly client over the older oca069 design for the session store.
+mem_57ed5145f8146582ea722b5d50c31d3e: User stated: We chose the thessaly client over the older oca054 design for the session store.
+mem_663bb314cbdefdb3da1d79d72cbcb64f: User stated: We chose the thessaly client over the older oca099 design for the session store.
+mem_6af92e63ab3a6f4cbef1774cc0e9f237: User stated: We chose the ostrin queue over the older oca089 design for the session store.
+mem_6c30bc3daa56b405665de6df2ebdc66d: User stated: We chose the ostrin queue over the older oca044 design for the session store.
+mem_9dfbab0b32ba0ea29647fde6e7ecbd01: User stated: We chose the velkar gateway over the older oca049 design for the session store.
+mem_e13016d96edc1518c96969240203b9ca: User stated: We chose the velkar gateway over the older piw004 design for the session store.
+mem_edecf7e2d7f441e3410bb8544de8f9f6: User stated: We chose the thessaly client over the older oca039 design for the session store.
+mem_f3534b81f04805663c7a04e7760485ad: User stated: We chose the velkar gateway over the older ocg004 design for the session store.
+mem_f42973aba55832f17450d8f8144b49ae: User stated: We chose the velkar gateway over the older oca079 design for the session store.
+</ARCHITECTURE>
+<CONSTRAINTS>
+mem_1c6796e82be79711c6023d038717d59e: User stated: Never run the harlow export against the canary cluster piw002.
+mem_37943c48e1bd45d14cff2ecee8f8b846: User stated: Never run the marrow pipeline against the canary cluster oca052.
+mem_5c709f2dfc9030b5263e3f5512daabdf: User stated: Never run the tamsin archive against the canary cluster oca087.
+mem_85afe55e81f13c5bbd75b966727fe356: User stated: Never run the tamsin archive against the canary cluster oca042.
+mem_89aabd87466e81ca8ff778dcb592208b: User stated: Never run the harlow export against the canary cluster oca047.
+mem_953dd382e5b5741514c39d2d792810b0: User stated: Never run the harlow export against the canary cluster oca092.
+mem_a88aa2ea931c62035877fecd09a798ec: User stated: Never run the tamsin archive against the canary cluster oca072.
+mem_d12724e17dbd4fa2bad28a44608569ca: User stated: Never run the marrow pipeline against the canary cluster oca037.
+mem_d827d533d03d374b6da60aede16a99c1: User stated: Never run the harlow export against the canary cluster oca077.
+mem_db6f8525c8369ba377177090a08b516a: User stated: Never run the tamsin archive against the canary cluster oca057.
+mem_dba2f3418569c08b951ea7faefaf3c05: User stated: Never run the harlow export against the canary cluster ocg002.
+mem_e088c5f8dba7f8d858d8fa03ae1b6c97: User stated: Never run the marrow pipeline against the canary cluster oca067.
+mem_e3d945210e7df2214bbf2a7ebd62058a: User stated: Never run the marrow pipeline against the canary cluster oca082.
+mem_e43de389201c0635fbef5a1532ce4bef: User stated: Never run the marrow pipeline against the canary cluster piw007.
+mem_efa3530044a6257fbac472000f3e925b: User stated: Never run the harlow export against the canary cluster oca062.
+mem_fc3d4c83b1e1b5c7d3da9fb7fa035c1b: User stated: Never run the marrow pipeline against the canary cluster oca097.
+</CONSTRAINTS>
+<CONFIG_VALUES>
+mem_0a64bdd2ec097f1f7297f67600cf4dbd: User stated: Correction: The dunmore module listens on port 9041 under the name oca041, not on port 7041.
+mem_0ed6d3d38f74d4081e44c9995a55a939: User stated: The dunmore module listens on port 7086 under the name oca086.
+mem_13dfb145f3bd361d3154cc85a4b5a12c: User stated: The brindle console listens on port 7091 under the name oca091.
+mem_2119806ded8bd02e5ffb0812c57067ac: User stated: The brindle console listens on port 7001 under the name piw001.
+mem_27bd4f36bc9cb4d921d574b2f2c896da: User stated: The pellam ledger listens on port 7096 under the name oca096.
+mem_2d2afdd564bbb0b47d1706e22a764de2: User stated: Correction: The brindle console listens on port 9031 under the name oca031, not on port 7031.
+mem_3e58e6146c7de9ef2f8664c907761850: User stated: The pellam ledger listens on port 7081 under the name oca081.
+mem_4715a04ae880f5212a0b713a8741e8b0: User stated: Correction: The pellam ledger listens on port 9021 under the name oca021, not on port 7021.
+mem_4cc27aea09940fced97edd3fd242099a: User stated: Correction: The pellam ledger listens on port 9051 under the name oca051, not on port 7051.
+mem_502b415d848674e287376a3a54bf1b65: User stated: Correction: The pellam ledger listens on port 9036 under the name oca036, not on port 7036.
+mem_5bccb50d61c8e89337541bb9857f8f8a: User stated: Correction: The dunmore module listens on port 9056 under the name oca056, not on port 7056.
+mem_7bc9b86fea48b4978d6aca0870fa6b40: User stated: Correction: The brindle console listens on port 9046 under the name oca046, not on port 7046.
+mem_9642edc423f1ed7908dcb278a34287b8: User stated: Correction: The dunmore module listens on port 9011 under the name oca011, not on port 7011.
+mem_971593ec416a0176727eb91af7f924a1: User stated: The pellam ledger listens on port 7066 under the name oca066.
+mem_9daabe03fe2e7eb86e84e79a650c9a1a: User stated: Correction: The dunmore module listens on port 9026 under the name oca026, not on port 7026.
+mem_aebd3993b0ccb2d2374e466807e4ae47: User stated: Correction: The brindle console listens on port 9016 under the name oca016, not on port 7016.
+mem_c30f968ab9f02ce61efc5fea66f8eb5b: User stated: Correction: The pellam ledger listens on port 9006 under the name oca006, not on port 7006.
+mem_d5c56b7079888d3ec7d8352d8d2b20d3: User stated: The dunmore module listens on port 7071 under the name oca071.
+mem_dbfbe4d5894671d4bc65a5a24986d3f2: User stated: The pellam ledger listens on port 7006 under the name piw006.
+mem_df815c1ee41e4a1ebc96d82fb93144e6: User stated: The brindle console listens on port 7061 under the name oca061.
+mem_e069ce595b7c11c98a7e200a0244fb3d: User stated: Correction: The brindle console listens on port 9001 under the name oca001, not on port 7001.
+mem_e80cfd42716fef960163a63a12949a8c: User stated: The brindle console listens on port 7001 under the name ocg001.
+mem_ef0a057a67e4cb8d0e83f2e7d186fd68: User stated: The brindle console listens on port 7076 under the name oca076.
+</CONFIG_VALUES>
+<NAMING>
+mem_024777ca77737a89adcf21d711494642: User stated: Call the import job of the drennic cache the sifter oca058.
+mem_1efaddc800c9ce25f9fc42e1094c16ee: User stated: Call the import job of the corvane mirror the sifter oca038.
+mem_242dec8777909b1d6fcc62d67215f19d: User stated: Call the import job of the quimby worker the sifter oca078.
+mem_2af154793d432b3707045b1f8849258a: User stated: Call the import job of the drennic cache the sifter oca043.
+mem_54cd113fc37c157ca931f66fc2a6b318: User stated: Call the import job of the corvane mirror the sifter oca053.
+mem_5501af6c6a413838440b3c3ff592bf10: User stated: Call the import job of the drennic cache the sifter oca088.
+mem_680a313bca5e8cc1e9e975e2668ff859: User stated: Call the import job of the quimby worker the sifter oca093.
+mem_69fd5379630b08e7053caa3100beac5a: User stated: Call the import job of the quimby worker the sifter oca048.
+mem_88987eb71e0a2a894ee5593fe5245571: User stated: Call the import job of the quimby worker the sifter oca063.
+mem_9275b9c1007a7e0013b3777ebc306c49: User stated: Call the import job of the corvane mirror the sifter oca083.
+mem_bbcdcc073a810f2ea85bd5f47c0a393c: User stated: Call the import job of the corvane mirror the sifter oca098.
+mem_c3159270305592030bd606703a0de307: User stated: Call the import job of the drennic cache the sifter oca073.
+mem_d63183d59d5c5989f01a6d717f938468: User stated: Call the import job of the quimby worker the sifter ocg003.
+mem_e86277f3d7a7cd1ef585f1c3ad7e2e56: User stated: Call the import job of the quimby worker the sifter piw003.
+mem_ff95d26814d5b3da6bfddb699f6e7e06: User stated: Call the import job of the corvane mirror the sifter oca068.
+</NAMING>
+<ALSO_IN_MEMORY note="Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.">
+further statements of the user
+</ALSO_IN_MEMORY>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.

@@ -1,0 +1,27 @@
+## files under eidnara/: base2 -> t1 (< gone or changed, > new or changed)
+< context/98cd9ba2453a56b5.lease 20 720c1731450d7d8c
+< context/kernel/acknowledged-commits 32 bb280952823a5dc6
+> context/98cd9ba2453a56b5.lease 20 fd3c88d4e5c271f9
+> context/kernel/acknowledged-commits 32 07a84e6e8b5a64b9
+< context/kernel/kernel.sqlite 18960384 a2ab9c6311229b21
+< context/kernel/kernel.sqlite-shm 32768 fd4c9fda9cd3f9ae
+< context/kernel/kernel.sqlite-wal 0 e3b0c44298fc1c14
+< context/kernel/leases/668a306215d86862.lease 20 720c1731450d7d8c
+> context/kernel/kernel.sqlite 18960384 d1ec761263489082
+> context/kernel/leases/668a306215d86862.lease 20 fd3c88d4e5c271f9
+< context/store.db 6946816 669aa24f9834f0ce
+> context/store.db 6946816 9d5413358529740b
+< lifecycle/current-profile.json 89 4a51c03910f7a59b
+> lifecycle/current-profile.json 89 ae3d845abe93a810
+> lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/manifest.json 467 297f372fe6503877
+> lifecycle/generations/297f372fe65038771bd9ebe25a84f3e6dd452e6e86aa18797dccca9024050469/payload/bin/eidnara-host 76082896 4ffb1c3d9539696d
+## context/store.db: table rows(base2) rows(t1) only-in-base2 only-in-t1 (tables with a difference)
+chunk_transcript_totals 1 1 1 1
+chunk_transcripts 3 0 3 0
+fence 1 1 1 1
+## context/kernel/kernel.sqlite: table rows(base2) rows(t1) only-in-base2 only-in-t1 (tables with a difference)
+change_event 4191 4193 0 2
+commit_log 789 791 0 2
+operation_receipts 2651 2653 0 2
+outbox 4191 4193 0 2
+writer_fence 1 1 1 1

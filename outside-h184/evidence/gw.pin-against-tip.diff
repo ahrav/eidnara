@@ -1,0 +1,8 @@
+1c1
+< pa bind {"version":1,"capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"h184-pa","principal":"h184-person"}}
+---
+> pa bind {"version":1,"capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"h184-pa","principal":"h184-person"}}
+697c697
+< pb bind {"version":1,"capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"h184-pb","principal":"h184-person"}}
+---
+> pb bind {"version":1,"capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"h184-pb","principal":"h184-person"}}
