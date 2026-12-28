@@ -8,7 +8,7 @@
 //! A case holds at most four gateways bound at once: the pinned build, which the suite runs on, serves five
 //! connections, and four gateways and one seeding run use all five. The default branch's build serves sixteen. Each
 //! bound gateway holds a connection and each seeded statement opens one for its commit. A case that needs
-//! more gateways closes one before it binds the next, and the loader refuses one that does not. A real build takes
+//! more gateways closes one, or ends its binding, before it binds the next, and the loader refuses one that does not. A real build takes
 //! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
 //! host's whole argument budget with the provider's environment.
 
@@ -1599,6 +1599,11 @@ impl Grant {
             && self.operations.iter().any(|listed| listed == word)
     }
 
+    /// Whether an `end` has ended the binding: a Bind lists one operation at least.
+    fn is_over(&self) -> bool {
+        self.operations.is_empty()
+    }
+
     /// Behind an `end` of the source it is as one that Bind did not list, and behind one of the binding nothing is allowed.
     pub(crate) fn end(&mut self, source: Option<&String>) {
         let Some(source) = source else {
@@ -2218,7 +2223,9 @@ impl BindCall {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
             (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
-            if declared.bound.len() > MAX_BOUND_GATEWAYS {
+            // An `end` of a binding gives its connection back.
+            let standing = declared.bound.values().filter(|grant| !grant.is_over());
+            if standing.count() > MAX_BOUND_GATEWAYS {
                 return Err(format!(
                     "a case holds at most {MAX_BOUND_GATEWAYS} gateways bound at once"
                 ));

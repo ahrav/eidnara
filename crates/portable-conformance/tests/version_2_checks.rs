@@ -767,3 +767,19 @@ fn a_find_of_version_2_carries_the_host_s_records_beside_an_alias() {
     });
     assert!(passes(ScriptedProvider::both_versions(), case));
 }
+
+/// Four gateways hold the pinned build's connections, and an `end` of a binding gives one back: a fifth Bind loads behind
+/// it, and a sixth does not. One of an alias gives none back.
+#[test]
+fn a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound() {
+    let bound = |gateway| bind(gateway, &[2], "find end", json!({"bound": {}}));
+    let four = ["g", "h", "i", "j"].map(bound).to_vec();
+    let ended = |source| [four.clone(), vec![end(source, "ended"), bound("k")]].concat();
+    let case_of = |steps| case(steps).check();
+    assert_eq!(case_of(ended("")), Ok(()));
+    let sixth = [ended(""), vec![bound("l")]].concat();
+    for steps in [ended("north"), sixth] {
+        let refused = case_of(steps).expect_err("five gateways stand bound");
+        assert!(refused.contains("bound at once"), "{refused}");
+    }
+}
