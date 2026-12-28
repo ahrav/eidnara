@@ -1012,7 +1012,7 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
         let mut rows = rows(root);
         rows.retain(|table, _| stood.contains_key(table));
         for (table, lines) in &mut rows {
-            lines.retain(|line| stood[table].contains(line));
+            lines.retain(|line| line.contains("theirs-") || stood[table].contains(line));
         }
         (lines, rows)
     };
