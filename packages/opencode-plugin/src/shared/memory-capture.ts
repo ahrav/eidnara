@@ -31,8 +31,8 @@ export interface CaptureMessage {
     tail?: never;
     /**
      * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
-     * before the last change of the user's own file and, once the user has had capture off, what was said
-     * before it was on again and a message that names no time.
+     * before the last change of the user's own file and, once it has seen capture off, what was said
+     * before capture was on again and a message that names no time.
      */
     created_at_ms?: number;
 }
