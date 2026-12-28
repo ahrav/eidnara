@@ -1,0 +1,15 @@
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:41.474Z scripted models at http://127.0.0.1:39607; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:41.648Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497761474-u4bee5/host (60 bytes)
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:42.431Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:39607","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:44.315Z seeded 300 rules in 2667 ms
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:45.082Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:39607","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:45.082Z session 01a2bed2-0619-7666-8300-1784a062280e
+[pi-summarizer-unset-plugin] 2026-12-28T22:42:53.174Z turn 20 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:00.723Z turn 40: plugin file, history_summarizer is now {}
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:01.128Z turn 40 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:09.082Z turn 60 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:16.629Z turn 80: plugin file, history_summarizer is now {"model":"fixture/deterministic"}
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:17.041Z turn 80 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:25.018Z turn 100 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:32.977Z turn 120 done
+[pi-summarizer-unset-plugin] 2026-12-28T22:43:35.577Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 122

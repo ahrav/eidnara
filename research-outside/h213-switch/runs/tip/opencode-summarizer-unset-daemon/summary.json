@@ -1,0 +1,14 @@
+{
+  "cell": "opencode-summarizer-unset-daemon",
+  "harness": "opencode",
+  "plan": "0:A/m32",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 58,
+  "firstRefused": 47,
+  "firstUnanswered": 47,
+  "requests": 62,
+  "refused": 12,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7v4q80ittj/work"
+}

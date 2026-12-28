@@ -1,0 +1,13 @@
+[pi-summarizer-refuse] 2026-12-28T22:37:03.257Z scripted models at http://127.0.0.1:46439; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[pi-summarizer-refuse] 2026-12-28T22:37:03.429Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497423257-gkg46x/host (60 bytes)
+[pi-summarizer-refuse] 2026-12-28T22:37:04.194Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:46439","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-summarizer-refuse] 2026-12-28T22:37:06.120Z seeded 300 rules in 2691 ms
+[pi-summarizer-refuse] 2026-12-28T22:37:06.901Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:46439","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-summarizer-refuse] 2026-12-28T22:37:06.901Z session 01a2becc-dd11-72a3-9afc-bfe39ee7516c
+[pi-summarizer-refuse] 2026-12-28T22:37:15.023Z turn 20 done
+[pi-summarizer-refuse] 2026-12-28T22:37:22.968Z turn 40 done
+[pi-summarizer-refuse] 2026-12-28T22:37:31.126Z turn 60 done
+[pi-summarizer-refuse] 2026-12-28T22:37:39.423Z turn 80 done
+[pi-summarizer-refuse] 2026-12-28T22:37:47.629Z turn 100 done
+[pi-summarizer-refuse] 2026-12-28T22:37:55.948Z turn 120 done
+[pi-summarizer-refuse] 2026-12-28T22:37:58.540Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 147

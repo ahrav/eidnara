@@ -1,0 +1,15 @@
+[pi-nowin] 2026-12-28T22:30:36.091Z scripted models at http://127.0.0.1:35443; plan 0:A/m200,40:G/nowin,80:A/m200; 120 turns of about 1000 tokens; 300 rules
+[pi-nowin] 2026-12-28T22:30:36.265Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497036092-9c3lsn/host (60 bytes)
+[pi-nowin] 2026-12-28T22:30:37.098Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:35443","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[pi-nowin] 2026-12-28T22:30:42.963Z seeded 300 rules in 6698 ms
+[pi-nowin] 2026-12-28T22:30:43.764Z Pi's first model: {"id":"m200","name":"m200","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:35443","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrit
+[pi-nowin] 2026-12-28T22:30:43.764Z session 01a2bec7-0474-77bb-a320-4f9589144a19
+[pi-nowin] 2026-12-28T22:30:51.989Z turn 20 done
+[pi-nowin] 2026-12-28T22:30:59.636Z turn 40: the model changes to G/nowin (takes 32000, states no window, factor 1): set_model answered (contextWindow 128000)
+[pi-nowin] 2026-12-28T22:31:00.169Z turn 40 done
+[pi-nowin] 2026-12-28T22:31:08.529Z turn 60 done
+[pi-nowin] 2026-12-28T22:31:16.564Z turn 80: the model changes to A/m200 (takes 200000, states 200000, factor 1): set_model answered (contextWindow 200000)
+[pi-nowin] 2026-12-28T22:31:16.973Z turn 80 done
+[pi-nowin] 2026-12-28T22:31:25.212Z turn 100 done
+[pi-nowin] 2026-12-28T22:31:33.659Z turn 120 done
+[pi-nowin] 2026-12-28T22:31:36.258Z done 120 of 120 turns; first refused 40; first unanswered none; 7 refused of 143

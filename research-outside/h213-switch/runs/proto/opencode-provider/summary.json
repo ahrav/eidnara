@@ -1,0 +1,12 @@
+{
+  "cell": "opencode-provider",
+  "harness": "opencode",
+  "plan": "0:A/m32,40:G/m32,80:A/m32",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "requests": 124,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7up6ir40ej/work"
+}

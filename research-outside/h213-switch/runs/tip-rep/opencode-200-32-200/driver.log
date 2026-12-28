@@ -1,0 +1,14 @@
+[opencode-200-32-200] 2026-12-28T22:44:21.148Z scripted models at http://127.0.0.1:35865; plan 0:A/m200,40:A/m32,80:A/m200; 120 turns of about 1000 tokens; 300 rules
+[opencode-200-32-200] 2026-12-28T22:44:21.319Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7v6v4sgams/data (58 bytes)
+[opencode-200-32-200] 2026-12-28T22:44:31.534Z seeded 300 rules in 9372 ms
+[opencode-200-32-200] 2026-12-28T22:44:31.564Z session ses_d412c5935ffeoA8qJMSHXjFPCo
+[opencode-200-32-200] 2026-12-28T22:44:32.916Z turn 20 done
+[opencode-200-32-200] 2026-12-28T22:44:34.309Z turn 40: the model changes to A/m32 (takes 32000, states 32000, factor 1): the next prompt names pa/m32
+[opencode-200-32-200] 2026-12-28T22:44:34.498Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 45789 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 45789 tokens > 32000 maximum\"}}"}}
+[opencode-200-32-200] 2026-12-28T22:44:34.498Z turn 40 done
+[opencode-200-32-200] 2026-12-28T22:44:36.082Z turn 60 done
+[opencode-200-32-200] 2026-12-28T22:44:37.432Z turn 80: the model changes to A/m200 (takes 200000, states 200000, factor 1): the next prompt names pa/m200
+[opencode-200-32-200] 2026-12-28T22:44:37.515Z turn 80 done
+[opencode-200-32-200] 2026-12-28T22:44:39.181Z turn 100 done
+[opencode-200-32-200] 2026-12-28T22:44:41.028Z turn 120 done
+[opencode-200-32-200] 2026-12-28T22:44:43.658Z done 120 of 120 turns; first refused 40; first unanswered 40; 3 refused of 124

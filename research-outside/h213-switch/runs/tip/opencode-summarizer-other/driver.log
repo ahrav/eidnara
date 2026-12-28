@@ -1,0 +1,15 @@
+[opencode-summarizer-other] 2026-12-28T22:37:03.251Z scripted models at http://127.0.0.1:42475; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[opencode-summarizer-other] 2026-12-28T22:37:03.423Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7uxh90q2cd/data (58 bytes)
+[opencode-summarizer-other] 2026-12-28T22:37:11.092Z seeded 300 rules in 4839 ms
+[opencode-summarizer-other] 2026-12-28T22:37:11.097Z session ses_d413311c9ffeVAzP7u5DDF09i7
+[opencode-summarizer-other] 2026-12-28T22:37:12.386Z turn 20 done
+[opencode-summarizer-other] 2026-12-28T22:37:13.624Z turn 40: plugin file, history_summarizer is now {"model":"anthropic/other-model"}
+[opencode-summarizer-other] 2026-12-28T22:37:13.625Z turn 40: daemon file, history_summarizer is now {"module_model":"anthropic/other-model"}
+[opencode-summarizer-other] 2026-12-28T22:37:13.698Z turn 40 done
+[opencode-summarizer-other] 2026-12-28T22:37:14.989Z turn 60 done
+[opencode-summarizer-other] 2026-12-28T22:37:16.205Z turn 80: plugin file, history_summarizer is now {"model":"fixture/deterministic"}
+[opencode-summarizer-other] 2026-12-28T22:37:16.205Z turn 80: daemon file, history_summarizer is now {"module_model":"fixture/deterministic"}
+[opencode-summarizer-other] 2026-12-28T22:37:16.271Z turn 80 done
+[opencode-summarizer-other] 2026-12-28T22:37:17.656Z turn 100 done
+[opencode-summarizer-other] 2026-12-28T22:37:19.078Z turn 120 done
+[opencode-summarizer-other] 2026-12-28T22:37:21.700Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

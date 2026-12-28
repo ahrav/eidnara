@@ -1,0 +1,12 @@
+{
+  "cell": "pi-static-x32",
+  "harness": "pi",
+  "plan": "0:G/x32",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "requests": 122,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497861152-s36tg3"
+}

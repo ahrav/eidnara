@@ -1,0 +1,20 @@
+# Seat h213: further cells. The size of the conversation at the switch (turn 20, 60, 100), a switch right behind
+# a fold of the static session and right ahead of one, a long stay on the large model, and the other count.
+pi-200-32-at20 pi 0:A/m200,20:A/m32
+pi-200-32-at60 pi 0:A/m200,60:A/m32
+pi-200-32-at100 pi 0:A/m200,100:A/m32
+pi-200-32-behind48 pi 0:A/m200,48:A/m32
+pi-200-32-ahead46 pi 0:A/m200,46:A/m32
+pi-32-200-32-wide pi 0:A/m32,20:A/m200,100:A/m32
+pi-count-32-behind39 pi 0:A/m32,39:G/x32
+pi-count-32-ahead42 pi 0:A/m32,42:G/x32
+pi-count-200-at100 pi 0:A/m200,100:G/x200
+opencode-200-32-at20 opencode 0:A/m200,20:A/m32
+opencode-200-32-at60 opencode 0:A/m200,60:A/m32
+opencode-200-32-at100 opencode 0:A/m200,100:A/m32
+opencode-200-32-behind43 opencode 0:A/m200,43:A/m32
+opencode-200-32-ahead41 opencode 0:A/m200,41:A/m32
+opencode-32-200-32-wide opencode 0:A/m32,20:A/m200,100:A/m32
+opencode-count-32-behind38 opencode 0:A/m32,38:G/x32
+opencode-count-32-ahead41 opencode 0:A/m32,41:G/x32
+opencode-count-200-at100 opencode 0:A/m200,100:G/x200

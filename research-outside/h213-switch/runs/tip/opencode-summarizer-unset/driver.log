@@ -1,0 +1,10 @@
+[opencode-summarizer-unset] 2026-12-28T22:37:03.254Z scripted models at http://127.0.0.1:37469; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[opencode-summarizer-unset] 2026-12-28T22:37:03.423Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7uxh93kvzx/data (58 bytes)
+[opencode-summarizer-unset] 2026-12-28T22:37:11.189Z seeded 300 rules in 4935 ms
+[opencode-summarizer-unset] 2026-12-28T22:37:11.219Z session ses_d4133114fffe6nTJs5mjK5uRFs
+[opencode-summarizer-unset] 2026-12-28T22:37:12.537Z turn 20 done
+[opencode-summarizer-unset] 2026-12-28T22:37:13.798Z turn 40: plugin file, history_summarizer is now {}
+[opencode-summarizer-unset] 2026-12-28T22:37:13.799Z turn 40: daemon file, history_summarizer is now {}
+[opencode-summarizer-unset] 2026-12-28T22:37:13.888Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 51944 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 51944 tokens > 32000 maximum\"}}"}}
+[opencode-summarizer-unset] 2026-12-28T22:37:13.888Z turn 40 done
+[opencode-summarizer-unset] 2026-12-28T22:37:17.153Z done 51 of 120 turns; first refused 40; first unanswered 40; 12 refused of 55

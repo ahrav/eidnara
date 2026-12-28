@@ -1,0 +1,13 @@
+{
+  "cell": "pi-static-nowin",
+  "harness": "pi",
+  "plan": "0:G/nowin",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "firstRefused": 25,
+  "requests": 170,
+  "refused": 16,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798495638345-130mbd"
+}

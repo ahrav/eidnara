@@ -1,0 +1,8 @@
+[opencode-summarizer-refuse] 2026-12-28T22:37:03.252Z scripted models at http://127.0.0.1:45737; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[opencode-summarizer-refuse] 2026-12-28T22:37:03.423Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7uxh91laqc/data (58 bytes)
+[opencode-summarizer-refuse] 2026-12-28T22:37:11.136Z seeded 300 rules in 4883 ms
+[opencode-summarizer-refuse] 2026-12-28T22:37:11.150Z session ses_d41331193ffe8WOcpp2f5F17JY
+[opencode-summarizer-refuse] 2026-12-28T22:37:12.496Z turn 20 done
+[opencode-summarizer-refuse] 2026-12-28T22:37:13.835Z turn 40 done
+[opencode-summarizer-refuse] 2026-12-28T22:37:14.330Z turn 47: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 32387 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 32387 tokens > 32000 maximum\"}}"}}
+[opencode-summarizer-refuse] 2026-12-28T22:37:17.585Z done 58 of 120 turns; first refused 47; first unanswered 47; 12 refused of 62

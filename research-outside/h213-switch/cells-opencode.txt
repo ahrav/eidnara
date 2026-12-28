@@ -1,0 +1,15 @@
+# Seat h213: the cells of OpenCode. name harness plan [flags]. 120 turns of about 1,000 tokens over 300 rules.
+opencode-static-m200 opencode 0:A/m200
+opencode-static-m32 opencode 0:A/m32
+opencode-static-m16 opencode 0:A/m16
+opencode-static-m12 opencode 0:A/m12
+opencode-static-x32 opencode 0:G/x32
+opencode-static-nowin opencode 0:G/nowin
+opencode-200-32-200 opencode 0:A/m200,40:A/m32,80:A/m200
+opencode-32-200-32 opencode 0:A/m32,40:A/m200,80:A/m32
+opencode-32-16-12 opencode 0:A/m32,40:A/m16,80:A/m12
+opencode-provider opencode 0:A/m32,40:G/m32,80:A/m32
+opencode-count-32 opencode 0:A/m32,40:G/x32,80:A/m32
+opencode-count-200 opencode 0:A/m200,40:G/x200,80:A/m200
+opencode-nowin opencode 0:A/m200,40:G/nowin,80:A/m200
+opencode-alias opencode 0:A/m32,40:A/m32-20261101,80:A/m32

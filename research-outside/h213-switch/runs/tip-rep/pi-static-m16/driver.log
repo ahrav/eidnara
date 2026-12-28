@@ -1,0 +1,13 @@
+[pi-static-m16] 2026-12-28T22:44:21.141Z scripted models at http://127.0.0.1:44661; plan 0:A/m16; 120 turns of about 1000 tokens; 300 rules
+[pi-static-m16] 2026-12-28T22:44:21.314Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497861141-t6y4rb/host (60 bytes)
+[pi-static-m16] 2026-12-28T22:44:22.140Z Pi's first model: {"id":"m16","name":"m16","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:44661","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-static-m16] 2026-12-28T22:44:28.386Z seeded 300 rules in 7072 ms
+[pi-static-m16] 2026-12-28T22:44:29.142Z Pi's first model: {"id":"m16","name":"m16","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:44661","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-static-m16] 2026-12-28T22:44:29.142Z session 01a2bed3-9c9c-76b6-86b5-a90e5d6dfa8b
+[pi-static-m16] 2026-12-28T22:44:37.440Z turn 20 done
+[pi-static-m16] 2026-12-28T22:44:46.486Z turn 40 done
+[pi-static-m16] 2026-12-28T22:44:54.444Z turn 60 done
+[pi-static-m16] 2026-12-28T22:45:02.519Z turn 80 done
+[pi-static-m16] 2026-12-28T22:45:10.753Z turn 100 done
+[pi-static-m16] 2026-12-28T22:45:18.770Z turn 120 done
+[pi-static-m16] 2026-12-28T22:45:21.362Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

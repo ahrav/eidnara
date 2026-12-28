@@ -1,0 +1,13 @@
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:41.478Z scripted models at http://127.0.0.1:45317; plan 0:A/m32; 120 turns of about 1000 tokens; 300 rules
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:41.650Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7v4q86mqn4/data (58 bytes)
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:49.303Z seeded 300 rules in 4822 ms
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:49.307Z session ses_d412de8a6ffes0fhqY1HAWoJ8Z
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:50.577Z turn 20 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:51.760Z turn 40: plugin file, history_summarizer is now {}
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:51.840Z turn 40 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:53.093Z turn 60 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:54.339Z turn 80: plugin file, history_summarizer is now {"model":"fixture/deterministic"}
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:54.416Z turn 80 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:55.742Z turn 100 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:57.152Z turn 120 done
+[opencode-summarizer-unset-plugin] 2026-12-28T22:42:59.774Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

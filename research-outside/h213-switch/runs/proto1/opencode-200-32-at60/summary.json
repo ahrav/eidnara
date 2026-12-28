@@ -1,0 +1,14 @@
+{
+  "cell": "opencode-200-32-at60",
+  "harness": "opencode",
+  "plan": "0:A/m200,60:A/m32",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "firstRefused": 60,
+  "firstUnanswered": 60,
+  "requests": 124,
+  "refused": 1,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7ul33xu38f/work"
+}

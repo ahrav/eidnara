@@ -1,0 +1,9 @@
+[opencode-nowin] 2026-12-28T22:27:25.038Z scripted models at http://127.0.0.1:33757; plan 0:A/m200,40:G/nowin,80:A/m200; 120 turns of about 1000 tokens; 300 rules
+[opencode-nowin] 2026-12-28T22:27:25.216Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7ul33ktowq/data (58 bytes)
+[opencode-nowin] 2026-12-28T22:27:36.163Z seeded 300 rules in 10113 ms
+[opencode-nowin] 2026-12-28T22:27:36.167Z session ses_d413bd79bffe7EK41C1Cufr0xs
+[opencode-nowin] 2026-12-28T22:27:37.476Z turn 20 done
+[opencode-nowin] 2026-12-28T22:27:38.963Z turn 40: the model changes to G/nowin (takes 32000, states no window, factor 1): the next prompt names gateway/nowin
+[opencode-nowin] 2026-12-28T22:27:39.039Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 56160 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 56160 tokens > 32000 maximum\"}}"}}
+[opencode-nowin] 2026-12-28T22:27:39.040Z turn 40 done
+[opencode-nowin] 2026-12-28T22:27:42.676Z done 51 of 120 turns; first refused 40; first unanswered 40; 12 refused of 55

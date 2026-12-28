@@ -1,0 +1,13 @@
+[pi-static-nowin] 2026-12-28T22:07:18.345Z scripted models at http://127.0.0.1:46143; plan 0:G/nowin; 120 turns of about 1000 tokens; 300 rules
+[pi-static-nowin] 2026-12-28T22:07:18.511Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798495638345-130mbd/host (60 bytes)
+[pi-static-nowin] 2026-12-28T22:07:19.282Z Pi's first model: {"id":"nowin","name":"nowin","api":"anthropic-messages","provider":"gateway","baseUrl":"http://127.0.0.1:46143/gw","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheW
+[pi-static-nowin] 2026-12-28T22:07:22.161Z seeded 300 rules in 3650 ms
+[pi-static-nowin] 2026-12-28T22:07:22.917Z Pi's first model: {"id":"nowin","name":"nowin","api":"anthropic-messages","provider":"gateway","baseUrl":"http://127.0.0.1:46143/gw","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheW
+[pi-static-nowin] 2026-12-28T22:07:22.918Z session 01a2beb1-a46a-72a4-9d50-19aa4433148f
+[pi-static-nowin] 2026-12-28T22:07:30.930Z turn 20 done
+[pi-static-nowin] 2026-12-28T22:07:39.299Z turn 40 done
+[pi-static-nowin] 2026-12-28T22:07:47.667Z turn 60 done
+[pi-static-nowin] 2026-12-28T22:07:56.392Z turn 80 done
+[pi-static-nowin] 2026-12-28T22:08:04.762Z turn 100 done
+[pi-static-nowin] 2026-12-28T22:08:13.111Z turn 120 done
+[pi-static-nowin] 2026-12-28T22:08:15.705Z done 120 of 120 turns; first refused 25; first unanswered none; 16 refused of 170

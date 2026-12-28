@@ -1,0 +1,12 @@
+[opencode-count-200-at100] 2026-12-28T22:44:44.755Z scripted models at http://127.0.0.1:39719; plan 0:A/m200,100:G/x200; 120 turns of about 1000 tokens; 300 rules
+[opencode-count-200-at100] 2026-12-28T22:44:44.919Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7v7dcjoi07/data (58 bytes)
+[opencode-count-200-at100] 2026-12-28T22:44:52.306Z seeded 300 rules in 4557 ms
+[opencode-count-200-at100] 2026-12-28T22:44:52.311Z session ses_d412c082bffesRq6vhM3fCJXrf
+[opencode-count-200-at100] 2026-12-28T22:44:53.590Z turn 20 done
+[opencode-count-200-at100] 2026-12-28T22:44:55.109Z turn 40 done
+[opencode-count-200-at100] 2026-12-28T22:44:56.920Z turn 60 done
+[opencode-count-200-at100] 2026-12-28T22:44:59.025Z turn 80 done
+[opencode-count-200-at100] 2026-12-28T22:45:01.229Z turn 100: the model changes to G/x200 (takes 200000, states 200000, factor 1.35): the next prompt names gateway/x200
+[opencode-count-200-at100] 2026-12-28T22:45:01.357Z turn 100 done
+[opencode-count-200-at100] 2026-12-28T22:45:03.481Z turn 120 done
+[opencode-count-200-at100] 2026-12-28T22:45:06.163Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

@@ -1,0 +1,12 @@
+{
+  "cell": "pi-200-32-behind48",
+  "harness": "pi",
+  "plan": "0:A/m200,48:A/m32",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "requests": 123,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798496845052-c8mkj1"
+}

@@ -1,0 +1,14 @@
+{
+  "cell": "pi-32-16-12",
+  "harness": "pi",
+  "plan": "0:A/m32,40:A/m16,80:A/m12",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 91,
+  "firstRefused": 80,
+  "firstUnanswered": 80,
+  "requests": 97,
+  "refused": 12,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798497935140-efhgei"
+}

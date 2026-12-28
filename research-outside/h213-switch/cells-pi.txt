@@ -1,0 +1,15 @@
+# Seat h213: the cells of Pi. name harness plan [flags]. 120 turns of about 1,000 tokens over 300 rules.
+pi-static-m200 pi 0:A/m200
+pi-static-m32 pi 0:A/m32
+pi-static-m16 pi 0:A/m16
+pi-static-m12 pi 0:A/m12
+pi-static-x32 pi 0:G/x32
+pi-static-nowin pi 0:G/nowin
+pi-200-32-200 pi 0:A/m200,40:A/m32,80:A/m200
+pi-32-200-32 pi 0:A/m32,40:A/m200,80:A/m32
+pi-32-16-12 pi 0:A/m32,40:A/m16,80:A/m12
+pi-provider pi 0:A/m32,40:G/m32,80:A/m32
+pi-count-32 pi 0:A/m32,40:G/x32,80:A/m32
+pi-count-200 pi 0:A/m200,40:G/x200,80:A/m200
+pi-nowin pi 0:A/m200,40:G/nowin,80:A/m200
+pi-alias pi 0:A/m32,40:A/m32-20261101,80:A/m32
