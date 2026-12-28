@@ -75,7 +75,10 @@ export interface History {
      * most, so a session holds fewer where the fresh session leaves fewer.
      */
     replaced: number;
-    /** Decisions of subjects that no current fact has. */
+    /**
+     * Decisions of subjects that no current fact has. A project of few components runs out of
+     * subjects under a long history, which throws.
+     */
     others: number;
 }
 
@@ -1079,11 +1082,8 @@ function shuffle<T>(r: () => number, items: T[]): T[] {
  * carries the clock's time.
  */
 export function initRepo(dir: string, commitDate?: string): void {
-    const env = commitDate && {
-        ...process.env,
-        GIT_AUTHOR_DATE: commitDate,
-        GIT_COMMITTER_DATE: commitDate,
-    };
+    const dates = { GIT_AUTHOR_DATE: commitDate, GIT_COMMITTER_DATE: commitDate };
+    const dated = commitDate === undefined ? {} : { env: { ...process.env, ...dates } };
     const init = spawnSync(
         "sh",
         [
@@ -1094,7 +1094,7 @@ export function initRepo(dir: string, commitDate?: string): void {
                 "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
             ].join(" && "),
         ],
-        { cwd: dir, encoding: "utf8", ...(env && { env }) },
+        { cwd: dir, encoding: "utf8", ...dated },
     );
     if (init.status !== 0) {
         // An `sh` that did not start leaves `stderr` null, whatever its type says.

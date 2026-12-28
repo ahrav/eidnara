@@ -18,6 +18,11 @@ const HISTORY: History = { sessions: 2, turns: 5, replaced: 1, others: 1 };
 const turnsOf = (world: World): Turn[] => world.sessions.flatMap((session) => session.turns);
 const statementsOf = (world: World, id: string): Turn[] =>
     turnsOf(world).filter((turn) => turn.kind === "fact" && turn.factIds.includes(id));
+const othersOf = (world: World): string[] =>
+    turnsOf(world)
+        .flatMap((turn) => turn.factIds)
+        .filter((id) => id.startsWith("other:"))
+        .map((id) => id.slice("other:".length));
 const lived = (sessions: Session[]) => sessions.map(({ title, turns }) => ({ title, turns }));
 
 describe("buildPair", () => {
@@ -40,21 +45,37 @@ describe("buildPair", () => {
                 expect(Bun.deepEquals(lived(own), lived(fresh.sessions))).toBe(true);
                 expect(history.length).toBe(2 * fresh.sessions.length);
                 expect(history.every((session) => session.turns.length === 5)).toBe(true);
+
+                // History names no current subject, writes over no fresh file and brings the log
+                // of each run it makes.
+                const subjects = new Set(fresh.facts.map((fact) => fact.subject));
+                expect(othersOf(aged).filter((subject) => subjects.has(subject))).toEqual([]);
+                expect(
+                    Object.keys(fresh.files).filter(
+                        (path) => aged.files[path] !== fresh.files[path],
+                    ),
+                ).toEqual([]);
+                const runs = turnsOf(aged)
+                    .flatMap((turn) => turn.steps)
+                    .filter((step) => step.kind === "tool" && step.tool === "bash");
+                expect(
+                    Object.keys(aged.files).filter((path) => path.startsWith(".runs/")).length,
+                ).toBe(runs.length);
                 expect(checkPair({ fresh, aged })).toBeUndefined();
             }, 60_000);
         }
     }
 
-    it("states history that no current fact collides with", () => {
-        const { fresh, aged } = buildPair(7, "s", 16, HISTORY);
-        const subjects = new Set(fresh.facts.map((fact) => fact.subject));
+    it("builds the same pair from the same arguments", () => {
+        const [one, two] = [1, 2].map(() => JSON.stringify(buildPair(7, "s", 16, HISTORY)));
+        expect(one === two).toBe(true);
+    });
+
+    it("states no current value in history", () => {
+        const { fresh, aged } = buildPair(7, "s", 16, { ...HISTORY, others: 3 });
         const current = fresh.facts.map((fact) => fact.answer);
-        const others = turnsOf(aged)
-            .flatMap((turn) => turn.factIds)
-            .filter((id) => id.startsWith("other:"));
         // Three work sessions and the session of tasks, two history sessions ahead of each.
-        expect(others.length).toBe(8);
-        expect(others.filter((id) => subjects.has(id.slice("other:".length)))).toEqual([]);
+        expect(othersOf(aged).length).toBe(24);
         for (const turn of aged.sessions.filter((_, i) => i % 3 !== 2).flatMap((s) => s.turns)) {
             if (turn.kind === "fact") {
                 expect(current.filter((value) => carries(turn.user, value))).toEqual([]);
@@ -62,23 +83,45 @@ describe("buildPair", () => {
         }
     });
 
-    it("states an earlier value ahead of the fresh statement that replaces it", () => {
+    it("replaces as many values a history session as asked", () => {
         const { fresh, aged } = buildPair(7, "s", 16, HISTORY);
-        const replaced = aged.facts.filter((fact, i) => fact.stale !== fresh.facts[i]?.stale);
         // Two history sessions ahead of each of three work sessions, one value in each. The
         // session of tasks states no decision to replace.
-        expect(replaced.length).toBe(6);
+        expect(aged.facts.filter((fact, i) => fact.stale !== fresh.facts[i]?.stale).length).toBe(6);
+    });
+
+    it("states an earlier value ahead of the fresh statement that replaces it", () => {
+        const { fresh, aged } = buildPair(7, "s", 16, { ...HISTORY, turns: 11, replaced: 10 });
+        const replaced = aged.facts.filter((fact, i) => fact.stale !== fresh.facts[i]?.stale);
+        // Ten a session is more than a work session decides, so each decision takes one.
+        expect(replaced.map((fact) => fact.id)).toEqual(
+            fresh.facts
+                .filter((fact) => fact.kind === "decision" || fact.kind === "recent_control")
+                .map((fact) => fact.id),
+        );
         for (const fact of replaced) {
-            expect(["decision", "recent_control"]).toContain(fact.kind);
             const [earlier, now, ...rest] = statementsOf(aged, fact.id) as [Turn, Turn];
             expect(rest).toEqual([]);
             expect(carries(earlier.user, fact.stale as string)).toBe(true);
             expect(carries(earlier.user, fact.subject)).toBe(true);
             expect(now.user).toBe(statementsOf(fresh, fact.id)[0]?.user as string);
             expect(/^\d{5}$/.test(fact.stale as string)).toBe(/^\d{5}$/.test(fact.answer));
-            const at = aged.sessions[fact.statedSession]?.turns[fact.statedTurn];
-            expect(at?.user).toBe(now.user);
         }
+    });
+
+    it("points each aged fact at the turns that state it in the fresh member", () => {
+        const { fresh, aged } = buildPair(7, "s", 16, HISTORY);
+        const at = (world: World, session = -1, turn = -1) =>
+            world.sessions[session]?.turns[turn]?.user;
+        const stated = (world: World) =>
+            world.facts.map((fact) => [
+                fact.id,
+                at(world, fact.statedSession, fact.statedTurn),
+                at(world, fact.firstSession, fact.firstTurn),
+            ]);
+        expect(stated(aged)).toEqual(stated(fresh));
+        // Two work sessions leave a value for the next one to replace and a queue to look up.
+        expect(stated(aged).filter(([, , first]) => first !== undefined).length).toBe(4);
     });
 
     it("refuses counts that no history session can hold", () => {
@@ -222,12 +265,57 @@ describe("checkPair", () => {
             "decision-001",
         ],
         [
-            "a listed answer that differs",
+            "a current subject stated as another one",
             ({ aged }) => {
-                (aged.facts[0] as Fact).answer = "40404";
+                (aged.sessions[2]?.turns[0] as Turn).factIds = ["other:billing HTTP port"];
             },
             "aged",
             "decision-001",
+        ],
+        [
+            "a listed answer that differs where the turns agree with the list",
+            ({ aged }) => {
+                (aged.facts[0] as Fact).answer = "40404";
+                (aged.sessions[1]?.turns[0] as Turn).user = "The billing HTTP port is 40404.";
+            },
+            "aged",
+            "decision-001",
+        ],
+        [
+            "a listed id that differs where the turns agree with the list",
+            ({ aged }) => {
+                (aged.facts[0] as Fact).id = "decision-009";
+                for (const s of [0, 1]) {
+                    (aged.sessions[s]?.turns[0] as Turn).factIds = ["decision-009"];
+                }
+            },
+            "aged",
+            "decision-001",
+        ],
+        [
+            "a listed kind that differs",
+            ({ aged }) => {
+                (aged.facts[0] as Fact).kind = "rationale";
+            },
+            "aged",
+            "decision-001",
+        ],
+        [
+            "a listed subject that differs",
+            ({ aged }) => {
+                (aged.facts[0] as Fact).subject = "billing retry limit";
+            },
+            "aged",
+            "decision-001",
+        ],
+        [
+            "a listed fact that the fresh member lacks",
+            ({ aged }) => {
+                const last = aged.facts.at(-1) as Fact;
+                aged.facts.push({ ...last, id: "abstain-005", subject: "ledger queue" });
+            },
+            "aged",
+            "abstain-005",
         ],
         [
             "a listed fact that is absent",
@@ -241,6 +329,14 @@ describe("checkPair", () => {
             "a repository file that differs",
             ({ aged }) => {
                 aged.files["README.md"] = "# Another\n";
+            },
+            "aged",
+            "README.md",
+        ],
+        [
+            "a repository file that is absent",
+            ({ aged }) => {
+                delete aged.files["README.md"];
             },
             "aged",
             "README.md",
@@ -260,6 +356,15 @@ describe("checkPair", () => {
             { ...HISTORY, replaced: 0, others: 0 },
         ]) {
             expect(checkPair(buildPair(7, "xs", 16, history))).toEqual({ kind: "aged_not_longer" });
+        }
+    });
+
+    it("passes history of replaced values alone, and of other subjects alone", () => {
+        for (const history of [
+            { ...HISTORY, others: 0 },
+            { ...HISTORY, replaced: 0 },
+        ]) {
+            expect(checkPair(buildPair(7, "xs", 16, history))).toBeUndefined();
         }
     });
 
@@ -287,5 +392,13 @@ describe("checkPair", () => {
         ];
         // Two history sessions of five turns ahead of each of three fresh sessions.
         expect(checkPair(pair)).toEqual({ kind: "fresh_is_slice", at: 30 });
+    });
+
+    it("refuses a fresh run at the aged member's start, whatever its sessions and indexes", () => {
+        const pair = handPair();
+        const [, s1, h2, s2] = pair.aged.sessions as [Session, Session, Session, Session];
+        const joined = [...s1.turns, ...s2.turns].map((turn, index) => ({ ...turn, index }));
+        pair.aged.sessions = [{ ...s1, turns: joined }, h2, { ...h2, turns: [] }];
+        expect(checkPair(pair)).toEqual({ kind: "fresh_is_slice", at: 0 });
     });
 });

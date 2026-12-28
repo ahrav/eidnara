@@ -52,6 +52,11 @@ describe("readWorkflow", () => {
         expect(readWorkflow(INVENTED)).toEqual(JSON.parse(INVENTED));
     });
 
+    it("reads a file that does not say it is invented", () => {
+        const { invented: _, ...file } = JSON.parse(INVENTED);
+        expect(readWorkflow(JSON.stringify(file))).toEqual(file);
+    });
+
     /** The file with the member at `path` set to `value`, or dropped where `value` is absent. */
     function planted(path: (string | number)[], value?: unknown): string {
         const file = JSON.parse(INVENTED);
@@ -92,7 +97,8 @@ describe("readWorkflow", () => {
         [["projects", "aged"], [], "$.projects.aged is not an object"],
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05", "$.projects.fresh.commit_date is not"],
         [[...FRESH, "files", "README.md"], 1, '$.projects.fresh.files["README.md"] is not a str'],
-        [[...FRESH, "files", "../x"], "", '$.projects.fresh.files["../x"] is not a path inside'],
+        [[...FRESH, "commit_date"], "2026-01-02T03:04:05+99:99", "fresh.commit_date is not a date"],
+        [[...FRESH, "files", "src/../../x"], "", '["src/../../x"] is not a path inside'],
         [[...FRESH, "files", "/etc/x"], "", '$.projects.fresh.files["/etc/x"] is not a path'],
         [[...FRESH, "files", ".git/config"], "", '[".git/config"] is not a path inside'],
         [[...FRESH, "sessions"], {}, "$.projects.fresh.sessions is not an array"],
@@ -102,6 +108,7 @@ describe("readWorkflow", () => {
         [[...AGED, "sessions", 0, 0, "steps", 2, "text"], 1, "steps[2].text is not a string"],
         [["tasks", 0, "prompt"], "", "$.tasks[0].prompt is empty"],
         [["tasks", 1, "id"], "task-001", "$.tasks holds one id twice"],
+        [[...FRESH, "sessions", 1, 1], { task: "task-001" }, "fresh.sessions does not ask every"],
         [[...FRESH, "sessions", 1], [], "$.projects.fresh.sessions does not ask every task once"],
         [[...AGED, "sessions", 1, 0, "task"], "task-001", "$.projects.aged.sessions does not ask"],
         [[...AGED, "sessions", 1, 0, "task"], "task-003", "$.projects.aged.sessions does not ask"],
@@ -130,10 +137,15 @@ function handPair(): WorldPair {
         factIds: [factId],
         probe: { factId, scope },
     });
-    const world = (facts: Fact[], sessions: Omit<Turn, "index">[][]): World => ({
+    const config = "export const defaults = {\n    page_size: 30303,\n};\n";
+    const world = (
+        facts: Fact[],
+        sessions: Omit<Turn, "index">[][],
+        logs: Record<string, string> = {},
+    ): World => ({
         seed: 0,
         tier: "invented",
-        files: { "src/kiln/config.ts": "export const defaults = {\n    page_size: 30303,\n};\n" },
+        files: { "src/kiln/config.ts": config, ...logs },
         facts,
         sessions: sessions.map((turns, index) => ({
             index,
@@ -176,9 +188,26 @@ function handPair(): WorldPair {
             [
                 [said("The kiln port is 11111.", "decision-1")],
                 first,
-                [said("The loom port is 50505.", "other:loom port")],
+                [
+                    said("The loom port is 50505.", "other:loom port"),
+                    {
+                        kind: "filler",
+                        user: "Run the loom tests.",
+                        steps: [
+                            { kind: "tool", tool: "read", path: "src/loom/store.ts" },
+                            {
+                                kind: "tool",
+                                tool: "bash",
+                                command: "./scripts/test.sh loom --run 7",
+                                description: "Run the loom test suite",
+                            },
+                        ],
+                        factIds: [],
+                    },
+                ],
                 second,
             ],
+            { ".runs/test-loom-7.log": "ok\n" },
         ),
     };
 }
@@ -227,6 +256,17 @@ describe("splitPair", () => {
 
         expect(workflow.startsWith('{"invented":true,')).toBe(true);
         const file = readWorkflow(workflow);
+        expect(file.id).toBe("invented-kiln");
+        expect(file.outcome).toEqual({ rule: "whole_word", abstain: "UNKNOWN" });
+        const { fresh, aged } = file.projects;
+        expect(fresh.commit_date).toBe("2026-01-02T03:04:05Z");
+        expect(aged.commit_date).toBe("2026-01-02T03:04:05Z");
+        const config = "export const defaults = {\n    page_size: 30303,\n};\n";
+        expect(fresh.files).toEqual({ "src/kiln/config.ts": config });
+        expect(aged.files).toEqual({
+            "src/kiln/config.ts": config,
+            ".runs/test-loom-7.log": "ok\n",
+        });
         expect(file.tasks).toEqual([
             { id: "task-001", prompt: "Question about 1?" },
             { id: "task-002", prompt: "Question about 2?" },
@@ -240,11 +280,38 @@ describe("splitPair", () => {
             { task: "task-003" },
             { task: "task-004" },
         ];
-        expect(file.projects.fresh.sessions[1]).toEqual(second);
-        expect(file.projects.aged.sessions[3]).toEqual(second);
-        expect(file.projects.aged.sessions[2]).toEqual([
+        expect(fresh.sessions[1]).toEqual(second);
+        expect(aged.sessions[3]).toEqual(second);
+        expect(aged.sessions[2]).toEqual([
             { user: "The loom port is 50505.", steps: [{ text: "Noted." }] },
+            {
+                user: "Run the loom tests.",
+                steps: [
+                    { tool: "read", path: "src/loom/store.ts" },
+                    {
+                        tool: "bash",
+                        command: "./scripts/test.sh loom --run 7",
+                        description: "Run the loom test suite",
+                    },
+                ],
+            },
         ]);
+    });
+
+    it("says that a file is invented where its caller does, and only there", () => {
+        // Held in memory alone: a labels file that is written says that it is invented.
+        const { workflow, labels } = splitPair(handPair(), { ...OPTIONS, invented: undefined });
+        expect(readWorkflow(workflow).invented).toBeUndefined();
+        expect(labels.startsWith('{"schema":')).toBe(true);
+    });
+
+    it("writes no file that the reader refuses", () => {
+        const pair = handPair();
+        pair.aged.sessions[3]?.turns.pop();
+        expect(() => splitPair(pair, OPTIONS)).toThrow("aged.sessions does not ask every task");
+        expect(() => splitPair(handPair(), { ...OPTIONS, commitDate: "today" })).toThrow(
+            "$.projects.fresh.commit_date is not a date",
+        );
     });
 
     it("leaves no truth of a generated pair in the workflow file", () => {

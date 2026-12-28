@@ -49,7 +49,10 @@ export interface Labels {
     tasks: Record<string, TaskLabel>;
 }
 
-/** SHA-256 in hex: of each project's JSON as the workflow file holds it, and of each prompt. */
+/**
+ * SHA-256 in hex, of each project as compact JSON, which is how `splitPair` writes it, and of
+ * each prompt.
+ */
 export interface WorkflowDigests {
     projects: { fresh: string; aged: string };
     prompts: Record<string, string>;
@@ -61,11 +64,9 @@ function refuse(at: string, ground: string): never {
     throw new Error(`workflow file: ${at} ${ground}`);
 }
 
-const isObject = (value: unknown): value is JsonObject =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
-
 function object(value: unknown, at: string): JsonObject {
-    return isObject(value) ? value : refuse(at, "is not an object");
+    const record = typeof value === "object" && value !== null && !Array.isArray(value);
+    return record ? (value as JsonObject) : refuse(at, "is not an object");
 }
 
 /** `value` as an object of exactly the members `names`. */
@@ -103,12 +104,11 @@ function checkStep(value: unknown, at: string): void {
 /** Checks one project and returns the ids of the tasks it asks, in order. */
 function checkProject(value: unknown, at: string): string[] {
     const project = members(value, at, ["commit_date", "files", "sessions"]);
-    // Git reads a date with no zone in the host's own, which would give each host another commit.
-    if (
-        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(
-            string(project.commit_date, `${at}.commit_date`),
-        )
-    ) {
+    // Git reads a date with no zone, or with an impossible one, in the host's own zone, which
+    // would give each host another commit.
+    const date = string(project.commit_date, `${at}.commit_date`);
+    const zoned = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(date);
+    if (!zoned || Number.isNaN(Date.parse(date))) {
         refuse(`${at}.commit_date`, "is not a date and time with a zone");
     }
     for (const [path, content] of Object.entries(object(project.files, `${at}.files`))) {
@@ -137,10 +137,9 @@ function checkProject(value: unknown, at: string): string[] {
 /** Reads a workflow file's text, or throws an error that names the member it refuses. */
 export function readWorkflow(text: string): Workflow {
     const value: unknown = JSON.parse(text);
-    const invented = isObject(value) && Object.hasOwn(value, "invented") ? ["invented"] : [];
-    const names = [...invented, "schema", "id", "outcome", "projects", "tasks"];
-    const file = members(value, "$", names);
-    if (invented.length > 0 && file.invented !== true) refuse("$.invented", "is not true");
+    const { invented, ...rest } = object(value, "$");
+    if (invented !== undefined && invented !== true) refuse("$.invented", "is not true");
+    const file = members(rest, "$", ["schema", "id", "outcome", "projects", "tasks"]);
     if (file.schema !== WORKFLOW_SCHEMA) refuse("$.schema", `is not ${WORKFLOW_SCHEMA}`);
     word(file.id, "$.id");
     const outcome = members(file.outcome, "$.outcome", ["rule", "abstain"]);
@@ -176,7 +175,7 @@ export function splitPair(
     const taskOf = new Map<string, string>();
     const tasks: Workflow["tasks"] = [];
     const labels: Labels["tasks"] = {};
-    const replaced = (fact?: Fact) => (fact?.stale === undefined ? [] : [fact.stale]);
+    const replaced = (fact: Fact) => (fact.stale === undefined ? [] : [fact.stale]);
     for (const session of pair.fresh.sessions) {
         for (const { probe, user } of session.turns) {
             if (!probe) continue;
@@ -189,7 +188,7 @@ export function splitPair(
                 stratum: `${fact.kind}/${probe.scope}`,
                 entry: earlier ? "capture" : "model_input",
                 required: fact.kind === "abstain" ? null : fact.answer,
-                replaced: { fresh: replaced(fact), aged: replaced(agedFacts.get(fact.id)) },
+                replaced: { fresh: replaced(fact), aged: replaced(agedFacts.get(fact.id) as Fact) },
             };
         }
     }
@@ -204,27 +203,34 @@ export function splitPair(
             ),
         ),
     });
-    const workflow: Workflow = {
+    const workflow = JSON.stringify({
         ...(invented && { invented }),
         schema: WORKFLOW_SCHEMA,
         id,
         outcome: { rule: "whole_word", abstain: "UNKNOWN" },
         projects: { fresh: project(pair.fresh), aged: project(pair.aged) },
         tasks,
-    };
-    const { fresh, aged } = workflow.projects;
+    } satisfies Workflow);
     return {
-        workflow: JSON.stringify(workflow),
+        workflow,
         labels: JSON.stringify({
             ...(invented && { invented }),
             schema: LABELS_SCHEMA,
             workflow: id,
             tasks: labels,
         } satisfies Labels),
-        digests: {
-            projects: { fresh: sha256(JSON.stringify(fresh)), aged: sha256(JSON.stringify(aged)) },
-            prompts: Object.fromEntries(tasks.map((task) => [task.id, sha256(task.prompt)])),
+        // The reader refuses what the form does not hold, so no such file leaves here.
+        digests: digestsOf(readWorkflow(workflow)),
+    };
+}
+
+export function digestsOf({ projects, tasks }: Workflow): WorkflowDigests {
+    return {
+        projects: {
+            fresh: sha256(JSON.stringify(projects.fresh)),
+            aged: sha256(JSON.stringify(projects.aged)),
         },
+        prompts: Object.fromEntries(tasks.map((task) => [task.id, sha256(task.prompt)])),
     };
 }
 

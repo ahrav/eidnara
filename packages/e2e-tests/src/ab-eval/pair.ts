@@ -10,17 +10,14 @@ export type PairRefusal =
 /**
  * The first ground on which `pair` is no fresh and aged pair, or `undefined` for a sound one.
  * Each member's turns are replayed for the value they state last, since the two lists of facts
- * agree also where a turn states another value.
+ * agree also where a turn states another value. The first link of a `multi_hop` fact is not replayed.
  */
 export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
+    const listed = (fact?: Fact) =>
+        JSON.stringify([fact?.id, fact?.kind, fact?.subject, fact?.answer]);
     for (let i = 0; i < Math.max(fresh.facts.length, aged.facts.length); i++) {
         const [was, is] = [fresh.facts[i], aged.facts[i]];
-        if (
-            was?.id !== is?.id ||
-            was?.kind !== is?.kind ||
-            was?.subject !== is?.subject ||
-            was?.answer !== is?.answer
-        ) {
+        if (listed(was) !== listed(is)) {
             const fact = (was ?? is)?.id as string;
             return { kind: "current_value_changed", member: "aged", fact };
         }
@@ -30,7 +27,9 @@ export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
         ["aged", aged],
     ] as const) {
         const last = new Map(statements(world).map(({ id, turn }) => [id, turn]));
-        const changed = world.facts.find((fact) => !holds(world, fact, last.get(fact.id)));
+        const changed = world.facts.find(
+            (fact) => last.has(`other:${fact.subject}`) || !holds(world, fact, last.get(fact.id)),
+        );
         if (changed) return { kind: "current_value_changed", member, fact: changed.id };
     }
     const file = Object.keys(fresh.files).find(
@@ -81,7 +80,10 @@ function shows(world: World, turn: Turn, value: string): boolean {
     return [turn.user, ...texts].some((text) => carries(text, value));
 }
 
-/** How many statements of `world` are of another subject or of a value since replaced. */
+/**
+ * How many statements of `world` are of another subject or of a value since replaced. A fresh
+ * world counts its own `update` facts here, so an aged one must hold more than it.
+ */
 function competing(world: World): number {
     const facts = new Map(world.facts.map((fact) => [fact.id, fact]));
     return statements(world).filter(({ id, turn }) => {

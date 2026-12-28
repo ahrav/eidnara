@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,14 @@ describe("A/B world", () => {
     it("builds the same world from the same seed", () => {
         expect(JSON.stringify(buildWorld(11, "s"))).toBe(JSON.stringify(buildWorld(11, "s")));
         expect(JSON.stringify(buildWorld(11, "s"))).not.toBe(JSON.stringify(buildWorld(12, "s")));
+    });
+
+    it("keeps the bytes of the worlds that earlier runs were made on", () => {
+        // The digest at commit 48d13c92c0b2, ahead of the first change that shares the generator.
+        const digest = createHash("sha256")
+            .update(JSON.stringify(buildWorld(7, "xs")))
+            .digest("hex");
+        expect(digest).toBe("cc5f868562461fe9aa5e79d1cdf80982c48be60fddb31bff9eb4c89c1d7e2426");
     });
 
     for (const tier of Object.keys(TIERS)) {
