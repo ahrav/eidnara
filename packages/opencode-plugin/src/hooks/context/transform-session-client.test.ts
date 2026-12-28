@@ -2844,6 +2844,11 @@ describe("a request that the daemon does not answer", () => {
             });
             expect(await send()).toEqual(bare);
             expect(told).toHaveLength(2);
+            // A last try that is under way when the wait ends says what the try ahead of it said.
+            const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
+            cut.looks.push(lost, () => new Promise(() => {}));
+            expect(await cut.send()).toEqual(said);
+            expect(cut.told).toEqual(["absent", "unanswered"]);
         }
         // A request that has the daemon's last answer once more can hold the memory block.
         const warm = lone(longHost(9), NOW, false);
