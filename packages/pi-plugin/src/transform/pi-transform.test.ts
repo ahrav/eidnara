@@ -1307,6 +1307,11 @@ describe("a request that another extension changed ahead of Eidnara", () => {
             session.map((one, at) => (at === 4 ? { ...one, timestamp: 9 } : one)),
         ],
         ["one has a role that Pi does not have", [...session, { role: "other", content: "" }]],
+        ["an answer was put in", [...session, { ...assistant("another"), timestamp: 9 }]],
+        [
+            "a result was put in between a call and its own",
+            [...session.slice(0, 3), toolResult("c9"), ...session.slice(3)],
+        ],
         [
             "one that was put in is no plain JSON",
             [...session, { ...goal, content: [{ type: "text", text: "t", at: new Date(0) }] }],
@@ -1319,6 +1324,22 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         const next = await request([...messages, { ...goal, content: "another line" }]);
         expect(next.outcome).toMatchObject({ kind: "declined", refusedFor: "changed" });
         expect(bodies()).toHaveLength(0);
+    });
+
+    // Rejects silence where the change is seen by a message without an entry alone.
+    it("is named as another extension's too, where Pi cannot read its branch as a whole", async () => {
+        const { request } = over([rawReply]);
+        const sessionMessages = () => {
+            throw new Error("the branch cannot be read");
+        };
+        expect((await request(session, { sessionMessages })).messages).toEqual(session);
+        const outcomes: unknown[] = [];
+        for (const added of [[goal], [goal, rules]])
+            outcomes.push((await request([...session, ...added], { sessionMessages })).outcome);
+        expect(outcomes).toEqual([
+            { kind: "declined", servedLastApplied: false },
+            { kind: "declined", servedLastApplied: false, refusedFor: "changed" },
+        ]);
     });
 
     // Rejects a session without memory behind each failed answer that Pi sends again.
@@ -1386,6 +1407,19 @@ describe("a request that another extension changed ahead of Eidnara", () => {
             m0.message,
             three,
         ] as Json[]);
+    });
+
+    // Rejects a line at the front that no window reaches any more, so that it was gone from the request without a word.
+    it("sends a line at the very front right behind the summary, in a session that has one", async () => {
+        const boundary = { mid: "e5", sequence: 1 };
+        const { request, bodies } = over([foldReply(boundary), foldReply(boundary)]);
+        for (const begins of ["e1", "e5"]) {
+            const result = await request([rules, ...session]);
+            const { native_messages } = bodies().at(-1) as { native_messages: PiRow[] };
+            expect(native_messages[0]?.id).toBe(begins);
+            const kept = session.slice(ids.indexOf(begins));
+            expect(result.messages).toEqual([m0.message, rules, ...kept]);
+        }
     });
 
     it("sends what was put in where the daemon keeps no message behind it", () => {

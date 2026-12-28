@@ -1,8 +1,8 @@
 /**
  * What another extension of Pi changed in the array of a request before Eidnara's `context` handler got it. Pi asks the
- * extensions in turn. Two changes are taken, and each is made again in what goes to the model: a message that the
- * session does not hold, and a note that is left out, which is a message of the role `custom` that an extension wrote,
- * as Pi's own example `plan-mode` does.
+ * extensions in turn. Two changes are taken, and each is made again in what goes to the model: a message of the role
+ * `user` or `custom` that the session does not hold, and a note that is left out, which is a message of the role
+ * `custom` that an extension wrote, as Pi's own example `plan-mode` does.
  */
 
 import { ReferenceableAllowance } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -83,7 +83,9 @@ export function changedContext(
             next = place + 1;
             continue;
         }
-        const bytes = message.role === "compactionSummary" ? undefined : jsonBytes(message);
+        // An answer or a result that was put in could part a call from its result.
+        const isAdded = message.role === "user" || message.role === "custom";
+        const bytes = isAdded ? jsonBytes(message) : undefined;
         if (bytes === undefined) return null;
         others.push({ behind: messages.length - 1, message });
         otherBytes += bytes;
