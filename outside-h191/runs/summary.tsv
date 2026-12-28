@@ -10,6 +10,9 @@ opencode-off-bytes	main-h1	harness_turn	31	608903	0	0	217	2435565	31	answered
 opencode-off-cold	closure-h1	history_summarizer_fold	4	2	0	108973	2222	435898	4	answered
 opencode-off-cold	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
 opencode-off-cold	main-h1	harness_turn	31	1	0	608902	217	2435565	31	answered
+opencode-off-warm-proto	closure-h1	history_summarizer_fold	4	2	55798	53484	2222	437134	4	answered
+opencode-off-warm-proto	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
+opencode-off-warm-proto	main-h1	harness_turn	31	1	378211	230691	217	2435565	31	answered
 opencode-off-warm	closure-h1	history_summarizer_fold	4	1	0	110837	2213	443347	4	answered
 opencode-off-warm	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
 opencode-off-warm	main-h1	harness_turn	31	2	378212	230582	217	2435133	31	answered
@@ -57,6 +60,10 @@ opencode-on-paced	closure-h1	history_summarizer_fold	1	27376	0	0	712	109504	1	an
 opencode-on-paced	main-h1	capture_extraction	30	109903	0	0	944	439547	30	answered
 opencode-on-paced	main-h1	harness_title	1	709	0	0	7	2835	1	answered
 opencode-on-paced	main-h1	harness_turn	30	74000	0	0	210	2837248	30	answered
+opencode-on-warm-proto	closure-h1	history_summarizer_fold	4	1	55801	52014	2222	431258	4	answered
+opencode-on-warm-proto	main-h1	capture_extraction	31	1	88278	24774	971	452142	31	answered
+opencode-on-warm-proto	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
+opencode-on-warm-proto	main-h1	harness_turn	31	2	378184	230861	217	2436140	31	answered
 opencode-on-warm	closure-h1	history_summarizer_fold	4	1	0	108194	2211	432774	4	answered
 opencode-on-warm	main-h1	capture_extraction	31	6	88264	24768	971	452107	31	answered
 opencode-on-warm	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
