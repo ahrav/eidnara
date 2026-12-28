@@ -21,11 +21,11 @@ use super::scene::*;
 use super::support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
 use super::support::query_route::commit_bounds;
 
-const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
+pub const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
 pub const NOW: i64 = 1_700_000_000_000;
 
 /// The daemon with the claim consumer registered ahead of every record.
-async fn start() -> KernelDaemon {
+pub async fn start() -> KernelDaemon {
     let daemon = KernelDaemon::start().await;
     ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
     daemon
@@ -52,14 +52,14 @@ pub fn materialize_within(store: &KernelStore, bounds: CommitPageBounds) {
 }
 
 /// The object file of the artifact whose bytes are `text`.
-fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
+pub fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
     let digest = sha256_hex(text.as_bytes());
     let objects = daemon.data_home().join(OBJECTS);
     objects.join(&digest[..2]).join(&digest[2..])
 }
 
 /// Whether an artifact of exactly the bytes `text` stands.
-fn published(daemon: &KernelDaemon, text: &str) -> bool {
+pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
     std::fs::read(object(daemon, text)).is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
@@ -88,9 +88,10 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
     }
 }
 
-/// The evidence that the materializer published for the bytes `text`.
+/// The one evidence that the materializer published for the bytes `text`.
 pub fn evidence_of(root: &Path, text: &str) -> String {
-    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
+    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1
+               GROUP BY artifact_digest HAVING COUNT(*)=1";
     kernel(root)
         .query_row(sql, [sha256_hex(text.as_bytes())], |row| row.get(0))
         .unwrap()

@@ -1,13 +1,16 @@
 //! What an `erase_decision` takes and what it leaves (issue #1622, unit U13; `docs/host-wire-protocol.md`, Section
 //! 7.16): LC1, no file under the data root holds the text of an erased record in any revision once the erase answers
 //! `done`, but for what the section puts outside the operation; LC2, another workspace's rows and answers stand byte for byte; LC3, the key answers `missing`, and a
-//! repeated erase or write takes effect once.
+//! repeated erase or write takes effect once. `evidence` holds what the three ends of evidence, an erase among them, leave
+//! in a rebuilt search family, in a copy of the data home and in another workspace (issue #2025).
 //!
 //! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
 //! serve them: the fixture daemon in a process of its own, with a gateway process or the operator's command beside it,
 //! and a handler in the test's process where a test needs the daemon's open Kernel store. One test runs the command
 //! against a host of its own that answers as told. A needle is a piece of the stored text as its row holds it ahead of
-//! the erase. In `files` and `projection` each scan that must find nothing stands behind one that found the needles.
+//! the erase. In `files` and `projection` each scan that must find nothing stands behind one that found the needles;
+//! in `evidence` each search of a family's or a seed's cells does, and each search of files stands beside a text or a
+//! digest that the same search finds.
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle`
 //!
@@ -24,6 +27,8 @@ mod claims;
 mod command;
 #[path = "workspace_lifecycle/delete.rs"]
 mod delete;
+#[path = "workspace_lifecycle/evidence.rs"]
+mod evidence;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
 #[path = "workspace_lifecycle/projection.rs"]
