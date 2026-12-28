@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
@@ -10,7 +11,7 @@ import {
     compactionOffText,
     emptyChainCause,
 } from "../../config/fold-authority";
-import type { MemoryOffSource } from "../../config/project-security";
+import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -59,6 +60,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
     storedMemoryOffNotice,
@@ -197,7 +199,7 @@ export interface EidnaraDeps {
     directory: string;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     liveSessionState?: LiveSessionState;
-    config: {
+    config: LoadedOffSources & {
         protected_tags: number;
         /** User-level setting that lets a session started exactly in the canonical home directory use it as the project. */
         allow_home_project?: boolean;
@@ -229,7 +231,6 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
-        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -1744,6 +1745,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         get memoryNotice() {
             const waits = memoryExtractionNotice(deps.config, deps.admission);
             return waits ?? deps.liveSessionState?.unlistedReader;
+        },
+        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
+        // failed names none.
+        projectCaptureOff: (sessionId) => {
+            const named = namedDirectoryBySession.get(sessionId);
+            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
+            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
         },
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)

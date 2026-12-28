@@ -322,8 +322,13 @@ impl Between<'_> {
 impl Seam for Between<'_> {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(
@@ -463,7 +468,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     assert_eq!(limits.lock().unwrap()[4..], [Duration::from_millis(1); 2]);
 
     let wire = Wire::at(&daemon.fixture.connection_file());
-    let route = wire.open(alpha, "limits").await.expect("route opens");
+    let route = wire.open(alpha, "limits", None).await.expect("route opens");
     let ids = [newer.object_id.as_str()];
     let budget = Duration::from_millis(BUDGET_MS.into());
     assert!(wire.chain(&route, &ids, budget).await.is_ok());
@@ -572,8 +577,13 @@ struct Shaped {
 impl Seam for Shaped {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(
@@ -725,8 +735,13 @@ async fn reject(daemon: &Daemon, object_id: &str) {
 impl Seam for Staged {
     type Route = Route;
 
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        self.wire.open(root, session).await
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
     }
 
     async fn read(

@@ -491,11 +491,11 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
     assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
     // The mark of her memory says whom it applies to, and names no author: a model judged it.
     let mark = [block_order::mark_id(&hers, &her_row)];
-    let said = store.decision_attributions_as_of_for_test(&mark, store.tip().unwrap());
+    let said = store.decisions_for_objects_as_of(&mark, store.tip().unwrap());
     let applies_to = Some("alice".to_owned());
     let author = None;
     assert_eq!(
-        said.unwrap()[0].1,
+        said.unwrap()[0].attribution,
         kernel::DecisionAttribution { author, applies_to }
     );
     assert_eq!(expected.len(), 2, "{expected:?}");

@@ -1,9 +1,10 @@
 import { isRecord } from "./record-type-guard";
 
 /**
- * How long `/eidnara-flush` and the notice at a refusal wait for their `session.status`. That read shares the session's
- * lane with a running wrapup and would otherwise get a wrapup's whole time. It shares it with the session's next request
- * as well, which waits behind it, and longer where the daemon does not answer the cancel of a read that ran out of time.
+ * How long `/eidnara-flush`, an empty list of memories and the notice at a refusal wait for their `session.status`. That
+ * read shares the session's lane with a running wrapup and would otherwise get a wrapup's whole time. It shares it with
+ * the session's next request as well, which waits behind it, and longer where the daemon does not answer the cancel of a
+ * read that ran out of time.
  */
 export const FLUSH_STATUS_TIMEOUT_MS = 2_000;
 
