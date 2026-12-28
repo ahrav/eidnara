@@ -123,16 +123,16 @@ describe("import-safe CLI dispatch", () => {
         }
     });
 
-    test("a cancelled prompt exits 0 rather than escaping as an error", async () => {
+    test("a cancelled prompt exits 1 rather than escaping as an error", async () => {
         const h = dependencies();
-        // `return await` lets `dispatchCli` catch `PromptCancelledError` rejections and return 0.
+        // `return await` lets `dispatchCli` catch `PromptCancelledError` rejections and return 1.
         h.deps.runDaemon = async () => {
             throw new PromptCancelledError("Cancelled.");
         };
 
         const exit = await dispatchCli(["daemon", "status"], h.deps);
 
-        expect(exit).toBe(0);
+        expect(exit).toBe(1);
         expect(h.stderr).toEqual([]);
     });
 

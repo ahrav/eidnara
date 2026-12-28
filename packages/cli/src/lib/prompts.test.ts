@@ -1,38 +1,89 @@
 import { describe, expect, it } from "bun:test";
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
-import { confirm, selectAutocomplete } from "./prompts";
+import { confirm, isPromptCancelledError, selectAutocomplete } from "./prompts";
+
+/** A terminal of a test's own: its keys, what is drawn, and a clock that stands until the test moves it. */
+function screenOf() {
+    const [input, output] = [new PassThrough(), new PassThrough()];
+    let drawn = "";
+    output.on("data", (piece) => {
+        drawn += piece;
+    });
+    let now = 0;
+    let waits: { until: number; then: () => void }[] = [];
+    /** Lets the streams hand on what they hold. */
+    const rest = async (): Promise<void> => {
+        for (let turn = 0; turn < 5; turn += 1) await new Promise(setImmediate);
+    };
+    const move = async (ms: number): Promise<void> => {
+        await rest();
+        now += ms;
+        const due = waits.filter(({ until }) => until <= now);
+        waits = waits.filter(({ until }) => until > now);
+        for (const { then } of due) then();
+        await rest();
+    };
+    return {
+        terminal: {
+            input,
+            output,
+            after: (ms: number, then: () => void) => {
+                const wait = { until: now + ms, then };
+                waits.push(wait);
+                return () => {
+                    waits = waits.filter((other) => other !== wait);
+                };
+            },
+        },
+        move,
+        press: async (keys: string): Promise<void> => {
+            input.write(keys);
+            await rest();
+        },
+        /** How many waits stand: what the next question has yet to drop, or a letter. */
+        waiting: () => waits.length,
+        raw: () => drawn,
+        screen: () => stripVTControlCharacters(drawn),
+    };
+}
+
+const [ENTER, LINE_FEED, CTRL_C, CTRL_D, ESCAPE] = ["\r", "\n", "\u0003", "\u0004", "\u001b"];
+/** The time in which a question drops what was typed ahead of it. */
+const DROP = 10;
 
 /**
  * Asks each question behind the one before it, and types `keys` one at a time. A number is a rest, in milliseconds. `ahead`
  * is typed before the first question stands.
  */
 async function typed(keys: (string | number)[], questions: [string, boolean][], ahead = "") {
-    const [input, output] = [new PassThrough(), new PassThrough()];
+    const { terminal, move, press, waiting, raw, screen } = screenOf();
     if (ahead !== "") {
         // As a spinner leaves the input.
-        input.pause();
-        input.write(ahead);
+        terminal.input.pause();
+        terminal.input.write(ahead);
     }
-    let screen = "";
-    output.on("data", (drawn) => {
-        screen += drawn;
-    });
     const answers: boolean[] = [];
+    let end: unknown;
     const over = (async () => {
         for (const [message, defaultYes] of questions)
-            answers.push(await confirm(message, defaultYes, { input, output }));
-    })();
+            answers.push(await confirm(message, defaultYes, terminal));
+    })().catch((error: unknown) => {
+        end = error;
+    });
     /** How many questions were answered behind each key and each rest. */
     const answered: number[] = [];
+    await move(DROP);
     for (const key of keys) {
-        await Bun.sleep(20);
-        if (typeof key === "string") input.write(key);
-        await Bun.sleep(typeof key === "string" ? 20 : key);
+        const before = answers.length;
+        if (typeof key === "string") await press(key);
+        else await move(key);
         answered.push(answers.length);
+        // The next question drops what was typed ahead of it before it stands.
+        if (answers.length > before) await move(DROP);
     }
-    await over;
-    return { answers, answered, screen: stripVTControlCharacters(screen) };
+    if (end === undefined && answers.length === questions.length) await over;
+    return { answers, answered, isEnded: isPromptCancelledError(end), waiting, raw, screen };
 }
 
 const TWO: [string, boolean][] = [
@@ -42,44 +93,113 @@ const TWO: [string, boolean][] = [
 
 describe("a question with Yes and No", () => {
     it("takes the Enter behind a letter for its own, and not for the next question", async () => {
-        const { answers, answered } = await typed(["y", "\r", "n", "\r"], TWO);
+        const { answers, answered } = await typed(["y", ENTER, "n", ENTER], TWO);
         expect(answers).toEqual([true, false]);
         expect(answered).toEqual([0, 1, 1, 2]);
     });
 
     it("leaves the next question open, however long it stands", async () => {
-        const { answers, answered } = await typed(["y", "\r", 700, "n", "\r"], TWO);
+        const { answers, answered } = await typed(["y", ENTER, 60_000, "n", ENTER], TWO);
         expect(answers).toEqual([true, false]);
         expect(answered).toEqual([0, 1, 1, 1, 2]);
     });
 
-    it("answers by a letter alone a moment later", async () => {
-        const { answers, answered } = await typed(["y", 700, "n", 700], TWO);
+    it("answers by a letter alone half a second later", async () => {
+        const { answers, answered } = await typed(["y", 499, 1, "n", 500], TWO);
         expect(answers).toEqual([true, false]);
-        expect(answered).toEqual([0, 1, 1, 2]);
+        expect(answered).toEqual([0, 0, 1, 1, 2]);
     });
 
     it("lets a letter be taken back, in either case, and shows the choice", async () => {
-        const { answers, screen } = await typed(["Y", "N", "\r"], [["Fetch it?", false]]);
+        const { answers, screen } = await typed(["Y", "N", ENTER], [["Fetch it?", false]]);
         expect(answers).toEqual([false]);
-        expect(screen).toContain("Fetch it?");
-        expect(screen).toContain("● Yes / ○ No");
+        expect(screen()).toContain("Fetch it?");
+        expect(screen()).toContain("● Yes / ○ No");
     });
 
-    it("takes no key that was typed before it stood, and ends by a Ctrl-C among them", async () => {
-        for (const ahead of ["\r", "y", "y\r\r"]) {
-            const { answers, answered } = await typed([700, "n", "\r"], [["Go on?", true]], ahead);
+    it("takes a line feed for an Enter, behind a letter and alone", async () => {
+        for (const [letter, said] of [
+            ["n", false],
+            ["y", true],
+        ] as const) {
+            for (const keys of [[letter, LINE_FEED], [`${letter}${LINE_FEED}`]]) {
+                const { answers, answered } = await typed(keys, TWO);
+                expect(answers).toEqual([said]);
+                expect(answered.at(-1)).toBe(1);
+            }
+        }
+        for (const defaultYes of [true, false])
+            expect((await typed([LINE_FEED], [["Go on?", defaultYes]])).answers).toEqual([
+                defaultYes,
+            ]);
+    });
+
+    it("takes no key that was typed before it stood", async () => {
+        for (const ahead of [ENTER, "y", `y${ENTER}${ENTER}`, ESCAPE]) {
+            const { answers, answered } = await typed(
+                [60_000, "n", ENTER],
+                [["Go on?", true]],
+                ahead,
+            );
             expect(answers).toEqual([false]);
             expect(answered).toEqual([0, 0, 1]);
         }
-        await expect(typed([], [["Go on?", true]], "\r\u0003")).rejects.toThrow("Cancelled.");
+    });
+
+    it("loses no answer to the half of an arrow that was typed before it stood", async () => {
+        // The half comes ahead of the first question, or in one piece with the Enter that ends it.
+        for (const half of [ESCAPE, `${ESCAPE}[`, `${ESCAPE}[1`]) {
+            const ahead = await typed(["n", ENTER], [["Go on?", true]], half);
+            expect([half, ahead.answers]).toEqual([half, [false]]);
+            const behind = await typed([`${ENTER}${half}`, "n", ENTER], TWO);
+            expect([half, behind.answers]).toEqual([half, [false, false]]);
+        }
     });
 
     it("answers with what it opened on by Enter alone, and by an arrow with the other", async () => {
         for (const defaultYes of [true, false]) {
-            expect((await typed(["\r"], [["Go on?", defaultYes]])).answers).toEqual([defaultYes]);
-            const moved = await typed(["\x1b[C", "\r"], [["Go on?", defaultYes]]);
+            expect((await typed([ENTER], [["Go on?", defaultYes]])).answers).toEqual([defaultYes]);
+            const moved = await typed([`${ESCAPE}[C`, ENTER], [["Go on?", defaultYes]]);
             expect(moved.answers).toEqual([!defaultYes]);
+        }
+    });
+
+    it.each([
+        ["Ctrl-C", CTRL_C],
+        ["Ctrl-D", CTRL_D],
+    ])("ends by %s, alone, behind a letter, in one piece with an Enter, and typed ahead", async (_, key) => {
+        for (const [keys, ahead, said] of [
+            [[key], "", []],
+            [["y", key, 60_000], "", []],
+            [[`${ENTER}${key}`], "", []],
+            [[], `${ENTER}${key}`, []],
+            [["y", ENTER, key], "", [true]],
+        ] as [string[], string, boolean[]][]) {
+            const { answers, isEnded, waiting, raw } = await typed(keys, TWO, ahead);
+            expect([keys, isEnded, answers]).toEqual([keys, true, said]);
+            // No letter waits any more, and the cursor is there again.
+            expect(waiting()).toBe(0);
+            expect(raw().lastIndexOf("\u001b[?25h")).toBeGreaterThanOrEqual(
+                raw().lastIndexOf("\u001b[?25l"),
+            );
+        }
+    });
+
+    it("ends with its input, also where a letter waits and where the input was over before", async () => {
+        for (const letter of ["", "y"]) {
+            const { terminal, move, press, waiting, raw } = screenOf();
+            const asked = confirm("Go on?", true, terminal).catch((error: unknown) => error);
+            await move(DROP);
+            if (letter !== "") await press(letter);
+            terminal.input.end();
+            expect(isPromptCancelledError(await asked)).toBe(true);
+            expect(waiting()).toBe(0);
+            expect(raw().lastIndexOf("\u001b[?25h")).toBeGreaterThan(
+                raw().lastIndexOf("\u001b[?25l"),
+            );
+            const next = confirm("And now?", true, terminal).catch((error: unknown) => error);
+            await move(DROP);
+            expect(isPromptCancelledError(await next)).toBe(true);
         }
     });
 });
@@ -88,19 +208,26 @@ describe("a list that is searched by typing", () => {
     const [HAIKU, SONNET] = ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-5"];
 
     async function searched(keys: string[], initialValue?: string) {
-        const [input, output] = [new PassThrough(), new PassThrough()];
-        let screen = "";
-        output.on("data", (drawn) => {
-            screen += drawn;
-        });
+        const { terminal, move, press, screen } = screenOf();
         const options = [HAIKU, SONNET].map((value) => ({ label: value, value }));
-        const over = selectAutocomplete("Which?", options, { initialValue }, { input, output });
-        for (const key of keys) {
-            await Bun.sleep(20);
-            input.write(key);
-        }
-        return { answer: await over, screen: stripVTControlCharacters(screen) };
+        const over = selectAutocomplete("Which?", options, { initialValue }, terminal);
+        // A key can end the list ahead of the wait for its answer.
+        over.catch(() => undefined);
+        await move(DROP);
+        for (const key of keys) await press(key);
+        return { answer: await over, screen: screen() };
     }
+
+    it("ends by Ctrl-D and with its input, as by Ctrl-C", async () => {
+        for (const key of [CTRL_C, CTRL_D, `son${CTRL_D}`])
+            await expect(searched([key])).rejects.toThrow("Cancelled.");
+        const { terminal, move } = screenOf();
+        const options = [{ label: HAIKU, value: HAIKU }];
+        const over = selectAutocomplete("Which?", options, {}, terminal).catch((error) => error);
+        await move(DROP);
+        terminal.input.end();
+        expect(isPromptCancelledError(await over)).toBe(true);
+    });
 
     it("stays where nothing matches, says so, and goes on with the word once it is mended", async () => {
         const [BACK, ENTER] = ["\u007f", "\r"];

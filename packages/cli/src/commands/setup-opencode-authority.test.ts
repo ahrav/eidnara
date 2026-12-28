@@ -496,6 +496,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(text).not.toContain("Conflicts remain");
     });
 
+    it.each([
+        ["lists it as well", ["@tarquinen/opencode-dcp", "mine"], false],
+        ["does not list it", ["mine"], true],
+    ])("takes the yes to opencode-dcp in the file that it names for that file alone, where the project's file %s", async (_, plugin, byEnter) => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], compaction: { auto: true } }),
+        );
+        const own = join(process.cwd(), "opencode.json");
+        writeFileSync(own, JSON.stringify({ plugin }));
+        const prompts = new ScriptedPrompts([false, false, true, false], ["model", MODEL]);
+        // The refused fixes leave a conflict, which setup ends on.
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults.slice(-2)).toEqual([
+            ["Remove opencode-dcp from your config?", false],
+            ["Apply automatic conflict fixes to your OpenCode and OMO config files?", byEnter],
+        ]);
+        expect(readJson(opencodeConfig).plugin).not.toContain("@tarquinen/opencode-dcp");
+        expect(readJson(own)).toEqual({ plugin } as never);
+    });
+
     it("a picked model replaces a module_model that would otherwise shadow it", async () => {
         writeFileSync(
             eidnaraConfig,

@@ -306,9 +306,17 @@ async function resolveDcpConflictBeforeSetup(
 }
 
 /** Whether the fixes edit what belongs to another plugin. Enter gives no consent to that. */
-function editsAnotherPlugin({ conflicts }: ConflictResult, dcp: DcpDecision): boolean {
+function editsAnotherPlugin(
+    { conflicts }: ConflictResult,
+    dcp: DcpDecision,
+    opencodeConfig: string,
+): boolean {
+    // A yes to the file that was named is none to another one, which the fixes would edit as well.
+    const isAgreed =
+        dcp === "remove" &&
+        findDcpPluginIndexes(pluginEntriesOutside(process.cwd(), opencodeConfig)).length === 0;
     return (
-        (conflicts.dcpPlugin && dcp !== "remove") ||
+        (conflicts.dcpPlugin && !isAgreed) ||
         conflicts.omoPreemptiveCompaction ||
         conflicts.omoContextWindowMonitor ||
         conflicts.omoAnthropicRecovery
@@ -807,7 +815,7 @@ export async function runSetup(
             } else if (
                 await confirm(
                     "Apply automatic conflict fixes to your OpenCode and OMO config files?",
-                    !editsAnotherPlugin(conflicts, dcpDecision),
+                    !editsAnotherPlugin(conflicts, dcpDecision, paths.opencodeConfig),
                 )
             ) {
                 conflictFix = conflicts;
