@@ -4188,6 +4188,8 @@ describe("eidnara hook", () => {
                     Object.assign(new Error("refused"), { code: "connections_full" }),
                     0,
                 ],
+                // It says nothing of the daemon, so nothing is to come of a wait.
+                ["an error whose members cannot be read", unreadableError(), 0],
             ])("behind %s a session waits or not", async (_, failure, count) => {
                 const { hook, offers, idle, pass, serve } = lateHook([0], () => failure);
                 await idle();
@@ -4293,6 +4295,25 @@ describe("eidnara hook", () => {
                 expect(offers()).toHaveLength(1);
             });
 
+            it("holds no answer behind a round that left no session waiting", async () => {
+                const { hook, transcript, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The daemon is gone once more as the next turn ends, and answers a route in the same minute.
+                serve(() => {
+                    throw starting();
+                });
+                transcript.push(typed(2));
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
             it("asks without the pause that the failures ahead of it have left", async () => {
                 const { fake, offers, idle, pass, serve } = lateHook();
                 await idle();
@@ -4357,6 +4378,49 @@ describe("eidnara hook", () => {
                 await own;
                 expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
                 expect(client.session.messages).toHaveBeenCalledTimes(2);
+            });
+
+            it("passes over a session whose own checkpoint was accepted since the round began", async () => {
+                const { hook, client, asked, serve } = await twoWaiting();
+                const first = Promise.withResolvers<unknown>();
+                let answers = 0;
+                serve(() => (answers++ === 0 ? first.promise : { state: "accepted" }));
+                const round = hook.checkpointWaitingSessions();
+                await settle();
+                const own = hook.event(idleOf(OTHER));
+                await settle();
+                expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
+                const { calls } = (client.session.messages as unknown as ReturnType<typeof mock>)
+                    .mock;
+                const before = calls.length;
+                first.resolve({ state: "accepted" });
+                await Promise.all([round, own]);
+                // What it would offer is with the daemon, so the read is what shows a second checkpoint.
+                expect(calls.length).toBe(before);
+                expect(asked()).toEqual([]);
+            });
+
+            it("reads behind the watermark that the last accepted end of a turn has set", async () => {
+                const { hook, client, transcript, offers, idle, serve } = lateHook();
+                serve();
+                await idle();
+                serve(() => {
+                    throw starting();
+                });
+                transcript.push(typed(2));
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+                // The daemon's acknowledgements keep the first two rules out of an offer, so the reads show what was
+                // taken: the first one is whole, and each later one asks for the tail alone.
+                const { calls } = (client.session.messages as unknown as ReturnType<typeof mock>)
+                    .mock;
+                const isWhole = calls.map(
+                    ([input]) => (input as { query: { limit?: number } }).query.limit === undefined,
+                );
+                expect(isWhole).toEqual([true, false, false]);
             });
 
             it("begins no second checkpoint of a session beside its own that outlasts a further one", async () => {
@@ -4482,7 +4546,6 @@ describe("eidnara hook", () => {
                 await pass(5_000);
                 expect(offers()).toEqual([["/release v2"]]);
             });
-
             it("keeps a session waiting behind an empty listing, and lets a listing that fails make none wait", async () => {
                 const { client, transcript, offers, idle, pass, serve } = lateHook();
                 const listing = client.session.messages;
@@ -4593,9 +4656,18 @@ describe("eidnara hook", () => {
             });
 
             it("holds as many waiting sessions as the hook's other maps, and lets the oldest go", async () => {
-                const { hook, fake, pass, serve } = lateHook([0]);
-                for (let index = 0; index <= MAX_LIVE_USAGE_SESSIONS; index++)
+                const { hook, fake, client, pass, serve } = lateHook([0]);
+                for (let index = 0; index < MAX_LIVE_USAGE_SESSIONS; index++)
                     await hook.event(idleOf(`waiting-${index}`));
+                await settle();
+                // A turn of the oldest one that offers nothing is no newer failure, so it stays the oldest.
+                const listing = client.session.messages;
+                client.session.messages = mock(async () => {
+                    throw new Error("the read failed");
+                }) as never;
+                await hook.event(idleOf("waiting-0"));
+                client.session.messages = listing;
+                await hook.event(idleOf(`waiting-${MAX_LIVE_USAGE_SESSIONS}`));
                 await settle();
                 fake.calls.length = 0;
                 serve();
@@ -4621,6 +4693,48 @@ describe("eidnara hook", () => {
                     });
                 await hook.checkpointWaitingSessions();
                 expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("lets no session wait that was deleted while its checkpoint was out, also once its deletion is forgotten", async () => {
+                const { hook, fake, client, offers, pass, serve } = lateHook();
+                const offered = Promise.withResolvers<unknown>();
+                serve(() => offered.promise);
+                const own = hook.event(idleOf(SESSION));
+                await settle();
+                expect(offers()).toHaveLength(1);
+                for (const id of [
+                    SESSION,
+                    ...Array.from({ length: MAX_TRACKED_SESSIONS }, (_, index) => `gone-${index}`),
+                ])
+                    await hook.event({
+                        event: { type: "session.deleted", properties: { info: { id } } },
+                    });
+                const endBackoff = mock(() => {});
+                fake.client.endBackoff = endBackoff;
+                offered.reject(starting());
+                await own;
+                // No timer was armed for it.
+                await pass(5_000);
+                expect(endBackoff).not.toHaveBeenCalled();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("keeps a session waiting whose next end of a turn fails for another reason", async () => {
+                const { client, offers, idle, pass, serve } = lateHook();
+                await idle();
+                const listing = client.session.messages;
+                client.session.messages = mock(async () => {
+                    throw new Error("the read failed");
+                }) as never;
+                await idle();
+                client.session.messages = listing;
+                offers();
+                serve();
+                await pass(5_000);
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
             });
 
             it("sends the noted deletions ahead of a further checkpoint", async () => {
@@ -4890,8 +5004,46 @@ describe("eidnara hook", () => {
                 expect(isClosed).toBe(true);
             });
 
+            it("makes no attempt where an earlier close of the quit has left nothing", async () => {
+                const { hook, client, offers, idle, serve, pass } = lateHook();
+                await idle();
+                offers();
+                serve();
+                __closeWaitForTest.began = performance.now() - __closeWaitForTest.forMs;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+
+            it("begins no round for a route that is answered while capture closes, which would send the noted deletions", async () => {
+                const { hook, fake, idle, pass } = lateHook();
+                let isUp = false;
+                const deleteSession = mock(async () => {
+                    if (!isUp) throw starting();
+                });
+                fake.client.deleteSession = deleteSession;
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "ses-gone" } } },
+                });
+                await idle();
+                isUp = true;
+                // The daemon has not taken the deletion, so a round would send it again, as the test of their order shows.
+                // The session has no route, so the close makes no attempt and it waits on.
+                const before = deleteSession.mock.calls.length;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await hook.checkpointWaitingSessions();
+                await settle();
+                expect(deleteSession).toHaveBeenCalledTimes(before);
+                await pass(0);
+                await closing;
+            });
+
             it("waits at a close for the further checkpoint that is out", async () => {
-                const { hook, offers, idle, serve, pass } = lateHook();
+                const { hook, client, offers, idle, serve, pass } = lateHook();
                 await idle();
                 offers();
                 const out = Promise.withResolvers<unknown>();
@@ -4909,6 +5061,8 @@ describe("eidnara hook", () => {
                 await pass(0);
                 await closing;
                 expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The session waits no longer by then, so the close reads its transcript no further time.
+                expect(client.session.messages).toHaveBeenCalledTimes(2);
             });
 
             it.each([
@@ -4935,6 +5089,11 @@ describe("eidnara hook", () => {
                 await pass(0);
                 await closing;
                 expect(offers()).toHaveLength(count);
+                // Where the timer began the round, it ends behind the close, and no timer is armed behind it.
+                const endBackoff = mock(() => {});
+                fake.client.endBackoff = endBackoff;
+                await pass(60_000);
+                expect(endBackoff).not.toHaveBeenCalled();
             });
 
             it("begins no model call for a claim that is answered while a close makes its attempt", async () => {
