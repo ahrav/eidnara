@@ -47,6 +47,7 @@ import {
     disconnectKernelTransports,
 } from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
+    CONNECTION_BACKOFF_CODE,
     configureManagedDemandStart,
     configurePrincipal,
     createHostModuleClient,
@@ -92,6 +93,7 @@ import {
     createMemoryCaptureDrain,
     foreignSessionNotice,
     givenUpNotice,
+    givenUpToast,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
@@ -191,7 +193,7 @@ function showCurrentStartNotices(): void {
 }
 
 startRefusals.listen((notice, logged) => {
-    log(`[eidnara] ${logged}`);
+    log.warn(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
 });
 const managedDemandStart = createLazyManagedDemandStart({
@@ -228,10 +230,11 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
             ctx.ui.notify(pendingStartNotices[0] as string, "warning");
             pendingStartNotices.shift();
         }
-        routeNotices.deliver((notice) => {
+        const show = (notice: string): boolean => {
             ctx.ui.notify(notice, "warning");
             return true;
-        });
+        };
+        while (routeNotices.deliver(show));
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
         // Its message can hold the notice, and the notice a path.
@@ -293,13 +296,11 @@ function notifyHomeDirectorySession(
             : shownFilePath(configPath);
     const mode: ExtensionContext["mode"] | undefined = ctx.mode;
     ctx.ui.notify(
-        "Eidnara has no project for this session: its project root is your home directory, and the " +
-            "home directory is a project only when your user config allows it. Pi skips its own turn " +
-            "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
-            "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
-            "reach the daemon. To give this session a project, set " +
+        "Eidnara has no project for this session, since its project root is your home directory. To give it one, set " +
             `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}. ` +
-            "To end this notice, set it to false.",
+            "To end this notice, set it to false. Until then Pi skips its own turn checkpoint and memory " +
+            "extraction here, and the eidnara_search, eidnara_memory and eidnara_note tools refuse to run. When " +
+            "Eidnara compaction is on, its passes still reach the daemon.",
         "warning",
     );
     (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
@@ -709,7 +710,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         (answer, daemonId, moved) => {
             unserved = unservedByAnswer(config, answer, moved, named);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
-            if (notice !== undefined) log(`[eidnara] ${notice}`);
+            if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             showCurrentStartNotices();
         },
         addresses,
@@ -1051,13 +1052,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
     });
     const offNotice = summarizerOffNotice(config);
-    if (offNotice !== undefined) warn(offNotice);
+    if (offNotice !== undefined) log.warn(`${PREFIX} ${offNotice.whole}`);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
         try {
             if (!ctx.hasUI) return;
-            tellSummarizerOff(offNotice, (notice) => {
+            tellSummarizerOff(offNotice?.shown, (notice) => {
                 ctx.ui.notify(notice, "warning");
                 return true;
             });
@@ -1978,13 +1979,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     const cause = emptyChainCause(config.history_summarizer);
-                    const notice = givenUpNotice(count, unopened, elsewhere, cause);
-                    warn(`memory capture: ${notice}`);
+                    const given = [count, unopened, elsewhere, cause] as const;
+                    log.warn(`${PREFIX} memory capture: ${givenUpNotice(...given)}`);
                     const { hasUI, mode } = latest.ctx;
                     // The next terminal hears of what an unattended call was told. Who runs Pi by scripts alone opens none.
-                    if (hasUI && !isUnattended) latest.ctx.ui.notify(notice, "warning");
+                    if (hasUI && !isUnattended)
+                        latest.ctx.ui.notify(givenUpToast(...given), "warning");
                     else if (mode === "print" || mode === "json")
-                        console.error(`[eidnara] ${notice}`);
+                        console.error(`[eidnara] ${givenUpNotice(...given)}`);
                 },
             },
         );
@@ -2115,11 +2117,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 if (held.length > 0) moduleClient.endBackoff?.();
                 messages = held;
             }
-            const accepted = await captureCheckpoint({
+            const input = {
                 ...scope,
                 offer,
                 ...(turn?.stop ? { stop: turn.stop, signal: turnsOver.signal } : {}),
                 messages,
+            };
+            const accepted = await captureCheckpoint(input).catch((error) => {
+                // A start or a dial of before the end can fail during it, and the pause behind that refuses this call unsent.
+                if (!turn?.isLast || error?.code !== CONNECTION_BACKOFF_CODE) throw error;
+                moduleClient.endBackoff?.();
+                return captureCheckpoint(input);
             });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.

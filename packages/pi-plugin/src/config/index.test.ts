@@ -947,6 +947,28 @@ describe("loadPiConfig", () => {
         }
     });
 
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(
+                join(
+                    import.meta.dir,
+                    "../../../opencode-plugin/src/config/__fixtures__/cache-ttl-settings.json",
+                ),
+                "utf-8",
+            ),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        for (const { cache_ttl, default: stands, models } of settings) {
+            writeUserConfig(home, JSON.stringify({ cache_ttl }));
+            const read = loadPiConfigDetailed({ cwd }).config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
+    });
+
     it("gives cache_ttl a default of its own, so that a time for one model can stand alone", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
@@ -994,6 +1016,71 @@ describe("loadPiConfig", () => {
                 "history_summarizer.disable is not a literal boolean",
             ) as unknown as string,
         });
+    });
+
+    // Rejects a loader that turns the researcher off, and with it /eidnara-aug, for one wrong field beside its model.
+    it("keeps the USER researcher's model, or its no, beside another field of a wrong form", () => {
+        for (const wrong of [
+            { timeout_ms: "soon" },
+            { timeout_ms: 30 },
+            { fallback_models: 7 },
+            { temperature: "warm" },
+        ]) {
+            for (const disable of [undefined, false, true]) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const context_researcher = { model: "anthropic/example", disable, ...wrong };
+                writeUserConfig(home, JSON.stringify({ context_researcher }));
+
+                const { config, warnings } = loadPiConfigDetailed({ cwd });
+
+                expect({ wrong, disable, runs: isContextResearcherRunnable(config) }).toEqual({
+                    wrong,
+                    disable,
+                    runs: disable !== true,
+                });
+                expect(config.context_researcher?.model).toBe("anthropic/example");
+                expect(config.context_researcher?.timeout_ms).toBe(30_000);
+                expect(warnings.join("\n")).toContain(
+                    `"context_researcher": invalid nested field(s) "${Object.keys(wrong)[0]}"`,
+                );
+            }
+        }
+    });
+
+    it("keeps a USER researcher's timeout_ms of 0, which sets no limit", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const context_researcher = { model: "anthropic/example", timeout_ms: 0 };
+        writeUserConfig(home, JSON.stringify({ context_researcher }));
+
+        const { config, warnings } = loadPiConfigDetailed({ cwd });
+
+        expect(config.context_researcher).toMatchObject(context_researcher);
+        expect(warnings).toEqual([]);
+    });
+
+    it("runs no USER researcher whose disable or whole block has a wrong form, also beside another wrong field", () => {
+        for (const context_researcher of [
+            { model: "anthropic/example", disable: "true", timeout_ms: "soon" },
+            { model: "anthropic/example", disable: null },
+            "anthropic/example",
+            ["anthropic/example"],
+        ]) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(home, JSON.stringify({ context_researcher }));
+
+            const { config } = loadPiConfigDetailed({ cwd });
+
+            expect([context_researcher, isContextResearcherRunnable(config)]).toEqual([
+                context_researcher,
+                false,
+            ]);
+        }
     });
 
     it("rejects the whole USER context_researcher block when disable is invalid", () => {

@@ -51,7 +51,7 @@ const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradic
 /** What each mark says of a memory and does to it. */
 const MARK_MEANINGS: Record<DispositionEvent, string> = {
     mark_stale:
-        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.",
+        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
     mark_disputed:
         "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
     explicit_reject:
@@ -64,7 +64,7 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
 export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
-    ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
+    ...DISPOSITION_EVENTS.map(markLine),
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
@@ -539,18 +539,43 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed
     ].join("\n");
 }
 
+/** The usage's line for a mark, which the answer to an applied one prints too. */
+function markLine(event: DispositionEvent): string {
+    return `${event}: ${MARK_MEANINGS[event]}`;
+}
+
+/** The dispositions under which no list shows a memory. */
+const UNLISTED: ReadonlySet<string> = new Set(["rejected", "contradicted", "quarantined"]);
+/** Who finds a memory again that a mark brought back to the list, in the usage's words for that case. */
+const FOUND_AGAIN: Partial<Record<DispositionEvent, string>> = {
+    mark_disputed: "Every search can find it again.",
+    mark_stale: "The plugin's own scan can find it again, and ranked search cannot.",
+};
+
 /**
- * The kept text and the way back for a memory that its user has taken out. Every read hides one that is rejected or
- * quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in a reply
- * has a line to itself, since a comma copied with an id would be read as part of it.
+ * The first line of the answer to an applied mark: what the mark did. A mark that brought back a memory that no list
+ * showed took it out of no block and off no search, so the usage's line for the mark would name what did not happen.
+ */
+function appliedLine(event: DispositionEvent, before: string): string {
+    const found = UNLISTED.has(before) ? FOUND_AGAIN[event] : undefined;
+    if (found === undefined) return markLine(event);
+    return `${event}: no list showed this memory, and the mark brings it back to the list, but not into the block. ${found}`;
+}
+
+/**
+ * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
+ * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
+ * a reply has a line to itself, since a comma copied with an id would be read as part of it.
  */
 function takeBack(disposition: string, objectId: string): string[] {
+    const again = "state the rule again. A rule stored again has a new id.";
+    if (disposition === "stale") return [`To have it back, ${again}`];
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
     return [
         `The memory's text stays in the store and is hidden from every read while the memory is ${disposition}.`,
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
-        "Once that is applied, state the rule again. A rule stored again has a new id.",
+        `Once that is applied, ${again}`,
         "The command is refused when this memory has no valid approval.",
         "Another copy of the same words that you took out can still hold them back.",
     ];
@@ -612,6 +637,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
+                appliedLine(event, before),
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,

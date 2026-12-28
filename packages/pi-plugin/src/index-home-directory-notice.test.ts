@@ -7,9 +7,11 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { MAX_NOTICE_WORDS, wordsIn } from "@eidnara/opencode/shared/notice-limit";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
+import { missingTurnsNotice } from "./transform/pi-transform";
 
 const originalEnv = {
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
@@ -95,13 +97,17 @@ describe("Pi's notice of a summarizer that is turned off", () => {
         isolateUserConfig({ history_summarizer: { model: "openai/gpt-6", disable: true } });
         const cwd = tempDir("eidnara-pi-summarizer-off-");
         const off = (notices: Array<[string, string]>) =>
-            notices.filter(([text]) => text.startsWith("history_summarizer.disable is true"));
+            notices.filter(([text]) => text.startsWith("To have the summarizer back, "));
+        const warned = spyOn(loggerModule.log, "warn");
         const handlers = await sessionStartHandlers();
+        const logged = warned.mock.calls.map(([line]) => String(line));
+        warned.mockRestore();
+        expect(logged).toEqual([expect.stringContaining(" To have the summarizer back, ")]);
 
         expect(off(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual([]);
         expect(off(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(1);
         expect(off(await startSession(handlers, cwd))).toEqual([
-            [expect.stringContaining("Pi compacts by itself unless"), "warning"],
+            [expect.stringContaining("and restart Pi. Earlier releases ignored it."), "warning"],
         ]);
         expect(off(await startSession(handlers, cwd))).toEqual([]);
         expect(off(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
@@ -117,17 +123,26 @@ describe("Pi home-directory notice", () => {
 
         expect(homeNotices(await startSession(handlers, home))).toEqual([
             [
-                "Eidnara has no project for this session: its project root is your home directory, and the " +
-                    "home directory is a project only when your user config allows it. Pi skips its own turn " +
-                    "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
-                    "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
-                    "reach the daemon. To give this session a project, set " +
-                    `"allow_home_project": true in ${configPath}, then run /reload. To end this notice, set it to false.`,
+                "Eidnara has no project for this session, since its project root is your home directory. To give it one, set " +
+                    `"allow_home_project": true in ${configPath}, then run /reload. To end this notice, set it to false. ` +
+                    "Until then Pi skips its own turn checkpoint and memory extraction here, and the eidnara_search, " +
+                    "eidnara_memory and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
+                    "reach the daemon.",
                 "warning",
             ],
         ]);
         expect(homeNotices(await startSession(handlers, home))).toEqual([]);
         expect(homeNotices(await startSession(await sessionStartHandlers(), home))).toEqual([]);
+        __test.resetHomeDirectoryNotice();
+        const texts = (await startSession(await sessionStartHandlers(), home)).map(
+            ([text]) => text,
+        );
+        expect(texts).not.toEqual([]);
+        for (const text of [
+            ...texts,
+            missingTurnsNotice({ prompt: "a prompt of mine ".repeat(40) } as never),
+        ])
+            expect(wordsIn(text)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
     });
 
     it("reads the user's no once for a runtime, and anew behind a reload", async () => {

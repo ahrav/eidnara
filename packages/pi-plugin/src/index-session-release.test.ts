@@ -259,16 +259,18 @@ describe("a memory list under way when Pi leaves its session", () => {
             });
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
-        const reads: string[] = [];
+        const calls: Array<[sessionId: string, method: string]> = [];
         let signal: AbortSignal | undefined;
-        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read") return { state: "ready" };
-                reads.push(request.sessionId);
+                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                    return { state: "ready" };
+                }
+                calls.push([request.sessionId, request.method]);
                 signal = request.signal;
                 const reply = kernel.reply(request);
-                await onRead(request.sessionId);
+                await onReply(request.sessionId);
                 return reply;
             },
         );
@@ -278,17 +280,27 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
-            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
             expect(answered).toHaveBeenCalledTimes(1);
-            onRead = (sessionId) =>
-                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
-            await list("list", contextOf("ses-leaves"));
-            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
-            expect(answered).toHaveBeenCalledTimes(1);
-            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
-            expect(signal?.aborted).toBe(true);
+            for (const endsAt of [1, 2, 3]) {
+                const before = calls.length;
+                const session = `ses-leaves-${endsAt}`;
+                onReply = async (sessionId) => {
+                    if (calls.length - before === endsAt) {
+                        await beforeSwitch({ reason: "resume" }, contextOf(sessionId));
+                    }
+                };
+                await list("list", contextOf(session));
+                expect(calls.slice(before)).toStrictEqual(
+                    methods.slice(0, endsAt).map((method) => [session, method]),
+                );
+                expect(answered).toHaveBeenCalledTimes(1);
+                // The runtime goes on; it is the command's signal that ends.
+                expect(signal?.aborted).toBe(true);
+            }
         } finally {
             call.mockRestore();
         }
@@ -1205,8 +1217,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                     .map(([{ body }]) => (body as Record<string, unknown>).unattended === true);
             expect(unattended()).toEqual([true]);
             const ctx = captureContext({ model });
+            const warned = spyOn(loggerModule.log, "warn");
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            const logged = warned.mock.calls.map(([line]) => String(line));
+            warned.mockRestore();
+            expect(logged).toEqual([expect.stringContaining("Eidnara gave up on 2 messages")]);
             expect(unattended()).toEqual([true, false]);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
@@ -6555,6 +6571,58 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     // The transport is the real one here, with its pause of a second behind a start that failed.
+    it("asks for the daemon once more where a start of before the quit fails during it", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        const endBackoff = spyOn(HostModuleTransport.prototype, "endBackoff").mockImplementation(
+            () => undefined,
+        );
+        const pause = Object.assign(
+            new Error("daemon connection backoff active for another 900 ms"),
+            {
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            },
+        );
+        const other = Object.assign(new Error("no answer"), { code: "deadline_expired" });
+        try {
+            // What the calls of the quit meet, one behind the other, and how many of them there are.
+            for (const [meets, calls] of [
+                [[pause], 2],
+                [[pause, pause], 2],
+                [[other], 1],
+            ] as const) {
+                const errors: Error[] = [];
+                let asked = 0;
+                call.mockImplementation(async (input) => {
+                    if (input.method !== "memory.capture") return accepts?.(input);
+                    asked += 1;
+                    const error = errors.shift();
+                    if (error) throw error;
+                    return accepts?.(input);
+                });
+                offered.length = 0;
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                branch.push(userEntry("typed", "Use tabs."));
+                errors.push(pause);
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                // Only the quit asks again.
+                expect(asked).toBe(1);
+                asked = 0;
+                endBackoff.mockClear();
+                errors.push(...meets);
+                await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+                expect(asked).toBe(calls);
+                expect(endBackoff).toHaveBeenCalledTimes(calls);
+                expect(offered.map(({ id }) => id)).toEqual(meets.length < calls ? ["typed"] : []);
+            }
+        } finally {
+            endBackoff.mockRestore();
+            call.mockRestore();
+        }
+    });
+
     it("asks for the daemon once more at a quit behind a failed start, and waits for no start that takes longer", async () => {
         const asked: (AbortSignal | undefined)[] = [];
         const refused = { ok: false, reason: "startup_timeout", state: "stopped", checks: [] };
