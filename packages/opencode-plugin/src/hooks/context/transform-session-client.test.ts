@@ -2838,6 +2838,11 @@ describe("a request that the daemon does not answer", () => {
             // The next request waits no more, and the harness's own summary is no request of the session.
             expect(await send()).toEqual(said);
             expect(await send({ summarizes: true })).toEqual(bare);
+            // A look that the daemon had, and that was lost behind it, says nothing of a start.
+            looks.push(() => {
+                throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+            });
+            expect(await send()).toEqual(bare);
             expect(told).toHaveLength(2);
         }
     });
@@ -2863,10 +2868,16 @@ describe("a request that the daemon does not answer", () => {
             ["the harness's own summary", withBlock(), { summarizes: true }, false, undefined],
             ["a store that the daemon refused", withBlock(refusedStore), {}, false, undefined],
             ["a request that waited for the daemon", withBlock(), {}, true, true],
+            // Its request is never sent.
+            ["a turn that was stopped while the daemon answered", "stops", {}, false, undefined],
         ] as const) {
-            const { send, looks, passes, told } = lone(longHost(waits ? 11 : 9));
+            const { send, looks, passes, told, turn } = lone(longHost(waits ? 11 : 9));
             looks.push(...(waits ? [lost, page] : [page]));
-            passes.push(reply);
+            passes.push((body) => {
+                if (reply !== "stops") return reply(body);
+                turn.abort();
+                return withBlock()(body);
+            });
             const outcome = await send({ textAhead, ...changes });
             expect([name, outcome.kind]).toEqual([name, "applied"]);
             const { hasMemoryBlock } = outcome as { hasMemoryBlock?: true };

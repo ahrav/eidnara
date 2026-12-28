@@ -5097,16 +5097,21 @@ describe("eidnara hook", () => {
             createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
         );
         const transcripts = new Map<string, MessageLike[]>();
-        const send = async (sessionID: string) => {
+        /** Sends the next request of the session, `isEdited` behind an edit of its first message, and answers whether the
+         * request has the memory block. */
+        const send = async (sessionID: string, isEdited = false): Promise<boolean> => {
             const messages = transcripts.get(sessionID) ?? installOneRawMessage(sessionID);
             transcripts.set(sessionID, messages);
             const parts = [{ type: "text", text: "go on" }];
+            if (isEdited) messages.splice(0, 1, { ...messages[0], parts: [...parts] });
             messages.push({
                 info: { id: `m-${messages.length + 1}`, role: "user", sessionID },
                 parts,
             });
-            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
             await Bun.sleep(0);
+            return JSON.stringify(output.messages).includes("<project-memory>");
         };
         return { hook, send, goesUp: (value = true) => void (isUp = value) };
     }
@@ -5172,6 +5177,61 @@ describe("eidnara hook", () => {
         await send("ses-0");
         await send("ses-0");
         expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells of a request without memory and of its return in their turn, each while the session's latest request has ended as the one it tells of", async () => {
+        useTempDataHome("hook-not-up-turn-");
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        // It leaves the notice that stands its time, and goes behind one that waits already.
+        const held = screenHeld(client);
+        const earlier = mock(() => holdScreen());
+        void inTurn(client, LAST, earlier);
+        expect(await send("ses-told")).toBe(false);
+        expect([await held.leave(), earlier.mock.calls.length]).toEqual([[0, 0], 1]);
+        expect(await held.leave()).toEqual([0, 1]);
+        expect(held.said()).toEqual([WITHOUT]);
+        // The word on the return waits as well, and a request that goes out without the memory meanwhile takes it back.
+        goesUp();
+        expect(await send("ses-told")).toBe(true);
+        goesUp(false);
+        expect(await send("ses-told", true)).toBe(false);
+        expect(await held.leave()).toEqual([1, 1]);
+        // It comes with the next request that has the block, and stands for its time like any other.
+        goesUp();
+        expect(await send("ses-told")).toBe(true);
+        expect(held.said()).toEqual([WITHOUT, AGAIN]);
+        // One that waits while the daemon comes up is taken back, and no return is told that no outage was told ahead of.
+        goesUp(false);
+        expect(await send("ses-late")).toBe(false);
+        goesUp();
+        expect(await send("ses-late")).toBe(true);
+        expect(await held.leave()).toEqual([2, 2]);
+        // The session's own terminal has its notice for the same time as every terminal has.
+        const other = startingHook(createClientMock(undefined, "/project"));
+        other.goesUp(false);
+        const received: unknown[] = [];
+        const disconnect = registerNotificationSink({
+            sessionId: "ses-shown",
+            protocol: 2,
+            send: ({ payload }) => received.push(payload.message),
+        });
+        try {
+            const clock = movedTurnClock();
+            await other.send("ses-shown");
+            expect(received).toEqual([WITHOUT]);
+            const next = mock(() => true);
+            void inTurn(client, LAST, next);
+            await clock.move(4_999);
+            expect(next).toHaveBeenCalledTimes(0);
+            await clock.move(1);
+            expect(next).toHaveBeenCalledTimes(1);
+        } finally {
+            disconnect();
+        }
     });
 
     it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {

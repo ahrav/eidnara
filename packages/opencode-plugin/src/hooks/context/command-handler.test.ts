@@ -941,23 +941,37 @@ describe("createEidnaraCommandHandler", () => {
                 [new WaiterDetachedError("deadline"), true],
                 [new Error("the store is locked"), false],
             ] as const) {
-                // The terminal shows another session or a dialog, and acknowledges nothing.
-                registerNotificationSink({ sessionId: "ses-away", protocol: 2, send: () => true });
-                const { run, showToast } = setup(
-                    () => {
-                        throw error;
-                    },
-                    { toastDurationMs: 0 },
-                    { hasSessionRoute: () => false },
-                );
-                await answerOf(run("eidnara-status", "ses-away"));
-                expect(__waitingAnswersForTests("ses-away")).toHaveLength(1);
-                await Bun.sleep(20);
-                expect(__waitingAnswersForTests("ses-away")).toHaveLength(isPassing ? 0 : 1);
-                const said = JSON.stringify(showToast.mock.calls);
-                expect(said.includes("The next terminal that opens its session")).toBe(!isPassing);
-                __resetNotificationStateForTests();
-                __setAnswerWaitForTests(5);
+                // The terminal shows another session or a dialog and acknowledges nothing, or none is connected.
+                for (const isConnected of [true, false]) {
+                    if (isConnected)
+                        registerNotificationSink({
+                            sessionId: "ses-away",
+                            protocol: 2,
+                            send: () => true,
+                        });
+                    const { run, showToast } = setup(
+                        () => {
+                            throw error;
+                        },
+                        { toastDurationMs: 0 },
+                        { hasSessionRoute: () => false },
+                    );
+                    await answerOf(run("eidnara-status", "ses-away"));
+                    const waits = () => __waitingAnswersForTests("ses-away").length;
+                    const at = [isPassing, isConnected];
+                    expect([...at, waits()]).toEqual([...at, isConnected || !isPassing ? 1 : 0]);
+                    await Bun.sleep(20);
+                    expect([...at, waits()]).toEqual([...at, isPassing ? 0 : 1]);
+                    const said = JSON.stringify(showToast.mock.calls);
+                    expect(said.includes("was answered, but its text could not be shown")).toBe(
+                        true,
+                    );
+                    expect(said.includes("The next terminal that opens its session")).toBe(
+                        !isPassing,
+                    );
+                    __resetNotificationStateForTests();
+                    __setAnswerWaitForTests(5);
+                }
             }
         });
 
