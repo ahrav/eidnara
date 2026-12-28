@@ -36,7 +36,8 @@ pub struct MemoryDelete {
 impl MemoryDelete {
     /// Sends the delete over a route of its own and returns the member `erase` of the daemon's answer. The error is
     /// the operator's line for every other end. What [`RecordErase::send`](crate::RecordErase::send) says of an
-    /// erase's lines, its values, a repeat and the connection holds here; a repeat also takes what is left.
+    /// erase's lines, its values and the connection holds here. A repeat with the same values is the same request to the
+    /// daemon, and yet it deletes again: every memory stored, and every message captured, since the last call goes too.
     ///
     /// # Panics
     ///
