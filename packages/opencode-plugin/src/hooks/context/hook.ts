@@ -1202,6 +1202,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     );
     /** What each session was told last of a request without the project's memory and of one that has it again. */
     const memoryNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    /** Which word of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
+    const ended = new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
     const noticeOnce = (
         noticed: Noticed,
         sessionId: string,
@@ -1258,8 +1260,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * one. A session that OpenCode has not named as the user's own is told at a later request. */
     const noticeOwn = (sessionId: string, message: string, behind?: string): void => {
         if (ownSessionCreatedAt(sessionId) === undefined || subagentSessions.has(sessionId)) return;
+        ended.set(sessionId, message);
         const holds = () =>
-            memoryNoticed.peek(sessionId) === behind && declined.has(sessionId) === !behind;
+            memoryNoticed.peek(sessionId) === behind && ended.peek(sessionId) === message;
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
@@ -1393,6 +1396,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
+        ended.delete(sessionId);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || outcome.servedLastApplied) {
             declined.delete(sessionId);

@@ -5316,9 +5316,13 @@ describe("eidnara hook", () => {
     /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
     function startingHook(client: ReturnType<typeof createClientMock>) {
         let isUp = false;
+        /** What a daemon that is up answers with: the block, an output without it, or a refusal of its own. */
+        let reply: "block" | "no block" | "refuses" = "block";
         const fake = createFakeModuleClient(({ sessionId, body }) => {
+            if (reply === "refuses") throw new Error("the store is locked");
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [memoryBlock(sessionId), ...window]);
+            const memory = reply === "block" ? [memoryBlock(sessionId)] : [];
+            return recipeResponse(body, [...memory, ...window]);
         });
         const { call } = fake.client;
         fake.client.hasSessionRoute = () => false;
@@ -5346,7 +5350,11 @@ describe("eidnara hook", () => {
             await Bun.sleep(0);
             return JSON.stringify(output.messages).includes("<project-memory>");
         };
-        return { hook, send, goesUp: (value = true) => void (isUp = value) };
+        const goesUp = (value = true, as: typeof reply = "block") => {
+            isUp = value;
+            reply = as;
+        };
+        return { hook, send, goesUp };
     }
 
     it("tells the terminals of the session of its request, and every terminal only where none of those took it", async () => {
@@ -5465,6 +5473,34 @@ describe("eidnara hook", () => {
         } finally {
             disconnect();
         }
+    });
+
+    it("takes back a notice that waits where the daemon has answered the session's latest request otherwise: with a refusal of its own, or with an output that has no memory block", async () => {
+        useTempDataHome("hook-not-up-latest-");
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        const held = screenHeld(client);
+        // The word on the return waits behind the first one, and an output without the block takes it back.
+        expect(await send("ses-bare")).toBe(false);
+        expect(await held.leave()).toEqual([0, 1]);
+        goesUp();
+        expect(await send("ses-bare")).toBe(true);
+        goesUp(true, "no block");
+        expect(await send("ses-bare")).toBe(false);
+        expect(await held.leave()).toEqual([1, 1]);
+        // It comes with the next request that has the block.
+        goesUp();
+        expect(await send("ses-bare")).toBe(true);
+        expect(held.said()).toEqual([WITHOUT, AGAIN]);
+        // A daemon that is up and refuses the next request is not said to be on its way up.
+        goesUp(false);
+        expect(await send("ses-refused")).toBe(false);
+        goesUp(true, "refuses");
+        expect(await send("ses-refused")).toBe(false);
+        expect(await held.leave()).toEqual([2, 2]);
     });
 
     it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {
