@@ -604,6 +604,10 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
             let is_published = behind.iter().any(|found| found.ends_with(&place));
             assert!(is_published, "{case}: {behind:#?}");
         }
+        let is_a_publication = |found: &String| {
+            found.contains("made_copies.") || found.contains("pending_publications.")
+        };
+        assert!(behind.iter().all(is_a_publication), "{case}: {behind:#?}");
         let counts: Vec<i64> = kept.tags.iter().map(|tag| tag.token_count).collect();
 
         let results = kept.counts["transient_source_capture"].as_u64().unwrap();
@@ -1274,7 +1278,7 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
 /// are read as any other's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_failed_command_is_no_fact() {
-    let (handler, _store, _dir, project) =
+    let (handler, store, _dir, project) =
         handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
     let run = |number: u64, is_error: bool, text: &str| {
         let at = AT_MS + number * 100;
@@ -1316,6 +1320,10 @@ async fn a_listed_tools_failed_command_is_no_fact() {
         request["native_messages"] = json!(rows);
         source_capture_tests::pass(&handler, request).await;
         settled(&handler).await;
+        // The row of the first run came while the tool was listed, under the name of its result.
+        let tags = store.load_tags_for_session(SESSION).unwrap();
+        let first = tags.iter().find(|tag| tag.block_id == "r1#0").unwrap();
+        assert!(first.source_bytes.is_empty(), "{step}: {first:?}");
         let counts = counts_in_host_status(&handler).await;
         assert_eq!(
             counts["transient_failed_command"], left_out,

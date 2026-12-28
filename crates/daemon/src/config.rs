@@ -7887,7 +7887,9 @@ mod memory_switch {
         let slower = (late.1 + instant, late.0 + upper_age + instant);
         assert_eq!(stands(slower), (true, slower), "it began inside the wait");
         // A list of transient tools stands in for a missing user's file, and for no project's, which cannot set one.
-        let lists = parse_tier(r#"{ "retention": { "transient_tools": ["vault"] } }"#).unwrap().0;
+        let lists = parse_tier(r#"{ "retention": { "transient_tools": ["vault"] } }"#)
+            .unwrap()
+            .0;
         for is_user_tier in [true, false] {
             let mut held = Admitted {
                 load: 1,

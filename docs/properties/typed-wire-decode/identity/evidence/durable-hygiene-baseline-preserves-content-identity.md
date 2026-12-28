@@ -27,7 +27,7 @@ table, and latency-audit B4. No new implementation or exercise is implied.
    Equal U/T totals alone do not make a prefix equal.
 7. Lines 1010-1063 preserve an invalidated generation or mark a nonmatching
    non-bust baseline unevaluable and invalidated. Busts replace its generation.
-8. `crates/daemon/src/transform.rs:6327-6374` measures ordinary transform
+8. `crates/daemon/src/transform.rs#apply_once` measures ordinary transform
    input, stores the bust baseline, and refreshes a loaded baseline on defer.
    `crates/daemon/src/transform.rs#maybe_append_channel1_nudge` takes that result
    into reminder decisions.
