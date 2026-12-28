@@ -5,6 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
+import {
+    __setProjectIdentityTestHooks,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { Type } from "typebox";
 
@@ -102,6 +106,89 @@ describe("Pi context handler under createAgentSession", () => {
             });
             await harness.session.prompt("first question");
             expect(transforms[0]?.working_directory).toBe("packages/app");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("says in the footer whether the daemon prepared the latest request", async () => {
+        let isThere = true;
+        const { call } = daemon((body) => {
+            if (!isThere) throw new Error("no daemon");
+            return keepWindow(body);
+        });
+        const footer: (string | undefined)[] = [];
+        const setStatus = (key: string, text: string | undefined) => {
+            if (key === "eidnara") footer.push(text);
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: () => undefined, setStatus },
+            });
+            expect(footer.at(-1)).toMatch(/^eidnara: .*\)$/);
+            await harness.session.prompt("first question");
+            expect(footer.at(-1)).toEndWith(" · on");
+            isThere = false;
+            await harness.session.prompt("second question");
+            expect(footer.at(-1)).toEndWith(" · off");
+            isThere = true;
+            await harness.session.prompt("third question");
+            expect(footer.at(-1)).toEndWith(" · on");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    /** Runs `act` in a session with a footer, whose words `latest` tells. */
+    async function withFooter(act: (latest: () => string | undefined) => Promise<void>) {
+        const footer: (string | undefined)[] = [];
+        const setStatus = (key: string, text: string | undefined) => {
+            if (key === "eidnara") footer.push(text);
+        };
+        harness = await createTestAgentSession({
+            cwd: root,
+            extensionFactories: [eidnaraPiExtension],
+            ui: { notify: () => undefined, setStatus },
+        });
+        await act(() => footer.at(-1));
+    }
+
+    it("says off in the footer of a session with no project and no way to fold", async () => {
+        writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), "{}");
+        const home = resolveProjectRootDirectory(root);
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        const { call, transforms } = daemon(keepWindow);
+        try {
+            await withFooter(async (latest) => {
+                expect(latest()).toMatch(/^eidnara: .*\)$/);
+                await harness?.session.prompt("first question");
+                expect(latest()).toEndWith(" · off");
+                expect(harness?.requests).toHaveLength(1);
+            });
+            expect(transforms).toEqual([]);
+        } finally {
+            __setProjectIdentityTestHooks({});
+            call.mockRestore();
+        }
+    });
+
+    it("keeps the footer's word where the pass of a request that the user stopped fails", async () => {
+        let isStopped = false;
+        const { call } = daemon((body) => {
+            if (!isStopped) return keepWindow(body);
+            void harness?.session.abort();
+            throw new Error("the daemon went");
+        });
+        try {
+            await withFooter(async (latest) => {
+                await harness?.session.prompt("first question");
+                isStopped = true;
+                await harness?.session.prompt("second question");
+                expect(latest()).toEndWith(" · on");
+                expect(harness?.requests).toHaveLength(1);
+            });
         } finally {
             call.mockRestore();
         }

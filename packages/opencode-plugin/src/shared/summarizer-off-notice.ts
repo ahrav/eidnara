@@ -62,16 +62,16 @@ const told = new Set<string>();
 
 /**
  * Hands `notice` to `show` once for a user and harness, whatever is started later: a file in Eidnara's storage says that
- * it was shown. It is not where `show` answers false or throws, and then a later call tries again. Where the file cannot
- * be written, the next process shows the notice once more.
+ * it was shown, as the answer does. It is not where `show` answers false or throws, and then a later call tries again.
+ * Where the file cannot be written, the next process shows the notice once more.
  */
 export function tellSummarizerOff(
     notice: string | undefined,
     show: (notice: string) => boolean,
-): void {
-    if (notice === undefined) return;
+): boolean {
+    if (notice === undefined) return false;
     const file = join(getEidnaraStorageDir(), "notices", `summarizer-off-${getHarness()}`);
-    if (told.has(file) || existsSync(file) || !show(notice)) return;
+    if (told.has(file) || existsSync(file) || !show(notice)) return false;
     told.add(file);
     try {
         mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -81,4 +81,5 @@ export function tellSummarizerOff(
             `[eidnara] notice not recorded as shown: ${error instanceof Error ? error.name : typeof error}`,
         );
     }
+    return true;
 }

@@ -131,7 +131,7 @@ describe("Pi /eidnara-status", () => {
         moduleClient,
         compactionOff,
         kernelClient: fakeKernelResolver().kernelClient,
-        resolveProjectSettings: () => ({ projectIdentity: "proj" }),
+        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
     });
     const DAEMON_STATUS = {
         usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -215,7 +215,11 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
         const textAt = async (cwd: string, projectIdentity = "proj", more = {}) => {
             const { pi, run } = harness();
-            const resolveProjectSettings = () => ({ projectIdentity, ...more });
+            const resolveProjectSettings = () => ({
+                projectIdentity,
+                beginsWithMemories: true,
+                ...more,
+            });
             registerCtxStatusCommand(pi, { ...statusDeps(module.client), resolveProjectSettings });
             const [entry] = await run("eidnara-status", "", { cwd });
             return entry?.text ?? "";
@@ -272,7 +276,11 @@ describe("Pi /eidnara-status", () => {
         }));
         registerCtxStatusCommand(pi, {
             ...statusDeps(module.client),
-            resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                offersCapture: true,
+            }),
         });
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain(
@@ -286,7 +294,11 @@ describe("Pi /eidnara-status", () => {
         const { pi, run } = harness();
         registerCtxStatusCommand(pi, {
             ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
-            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff }),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                memoryOff,
+            }),
         });
         const said: boolean[] = [];
         const { ui } = dialogUi(async (dialog) => {
@@ -322,7 +334,11 @@ describe("Pi /eidnara-status", () => {
             });
             registerCtxStatusCommand(pi, {
                 ...statusDeps({ ...module.client, generation: () => generation }),
-                resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+                resolveProjectSettings: () => ({
+                    projectIdentity: "proj",
+                    beginsWithMemories: true,
+                    offersCapture: true,
+                }),
             });
             const said: string[][] = [];
             const { ui } = dialogUi(async (dialog) => {
@@ -451,7 +467,7 @@ describe("Pi /eidnara-status", () => {
             ...statusDeps(module.client),
             resolveProjectSettings: ({ cwd }) => {
                 resolvedFor.push(cwd);
-                return { projectIdentity: `proj:${cwd}` };
+                return { projectIdentity: `proj:${cwd}`, beginsWithMemories: true };
             },
         });
         await run("eidnara-status", "", { cwd: "/tmp/project-a" });
@@ -559,7 +575,12 @@ describe("Pi /eidnara-status", () => {
         const memoryOff = "Memory is off, by /home/u/a-file.";
         registerCtxStatusCommand(pi, {
             ...statusDeps(module.client),
-            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff, storedMemoryOff }),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                memoryOff,
+                storedMemoryOff,
+            }),
         });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });

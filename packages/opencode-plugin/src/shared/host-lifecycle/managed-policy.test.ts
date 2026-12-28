@@ -1,4 +1,5 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,11 +101,22 @@ function verdict(snapshot: Awaited<ReturnType<typeof readCompatibilitySnapshot>>
 }
 
 describe("managed authenticated compatibility probe", () => {
+    // The probe's clock stands still until a test moves it, so that no test here goes by the speed of the host.
+    let now = 0;
+    let clock: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        now = 5_000;
+        clock = spyOn(performance, "now").mockImplementation(() => now);
+    });
+    afterEach(() => {
+        clock.mockRestore();
+    });
+
     test("daemon mismatch sends no catalog or host status request", async () => {
         const calls: string[] = [];
         const snapshot = await readCompatibilitySnapshot(
             client({ authenticated: peer("eidnara-host/0.2.0"), calls }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
@@ -127,7 +139,7 @@ describe("managed authenticated compatibility probe", () => {
                 model: { bedrock_endpoint: "https://gw.corp" },
                 calls,
             }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
@@ -149,12 +161,12 @@ describe("managed authenticated compatibility probe", () => {
                     model: { bedrock_endpoint: "https://gw.corp" },
                     calls,
                 }),
-                performance.now() + 1_000,
+                now + 1_000,
             );
             expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
             const silent = await readCompatibilitySnapshot(
                 client({ catalog: [], wireDigest, model: {}, calls: [] }),
-                performance.now() + 1_000,
+                now + 1_000,
             );
             expect(silent).not.toHaveProperty("bedrock_endpoint");
             expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_daemon" });
@@ -165,10 +177,7 @@ describe("managed authenticated compatibility probe", () => {
 
     test("a fully compatible daemon reaches the epoch stage and passes", async () => {
         const calls: string[] = [];
-        const snapshot = await readCompatibilitySnapshot(
-            client({ calls }),
-            performance.now() + 1_000,
-        );
+        const snapshot = await readCompatibilitySnapshot(client({ calls }), now + 1_000);
 
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.evaluatedThrough).toBe("epochs");
@@ -178,7 +187,7 @@ describe("managed authenticated compatibility probe", () => {
 
     test("the snapshot has what the daemon told of the way of its model calls, in its closed form alone", async () => {
         const told = (model?: Record<string, unknown>) =>
-            readCompatibilitySnapshot(client({ model, calls: [] }), performance.now() + 1_000);
+            readCompatibilitySnapshot(client({ model, calls: [] }), now + 1_000);
         const network = { taken: ["HTTPS_PROXY"], left_out: {} };
         expect(await told({ network, bedrock_endpoint: "https://gw.corp" })).toMatchObject({
             network,
@@ -217,7 +226,7 @@ describe("managed authenticated compatibility probe", () => {
                       };
             },
         };
-        const snapshot = await readCompatibilitySnapshot(starting, performance.now() + 1_000);
+        const snapshot = await readCompatibilitySnapshot(starting, now + 1_000);
 
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
@@ -235,6 +244,7 @@ describe("managed authenticated compatibility probe", () => {
                 },
                 hostStatus: async () => {
                     calls.push("host.status");
+                    now += 60;
                     return {
                         health: "degraded",
                         wireDigest: WIRE_DIGEST,
@@ -242,11 +252,11 @@ describe("managed authenticated compatibility probe", () => {
                     };
                 },
             },
-            performance.now() + 120,
+            now + 120,
         );
 
         expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_epochs" });
-        expect(calls.filter((call) => call === "host.status").length).toBeGreaterThan(1);
+        expect(calls).toEqual(["host.status", "catalog.list", "host.status"]);
     });
 
     test("epoch mismatch uses one bounded host status request", async () => {
@@ -258,7 +268,7 @@ describe("managed authenticated compatibility probe", () => {
                 }),
                 calls,
             }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
@@ -284,9 +294,9 @@ describe("managed authenticated compatibility probe", () => {
             hostStatus: async () => ({ health: "ok", wireDigest: WIRE_DIGEST, metrics: {} }),
         };
 
-        await expect(
-            readCompatibilitySnapshot(rotating, performance.now() + 1_000),
-        ).rejects.toThrow("authenticated peer changed");
+        await expect(readCompatibilitySnapshot(rotating, now + 1_000)).rejects.toThrow(
+            "authenticated peer changed",
+        );
         expect(calls).toEqual(["catalog.list"]);
     });
 
@@ -301,13 +311,14 @@ describe("managed authenticated compatibility probe", () => {
         };
 
         await expect(
-            readCompatibilitySnapshot(detaching, performance.now() + 1_000, controller.signal),
+            readCompatibilitySnapshot(detaching, now + 1_000, controller.signal),
         ).rejects.toThrow("detached");
         expect(calls).toEqual(["host.status"]);
     });
 
     test("detachment during the first-snapshot wait sends no further host status request", async () => {
         const calls: string[] = [];
+        let isReadNear = false;
         const controller = new AbortController();
         const starting: ManagedCompatibilityClient = {
             authenticated: peer(),
@@ -317,18 +328,23 @@ describe("managed authenticated compatibility probe", () => {
             },
             hostStatus: async () => {
                 calls.push("host.status");
-                // The abort lands while the probe sleeps before its next read.
+                // The abort lands while the probe sleeps before its next read, 50 ms on. The timers fire in their
+                // order also where all three are late.
                 setTimeout(() => controller.abort(new Error("detached")), 5);
+                setTimeout(() => {
+                    isReadNear = true;
+                }, 40);
                 return { health: "degraded", wireDigest: WIRE_DIGEST, metrics: { components: {} } };
             },
         };
-        const startedAt = performance.now();
-        await expect(
-            readCompatibilitySnapshot(starting, startedAt + 1_000, controller.signal),
-        ).rejects.toThrow("detached");
+        const outcome = await readCompatibilitySnapshot(
+            starting,
+            now + 1_000,
+            controller.signal,
+        ).catch((error: Error) => ({ said: error.message, isReadNear }));
+        // The sleep ended on the abort, not at the next read.
+        expect(outcome).toEqual({ said: "detached", isReadNear: false });
         expect(calls).toEqual(["host.status", "catalog.list"]);
-        // The sleep ended on the abort, not on the 50 ms poll cadence.
-        expect(performance.now() - startedAt).toBeLessThan(45);
     });
 
     test("an expired probe deadline sends no catalog request", async () => {
@@ -336,11 +352,11 @@ describe("managed authenticated compatibility probe", () => {
         const expired = client({ calls });
         const status = expired.hostStatus;
         expired.hostStatus = async () => {
-            await new Promise((resolve) => setTimeout(resolve, 5));
+            now += 1;
             return status();
         };
 
-        await expect(readCompatibilitySnapshot(expired, performance.now() + 1)).rejects.toThrow(
+        await expect(readCompatibilitySnapshot(expired, now + 1)).rejects.toThrow(
             "deadline expired",
         );
         expect(calls).toEqual(["host.status"]);
@@ -350,24 +366,27 @@ describe("managed authenticated compatibility probe", () => {
         const calls: string[] = [];
         const timeouts: Array<number | undefined> = [];
         const bounded = client({ calls });
+        const status = bounded.hostStatus;
+        bounded.hostStatus = async () => {
+            now += 15;
+            return status();
+        };
         bounded.catalogList = async (options) => {
             calls.push("catalog.list");
             timeouts.push(options?.timeoutMs);
             return catalog;
         };
 
-        await readCompatibilitySnapshot(bounded, performance.now() + 40);
+        await readCompatibilitySnapshot(bounded, now + 40);
 
-        expect(timeouts).toHaveLength(1);
-        expect(timeouts[0]).toBeGreaterThan(0);
-        expect(timeouts[0]).toBeLessThanOrEqual(40);
+        expect(timeouts).toEqual([25]);
     });
 
     test("an already-expired deadline sends no catalog request", async () => {
         const calls: string[] = [];
-        await expect(
-            readCompatibilitySnapshot(client({ calls }), performance.now() - 1),
-        ).rejects.toThrow("deadline expired");
+        await expect(readCompatibilitySnapshot(client({ calls }), now - 1)).rejects.toThrow(
+            "deadline expired",
+        );
         expect(calls).toEqual([]);
     });
 });
@@ -500,6 +519,62 @@ describe("managed payload discovery", () => {
             rmSync(install, { recursive: true, force: true });
         }
     });
+
+    // Rejects a plain read of the descriptor, which waits for a writer for ever, and a walk that climbs past the pipe to
+    // the package of that name above it, as one with no bound does past a descriptor that is too large. The start runs in a
+    // process of its own, which the time limit ends.
+    test("a_pipe_at_package_json_is_refused_and_not_read", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-managed-pipe-"));
+        try {
+            const install = join(root, "install");
+            const nested = join(install, "nested");
+            mkdirSync(nested, { recursive: true });
+            writeFileSync(join(install, "package.json"), JSON.stringify({ name: "@eidnara/cli" }));
+            const descriptor = join(nested, "package.json");
+            const options = {
+                mode: "mutating",
+                declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
+                parentPackageName: "@eidnara/cli",
+                env: { XDG_DATA_HOME: join(root, "data") },
+            };
+            const script = `
+                const { createManagedLifecyclePolicy } = await import(${JSON.stringify(join(import.meta.dir, "managed-policy.ts"))});
+                const policy = createManagedLifecyclePolicy({
+                    ...${JSON.stringify(options)},
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.8.0",
+                        glibcVersion: () => "2.39",
+                        procSelfFdUsable: () => true,
+                    },
+                    admissionIo: { platform: "linux", readMounts: () => "/dev/root / ext4 rw 0 0\\n" },
+                });
+                console.log((await policy.start()).reason);`;
+            const makes = [
+                () => execFileSync("mkfifo", [descriptor]),
+                () =>
+                    writeFileSync(descriptor, JSON.stringify({ type: "module" }).padEnd(1_048_577)),
+            ];
+            for (const make of makes) {
+                make();
+                const child = spawnSync(process.execPath, ["-e", script], {
+                    encoding: "utf8",
+                    killSignal: "SIGKILL",
+                    timeout: 20_000,
+                });
+                expect([child.error, child.status, child.stdout, child.stderr]).toEqual([
+                    undefined,
+                    0,
+                    "unsupported_install_layout\n",
+                    "",
+                ]);
+                rmSync(descriptor);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 60_000);
 
     test("an unrelated readable descriptor still lets the walk reach the declaring package", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));
@@ -697,7 +772,7 @@ describe("managed probes", () => {
             },
         });
         await probes.compatibilityProbe(1_000);
-        const patient = probes.storageProbe(1_000, daemon(7));
+        const patient = probes.storageProbe(60_000, daemon(7));
         expect(await probes.storageProbe(5, daemon(7))).toBe("starting");
         // The impatient waiter left, but the patient one still holds the poll open.
         expect(aborted).toBe(false);

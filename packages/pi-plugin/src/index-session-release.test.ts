@@ -5204,14 +5204,15 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("sends the early offer after the model call's transform, which it does not hold up", async () => {
+    it("sends the early offer ahead of the model call's transform, which does not wait for its answer", async () => {
         const methods: string[] = [];
-        const captured = Promise.withResolvers<void>();
+        const answered = Promise.withResolvers<void>();
         const { call } = captureCalls();
         call.mockImplementation(async (input) => {
             methods.push(input.method);
-            if (input.method === "memory.capture") captured.resolve();
-            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+            if (input.method !== "memory.capture") return { state: "ready" };
+            await answered.promise;
+            return { state: "accepted" };
         });
         try {
             const branch: unknown[] = [];
@@ -5228,11 +5229,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
                 ctx,
             );
-            await captured.promise;
             const transform = methods.findIndex((method) => method.startsWith("transform"));
             expect(transform).toBeGreaterThanOrEqual(0);
-            expect(methods.indexOf("memory.capture")).toBeGreaterThan(transform);
+            expect(methods.slice(0, transform)).toContain("memory.capture");
         } finally {
+            answered.resolve();
             call.mockRestore();
         }
     });
