@@ -1234,14 +1234,14 @@ Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.
 `$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where neither variable is an
 absolute path there is none, and the defaults hold.
 
-Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which you
-start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
+Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which
+you start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
 another configuration directory changes nothing there: its own file says what the plugin does, and the daemon's file
 what the daemon takes in, keeps and sends to a model. So with two files, set a switch on memory, capture, summaries or
-reviews in both. OpenCode's `/eidnara-status` names the daemon's file beside its own where it knows of two directories,
-and `eidnara doctor` looks at its own file. To keep two configurations apart, give each an `XDG_DATA_HOME` of its own as
-well, and so a daemon of its own. A file with `host.connection_file` goes by the daemon that is named there, whatever
-the data home: name another daemon in it.
+reviews, and the list of transient tools, in both. OpenCode's `/eidnara-status` names the daemon's file beside its own
+where it knows of two directories, and `eidnara doctor` looks at its own file. To keep two configurations apart, give
+each an `XDG_DATA_HOME` of its own as well, and so a daemon of its own. A file with `host.connection_file` goes by the
+daemon that is named there, whatever the data home: name another daemon in it.
 
 The schema of the file is [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link,
 as a tool that keeps your
