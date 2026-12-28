@@ -40,6 +40,7 @@ import {
     workspaceExampleBinary,
 } from "./daemon-examples";
 import { dialDaemon } from "./dial";
+import { removeFixtureRoot } from "./fixture-root";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 const CONTROL_FILE = "direct-host-control.sock";
@@ -281,12 +282,12 @@ function isStaleRustE2ePidRecord(createdAtMs: number, nowMs = Date.now()): boole
     );
 }
 
-function reapRecordedRustProcesses(): void {
+function reapRecordedRustProcesses(scanned = tmpdir(), nowMs = Date.now()): void {
     let candidates: string[];
     try {
-        candidates = readdirSync(tmpdir(), { withFileTypes: true })
+        candidates = readdirSync(scanned, { withFileTypes: true })
             .filter((entry) => entry.isDirectory() && entry.name.startsWith("opencode-e2e-"))
-            .map((entry) => join(managedSubtreePath(join(tmpdir(), entry.name, "data")), PID_FILE));
+            .map((entry) => join(managedSubtreePath(join(scanned, entry.name, "data")), PID_FILE));
     } catch {
         return;
     }
@@ -296,7 +297,7 @@ function reapRecordedRustProcesses(): void {
         try {
             const record = JSON.parse(readFileSync(pidPath, "utf8")) as RustE2ePidFile;
             if (!Array.isArray(record.pids)) continue;
-            stale = isStaleRustE2ePidRecord(record.createdAtMs);
+            stale = isStaleRustE2ePidRecord(record.createdAtMs, nowMs);
             if (!stale) continue;
             const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
             for (const entry of record.pids) {
@@ -1463,7 +1464,7 @@ export class HermeticHostStack {
             throw new Error("direct host fixture did not exit during teardown");
         }
         rmSync(this.pidFilePath, { force: true });
-        rmSync(this.dataDir, { recursive: true, force: true });
+        removeFixtureRoot(this.dataDir);
     }
 
     private async startHost(): Promise<void> {
@@ -1702,5 +1703,6 @@ export const __hermeticHostTest = {
     isStaleRustE2ePidRecord,
     maxLineBytes: MAX_LINE_BYTES,
     parseReadyRecord,
+    reapRecordedRustProcesses,
     stalePidAgeMs: STALE_PID_AGE_MS,
 };
