@@ -8362,6 +8362,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_unread: Mutex<()>,
     /// The captured messages given up that no answer has named yet.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// See [`memory_capture::PlanCounts`].
+    pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
@@ -8832,6 +8834,7 @@ impl MemoryStore {
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
+            memory_capture_plan_counts: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]

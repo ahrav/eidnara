@@ -11,11 +11,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_answer,
-    query_terms,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, SourceReport, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -103,6 +103,10 @@ pub struct Launch {
 /// again. A daemon that `start`
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
+///
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
+/// gateway once the end of the old one is seen, and for a well-formed `end`, whose call fails. A line that the contract's
+/// decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -605,7 +609,9 @@ impl BuildProvider {
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
     /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
     /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
-    /// no second time.
+    /// no second time. `None` is a gateway that ended with its daemon ahead of an answer to a line that the contract's
+    /// decoder takes. A line that the decoder refuses gets its refusal here then, `malformed_request` under the id that
+    /// the decoder yields, or with no `request_id` where it yields none.
     fn call<T: Answer + Serialize + StandIn>(
         &mut self,
         name: &str,
@@ -642,7 +648,10 @@ impl BuildProvider {
         }
         // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
         if let (Ok(None), (id, true)) = (&answer, judged(line)) {
-            let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
+            let mut refused = json!({"refusal": Refusal::MalformedRequest});
+            if let Some(id) = id {
+                refused["request_id"] = id.into();
+            }
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
@@ -828,6 +837,8 @@ impl Provider for BuildProvider {
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                answering.is_version_1_alone = *version == CONTRACT_VERSION
+                    && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
             let refused = echoed
                 && valid
@@ -869,11 +880,15 @@ impl Provider for BuildProvider {
             }
             return Ok(answer);
         }
-        // The gateway ended with its daemon: a `reach` that its binding does not allow is denied as it was, and any other is
-        // taken to find no daemon, also one whose directory does not resolve.
+        // The gateway ended with its daemon: one of version 1 alone refuses a `reach` as a line it does not know. Else a
+        // `reach` that its binding does not allow is denied as it was, and any other is taken to find no daemon, also one
+        // whose directory does not resolve.
         let grant = answering.grant(&request.request.handle);
         let outcome = ReachOutcome::Denied;
-        let body = if grant.is_some_and(|grant| grant.takes(&entries)) {
+        let body = if answering.is_version_1_alone {
+            let refusal = Refusal::MalformedRequest;
+            ReachBody::Refused { refusal }
+        } else if grant.is_some_and(|grant| grant.takes(&entries)) {
             unreachable
         } else {
             ReachBody::Answered { outcome }
@@ -887,7 +902,7 @@ impl Provider for BuildProvider {
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
         let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
-        // The contract gives this `end` no answer, and this provider makes none.
+        // The contract gives this `end` no answer, but where the build serves version 1 alone, and this provider makes none.
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let request = &request.request;
@@ -1005,6 +1020,9 @@ struct Gateway {
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
+    /// `reach`.
+    is_version_1_alone: bool,
 }
 
 impl Gateway {
@@ -1033,6 +1051,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            is_version_1_alone: false,
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.

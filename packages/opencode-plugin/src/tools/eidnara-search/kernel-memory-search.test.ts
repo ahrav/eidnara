@@ -350,11 +350,25 @@ describe("a contested statement in explicit search", () => {
             }),
         };
     };
+    const fromRows = (rows: readonly ReadRow[]) => {
+        const kernel = new FakeKernel();
+        for (const row of rows) {
+            if (row.decision)
+                kernel.seedDecision({
+                    object_id: row.object.object_id,
+                    decision_kind: row.decision.decision_kind,
+                    summary: row.decision.payload.summary,
+                    labeled: row.labeled,
+                });
+        }
+        return client(kernel);
+    };
     const record = { memory: OBJECT_B, stated_seq: 4 };
+    const unchecked = "Memory: The memory that contradicts this could not be checked just now.";
     /** The contest a search shows for `row` when the rows it read are `rows`. */
     const shown = async (row: ReadRow, rows: readonly ReadRow[]) => {
         const result = memoryResultFromRow(row, 1, "exact");
-        const { client: kernelClient, transport } = client();
+        const { client: kernelClient, transport } = fromRows(rows);
         const note = await resolveContests({
             client: kernelClient,
             results: [result],
@@ -379,7 +393,7 @@ describe("a contested statement in explicit search", () => {
         const hits =
             searchKernelMemoryRows({ rows, query: "gateway client limit", limit: 5 }) ?? [];
         expect(hits.map((hit) => hit.objectId).sort()).toEqual([OBJECT_A, OBJECT_B]);
-        await resolveContests({ client: client().client, results: hits, rows, asOf: null });
+        await resolveContests({ client: fromRows(rows).client, results: hits, rows, asOf: null });
         const packed = packSearchResults("gateway client limit", hits, "/repo");
         expect(packed.text).toContain(
             `${statement}\n${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
@@ -387,6 +401,114 @@ describe("a contested statement in explicit search", () => {
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
     });
+
+    test("checks the tip for a mark even when the report's text was already read", async () => {
+        for (const disposition of ["active", "stale", "disputed"] as const) {
+            const kernel = new FakeKernel();
+            kernel.seedDecision({
+                object_id: OBJECT_B,
+                decision_kind: "CONFIG_VALUES",
+                summary: observation,
+                disposition,
+            });
+            const { client: kernelClient, transport } = client(kernel);
+            const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+            if (result.source === "memory")
+                result.contestedBy = { memory: OBJECT_B, excerpt: "cached" };
+            const note = await resolveContests({
+                client: kernelClient,
+                results: [result],
+                rows: [observed()],
+                asOf: 1,
+            });
+            expect(transport.methods()).toStrictEqual(["kernel.chain"]);
+            expect(note).toBeUndefined();
+            expect(result.source === "memory" ? result.contestedBy : undefined).toEqual(
+                disposition === "active"
+                    ? { memory: OBJECT_B, excerpt: JSON.stringify(observation) }
+                    : undefined,
+            );
+        }
+    });
+
+    test("a cached observation whose live head is unknown is named without its text", async () => {
+        const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+        const note = await resolveContests({
+            client: client().client,
+            results: [result],
+            rows: [observed()],
+            asOf: 1,
+        });
+        expect(note).toBe(unchecked);
+        expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
+            memory: OBJECT_B,
+        });
+    });
+
+    for (const failure of [
+        "unavailable",
+        "malformed",
+        "late",
+        "aborted",
+        "unresolved",
+        "expired",
+    ] as const) {
+        test(`names only the contest id when the mark check is ${failure}`, async () => {
+            let now = 0;
+            const deadline = Deadline.start(5_000, () => now);
+            const controller = new AbortController();
+            const rows = [observed()];
+            const { client: kernelClient, transport } = fromRows(rows);
+            const call = transport.call.bind(transport);
+            transport.call = async (request) => {
+                const reply = await call(request);
+                switch (failure) {
+                    case "unavailable":
+                        return { state: { kind: "unavailable", reason: "store_unavailable" } };
+                    case "malformed":
+                        return { state: { kind: "available" }, chains: [] };
+                    case "late":
+                        // The tip check has only two of the search's five seconds.
+                        now = 2_000;
+                        break;
+                    case "aborted":
+                        controller.abort();
+                        break;
+                    case "unresolved":
+                        return { state: { kind: "available" }, chains: [{ state: "unresolved" }] };
+                }
+                return reply;
+            };
+            const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+            if (result.source === "memory")
+                result.contestedBy = { memory: OBJECT_B, excerpt: JSON.stringify(observation) };
+            if (failure === "expired") now = deadline.endMs;
+            const note = await resolveContests({
+                client: kernelClient,
+                results: [result],
+                rows,
+                asOf: 1,
+                deadline,
+                signal: controller.signal,
+            });
+            expect(transport.methods()).toStrictEqual(
+                failure === "expired" ? [] : ["kernel.chain"],
+            );
+            if (failure !== "expired") {
+                const asked = transport.calls[0];
+                expect(asked?.body).toMatchObject({ ids: [OBJECT_B] });
+                expect(asked?.signal).toBe(controller.signal);
+                expect(asked?.timeoutMs ?? Infinity).toBeLessThanOrEqual(2_000);
+            }
+            expect(note).toBe(unchecked);
+            expect(result.source === "memory" ? result.contestedBy : undefined).toStrictEqual({
+                memory: OBJECT_B,
+            });
+            const packed = packSearchResults(OBJECT_A, [result], "/repo");
+            expect(packed.text.endsWith(`\nContested by ${OBJECT_B}`)).toBe(true);
+            expect(packed.text).not.toContain(observation);
+        });
+    }
 
     test("an observation outside the rows already read is read by id at the same store state", async () => {
         const kernel = new FakeKernel();
@@ -456,7 +578,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
@@ -493,7 +615,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
@@ -558,7 +680,7 @@ describe("a contested statement in explicit search", () => {
         named.object = { ...named.object, object_id: hostile };
         const hit = memoryResultFromRow(row, 1, "exact");
         await resolveContests({
-            client: client().client,
+            client: fromRows([row, named]).client,
             results: [hit],
             rows: [row, named],
             asOf: null,
@@ -581,7 +703,7 @@ describe("a contested statement in explicit search", () => {
         };
         const hit = memoryResultFromRow(row, 1, "exact");
         await resolveContests({
-            client: client().client,
+            client: fromRows([row, control]).client,
             results: [hit],
             rows: [row, control],
             asOf: null,

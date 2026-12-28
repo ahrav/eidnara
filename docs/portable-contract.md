@@ -892,8 +892,9 @@ Read gives:
   the stored summary and rationale of every revision of the record and retires the record. An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
-  serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
-  folded into this record, and the record it was directly merged or folded into, keep their text.
+  serves, in which case Read answers `changed` with that survivor's key and revision. An erase of this record alone
+  leaves the text of the records directly merged or folded into it, and of the record it was directly merged or folded
+  into.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory
@@ -1587,6 +1588,38 @@ says so.
   party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
   digest too, over the text it was taken from among other members.
+- On builds that support it, an operator deletes the memory of one workspace with
+  `eidnara-host workspace delete-memory`, as [Deleting one project's
+  memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
+  where memory is turned off. A delete is an erase of every record of the workspace, the records that one principal
+  alone reads among them: `done` and `pending` mean for all of them what they mean for one, and `done` means also that
+  the call cleared the text of each captured message of the workspace that it found waiting to become a record, so
+  that none of these becomes one, and that it truncated the Memory Store's write-ahead log. Of a delete, `done` means
+  also that no live row, of this workspace or of another, cites what the daemon published from the records. `pending`
+  with `records` means that the call ended where records or such messages can be left, which a repeat of the same
+  request goes on to take. A workspace of which the store holds no record, live or retired, and no waiting message
+  answers `done`, unless the call ended with `records`, a log could not be truncated, or a search projection stands that
+  the daemon cannot tell to be of the store's present history, as one that is being built, one that another store built,
+  or one built from a commit that this store has not reached. An id that was never written is such a workspace, so a
+  mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
+  holds nothing of can answer `done` while a search projection built from the discarded history still holds that
+  workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
+  an erase leaves. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
+  moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
+  memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
+  stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
+  descriptors published from the deleted records' text but leaves other observations, the sources retained by source
+  capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
+  stored as any first write, a message that is captured behind it becomes a record as any other, and a write repeated
+  under an operation key that was used before the delete is answered from its stored receipt and stores nothing. The
+  workspace's id stays in use.
+
+  The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
+  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
+  reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
+  rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
+  daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
+  project keeps its path.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

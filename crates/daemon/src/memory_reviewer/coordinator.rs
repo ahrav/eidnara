@@ -27,6 +27,7 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::history_summarizer_chunk::blank_controls;
 use crate::kernel_routes::STORE_JOBS;
 
 use super::broker::{
@@ -828,7 +829,7 @@ impl Run<'_> {
                             alias: alias.as_str().to_string(),
                             writer: fact.writer,
                             time: fact.time(),
-                            text: String::from_utf8_lossy(read.buffer.bytes()).into_owned(),
+                            text: shown(&String::from_utf8_lossy(read.buffer.bytes())),
                         };
                         match fact.relation {
                             Relation::Source => review.source.push(reference),
@@ -894,7 +895,7 @@ impl Run<'_> {
             .next();
         Ok(decision.map(|decision| ReviewState {
             said_by: Writer::of_statement(&decision.payload.summary),
-            memory: decision.payload.summary.clone(),
+            memory: shown(&decision.payload.summary),
             category: decision.decision_kind.clone(),
             work_in_progress: crate::memory_capture::states_current_work(&decision),
             source: Vec::new(),
@@ -1569,6 +1570,11 @@ impl Relation {
             (false, _, _) => Self::Later,
         }
     }
+}
+
+/// `text` as the review model reads it too, whose whole prompt goes the same way (`prepare_body`).
+fn shown(text: &str) -> String {
+    blank_controls(text).unwrap_or_else(|| text.to_owned())
 }
 
 /// What the host knows about one linked reference of a memory: who wrote it, when, and where it stands relative to the memory's source.

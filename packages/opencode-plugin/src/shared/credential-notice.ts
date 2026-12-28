@@ -26,13 +26,19 @@ import {
     type UnservedAddresses,
     unservedAddresses,
 } from "./moved-address";
-import { FOLD_HISTORY, runnerNotice, type Withheld } from "./runner-notice";
+import { fitNotice, keepsUpTo, type NoticePart, wholeNotice } from "./notice-limit";
+import {
+    FOLD_HISTORY,
+    runnerNotice,
+    STOP_DAEMON,
+    STOP_DAEMON_SAYS,
+    type Withheld,
+} from "./runner-notice";
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
     Parameters<typeof memoryAutoCaptureEnabled>[0] &
     AskedModelsConfig;
 
-const STOP_DAEMON = "Close every harness, run `eidnara daemon stop`, and start again.";
 /** `eidnara daemon stop` ends the managed daemon and not the daemon that the user's `host.connection_file` names. */
 const RESTART_NAMED_DAEMON =
     "Your host.connection_file names that daemon: restart it where it was started, with this " +
@@ -88,7 +94,7 @@ function movedNotice(
             unfolded && !isPi
                 ? `This session is not compacted where setup turned OpenCode's own compaction off: ${why}, so ${lost}.`
                 : `${why.charAt(0).toUpperCase()}${why.slice(1)}, so ${lost}.`,
-        remedy: `${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`,
+        ...waysOf(`${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`),
         unfolded,
         isOfInstance: true,
     };
@@ -133,7 +139,7 @@ function loss(
     const captures = memoryAutoCaptureEnabled(config);
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
     if (difference === "absent_on_both") {
-        // What the address takes beside it, as where OpenCode lists no provider that it has no key for.
+        // What the address takes beside it, as where the provider's own entry in OpenCode's configuration names a library.
         const kept = address && loss(config, provider, "address", address, false);
         const asks = runs && chain[0] === provider;
         const lacks = [
@@ -156,10 +162,30 @@ function loss(
         ...(jobs.length > 0 ? [`${provider} models cannot ${jobs.join(" or ")} for it`] : []),
         ...(kept && captures ? ["this session saves no memories by itself"] : []),
         ...(kept && !captures && reviews
-            ? ["nothing new of this session is kept for the memory reviewer"]
+            ? ["the memory reviewer gets nothing new of this session"]
             : []),
     ];
     return losses.length > 0 ? losses.join(", and ") : undefined;
+}
+
+/** What the daemon's calls lack beside a copy of the harness, for the notice on that copy. `lost` goes also where a copy is there. */
+function keyBesideTheCopy(
+    provider: ModelExecutionProvider,
+    difference: KeyDifference,
+    lost: string | undefined,
+): string {
+    const name = credentialName(provider);
+    const so = lost === undefined ? "" : `, so ${lost}`;
+    switch (difference) {
+        case "absent_on_both":
+            return `Its calls also need a key${so}: set ${name} where ${hostName()} starts.`;
+        case "differs":
+            return `The daemon also goes by ${provider === "amazon-bedrock" ? "other" : "another"} ${name} than this session${so}.`;
+        case "absent_on_host":
+            return `Its calls also need the ${name} of this session${so}.`;
+        case "absent_on_route":
+            return `Set the daemon's ${name} where ${hostName()} starts too${lost === undefined ? "" : `: without it ${lost}`}.`;
+    }
 }
 
 /** How the session whose route got `answer` stands to the daemon for `provider`: by its key first, and else by its address. */
@@ -224,21 +250,56 @@ type Subject = ModelExecutionProvider | "runner";
 
 interface Notice {
     readonly cause: string;
+    /** What stands behind the cause where there is room. */
+    readonly why?: string;
     readonly remedy: string;
+    /** What the calls lack beside that, and the last step of both. */
+    readonly key?: string | undefined;
+    readonly end?: string;
+    /** Other ways to the same end, and where to look. */
+    readonly others?: readonly string[];
     /** Whether nothing folds the session ({@link foldsNothing}), so that it can come to the end of its window. */
     readonly unfolded?: boolean;
+    /** What {@link key} stands for, so that no notice of its own comes for it: the provider, and what is lost. */
+    readonly keyOf?: string | undefined;
     /** Whether an address decides what it says, which each instance of the plugin has by itself. */
     readonly isOfInstance?: true;
 }
 
-function noticeText(notices: Iterable<Notice>): string {
+/** The rank of a cause and of a step against it. What stands above it can be left out. */
+const STEP_RANK = 2;
+
+/** The first way that `remedy` names, and the others to the same end, each of which begins with "Or". */
+function waysOf(remedy: string): Pick<Notice, "remedy" | "others"> {
+    const [first = "", ...others] = remedy.split(/(?<=\.) (?=Or )/);
+    return { remedy: first, others };
+}
+
+/**
+ * What the notices say, as one text. Where it is too long, the first cause stays and what helps against each.
+ */
+function noticeParts(notices: Iterable<Notice>): NoticePart[] {
     const all = [...notices];
-    const remedies = new Set(all.map(({ remedy }) => remedy));
+    const steps = all.flatMap(({ remedy, key, end }) => [
+        { text: remedy, rank: 1 },
+        ...(key === undefined ? [] : [{ text: key, rank: STEP_RANK }]),
+        ...(end === undefined ? [] : [{ text: end, rank: 1 }]),
+    ]);
+    const said = steps.some(({ text }) => text === STOP_DAEMON) ? STOP_DAEMON_SAYS : [];
     // Pi compacts by itself at the end of the window, unless its user has turned that off.
     const fills = getHarness() !== "pi" && all.some(({ unfolded }) => unfolded);
-    return [...all.map(({ cause }) => cause), ...(fills ? [TYPE_COMPACT] : []), ...remedies].join(
-        " ",
-    );
+    return [
+        ...all.flatMap(({ cause, why }, at) => [
+            { text: cause, rank: at === 0 ? 0 : STEP_RANK },
+            ...(why === undefined ? [] : [{ text: why, rank: 4 }]),
+        ]),
+        ...(fills ? [{ text: TYPE_COMPACT, rank: 3 }] : []),
+        ...steps.filter(
+            ({ text }, at) =>
+                !said.includes(text) && steps.findIndex((step) => step.text === text) === at,
+        ),
+        ...all.flatMap(({ others = [] }) => others.map((text) => ({ text, rank: 4 }))),
+    ];
 }
 
 /**
@@ -263,6 +324,9 @@ export function createRouteNotices(
     let list = "";
     const key = (subject: Subject): string =>
         subject === "runner" ? `${daemon}:${subject}` : `${daemon}:${subject}:${list}`;
+    /** For a key that was told with the runner's absence, and what is `lost`. Once the runner has come it has a notice of its own. */
+    const besideTheRunner = (provider: ModelExecutionProvider, lost: string | undefined) =>
+        `${key(provider)}:runner:${lost}`;
     return {
         /**
          * Takes the answer to a route and returns the text of the notices that are new, for the log. An
@@ -285,19 +349,41 @@ export function createRouteNotices(
             const added: Notice[] = [];
             const wait = (subject: Subject, notice: Notice): void => {
                 if (shownOf(notice).has(key(subject))) return;
-                if (waiting.get(subject)?.cause !== notice.cause) added.push(notice);
+                const before = waiting.get(subject);
+                if (before === undefined || wholeOf([before]) !== wholeOf([notice]))
+                    added.push(notice);
                 waiting.set(subject, notice);
             };
-            const told = () => (added.length === 0 ? undefined : noticeText(added));
+            const wholeOf = (notices: Notice[]) => wholeNotice(noticeParts(notices));
+            const told = () => (added.length === 0 ? undefined : wholeOf(added));
             const jobs = daemonJobs(config);
+            const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
+            const lostWithoutRunner = (provider: ModelExecutionProvider, difference: Difference) =>
+                loss(config, provider, difference, answer.addressDifferences?.[provider], false);
+            /** What the notice on the runner says of a key ({@link Notice.keyOf}). */
+            let joined: string | undefined;
             if (harnessUnavailable === undefined || jobs.length === 0) waiting.delete("runner");
             else if (!shownByProcess.has(key("runner"))) {
                 const harness = getHarness();
-                const why = { withheld: withheldRunner(harness), leftOut: runnerLeftOut() };
-                wait("runner", runnerNotice(harness, jobs, why, origin));
+                const leftOut = runnerLeftOut();
+                const first = MODEL_EXECUTION_PROVIDERS.find((known) => known === chain[0]);
+                const difference = first && differenceFor(first, answer);
+                // The one reason names the credentials itself, and at another address no key helps.
+                const isKey =
+                    leftOut !== "harness_credentials_differ" &&
+                    difference !== "address" &&
+                    first !== undefined &&
+                    addresses[first] === undefined;
+                let ofKey: string | undefined;
+                if (isKey && difference !== undefined) {
+                    const lost = lostWithoutRunner(first, difference);
+                    joined = besideTheRunner(first, lost);
+                    ofKey = keyBesideTheCopy(first, difference, lost);
+                }
+                const why = { withheld: withheldRunner(harness), leftOut, key: ofKey };
+                wait("runner", { ...runnerNotice(harness, jobs, why, origin), keyOf: joined });
             }
             if (credentialDifferences === undefined) return told();
-            const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
             for (const provider of MODEL_EXECUTION_PROVIDERS) {
                 const difference = differenceFor(provider, answer);
                 if (difference === undefined) {
@@ -306,8 +392,17 @@ export function createRouteNotices(
                 }
                 const runs = harnessUnavailable === undefined;
                 const word = answer.addressDifferences?.[provider];
-                const lost = loss(config, provider, difference, word, runs);
                 const address = difference === "address" ? word : addresses[provider];
+                // What was told of a key says nothing of an address, which has a notice of its own.
+                const beside =
+                    !runs &&
+                    address === undefined &&
+                    besideTheRunner(provider, lostWithoutRunner(provider, difference));
+                if (beside && (beside === joined || shownByProcess.has(beside))) {
+                    waiting.delete(provider);
+                    continue;
+                }
+                const lost = loss(config, provider, difference, word, runs);
                 // The next call asks the daemon again, and only its answer says whether the user has anything to do.
                 if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);
@@ -324,7 +419,7 @@ export function createRouteNotices(
                 const ofKey = difference as KeyDifference;
                 wait(provider, {
                     cause: `${cause(provider, ofKey)}, so ${lost}.`,
-                    remedy: remedy(provider, ofKey, origin, provider === chain[0]),
+                    ...waysOf(remedy(provider, ofKey, origin, provider === chain[0])),
                     unfolded,
                     isOfInstance:
                         lost !== loss(config, provider, difference, undefined, runs) || undefined,
@@ -332,13 +427,26 @@ export function createRouteNotices(
             }
             return told();
         },
-        /** Hands the waiting notices to `show` as one text, and answers whether it was shown. They keep waiting if not. */
+        /**
+         * Hands the waiting notices to `show` as one text, and answers whether it was shown. One whose cause and steps find no
+         * room beside those before it keeps waiting, as all do where `show` answers no, so whoever is answered yes asks once
+         * more. What `answered` returned has all of the text.
+         */
         deliver(show: (notice: string) => boolean): boolean {
             for (const [subject, notice] of waiting)
                 if (shownOf(notice).has(key(subject))) waiting.delete(subject);
-            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return false;
-            for (const [subject, notice] of waiting) shownOf(notice).add(key(subject));
-            waiting.clear();
+            const told: [Subject, Notice][] = [];
+            for (const next of waiting) {
+                const beside = noticeParts([...told, next].map(([, notice]) => notice));
+                if (told.length === 0 || keepsUpTo(beside, STEP_RANK)) told.push(next);
+            }
+            if (told.length === 0 || !show(fitNotice(noticeParts(told.map(([, of]) => of)))))
+                return false;
+            for (const [subject, notice] of told) {
+                shownOf(notice).add(key(subject));
+                if (notice.keyOf !== undefined) shownByProcess.add(notice.keyOf);
+                waiting.delete(subject);
+            }
             return true;
         },
     };

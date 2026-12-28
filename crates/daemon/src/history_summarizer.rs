@@ -44,7 +44,7 @@ use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
     HARNESS_UNAVAILABLE_DETAIL, is_content_filter, is_provider_answer, is_provider_stop,
-    is_provider_unavailable, is_stream_error,
+    is_provider_unavailable, is_provider_unreached, is_stream_error,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
@@ -2131,6 +2131,10 @@ fn model_failure_cause(
         HistorySummarizerProducerError::RunFailed { detail, .. } => {
             if let Some((_, reason)) = detail.split_once(HARNESS_UNAVAILABLE_DETAIL) {
                 return unavailable_run_cause(reason);
+            }
+            // Whatever class the harness's words have: the next try can pass, and this one cost nothing.
+            if is_provider_unreached(detail) {
+                return ModelFailureCause::Unavailable;
             }
         }
         _ => {}
@@ -7806,6 +7810,16 @@ mod tests {
             let expected = ModelFailureCause::UnusableAnswer;
             assert_eq!(cause(&stopped, "openai/a"), expected, "{stopped:?}");
         }
+        for class in [ErrorClass::Permanent, ErrorClass::Transient] {
+            for harness in ["pi", "opencode"] {
+                let detail = format!("{harness} could not reach the provider");
+                let unreached = run(class, ErrorScope::Model, &detail);
+                assert_eq!(
+                    cause(&unreached, "openai/a"),
+                    ModelFailureCause::Unavailable
+                );
+            }
+        }
         // Permanent as well, but nobody is known to have refused anything: the host or the harness lost the run, or an error
         // event of a stream has a text that names no other class.
         for lost in [
@@ -7816,7 +7830,7 @@ mod tests {
             "opencode backend exceeded its bounded output limit",
             "pi connection to the provider failed or broke off",
             "pi reported an error without a reason",
-            "opencode provider reported an error inside its answer (api_error) before it exited with status 1",
+            "opencode provider reported an error inside its answer (invalid_request_error) before it exited with status 1",
             "opencode provider reported an error inside its answer (response.failed)",
         ] {
             let lost = run(ErrorClass::Permanent, ErrorScope::Model, lost);

@@ -11,7 +11,7 @@ import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable"
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
-import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
@@ -26,6 +26,7 @@ import {
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -58,12 +59,14 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
-    OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
+    STOP_THE_DAEMON,
+    UNCONFIRMED_DAEMON_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
@@ -127,13 +130,10 @@ const LONG_NOTICE_DURATION_MS = 20_000;
 const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
-const CANNOT_MAKE_ROOM =
-    "Eidnara cannot make room meanwhile: type /compact when a session is too long for the model.";
-
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
-    const remedy = notice.includes(OTHER_INSTALL_REMEDY)
-        ? OTHER_INSTALL_REMEDY
+    const remedy = notice.includes(UNCONFIRMED_DAEMON_NOTICE)
+        ? STOP_THE_DAEMON
         : START_NOTICE_REMEDY;
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
@@ -143,7 +143,7 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const leads = !notice.includes("host.connection_file");
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
-        message: [leads && remedy, unfolded && CANNOT_MAKE_ROOM, shown].filter(Boolean).join("\n"),
+        message: [leads && remedy, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n"),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };
@@ -205,7 +205,7 @@ const server: Plugin = async (ctx) => {
     try {
         loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
@@ -226,6 +226,10 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showLong(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
+    // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
+    const read = loadedPluginConfig.sources.userConfig;
+    if (read !== "project-file-io-error" && read !== "project-file-parse-error")
+        configurePrincipal(pluginConfig.principal);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -294,6 +298,13 @@ const server: Plugin = async (ctx) => {
     const liveSessionState = createLiveSessionState(ctx.directory);
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    /** Tells what the routes were answered with, by one toast behind another. */
+    const tellRoutes = (show: (toast: TuiToast) => boolean): void => {
+        const deliver = () => routeNotices.deliver((text) => show(routeToast(text)));
+        void inTurn(ctx.client, atItsTurn, deliver).then((isShown) => {
+            if (isShown) tellRoutes(show);
+        });
+    };
     let isUnfoldedByRoute = false;
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
@@ -326,8 +337,7 @@ const server: Plugin = async (ctx) => {
             void eidnara?.checkpointWaitingSessions();
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
-            const show = () => routeNotices.deliver((text) => showLong(routeToast(text)));
-            void inTurn(ctx.client, atItsTurn, show);
+            tellRoutes(showLong);
         },
         addresses,
     );
@@ -387,8 +397,7 @@ const server: Plugin = async (ctx) => {
             const isStale =
                 held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
             if (held !== undefined && (isStale || show(held.toast))) heldRefusal = undefined;
-            const tellRoute = () => routeNotices.deliver((text) => show(routeToast(text)));
-            void inTurn(ctx.client, atItsTurn, tellRoute);
+            tellRoutes(show);
         });
 
         // Startup warms this instance's model context limits from OpenCode's SDK once.
@@ -442,7 +451,7 @@ const server: Plugin = async (ctx) => {
     // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
     const offNotice =
         pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
-    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice.whole}`);
     const showSummarizerOff = (message: string): boolean =>
         showLong({
             title: "Eidnara: the summarizer is off",
@@ -453,7 +462,7 @@ const server: Plugin = async (ctx) => {
     const notifySummarizerOff = (): void => {
         if (offNotice === undefined) return;
         // The file counts as it was when this process started, so the notice stays true until the next start.
-        const show = () => tellSummarizerOff(offNotice, showSummarizerOff);
+        const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
 
@@ -475,6 +484,14 @@ const server: Plugin = async (ctx) => {
                 // best-effort
             }
             log("[eidnara] instance disposed: RPC server stopped; stopping capture");
+            // The private projects serve every directory, and OpenCode keeps the sign-in that one was started with. An
+            // instance can end since its user has signed in anew, so they end with each, ahead of every wait: from here on
+            // no reading takes one of them, whichever directory it is of.
+            const endProjects = () =>
+                disposeNativeCaptureProjects(ctx.client).catch((error) => {
+                    log(`[eidnara] native capture project cleanup failed: ${error}`);
+                });
+            const projectsEnded = endProjects();
             // A capture drain still running would redial that transport on its next daemon call
             // and prepare fresh private projects nobody disposes, and a user checkpoint still
             // resolving its directory would do the same, so capture stops first. The disposal
@@ -489,24 +506,21 @@ const server: Plugin = async (ctx) => {
             lifetime.abort();
             moduleClient.end();
             liveInstances -= 1;
-            // Another directory's instance can have a capture running in a shared private project.
+            let closed: Promise<unknown> | undefined;
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
                 disconnectKernelTransports();
-                const closed = closeProcessHostClients();
-                try {
-                    // A reloaded instance prepares fresh private projects on demand.
-                    await disposeNativeCaptureProjects(ctx.client);
-                } catch (error) {
-                    log(`[eidnara] native capture project cleanup failed: ${error}`);
-                }
-                // The next instance can need the place that this process has at the daemon, so it begins behind
-                // the close, which has bounds of its own and does not fail.
-                await closed;
+                closed = closeProcessHostClients();
+                // Nobody is left to end what another directory prepared meanwhile.
+                await endProjects();
             }
+            await projectsEnded;
+            // The next instance can need the place that this process has at the daemon, so it begins behind the close,
+            // which has bounds of its own and does not fail.
+            await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();
@@ -577,6 +591,7 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
+                addresses.configuredBy(config);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

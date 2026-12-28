@@ -102,6 +102,9 @@ pub struct BoundaryBlock<'a> {
     /// Boundary and trigger token measurement uses `original`, never a rendered reduction placeholder.
     /// Sharing the flat projection allocation avoids cloning raw blocks during trigger evaluation.
     pub original: Arc<str>,
+    /// The text of a text block, decoded. The count of a chunk reads it, as the chunk shows it, and not `original`, which
+    /// is the block's JSON where the daemon builds the block. Empty for each other kind.
+    pub text: Cow<'a, str>,
     /// Boundary-input construction computes this token count for `original` once per pass.
     /// Keeping `token_count` beside `original` lets projected-drop and boundary walks reuse the same measurement.
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
@@ -260,7 +263,7 @@ pub struct ChunkEstimate {
     /// Token count used by trigger decisions.
     /// The token count saturates at `budget_stop` when scanning stops early so `has_more` does not under-report the threshold.
     pub tokens: f64,
-    /// True when the scan stopped before the eligible tail ended.
+    /// True when the budget ended the scan before the range ended. A message without text that ends the range was read.
     pub has_more: bool,
     /// Formatted block strings produced by the chunk-formatting step and then tokenized.
     pub formatted_blocks: Vec<String>,
@@ -691,8 +694,8 @@ pub fn resolve_wrapup_boundary(
 /// Formats messages in ordinal order and estimates tokens up to `budget_stop`.
 ///
 /// The half-open eligible range starts at `start_ordinal` and ends before
-/// `eligible_end_ordinal` when supplied. A partial scan sets `has_more` and reports at least
-/// `budget_stop` tokens when any block was measured.
+/// `eligible_end_ordinal` when supplied. A scan that the budget ends sets `has_more` and reports at least
+/// `budget_stop` tokens.
 pub fn chunked_message_estimate(
     messages: &[BoundaryMsg],
     start_ordinal: u64,
@@ -718,11 +721,6 @@ fn chunked_message_estimate_with_estimator(
 ) -> ChunkEstimate {
     let mut ordered = messages.iter().collect::<Vec<_>>();
     ordered.sort_by_key(|message| message.message_ordinal);
-    let total_message_count = ordered
-        .iter()
-        .map(|message| message.message_ordinal)
-        .max()
-        .unwrap_or(ordered.len() as u64);
     let mut builder = ChunkBuilder::new(budget_stop, token_estimator);
     let pairs = tool_pairs(&ordered);
     let eligible = ordered
@@ -735,7 +733,7 @@ fn chunked_message_estimate_with_estimator(
         |(), message| (message.message_ordinal, chunk_message_part(message, &pairs)),
         |(ordinal, part)| builder.push_message(ordinal, part),
     );
-    builder.finish(total_message_count, eligible_end_ordinal)
+    builder.finish()
 }
 
 /// Resolves the protected tail and decides whether its eligible head should be compacted.
@@ -1593,13 +1591,13 @@ struct ChunkBuilder<'a> {
     total_tokens: f64,
     measured_tokens: f64,
     messages_processed: usize,
-    last_ordinal: u64,
     current_block: Option<ChunkBlock>,
     pending_noise_meta: Vec<u64>,
     formatted_blocks: Vec<String>,
     block_tokens: Vec<f64>,
     commit_cluster_count: usize,
     last_flushed_role: String,
+    /// The budget has no room for the block that comes next, and what stands behind it is not read.
     stopped_early: bool,
 }
 
@@ -1611,7 +1609,6 @@ impl<'a> ChunkBuilder<'a> {
             total_tokens: 0.0,
             measured_tokens: 0.0,
             messages_processed: 0,
-            last_ordinal: 0,
             current_block: None,
             pending_noise_meta: Vec::new(),
             formatted_blocks: Vec::new(),
@@ -1636,7 +1633,7 @@ impl<'a> ChunkBuilder<'a> {
                 has_narrative,
             } => (role, compacted.text, compacted.commit_hashes, has_narrative),
         };
-        let text = crate::history_summarizer_chunk::escape_markers(&text).unwrap_or(text);
+        let text = crate::history_summarizer_chunk::escape_native(&text).unwrap_or(text);
         if let Some(current) = self
             .current_block
             .as_mut()
@@ -1695,11 +1692,6 @@ impl<'a> ChunkBuilder<'a> {
             self.commit_cluster_count += 1;
         }
         self.last_flushed_role.clone_from(&current_block.role);
-        self.last_ordinal = current_block
-            .meta
-            .last()
-            .copied()
-            .unwrap_or(current_block.end_ordinal);
         self.messages_processed += current_block.meta.len();
         self.formatted_blocks.push(block_text);
         self.block_tokens.push(block_tokens);
@@ -1708,25 +1700,16 @@ impl<'a> ChunkBuilder<'a> {
         true
     }
 
-    fn finish(
-        mut self,
-        total_message_count: u64,
-        eligible_end_ordinal: Option<u64>,
-    ) -> ChunkEstimate {
+    fn finish(mut self) -> ChunkEstimate {
         let _ = self.flush_current_block();
-        let terminal = eligible_end_ordinal
-            .map(|end| end.saturating_sub(1).min(total_message_count))
-            .unwrap_or(total_message_count);
-        let has_more = self.last_ordinal < terminal;
-        let tokens = if has_more && self.total_tokens < self.budget_stop && self.total_tokens > 0.0
-        {
-            self.budget_stop
+        let tokens = if self.stopped_early {
+            self.total_tokens.max(self.budget_stop)
         } else {
             self.total_tokens
         };
         ChunkEstimate {
             tokens,
-            has_more,
+            has_more: self.stopped_early,
             formatted_blocks: self.formatted_blocks,
             block_tokens: self.block_tokens,
             message_count: self.messages_processed,
@@ -1769,9 +1752,10 @@ fn tool_pairs<'m>(messages: &[&'m BoundaryMsg<'_>]) -> ToolPairs<'m> {
 type ToolPairs<'m> = crate::tool_outcome::ToolPairs<'m>;
 
 fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessagePart {
+    let text_parts = text_parts(message);
     let tool_only = match &message.role {
-        Role::User => !has_meaningful_user_text(&message.blocks),
-        Role::Other(role) => role == "tool" && text_parts(message).is_empty(),
+        Role::User => text_parts.iter().all(|text| is_system_directive(text)),
+        Role::Other(role) => role == "tool" && text_parts.is_empty(),
         Role::Assistant | Role::System => false,
     };
     if tool_only {
@@ -1785,7 +1769,6 @@ fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessageP
         return ChunkMessagePart::ToolOnly(tc_summaries.join(" / "));
     }
     let role = compact_role(message.role.as_str());
-    let text_parts = text_parts(message);
     let has_narrative = !text_parts.is_empty();
     let (bare, digests): (Vec<_>, Vec<_>) = tool_call_parts(&message.blocks, pairs, !has_narrative)
         .into_iter()
@@ -1807,6 +1790,8 @@ fn chunk_message_part(message: &BoundaryMsg, pairs: &ToolPairs) -> ChunkMessageP
     }
 }
 
+/// Reads `original`, for the place of the boundary alone. The JSON of a text block is never empty and opens no directive,
+/// so there each text block of the user's counts, and a message of a harness that goes on by itself is a live prompt too.
 fn has_meaningful_user_text(blocks: &[BoundaryBlock]) -> bool {
     blocks.iter().any(|block| {
         if block.ignored || !matches!(block.kind, SelKind::Text) {
@@ -1826,7 +1811,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
             if block.ignored || !matches!(block.kind, SelKind::Text) {
                 return None;
             }
-            let text = block.original.trim();
+            let text = block.text.trim();
             if text.is_empty() {
                 return None;
             }
@@ -2046,6 +2031,7 @@ mod tests {
                         byte_size: block.byte_size,
                         arc_id: block.arc_id.clone(),
                         original: Arc::from(block.original.clone()),
+                        text: Cow::Owned(block.original.clone()),
                         original_token_count: estimate_tokens(&block.original),
                         rendered: block.rendered.clone(),
                         ignored: block.ignored.unwrap_or(false),
@@ -2283,6 +2269,7 @@ mod tests {
                 byte_size: text.len(),
                 arc_id: None,
                 original: Arc::from(text),
+                text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
                 ignored: false,
@@ -2306,6 +2293,7 @@ mod tests {
                 byte_size: 32,
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from("{\"description\":\"run build\"}"),
+                text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("{\"description\":\"run build\"}"),
                 rendered: None,
                 ignored: false,
@@ -2325,6 +2313,7 @@ mod tests {
                 byte_size: 16,
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from("signed reasoning"),
+                text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("signed reasoning"),
                 rendered: None,
                 ignored: false,
@@ -2349,6 +2338,7 @@ mod tests {
                 byte_size: text.len(),
                 arc_id: Some(arc_id.to_string()),
                 original: Arc::from(text),
+                text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
                 ignored: false,
@@ -2732,6 +2722,7 @@ mod tests {
                     byte_size: 16,
                     arc_id: Some((*arc).to_string()),
                     original: Arc::from("{}"),
+                    text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens("{}"),
                     rendered: None,
                     ignored: false,
@@ -2755,6 +2746,7 @@ mod tests {
                     byte_size: 21_000,
                     arc_id: Some((*arc).to_string()),
                     original: Arc::from("result ".repeat(3_000)),
+                    text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens(&"result ".repeat(3_000)),
                     rendered: None,
                     ignored: false,
@@ -3004,7 +2996,6 @@ mod tests {
     fn sequential_chunk_estimate(messages: &[BoundaryMsg], budget_stop: f64) -> ChunkEstimate {
         let mut ordered = messages.iter().collect::<Vec<_>>();
         ordered.sort_by_key(|message| message.message_ordinal);
-        let total = ordered.last().map_or(0, |message| message.message_ordinal);
         let mut token_estimator = estimate_tokens;
         let mut builder = ChunkBuilder::new(budget_stop, &mut token_estimator);
         let pairs = tool_pairs(&ordered);
@@ -3013,7 +3004,40 @@ mod tests {
                 break;
             }
         }
-        builder.finish(total, None)
+        builder.finish()
+    }
+
+    /// A range that ends on a message without text has been read to its end, so it reports what it holds and no run
+    /// starts ahead of its time. The budget alone leaves something unread.
+    #[test]
+    fn a_range_that_ends_on_a_message_without_text_is_read_whole() {
+        for last in [
+            "",
+            "[SYSTEM DIRECTIVE: EIDNARA - CONTINUE]",
+            "<system-reminder>The user opened a file.</system-reminder>",
+        ] {
+            let messages = [
+                text_msg(1, Role::User, "Why is the parser slow?"),
+                text_msg(2, Role::Assistant, "It reads each line twice."),
+                text_msg(3, Role::User, last),
+                text_msg(9, Role::User, "Then mend it."),
+            ];
+            // The range can also end behind messages that nobody has.
+            for end in [4, 9] {
+                let read = |budget| chunked_message_estimate(&messages, 1, Some(end), budget);
+                let whole = read(10_000.0);
+                assert_eq!(whole.formatted_blocks.len(), 2, "{last:?} up to {end}");
+                assert!(!whole.has_more, "{last:?} up to {end}");
+                assert_eq!(
+                    whole.tokens,
+                    whole.block_tokens.iter().sum::<f64>(),
+                    "{last:?} up to {end}"
+                );
+                let cut = read(whole.block_tokens[0]);
+                assert!(cut.has_more, "{last:?} up to {end}");
+                assert_eq!(cut.formatted_blocks.len(), 1, "{last:?} up to {end}");
+            }
+        }
     }
 
     #[test]
@@ -3116,11 +3140,8 @@ mod digest_tests {
                         provider_executed: false,
                         byte_size: block.bytes.len(),
                         arc_id: block.arc_id.clone(),
-                        // A text block's original is its text, as the boundary token walk reads it.
-                        original: match block.wire.kind() {
-                            BlockKind::Text { text } => Arc::from(text.as_str()),
-                            _ => Arc::clone(&block.bytes),
-                        },
+                        original: Arc::clone(&block.bytes),
+                        text: Cow::Borrowed(block.text()),
                         original_token_count: estimate_tokens(&block.bytes),
                         rendered: None,
                         ignored: false,
@@ -3322,6 +3343,15 @@ mod digest_tests {
                         ],
                     ),
                     msg("t3", 3, "tool", vec![result("c1", "«ok»")]),
+                ],
+            ),
+            (
+                "control characters in narrative and in an output",
+                1,
+                vec![
+                    msg("u1", 1, "user", vec![text("say \u{1b}[1mhi\u{1b}[0m")]),
+                    msg("a2", 2, "assistant", vec![call("c1", "a\u{8}.rs")]),
+                    msg("t3", 3, "tool", vec![result("c1", "a\0b\u{7f}")]),
                 ],
             ),
             (

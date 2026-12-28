@@ -25,6 +25,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         ],
         ["strips output_reserve from project config", "output_reserve", 0],
         ["strips language from project config", "language", "tr"],
+        ["strips principal from project config", "principal", "mallory"],
     ] as Array<[string, string, unknown]>)("%s", (_title, field, value) => {
         const raw: Record<string, unknown> = { [field]: value, context_researcher: { model: "x" } };
         const warnings = stripUnsafeProjectConfigFields(raw);
