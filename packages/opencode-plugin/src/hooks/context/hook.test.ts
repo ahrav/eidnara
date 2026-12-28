@@ -2206,7 +2206,7 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean } & Pick<
+            options: { liveModel?: boolean; processArgv?: string[] } & Pick<
                 Partial<EidnaraDeps["config"]>,
                 "host" | "history_summarizer"
             > = {},
@@ -2222,7 +2222,7 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
-            const { liveModel: _, ...named } = options;
+            const { liveModel: _, processArgv, ...named } = options;
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
@@ -2230,6 +2230,7 @@ describe("eidnara hook", () => {
                         config: { ...createDeps().config, ...named },
                         liveSessionState,
                         rustModeModuleClient: fake.client,
+                        ...(processArgv === undefined ? {} : { processArgv }),
                     }),
                 ),
             );
@@ -3110,6 +3111,44 @@ describe("eidnara hook", () => {
             const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
             expect(showToast).toHaveBeenCalledTimes(1);
             expect(JSON.stringify(showToast.mock.calls)).toContain("Eidnara gave up on 1 message");
+        });
+
+        it.each([
+            ["a terminal", undefined, undefined, 1],
+            ["`opencode run`", ["bun", "/$bunfs/root/opencode", "run", "Why?"], undefined, 0],
+            ["an editor", undefined, "acp", 0],
+        ])("tells the daemon that the user knows of capture that came on again where somebody can see it: %s", async (_, processArgv, client, times) => {
+            useTempDataHome("capture-came-on-seen-");
+            const original = process.env.OPENCODE_CLIENT;
+            if (client === undefined) delete process.env.OPENCODE_CLIENT;
+            else process.env.OPENCODE_CLIENT = client;
+            const answer = nextOf({ state: "ready" });
+            const fake = createFakeModuleClient(({ method, body }) =>
+                "told_ms" in (body as object)
+                    ? { state: "accepted", jobs: [] }
+                    : { ...(answer(method) as object), came_on_ms: 7 },
+            );
+            const made = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                processArgv === undefined ? {} : { processArgv },
+            );
+            try {
+                await made.hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await made.hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+                const { showToast } = made.client.tui as unknown as {
+                    showToast: ReturnType<typeof mock>;
+                };
+                expect(showToast).toHaveBeenCalledTimes(times);
+                const told = fake.calls.filter(({ body }) => "told_ms" in (body as object));
+                expect(told).toHaveLength(times);
+            } finally {
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+            }
         });
 
         const otherFolder = (method: string) => ({

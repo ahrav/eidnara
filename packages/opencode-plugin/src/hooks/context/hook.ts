@@ -384,6 +384,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.config,
         (notice, isFirst, holds) => {
             if (isFirst) log(notice());
+            // No `told_ms` goes out then, so the daemon says it to the next terminal as well.
+            if (isUnattended()) return false;
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
@@ -396,6 +398,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether an editor runs this host. `opencode acp` sets the variable once its plugins have loaded, so it is read at
      * each message and each command, and never when the hook is made. */
     const servesEditor = (): boolean => process.env.OPENCODE_CLIENT === "acp";
+    /** Whether nobody sees a toast of this process. A run and an editor draw none, whatever OpenCode answers to one. */
+    const isUnattended = (): boolean => untypedRun || servesEditor();
     /** How capture reads user messages, at their arrival and at the idle checkpoint. */
     const captureSources = () => ({ commands: knownCommands, editor: servesEditor() });
     const listCommands = async (directory: string): Promise<void> => {
