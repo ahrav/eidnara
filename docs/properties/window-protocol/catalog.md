@@ -1324,12 +1324,14 @@ Check: `always` - On a real failure, reuse requires equal basis anchors,
 matching tapes for the entire acknowledged prefix including its terminal
 message, live-valid applied values, current owner and target, and sufficient
 charge; output is exactly `applied ++ window[tapes.length..]`; no new
-acknowledgment basis is promoted. Where the failed call is a refusal of the
-start that stays, the first history message of `applied` goes out as a copy
-without its `<project-memory>` block
-(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`),
-and the retained values stay as they are. Otherwise serve raw. Falsifier:
-reuse tapes from anchor A after the pass declares anchor B.
+acknowledgment basis is promoted. Otherwise serve raw. Where `answersLater`
+reads the failed call as `failed`, the first history message of a reused
+`applied` goes out as a copy without its `<project-memory>` block, or is left
+out where it holds nothing else; where a mask has taken the block's opening
+tag, serve raw
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
+The retained values stay as they are. Falsifier: reuse tapes from anchor A
+after the pass declares anchor B.
 Fault/timing angle: A fold advances coverage, then the next pass fails; an old
 terminal message changes in place.
 Required faults and enabling state: Retained fold, two consecutive failures,

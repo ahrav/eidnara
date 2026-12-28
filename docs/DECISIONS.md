@@ -2568,14 +2568,16 @@ exception and no precedent.
 
 ### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
 
-- State: in force with the pull request that adds this entry (#2132).
-- Choice: where the daemon's start is refused for a reason that stays until somebody acts, the form that OpenCode's
-  plugin sends again goes out without the `<project-memory>` block and with its summaries. A failure that passes keeps
-  the block, so no session loses its rules for a short outage. Pi sends its own messages in both cases, as before.
+- State: in force with the pull request that adds this entry (#2132). It narrows the known limit of D83 on what a
+  subagent was last served.
+- Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
+  acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
+  summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own
+  messages in both cases, as before.
 - Reason: in a session left open across an update the start is refused for as long as the session lives. An outside run
   had a retired rule followed in 5 of 5 turns there, and Pi sent no block in 3 of 3.
 - Where a mask has taken the block's opening tag, its rows cannot be told from the rest. Then the harness's own messages
-  go out. A message that held the block alone goes, since a provider can refuse an empty one.
+  go out. A message that held the block alone is left out, since a provider can refuse an empty one.
 - Known limits: the first request behind the refusal has another first message than the one before it, so the provider's
   cache of the conversation is written once more then, and once more when the daemon serves again. A block whose closing
   tag a mask has taken is not seen as one, in Pi as well, and stays.
