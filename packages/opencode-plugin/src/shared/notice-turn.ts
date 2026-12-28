@@ -53,8 +53,8 @@ export function holdScreen(client: object, forMs = HOST_TOAST_MS): true {
 /**
  * Runs `show` for a notice that comes once, when the notice before it has had its time: OpenCode shows one at a time, and
  * a newer one takes its place. `show` holds the screen, and answers whether the notice was shown. So does the promise,
- * and the end of the process finds a notice that waits untold. The answer to a command and the word on a request that
- * runs do not wait.
+ * and the end of the process finds a notice that waits untold. The answer to a command, the word on a request that runs
+ * and the count of messages that capture gave up on do not wait.
  */
 export function inTurn(client: object, turn: Turn, show: WaitingTurn["show"]): Promise<boolean> {
     const screen = screenOf(client);

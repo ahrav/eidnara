@@ -33,7 +33,13 @@ import {
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
-import { __longestTurnForTest, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
+import {
+    __longestTurnForTest,
+    endTurns,
+    holdScreen,
+    inTurn,
+    type Turn,
+} from "../../shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -2919,6 +2925,26 @@ describe("eidnara hook", () => {
 
         const nextOf = (next: unknown) => (method: string) =>
             method === "memory.capture.next" ? next : { state: "accepted" };
+        it("tells of a loss while another notice has the screen, since the instance can end ahead of its turn", async () => {
+            useTempDataHome("capture-loss-at-once-");
+            const answer = nextOf({ state: "ready", given_up: 1 });
+            const { hook, client } = createCaptureHook(
+                createFakeModuleClient(({ method }) => answer(method)),
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+            );
+            __longestTurnForTest.ms = Number.POSITIVE_INFINITY;
+            holdScreen(client, 600_000);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            endTurns(client);
+            await Bun.sleep(0);
+            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(JSON.stringify(showToast.mock.calls)).toContain("Eidnara gave up on 1 message");
+        });
+
         const otherFolder = (method: string) => ({
             state: method === "memory.capture.next" ? "ready" : "project_mismatch",
         });
@@ -2926,7 +2952,6 @@ describe("eidnara hook", () => {
             ["a file that cannot be read", () => ({ state: "disabled", unread: true })],
             ["capture that came on again", () => ({ state: "accepted", came_on_ms: 1 })],
             ["an incomplete capture", () => ({ state: "store_failed" })],
-            ["messages given up", nextOf({ state: "ready", given_up: 1 })],
             ["text that no model reads", nextOf({ state: "pending", oldest_unread_at_ms: 1 })],
             ["a session of another folder", otherFolder],
             [

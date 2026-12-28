@@ -369,9 +369,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
      * every eligible retry. */
     const captureWarned = new Set<string>();
+    /** Without `holds` it does not wait for its turn. */
     const showCaptureWarning = (
         message: string,
-        holds: () => boolean,
+        holds: (() => boolean) | undefined,
         duration?: number,
     ): Promise<boolean> => {
         const toast: TuiToast = {
@@ -380,7 +381,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             variant: "warning",
             ...(duration === undefined ? {} : { duration }),
         };
-        return showHostToast(deps.client, toast, { isAhead: true, holds });
+        return showHostToast(deps.client, toast, holds && { isAhead: true, holds });
     };
     const warnCaptureIncomplete = (projectRoot: string): void => {
         if (captureWarned.has(projectRoot)) return;
@@ -474,8 +475,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const cause = emptyChainCause(deps.config.history_summarizer);
             const notice = givenUpNotice(count, unopened, elsewhere, cause);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
-            // It comes once and no status shows it again, so it stays long enough for its length.
-            void showCaptureWarning(notice, () => true, 20_000);
+            // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
+            // ends, so this comes at once, and it stays long enough for its length.
+            holdScreen(deps.client, 20_000);
+            void showCaptureWarning(notice, undefined, 20_000);
         },
         onUnread: (scope, unread) =>
             noticeUnreadText(

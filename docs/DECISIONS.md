@@ -2389,7 +2389,9 @@ exception and no precedent.
   leaves what waits untold.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start. Each is about what the user does at that
-  moment, or replaces an earlier word of its kind. The next notice in the queue leaves it its time.
+  moment, or replaces an earlier word of its kind. Nor does the count of messages that capture gave up on: the daemon
+  gives it out once, and one in 24 hours at most, and an instance that ends would take it along. It takes the place of
+  the notice that stands, as before this entry. The next notice in the queue leaves each of them its time.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2401,8 +2403,9 @@ exception and no precedent.
   mended with no request behind it is still said to be broken. A notice that does not wait still takes the place of one
   that stands, and so do OpenCode's own errors, which nobody tells Eidnara of. A warning about the configuration that
   the terminal's own plugin shows at its start, and the warnings that go into a session where no terminal takes them,
-  know nothing of the queue. The fifth of five notices comes after 80 seconds. Pi writes each warning below the one
-  before it, so it has no queue.
+  know nothing of the queue. The fifth of five notices comes after 80 seconds. The daemon says once as well that a
+  rule was stated again that the user had taken out of memory. That notice waits, and where its instance ends meanwhile,
+  the log alone has it. Pi writes each warning below the one before it, so it has no queue.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
