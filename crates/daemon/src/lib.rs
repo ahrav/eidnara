@@ -12540,8 +12540,20 @@ impl HandlerCore {
         for (session_id, staged_pages) in evicted {
             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
         }
+        #[cfg(test)]
+        if let Some(hook) = self
+            .before_transform_page_stage
+            .lock()
+            .expect("interleave hook mutex")
+            .take()
         {
-            let transforms = self.transform_pages.lock().expect("transform page mutex");
+            hook();
+        }
+        let queued_at_ms = now_ms().max(0) as u64;
+        // One guard holds the look-up and the staging: the first call can end between two, and its retry would then be
+        // staged as a new attempt although the response is retained.
+        let staged = {
+            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
                 let attempt = (channel, generation, page_total);
                 if (completed.route, completed.generation, completed.page_total) != attempt {
@@ -12563,19 +12575,6 @@ impl HandlerCore {
                     "completed transform page content changed",
                 );
             }
-        }
-        #[cfg(test)]
-        if let Some(hook) = self
-            .before_transform_page_stage
-            .lock()
-            .expect("interleave hook mutex")
-            .take()
-        {
-            hook();
-        }
-        let queued_at_ms = now_ms().max(0) as u64;
-        let staged = {
-            let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             transforms.stage(
                 &binding.session,
                 channel,
