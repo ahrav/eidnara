@@ -1487,7 +1487,7 @@ fn classify(disposition: UnitDisposition, observed_at: i64) -> (Count, Dispositi
 pub(crate) const SESSION_RETIREMENT_PAGE: usize = 256;
 /// Pages one session-retirement inventory snapshot lists. The snapshot is one read transaction, so its pages commit while it reads on, and at most this many listed pages wait for their commit.
 const SESSION_INVENTORY_PAGES: usize = 16;
-/// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer.
+/// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`retire_session_pages`] tells an error behind such a wait by this one having passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
