@@ -210,9 +210,9 @@ sessions, and a long session keeps working inside its context window.
   at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can
   still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and you have no command for
   it. The text of a session's notes also stays when that session is deleted. Deleting a session leaves a note's text in
-  the store's record of changes, and no command removes it. All of it at once can be deleted, as [Removing what Eidnara
-  stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the daemon cannot answer is
-  deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
+  the store's record of changes, and no command removes it alone. All of it at once can be deleted, as [Removing what
+  Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the daemon cannot
+  answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy

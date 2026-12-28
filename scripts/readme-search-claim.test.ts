@@ -162,7 +162,7 @@ describe("README kept-text claim", () => {
 
     test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {
         expect(bullet(read("README.md"), "One local store")).toContain(
-            " A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a session leaves a note's text in the store's record of changes, and no command removes it. All of it at once can be deleted",
+            " A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a session leaves a note's text in the store's record of changes, and no command removes it alone. All of it at once can be deleted",
         );
     });
 
