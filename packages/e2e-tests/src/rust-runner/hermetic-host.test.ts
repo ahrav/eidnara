@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
     chmodSync,
     existsSync,
@@ -12,6 +13,7 @@ import { createServer, type Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostClient } from "@eidnara/opencode/shared/host-client";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "../compression-fidelity/corpus";
 import { dialDaemon } from "./dial";
 import {
@@ -183,8 +185,8 @@ describe("direct host fixture contract", () => {
         expect(__hermeticHostTest.isStaleRustE2ePidRecord(nowMs + 1, nowMs)).toBe(false);
 
         const startedAtMs = processStartTimeMs(process.pid) as number;
-        const living = { pid: process.pid, startedAtMs };
-        const gone = { pid: process.pid, startedAtMs: startedAtMs - 3_600_000 };
+        const living = { pid: process.pid, startedAtMs: startedAtMs - 2_000 };
+        const gone = { pid: spawnSync("true").pid, startedAtMs: 0 };
         const uid = process.getuid?.() as number;
         const acts = (ageMs: number, ownerUid: number, holder: typeof gone) =>
             __hermeticHostTest.isAbandonedRecord(
@@ -263,6 +265,12 @@ describe("direct host fixture contract", () => {
             const sentinel = "u7-request-sentinel-DO-NOT-LOG";
             try {
                 expect(mode(root)).toBe(0o700);
+                const record = JSON.parse(
+                    readFileSync(join(managedSubtreePath(root), "rust-e2e-pids.json"), "utf8"),
+                );
+                // It names its owner, and this process as a holder that still runs.
+                expect(record.holder.pid).toBe(process.pid);
+                expect(__hermeticHostTest.isAbandonedRecord(record, Number.MAX_VALUE)).toBe(false);
                 expect(mode(stack.controlPath)).toBe(0o600);
                 expect(mode(stack.connectionFile)).toBe(0o600);
 

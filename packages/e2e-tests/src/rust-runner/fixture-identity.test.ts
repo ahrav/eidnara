@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import {
     chmodSync,
@@ -64,7 +64,7 @@ function startOf(pid: number | undefined): number {
 const goneHolder = () => ({ pid: process.pid, startedAtMs: startOf(process.pid) - 3_600_000 });
 
 /** A scanned directory with the data root of one fixture, and in it the record that names `child`. */
-function recorded(child: Child, owner: Record<string, unknown>) {
+function recorded(child: Child, owner: object) {
     const scanned = directory();
     const dataRoot = join(scanned, "opencode-e2e-left", "data");
     const record = join(managedSubtreePath(dataRoot), "rust-e2e-pids.json");
@@ -92,63 +92,61 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    warn.mockRestore();
+    mock.restore();
     for (const child of children.splice(0)) child.kill("SIGKILL");
     for (const made of directories.splice(0)) rmSync(made, { recursive: true, force: true });
 });
 
 describe("what a fixture ends and removes", () => {
-    const own = () => ({ ownerUid: UID, holder: goneHolder() });
-    const asMade = () => undefined;
+    const own = { ownerUid: UID, holder: goneHolder() };
     const moved = (from: string, to: string) => {
         renameSync(from, to);
         symlinkSync(to, from);
     };
-    it.each([
-        {
-            what: "no owner",
-            owner: () => ({}),
-            place: asMade,
-            reason: () => "it names no owner",
-        },
-        {
-            what: "another uid",
-            owner: () => ({ ...own(), ownerUid: UID + 1 }),
-            place: asMade,
-            reason: () => `it is of user ${UID + 1}`,
-        },
-        {
-            what: "no holder",
-            owner: () => ({ ownerUid: UID }),
-            place: asMade,
-            reason: () => "it names no holder",
-        },
-        {
-            what: "a data root that others can write",
-            owner: own,
-            place: ({ dataRoot }: Recorded) => chmodSync(dataRoot, 0o702),
-            reason: ({ dataRoot }: Recorded) => `${dataRoot} can be written by others`,
-        },
-        {
-            what: "a link at the data root",
-            owner: own,
-            place: ({ dataRoot, scanned }: Recorded) => moved(dataRoot, join(scanned, "elsewhere")),
-            reason: ({ dataRoot }: Recorded) => `${dataRoot} is a symbolic link`,
-        },
-        {
-            what: "a link as the record",
-            owner: own,
-            place: ({ record, scanned }: Recorded) => moved(record, join(scanned, "elsewhere")),
-            reason: () => "it is a symbolic link",
-        },
-    ])("the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: $what", async (state) => {
+    const foreign = { ...own, ownerUid: UID + 1 };
+    const asMade = () => undefined;
+    it.each<[string, object, (at: Recorded) => unknown, (at: Recorded) => string]>([
+        ["no owner", {}, asMade, () => "it names no owner"],
+        ["no holder", { ownerUid: UID }, asMade, () => "it names no holder"],
+        ["another uid", foreign, asMade, () => `it is of user ${UID + 1}`],
+        [
+            "this uid in another user's directory",
+            foreign,
+            () => spyOn(process, "getuid").mockReturnValue(UID + 1),
+            ({ record }) => `${dirname(record)} is not a directory owned by this user`,
+        ],
+        [
+            "a data root that others can write",
+            own,
+            ({ dataRoot }) => chmodSync(dataRoot, 0o702),
+            ({ dataRoot }) => `${dataRoot} can be written by others`,
+        ],
+        [
+            "a data root that the group can write",
+            own,
+            ({ dataRoot }) => chmodSync(dataRoot, 0o720),
+            ({ dataRoot }) => `${dataRoot} can be written by others`,
+        ],
+        [
+            "a link at the data root",
+            own,
+            ({ dataRoot, scanned }) => moved(dataRoot, join(scanned, "elsewhere")),
+            ({ dataRoot }) => `${dataRoot} is a symbolic link`,
+        ],
+        [
+            "a link as the record",
+            own,
+            ({ record, scanned }) => moved(record, join(scanned, "elsewhere")),
+            () => "it is a symbolic link",
+        ],
+    ])("the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: %s", async (_, owner, place, reason) => {
         const child = liveChild();
-        const fixture = recorded(child, state.owner());
-        state.place(fixture);
+        const fixture = recorded(child, owner);
+        place(fixture);
         fixture.sweep();
         expect(await answers(child)).toBe(true);
         expect(existsSync(fixture.record)).toBe(true);
-        expect(lines()).toEqual([`[fixture] left ${fixture.record}: ${state.reason(fixture)}`]);
+        expect(lines()).toEqual([`[fixture] left ${fixture.record}: ${reason(fixture)}`]);
     });
 
     it("the_sweep_leaves_a_fixture_that_its_run_still_holds", async () => {
@@ -159,7 +157,14 @@ describe("what a fixture ends and removes", () => {
         expect(await answers(child)).toBe(true);
         expect(existsSync(held.record)).toBe(true);
 
-        const left = recorded(child, { ownerUid: UID, holder: goneHolder() });
+        // The run is gone, and the process under the recorded pid is a later one or runs another program.
+        const pids = [{ pid: child.pid, role: "host-runtime", executable: "/" }];
+        for (const other of [{ createdAtMs: startOf(child.pid) - 60_000 }, { pids }]) {
+            recorded(child, { ...own, ...other }).sweep();
+            expect(await answers(child)).toBe(true);
+        }
+
+        const left = recorded(child, own);
         const exited = new Promise((resolve) => child.once("exit", (_, signal) => resolve(signal)));
         left.sweep();
         expect(await exited).toBe("SIGKILL");
@@ -167,9 +172,31 @@ describe("what a fixture ends and removes", () => {
         expect(lines()).toEqual([]);
     });
 
+    it("a_living_holder_is_known_in_any_time_zone_and_without_ps", () => {
+        const holder = { pid: process.pid, startedAtMs: startOf(process.pid) };
+        const record = { createdAtMs: 0, ownerUid: UID, holder, pids: [] };
+        const path = process.env.PATH;
+        const ps = join(directory(), "ps");
+        // As on a host five hours behind UTC.
+        writeFileSync(ps, `#!/bin/sh\nTZ="\${TZ-XXX5}" exec ${Bun.which("ps")} "$@"\n`, {
+            mode: 0o700,
+        });
+        try {
+            process.env.PATH = dirname(ps);
+            expect(__hermeticHostTest.isAbandonedRecord(record, RECORD_AGE_MS)).toBe(false);
+            rmSync(ps);
+            expect(processStartTimeMs(process.pid)).toBeNull();
+            expect(__hermeticHostTest.isAbandonedRecord(record, RECORD_AGE_MS)).toBe(false);
+        } finally {
+            process.env.PATH = path;
+        }
+    });
+
     it("a_fixture_root_is_removed_by_its_identity", () => {
         const base = directory();
-        const root = join(base, "root");
+        // The line shows `?` for a character that could start a line of its own.
+        const root = join(base, "root\nmade");
+        const shown = join(base, "root?made");
         const elsewhere = join(base, "elsewhere");
         const make = (path: string) => {
             mkdirSync(path);
@@ -181,6 +208,8 @@ describe("what a fixture ends and removes", () => {
         noteFixtureRoot(root);
         removeFixtureRoot(root);
         expect(existsSync(root)).toBe(false);
+        removeFixtureRoot(root);
+        expect(lines()).toEqual([]);
 
         make(root);
         noteFixtureRoot(root);
@@ -204,9 +233,9 @@ describe("what a fixture ends and removes", () => {
         expect(holdsContent(elsewhere)).toBe(true);
 
         expect(lines()).toEqual([
-            `[fixture] left ${root}: another directory stands there`,
-            `[fixture] left ${root}: it is a symbolic link`,
-            `[fixture] left ${root}: it is gone`,
+            `[fixture] left ${shown}: another directory stands there`,
+            `[fixture] left ${shown}: it is a symbolic link`,
+            `[fixture] left ${shown}: it is gone`,
             `[fixture] left ${elsewhere}: no fixture noted it`,
         ]);
     });
