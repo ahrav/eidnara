@@ -1,0 +1,14 @@
+{
+  "cell": "opencode-static-m16",
+  "harness": "opencode",
+  "plan": "0:A/m16",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 13,
+  "firstRefused": 2,
+  "firstUnanswered": 2,
+  "requests": 17,
+  "refused": 12,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7x8f7khgmb/work"
+}

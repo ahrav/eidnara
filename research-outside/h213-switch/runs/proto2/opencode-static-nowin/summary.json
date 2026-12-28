@@ -1,0 +1,14 @@
+{
+  "cell": "opencode-static-nowin",
+  "harness": "opencode",
+  "plan": "0:G/nowin",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "firstRefused": 17,
+  "firstUnanswered": 17,
+  "requests": 124,
+  "refused": 1,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7x8f7m94n8/work"
+}

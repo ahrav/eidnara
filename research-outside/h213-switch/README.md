@@ -1,9 +1,10 @@
 # Seat h213 (outside, explore, fields): the model changes under an open session
 
 Campaign eid-1, 28 December 2026, default branch at `1d78b4813`, host x86_64. This directory holds the programs and
-the evidence of the seat. The findings are requests to the campaign's lead (`OUTSIDE-explore-*`); the one change of
+the evidence of the seat. The findings are requests to the campaign's lead (`OUTSIDE-explore-*`); the first change of
 product code on this branch (`fa06ebbea`, six files under `packages/`) is the prototype that
-`OUTSIDE-explore-prototype` describes. Nothing here is a ticket's change, and the branch opens no pull request.
+`OUTSIDE-explore-prototype` describes, and the second (`41afa3337`, see "Later runs") the one of
+`OUTSIDE-explore-prototype-refusal-limit`. Nothing here is a ticket's change, and the branch opens no pull request.
 
 ## The programs
 
@@ -89,3 +90,8 @@ seat's host.
 - `paced`: the `slow` cell of 20 seconds a summary with a person's pause of 15 seconds ahead of each turn behind
   the switch (`--pause-from 40 --pause-seconds 15`), both harnesses, tip and prototype:
   `sh research-outside/h213-switch/run-paced-cells.sh tip|proto <runs dir> <scratch>`. One run a cell.
+- `proto2`, `proto2-rep`: seven cells of OpenCode (`cells-no-window.txt`) on the bundles of both prototypes, twice.
+  The second prototype (`41afa3337`, three files under `packages/opencode-plugin/`) keeps the limit that a
+  refusal states and reads it as the cap of a model whose row has no window: `opencode-nowin` and
+  `opencode-static-nowin` have one refused request each in place of twelve in a row and 37; the other five cells
+  are the first prototype's. Request `OUTSIDE-explore-prototype-refusal-limit`.

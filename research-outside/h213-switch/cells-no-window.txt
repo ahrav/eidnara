@@ -1,0 +1,7 @@
+opencode-nowin opencode 0:A/m200,40:G/nowin,80:A/m200
+opencode-static-nowin opencode 0:G/nowin
+opencode-32-16-12 opencode 0:A/m32,40:A/m16,80:A/m12
+opencode-static-m16 opencode 0:A/m16
+opencode-static-m12 opencode 0:A/m12
+opencode-200-32-200 opencode 0:A/m200,40:A/m32,80:A/m200
+opencode-static-m32 opencode 0:A/m32

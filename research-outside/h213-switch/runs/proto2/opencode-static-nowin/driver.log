@@ -1,0 +1,12 @@
+[opencode-static-nowin] 2026-12-28T23:41:33.057Z scripted models at http://127.0.0.1:33769; plan 0:G/nowin; 120 turns of about 1000 tokens; 300 rules
+[opencode-static-nowin] 2026-12-28T23:41:33.225Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7x8f7m94n8/data (58 bytes)
+[opencode-static-nowin] 2026-12-28T23:41:40.752Z seeded 300 rules in 4696 ms
+[opencode-static-nowin] 2026-12-28T23:41:40.780Z session ses_d40f805d6ffexoKPRRSjNNwZJO
+[opencode-static-nowin] 2026-12-28T23:41:41.847Z turn 17: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 32474 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 32474 tokens > 32000 maximum\"}}"}}
+[opencode-static-nowin] 2026-12-28T23:41:42.120Z turn 20 done
+[opencode-static-nowin] 2026-12-28T23:41:43.403Z turn 40 done
+[opencode-static-nowin] 2026-12-28T23:41:44.789Z turn 60 done
+[opencode-static-nowin] 2026-12-28T23:41:46.371Z turn 80 done
+[opencode-static-nowin] 2026-12-28T23:41:48.025Z turn 100 done
+[opencode-static-nowin] 2026-12-28T23:41:49.695Z turn 120 done
+[opencode-static-nowin] 2026-12-28T23:41:52.334Z done 120 of 120 turns; first refused 17; first unanswered 17; 1 refused of 124
