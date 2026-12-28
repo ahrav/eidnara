@@ -2168,6 +2168,22 @@ repository.
   with Pi "keeps nothing of a session that calls the model's provider elsewhere, also not as a first one" in
   `packages/e2e-tests/tests/typed-capture-pi.test.ts`.
 
+### D128. The daemon uses the environment's key also where the harness is signed in otherwise
+
+- State: in force since pull request #2122. It adds to D89.
+- Choice: a key or a sign-in that is stored in OpenCode, or named in its configuration, does not end the daemon's calls
+  of that provider. The address decides alone, as D89 has it. The daemon goes by the key of the environment, for Bedrock
+  by `AWS_PROFILE` or the AWS keys. README says that these calls send the session's text to the provider under that key.
+- Reason: README asks a user who is signed in inside a harness to set such a key, since the daemon cannot use the
+  harness's sign-in. The first form of #2020 took summaries and memory from everybody who had followed that. The key is
+  the user's own act, and the provider is the one that the session calls already.
+- Rejected: to compare the stored sign-in with the key and refuse where they differ. A subscription and a key always
+  differ, so it refuses each user whom README sends there.
+- Known limit: which AWS identity a session uses is not compared either. Where a profile stands beside keys, a bearer
+  token or a stored sign-in, the harness and the daemon can use two AWS accounts. README names the order of each.
+- Evidence: `packages/e2e-tests/tests/stored-credential-opencode.test.ts` and
+  `packages/opencode-plugin/src/shared/provider-address.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.

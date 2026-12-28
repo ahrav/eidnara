@@ -618,7 +618,12 @@ What a fresh install does:
   environment, whatever key or sign-in OpenCode or Pi has of its own. Where you are signed in there and set the key as
   well, your conversation, and the reading of your messages for memory, go by what the harness has. The daemon's calls,
   as for a summary, send the session's text to the provider under that key, and the provider bills them to it and not
-  to a subscription. With `AWS_PROFILE` set, the daemon renews the
+  to a subscription. For Bedrock the daemon goes by `AWS_PROFILE`, and without one by the AWS keys. Pi goes first by a
+  sign-in that you stored with `/login` or by `AWS_BEARER_TOKEN_BEDROCK`, then by the keys, and by `AWS_PROFILE`
+  last. OpenCode goes by a Bedrock key that you stored in it or by that token, and else as the daemon does. So with more
+  than one of these at hand the summaries can go through another AWS account than your conversation. Set
+  `AWS_PROFILE` or the keys, one of the two, with `AWS_REGION`, and nothing beside it.
+  With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
   key. The daemon keeps, from its start on, the first statement that a session of each harness with its key makes for
