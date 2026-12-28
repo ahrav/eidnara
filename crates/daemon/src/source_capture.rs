@@ -37,6 +37,7 @@ use crate::project_docs::{DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
+use crate::transient::TransientTools;
 
 /// The cooperative budget of one publication, from handoff acceptance.
 pub(crate) const CAPTURE_BUDGET: Duration = Duration::from_secs(5);
@@ -100,6 +101,8 @@ counts! {
     KernelError => "kernel_error",
     WorkerPanicked => "worker_panicked",
     AdapterRefused => "adapter_refused",
+    TransientSourceCapture => "transient_source_capture",
+    TransientFailedCommand => "transient_failed_command",
     UnitsPublished => "units_published",
     UnitsReplayed => "units_replayed",
     UnitsMemoSkipped => "units_memo_skipped",
@@ -370,6 +373,8 @@ pub(crate) struct Offer {
     pub documents: Option<Arc<crate::project_docs::DocumentReads>>,
     /// The route's frozen `contradiction_candidates.enabled`: the job then keeps each published unit's text for one candidate pass after it ends.
     pub candidates: bool,
+    /// The bound route's transient tools, of whose results the job publishes no unit.
+    pub transient_tools: TransientTools,
 }
 
 /// What a `Completed` job that published at least one unit hands to the candidate pass once the slot is released: each published unit's exact text with its receipt, the project, and the job's retained charge, which stays charged until the pass drops this.
@@ -390,6 +395,7 @@ pub(crate) struct CaptureHandoff {
     retained: RetainedCharge,
     documents: PendingDocuments,
     candidates: bool,
+    transient_tools: TransientTools,
 }
 
 /// The document reads a capture holds until its documents batch takes them. A handoff or job dropped with reads still held dropped them before the batch, so the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
@@ -547,6 +553,7 @@ impl SourceCapture {
             retained,
             documents,
             candidates: offer.candidates,
+            transient_tools: offer.transient_tools,
         })
     }
 
@@ -581,6 +588,17 @@ impl SourceCapture {
         self.swept_paths
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Counts the `results` of transient tools that `path` left out. The log gets the path's name alone, once for the route that `tools` is of.
+    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, results: usize) {
+        self.counters.add(path, results);
+        if results > 0 && tools.note_told(path.name()) {
+            reportln!(
+                "daemon: left out the result of a transient tool: {}",
+                path.name()
+            );
+        }
     }
 
     pub(crate) fn refuse(&self, refusal: Count) {
@@ -770,6 +788,7 @@ impl CaptureHandoff {
             window_bytes: self.window_bytes,
             documents: self.documents,
             kept_for_pass: self.candidates.then(std::cell::RefCell::default),
+            transient_tools: self.transient_tools,
         })
     }
 }
@@ -792,6 +811,7 @@ pub(crate) struct CaptureJob {
     documents: PendingDocuments,
     /// The text and receipt of each unit this job published, kept only when the route consents to candidates.
     kept_for_pass: Option<std::cell::RefCell<Vec<(String, Published)>>>,
+    transient_tools: TransientTools,
 }
 
 impl CaptureJob {
@@ -1390,7 +1410,7 @@ impl CaptureJob {
     /// Every unit of the window, in record order, but for answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
-        let mut refused = 0;
+        let (mut refused, mut left_out) = (0, 0);
         let mut copies = CopyCharge {
             capture: &self.capture,
             granted: self.window_bytes,
@@ -1401,11 +1421,17 @@ impl CaptureJob {
         let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
-            let adapted = match self.slot.session.harness {
+            let leaves_out = &mut |tool_name: &str| {
+                let is_transient = self.transient_tools.matches(tool_name);
+                left_out += usize::from(is_transient);
+                is_transient
+            };
+            let session = &self.slot.session;
+            let adapted = match session.harness {
                 Harness::OpenCode => {
-                    opencode_units_within(&self.slot.session, record, oldest, admit)
+                    opencode_units_within(session, record, oldest, leaves_out, admit)
                 }
-                Harness::Pi => pi_units_within(&self.slot.session, record, admit),
+                Harness::Pi => pi_units_within(session, record, leaves_out, admit),
             };
             match adapted {
                 Ok(Some(adapted)) => units.extend(adapted),
@@ -1420,6 +1446,8 @@ impl CaptureJob {
             self.capture.counters.add(Count::AdapterRefused, refused);
             log("adapter", Count::AdapterRefused, refused);
         }
+        let path = Count::TransientSourceCapture;
+        (self.capture).leave_out(path, &self.transient_tools, left_out);
         (!stopped).then_some((units, copies))
     }
 

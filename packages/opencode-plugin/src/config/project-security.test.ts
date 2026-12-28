@@ -386,6 +386,7 @@ describe("stripUnsafeProjectConfigFields", () => {
             },
             source_capture: {},
             contradiction_candidates: null,
+            retention: { transient_tools: ["bash"] },
             verifier: { enabled: false },
             memory_reviewer: { model: "reader" },
             project_docs: { files: [] },
@@ -393,6 +394,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         expect(stripUnsafeProjectConfigFields(raw)).toEqual([
             expect.stringContaining("Ignoring memory.pasted_text from project config"),
             expect.stringContaining("Ignoring memory.auto_inject from project config"),
+            expect.stringContaining("Ignoring retention from project config"),
             expect.stringContaining("Ignoring verifier from project config"),
             expect.stringContaining("Ignoring memory_reviewer from project config"),
             expect.stringContaining("Ignoring project_docs from project config"),

@@ -17,6 +17,7 @@ use memory_store::{
 };
 use sha2::{Digest, Sha256};
 
+use crate::transient::TRANSIENT_DIGEST;
 use crate::wire::{FlatBlock, FlatProjection};
 
 pub(crate) const CHANNEL1_MIN_TOKENS: i64 = 60_000;
@@ -950,7 +951,11 @@ pub(crate) fn measure_tail_hygiene<'a>(
         let protected = active && protected;
         let measured = TailHygienePartMeasurement {
             key,
-            content_hash: measured.content_hash,
+            content_hash: if block.transient {
+                TRANSIENT_DIGEST.to_owned()
+            } else {
+                measured.content_hash
+            },
             kind: measured.kind,
             tokens: measured.tokens,
             u_tokens: if tag_number.is_some() && !protected {

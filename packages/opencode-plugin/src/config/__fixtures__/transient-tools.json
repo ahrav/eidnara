@@ -1,0 +1,202 @@
+{
+    "description": "The user's list of transient tools, retention.transient_tools, as the Rust daemon (crates/daemon/src/transient_tests.rs) and the OpenCode and Pi plugin loaders read it from the same user file through their production loaders. Every name is made up.",
+    "contract": [
+        "`user` is the text of eidnara.jsonc under the user config directory. No project file stands beside it.",
+        "The daemon takes the results of each tool in `transient` as transient and those of each tool in `kept` as any other.",
+        "With a `cause` the list cannot be read, and the results of every tool are transient. The daemon and each loader then give one warning, first, that ends with `line`, with the file's path for {path} and the cause for {cause}, and no other one names the key.",
+        "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
+        "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
+    ],
+    "line": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again",
+    "rows": [
+        {
+            "name": "no key",
+            "user": "{}",
+            "transient": [],
+            "kept": [
+                "vault"
+            ]
+        },
+        {
+            "name": "a block without the list",
+            "user": "{\"retention\": {}}",
+            "transient": [],
+            "kept": [
+                "vault"
+            ]
+        },
+        {
+            "name": "an empty list",
+            "user": "{\"retention\":{\"transient_tools\":[]}}",
+            "transient": [],
+            "kept": [
+                "vault",
+                ""
+            ]
+        },
+        {
+            "name": "whole names, byte for byte",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\",\"web fetch\"]}}",
+            "transient": [
+                "vault",
+                "web fetch"
+            ],
+            "kept": [
+                "Vault",
+                "vault2",
+                "vaul",
+                "web"
+            ]
+        },
+        {
+            "name": "a beginning",
+            "user": "{\"retention\":{\"transient_tools\":[\"github_*\"]}}",
+            "transient": [
+                "github_get_issue",
+                "github_"
+            ],
+            "kept": [
+                "github",
+                "gitlab_get_issue",
+                "my_github_get"
+            ]
+        },
+        {
+            "name": "64 entries, comments and a trailing comma",
+            "user": "// mine\n{\"retention\": {\"transient_tools\": [\"tool_0\", \"tool_1\", \"tool_2\", \"tool_3\", \"tool_4\", \"tool_5\", \"tool_6\", \"tool_7\", \"tool_8\", \"tool_9\", \"tool_10\", \"tool_11\", \"tool_12\", \"tool_13\", \"tool_14\", \"tool_15\", \"tool_16\", \"tool_17\", \"tool_18\", \"tool_19\", \"tool_20\", \"tool_21\", \"tool_22\", \"tool_23\", \"tool_24\", \"tool_25\", \"tool_26\", \"tool_27\", \"tool_28\", \"tool_29\", \"tool_30\", \"tool_31\", \"tool_32\", \"tool_33\", \"tool_34\", \"tool_35\", \"tool_36\", \"tool_37\", \"tool_38\", \"tool_39\", \"tool_40\", \"tool_41\", \"tool_42\", \"tool_43\", \"tool_44\", \"tool_45\", \"tool_46\", \"tool_47\", \"tool_48\", \"tool_49\", \"tool_50\", \"tool_51\", \"tool_52\", \"tool_53\", \"tool_54\", \"tool_55\", \"tool_56\", \"tool_57\", \"tool_58\", \"tool_59\", \"tool_60\", \"tool_61\", \"tool_62\", \"tool_63\",]}}",
+            "transient": [
+                "tool_0",
+                "tool_63"
+            ],
+            "kept": [
+                "tool_64"
+            ]
+        },
+        {
+            "name": "an entry of 256 bytes in 128 characters",
+            "user": "{\"retention\":{\"transient_tools\":[\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"]}}",
+            "transient": [
+                "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+            ],
+            "kept": [
+                "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+            ]
+        },
+        {
+            "name": "an entry of 257 bytes in 129 characters",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\",\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééée\"]}}",
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "65 entries",
+            "user": "{\"retention\":{\"transient_tools\":[\"tool_0\",\"tool_1\",\"tool_2\",\"tool_3\",\"tool_4\",\"tool_5\",\"tool_6\",\"tool_7\",\"tool_8\",\"tool_9\",\"tool_10\",\"tool_11\",\"tool_12\",\"tool_13\",\"tool_14\",\"tool_15\",\"tool_16\",\"tool_17\",\"tool_18\",\"tool_19\",\"tool_20\",\"tool_21\",\"tool_22\",\"tool_23\",\"tool_24\",\"tool_25\",\"tool_26\",\"tool_27\",\"tool_28\",\"tool_29\",\"tool_30\",\"tool_31\",\"tool_32\",\"tool_33\",\"tool_34\",\"tool_35\",\"tool_36\",\"tool_37\",\"tool_38\",\"tool_39\",\"tool_40\",\"tool_41\",\"tool_42\",\"tool_43\",\"tool_44\",\"tool_45\",\"tool_46\",\"tool_47\",\"tool_48\",\"tool_49\",\"tool_50\",\"tool_51\",\"tool_52\",\"tool_53\",\"tool_54\",\"tool_55\",\"tool_56\",\"tool_57\",\"tool_58\",\"tool_59\",\"tool_60\",\"tool_61\",\"tool_62\",\"tool_63\",\"tool_64\"]}}",
+            "cause": "/retention/transient_tools holds more than 64 entries"
+        },
+        {
+            "name": "a block that is no object",
+            "user": "{\"retention\": [\"vault\"]}",
+            "cause": "/retention is not an object"
+        },
+        {
+            "name": "a block that is null",
+            "user": "{\"retention\": null}",
+            "cause": "/retention is not an object"
+        },
+        {
+            "name": "a list that is one name",
+            "user": "{\"retention\":{\"transient_tools\":\"vault\"}}",
+            "cause": "/retention/transient_tools is not an array"
+        },
+        {
+            "name": "a list that is null",
+            "user": "{\"retention\":{\"transient_tools\":null}}",
+            "cause": "/retention/transient_tools is not an array"
+        },
+        {
+            "name": "an entry that is no text",
+            "user": "{\"retention\":{\"transient_tools\":[1]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "an empty entry",
+            "user": "{\"retention\":{\"transient_tools\":[\"\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a star alone",
+            "user": "{\"retention\":{\"transient_tools\":[\"*\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a star ahead of the end",
+            "user": "{\"retention\":{\"transient_tools\":[\"mcp__*__read\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "two stars",
+            "user": "{\"retention\":{\"transient_tools\":[\"mcp__**\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a control character",
+            "user": "{\"retention\":{\"transient_tools\":[\"va\\u0007ult\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a control character past ASCII",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a reference to a variable",
+            "user": "{\"retention\":{\"transient_tools\":[\"{env:MADE_UP_TOOL}\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a reference to a file",
+            "user": "{\"retention\":{\"transient_tools\":[\"{file:~/tool.txt}\"]}}",
+            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+        },
+        {
+            "name": "a token of another key that is not closed, so that no plugin can parse the file",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"language\":\"{env:MADE_UP_LANGUAGE\"}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "other"
+            ]
+        },
+        {
+            "name": "a duplicate",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\",\"ledger\",\"vault\"]}}",
+            "cause": "entry 2 of /retention/transient_tools repeats an earlier one"
+        },
+        {
+            "name": "a file that is cut off",
+            "user": "{\"retention\": {\"transient_tools\": [\"vault\"",
+            "cause": "the file does not read as a JSON object"
+        },
+        {
+            "name": "an empty file",
+            "user": "",
+            "cause": "the file does not read as a JSON object"
+        },
+        {
+            "name": "a file that is a list",
+            "user": "[\"vault\"]",
+            "cause": "the file does not read as a JSON object"
+        },
+        {
+            "name": "another key in the block",
+            "user": "{\"retention\": {\"transient_tool\": [\"vault\"]}}",
+            "cause": "/retention holds a key that the schema does not hold",
+            "plugins_refuse": true
+        },
+        {
+            "name": "a key in the block that no plugin's parser hands on",
+            "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
+            "cause": "/retention holds a key that the schema does not hold"
+        }
+    ]
+}

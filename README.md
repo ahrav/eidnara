@@ -171,7 +171,8 @@ sessions, and a long session keeps working inside its context window.
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
-  pieces of a tool's output that it is shown, as they stand, with the secrets in them. In the command, the path or the
+  pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
+  `retention.transient_tools` it gets no output. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
@@ -1254,9 +1255,22 @@ keys you did not choose. The keys a user is most likely to change:
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
+
+A transient tool is one whose results Eidnara keeps nowhere. List it in `retention.transient_tools` in your own file,
+by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
+tool that a Pi script calls runs as `codemode`). Of such a tool's result Eidnara writes no text and no digest: not
+into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. It keeps the
+call as it keeps any call, whether the call failed, and how long the result was, and a summary can say that much.
+Eidnara does not keep out what it does not write: your harness's own transcript holds each result and the whole
+conversation, and the provider of your model received both. A change of the list holds from the next start of your
+harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot
+read your file whole, it treats every tool's result as transient until you repair the file: no tool result of the
+session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
+cause.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

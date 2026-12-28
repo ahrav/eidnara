@@ -546,6 +546,11 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
         );
     }
+    if (stripLeafBlock(projectRaw, "retention", "transient_tools")) {
+        warnings.push(
+            "Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+        );
+    }
     if (stripLeafBlock(projectRaw, "verifier", "enabled")) {
         warnings.push(
             "Ignoring verifier from project config (security: an unattended pass that writes attestations and stale marks requires user-level consent).",

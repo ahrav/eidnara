@@ -3687,10 +3687,15 @@ fn only_answers_and_comments_are_bound_by_their_age() {
     ] {
         for (not_before, expected) in [(at, vec![own, aside]), (at + 1, vec![own])] {
             let not_before = i64::try_from(not_before).unwrap();
-            let units =
-                opencode_units_within(&opencode_session(), message, not_before, &mut |_| true)
-                    .unwrap()
-                    .unwrap();
+            let units = opencode_units_within(
+                &opencode_session(),
+                message,
+                not_before,
+                &mut |_| false,
+                &mut |_| true,
+            )
+            .unwrap()
+            .unwrap();
             let (texts, tool_units): (Vec<_>, Vec<_>) = units
                 .iter()
                 .partition(|unit| unit.class == OccurrenceClass::Messages);

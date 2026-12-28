@@ -1465,6 +1465,12 @@ says so.
   party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
   digest too, over the text it was taken from among other members.
+- On builds that support it, the user's own configuration file can name tools of a harness whose results the daemon
+  does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
+  the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a
+  result nor a digest of it under the data root, into a log or into a temporary file; it keeps the call as the
+  model made it, and the size of the result. What it stored before the tool was named stays, and the harness's own
+  transcript is outside the store.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

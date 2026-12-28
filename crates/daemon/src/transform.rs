@@ -52,6 +52,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
+use crate::transient::{TRANSIENT_DIGEST, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -595,6 +596,8 @@ pub struct ProducerContext<'a> {
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
+    /// The bound route's transient tools. No request states them.
+    pub(crate) transient_tools: &'a TransientTools,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     pub(crate) document_reads: Option<&'a crate::project_docs::DocumentReads>,
     pub temporal_awareness: bool,
@@ -2489,7 +2492,8 @@ fn apply_once_with_estimator(
         if authority.eidnara_folds && !req.lineage_switched && resolution == Some(NO_SURVIVOR) {
             // A window that is refused removes nothing.
             let ingress = normalize_synthetic_todo_ingress(&attempt_req);
-            check_window_form(&ingress, &ingress.projection.project()?)?;
+            let projection = ingress.projection.project(ctx.transient_tools)?;
+            check_window_form(&ingress, &projection)?;
             let cause = "revert before the first anchor";
             // A committed reset leaves no coverage, so it does not consume a retry. Only another
             // writer's segments bring a second no-survivor resolution; the pass fails on it.
@@ -3177,7 +3181,11 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-fn served_output_fingerprints(messages: &[ServedMessage]) -> Vec<ServedBlockFingerprint> {
+/// A transient result has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+fn served_output_fingerprints(
+    messages: &[ServedMessage],
+    tools: &TransientTools,
+) -> Vec<ServedBlockFingerprint> {
     let mut synthetic_index = 0usize;
     let mut fingerprints = Vec::new();
     for (message_index, message) in messages.iter().enumerate() {
@@ -3211,11 +3219,16 @@ fn served_output_fingerprints(messages: &[ServedMessage]) -> Vec<ServedBlockFing
         for (block_index, (content_hash, serialized_len)) in
             message.block_fingerprints.iter().enumerate()
         {
-            // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
+            let (content_hash, serialized_len) = match tools.marks(&message.content()[block_index])
+            {
+                true => (TRANSIENT_DIGEST, 0),
+                // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
+                false => (&content_hash[..32], *serialized_len),
+            };
             fingerprints.push(ServedBlockFingerprint {
                 block_id: wire::block_id(&message_id, block_index),
-                content_hash: content_hash[..32].to_string(),
-                serialized_len: *serialized_len,
+                content_hash: content_hash.to_string(),
+                serialized_len,
             });
         }
     }
@@ -3605,7 +3618,7 @@ fn apply_additive_only(
 ) -> Result<TransformWithProjection, TransformError> {
     let total_started_at = Instant::now();
     let projection_started_at = Instant::now();
-    let projection = window_projection(req).project()?;
+    let projection = window_projection(req).project(ctx.transient_tools)?;
     let live = projection
         .blocks
         .iter()
@@ -4233,7 +4246,7 @@ fn apply_once(
     let projection_started_at = Instant::now();
     let normalized_req = normalize_synthetic_todo_ingress(req);
     let ingress_req = &normalized_req;
-    let initial_projection = ingress_req.projection.project()?;
+    let initial_projection = ingress_req.projection.project(ctx.transient_tools)?;
     timings.projection = elapsed_ms(projection_started_at);
     timings.projection_projected_messages = ingress_req.messages.len();
     if ingress_req.lineage_switched && ingress_req.is_subagent {
@@ -4332,7 +4345,7 @@ fn apply_once(
 
     let projection = if rebased_req.is_some() {
         let rebase_projection_started_at = Instant::now();
-        let projection = req.projection.project()?;
+        let projection = req.projection.project(ctx.transient_tools)?;
         timings.projection += elapsed_ms(rebase_projection_started_at);
         projection
     } else {
@@ -4563,7 +4576,8 @@ fn apply_once(
                 passthrough_overlay.as_ref(),
                 mutation_exempt_mid,
             );
-            let served_fingerprints = served_output_fingerprints(&passthrough_messages);
+            let served_fingerprints =
+                served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
             let first_divergence = prior_served(ctx, &loaded.meta)
                 .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
             let pass_observation =
@@ -4642,7 +4656,8 @@ fn apply_once(
             passthrough_overlay.as_ref(),
             mutation_exempt_mid,
         );
-        let served_fingerprints = served_output_fingerprints(&passthrough_messages);
+        let served_fingerprints =
+            served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
         let first_divergence = prior_served(ctx, &loaded.meta)
             .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
         let first_divergence_json = first_divergence
@@ -6521,7 +6536,7 @@ fn apply_once(
 
     let finalize_started_at = Instant::now();
     let divergence_started_at = Instant::now();
-    let served_fingerprints = served_output_fingerprints(&wire_messages);
+    let served_fingerprints = served_output_fingerprints(&wire_messages, ctx.transient_tools);
     let first_divergence = prior_served(ctx, &loaded.meta)
         .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
     timings.divergence = elapsed_ms(divergence_started_at);
@@ -6845,7 +6860,18 @@ fn trailing_blank_identity_replays_stored(
     project_messages(std::slice::from_ref(&normalized))
         .ok()
         .and_then(|projection| projection.identity_by_mid.get(mid).cloned())
-        .is_some_and(|normalized_identity| normalized_identity == stored)
+        .is_some_and(|normalized_identity| comparable(&normalized_identity, stored) == stored)
+}
+
+/// `vector` with the fixed word in the place of each digest where `other` holds it. The word says nothing of the content: the user listed the tool since the other was written, or took it off the list, so the two show no edit there.
+fn comparable(vector: &[BlockIdentity], other: &[BlockIdentity]) -> Vec<BlockIdentity> {
+    let mut vector = vector.to_vec();
+    for (block, other) in vector.iter_mut().zip(other) {
+        if other.byte_fingerprint == TRANSIENT_DIGEST {
+            block.byte_fingerprint.clone_from(&other.byte_fingerprint);
+        }
+    }
+    vector
 }
 
 struct WindowIdentities {
@@ -7000,6 +7026,7 @@ fn enforce_block_identity(
         if stored == vector {
             continue;
         }
+        let (stored, vector) = (&comparable(stored, vector), &comparable(vector, stored));
         if trailing_blank_identity_replays_stored(req, core, mid, stored) {
             if !is_provisional
                 && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
@@ -7030,7 +7057,7 @@ fn enforce_block_identity(
         // a later pass decides about it anew. A block that is the same still keeps what was made of
         // it: OpenCode holds a call and its output in one message, and an edit of the output is none
         // of the call.
-        if is_tail_mid(meta, req, mid) {
+        if stored != vector && is_tail_mid(meta, req, mid) {
             let is_outdated = |unit: &&FrozenUnit| {
                 frozen_key_target(&unit.key).is_some_and(|(unit_mid, block)| {
                     unit_mid == mid
@@ -8607,7 +8634,7 @@ fn absent_shape_fingerprint(live: &[&FlatBlock]) -> String {
         hasher.update([0]);
         hasher.update(block.kind_tag.as_bytes());
         hasher.update([0]);
-        hasher.update(block.bytes.as_bytes());
+        hasher.update(block.kept(&block.bytes).as_bytes());
         hasher.update([0xff]);
     }
     let digest = hasher.finalize();
@@ -9040,7 +9067,7 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: source.as_bytes().to_vec(),
+            source_bytes: block.kept(source).as_bytes().to_vec(),
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -9226,7 +9253,10 @@ fn newest_active_tag_block_ids(
             let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
-            row.kind == kind.as_store_kind() && row.source_bytes == source.as_bytes()
+            // The row of a transient result holds no text to compare, also where the tool is off the list by now.
+            let holds_none = row.source_bytes.is_empty() && row.token_count > 0;
+            let is_same = holds_none || row.source_bytes == source.as_bytes();
+            row.kind == kind.as_store_kind() && (block.transient || is_same)
         })
         .collect::<Vec<_>>();
     active.sort_by(|left, right| {
@@ -15655,6 +15685,7 @@ pub(crate) mod tests {
             memory_auto_inject: true,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths_for_test(),
+            transient_tools: TransientTools::none(),
             document_reads: None,
             temporal_awareness: true,
             now_ms,
@@ -16886,10 +16917,11 @@ pub(crate) mod tests {
         let synthetic =
             ServedMessage::from_message(WireMessage::synthetic_user_text("synthetic".to_string()));
 
-        let block_ids = served_output_fingerprints(&[single, multiple, synthetic])
-            .into_iter()
-            .map(|fingerprint| fingerprint.block_id)
-            .collect::<Vec<_>>();
+        let block_ids =
+            served_output_fingerprints(&[single, multiple, synthetic], TransientTools::none())
+                .into_iter()
+                .map(|fingerprint| fingerprint.block_id)
+                .collect::<Vec<_>>();
         assert_eq!(
             block_ids,
             ["single#0", "multiple#0", "multiple#1", "eidnara_m0#0"]
@@ -17716,7 +17748,7 @@ pub(crate) mod tests {
             .iter()
             .map(|m| ServedMessage::from_message(std::ops::Deref::deref(m).clone()))
             .collect();
-        let forced_fps = served_output_fingerprints(&forced_messages);
+        let forced_fps = served_output_fingerprints(&forced_messages, TransientTools::none());
         assert_eq!(
             forced_fps,
             retained_derived(&store, session).unwrap().served,
@@ -24482,6 +24514,209 @@ pub(crate) mod tests {
         }
     }
 
+    /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
+    /// the list, shows no edit there, in either direction, and shows one in another block all the same.
+    #[test]
+    fn a_change_of_the_list_is_no_edit() {
+        let blocks = |result: &str, text: &str| {
+            [("tool_result", result), ("text", text)].map(|(kind, bytes)| BlockIdentity {
+                kind_tag: kind.to_string(),
+                byte_fingerprint: bytes.to_string(),
+            })
+        };
+        let reads = |stored: &[BlockIdentity], now: &[BlockIdentity]| {
+            reads_the_same(&comparable(stored, now), &comparable(now, stored))
+        };
+        for (stored, now, same) in [
+            (blocks("d", "t"), blocks(TRANSIENT_DIGEST, "t"), true),
+            (blocks(TRANSIENT_DIGEST, "t"), blocks("d", "t"), true),
+            (blocks(TRANSIENT_DIGEST, "t"), blocks("d", "t2"), false),
+            (blocks("d", "t"), blocks("d2", "t"), false),
+        ] {
+            assert_eq!(reads(&stored, &now), same, "{stored:?} to {now:?}");
+            // And the log's line on the message holds no digest of the result.
+            let logged = block_identity_hash_prefix(&comparable(&stored, &now));
+            let of_the_digest = block_identity_hash_prefix(&stored) == logged;
+            let is_transient = now[0].byte_fingerprint == TRANSIENT_DIGEST;
+            assert_eq!(of_the_digest, !is_transient, "{stored:?} to {now:?}");
+        }
+    }
+
+    /// A frozen strip of a late trailing blank replays over a message that also holds a transient result, and over a
+    /// change of the user's list, which is no edit of the message: the strip is made of the whole message.
+    #[test]
+    fn a_strip_of_a_message_stays_beside_a_transient_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let answer = |number: u64, is_late_blank: bool| -> IngressMessage {
+            let mut content = json!([
+                { "kind": { "type": "reasoning", "text": "made up", "signature": "made" } },
+                { "kind": { "type": "tool_call", "id": format!("c{number}"), "name": "vault", "input": {} } },
+                { "kind": { "type": "tool_result", "id": format!("c{number}"), "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": "amber maps" } } } },
+            ]);
+            if is_late_blank {
+                let blank = serde_json::to_value(canonical_blank_block()).unwrap();
+                content.as_array_mut().unwrap().push(blank);
+            }
+            let mid = format!("a{number}");
+            let ck =
+                json!({ "role": "assistant", "content": content, "meta": { "harness_id": mid } });
+            serde_json::from_value(json!({ "mid": mid, "ordinal": number + 1, "ck": ck })).unwrap()
+        };
+        let pass = |answers: Vec<IngressMessage>, tools: &TransientTools| {
+            let mut messages = vec![item("u0", 1, "start")];
+            messages.extend(answers);
+            let mut request = profile_req(SerializerProfile::OpencodeAiSdk, "ses", "cfg", messages);
+            request.provider_id = Some("anthropic".to_string());
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = tools;
+            let served = transform(&s, &request, &ctx).unwrap();
+            let is_first =
+                |served: &&ServedMessage| served.meta.harness_id.as_deref() == Some("a1");
+            let first = served.messages().iter().find(is_first);
+            first.map(|served| served.canonical_bytes().to_vec())
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        pass(vec![], &every);
+        let served = pass(vec![answer(1, false)], &every);
+        assert!(served.is_some());
+        for (step, is_late_blank, tools) in [
+            ("a late blank", true, &every),
+            ("off the list", false, none),
+            ("a late blank, off the list", true, none),
+            ("listed again", false, &every),
+        ] {
+            let again = pass(vec![answer(1, is_late_blank), answer(2, false)], tools);
+            assert_eq!(again, served, "{step}");
+            let core = s.load("ses").unwrap().core;
+            let strip = frozen_trailing_blank_decision(&core, "a1");
+            assert_eq!(strip, Some(FrozenTrailingBlankDecision::Strip), "{step}");
+        }
+    }
+
+    /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of
+    /// a transient result that stands ahead.
+    #[test]
+    fn the_divergence_of_a_window_passed_through_counts_nothing_of_a_transient_result() {
+        let depth = |words: &str, tools: &TransientTools| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("ses", &[comp(1, 1, 2, "t2", "S0")])
+                .unwrap();
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = tools;
+            let stored = vec![item("t2", 2, "turn two"), item("t3", 3, "tail")];
+            transform(&s, &req("ses", "cfg0", stored), &ctx).unwrap();
+            let passed = |last: &str| {
+                let message = json!({ "mid": "x1", "ordinal": 50, "ck": { "role": "assistant", "content": [
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                        "output": { "kind": { "type": "text", "text": words } } } },
+                ] } });
+                let foreign = vec![
+                    serde_json::from_value(message).unwrap(),
+                    item("x2", 51, last),
+                ];
+                let served = transform(&s, &switched(req("ses", "cfg0", foreign)), &ctx).unwrap();
+                assert_eq!(served.action, "PASSTHROUGH");
+                served.first_divergence
+            };
+            // The first arms the pending rewrite, and each later one finds it.
+            ["one", "two", "three"].map(|last| {
+                let found = passed(last).unwrap();
+                (found.block_id_new.unwrap(), found.approx_token_depth)
+            })
+        };
+        let (short, long) = (
+            "amber maps",
+            "amber lantern folds seven quiet maps ".repeat(9),
+        );
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        let counted = depth(short, &every);
+        assert_eq!(depth(&long, &every), counted);
+        let changed = counted.each_ref().map(|(block_id, _)| block_id.as_str());
+        assert_eq!(changed[1..], ["x2#0"; 2], "the later text alone");
+        assert_ne!(depth(short, none), depth(&long, none));
+    }
+
+    /// The newest results are protected from a drop. A transient one is as well, though its row holds no text to
+    /// compare, and stays so where the tool is off the list by then.
+    #[test]
+    fn a_transient_result_holds_its_protected_slot() {
+        let request = |words: &str| {
+            let message = json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": [
+                { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": words } } } },
+            ] } });
+            req(
+                "ses",
+                "cfg0",
+                vec![serde_json::from_value(message).unwrap()],
+            )
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        let (came, now) = (request("amber maps"), request("quiet maps"));
+        let core = CoreState::empty();
+        for (minted_under, read, tools, is_protected) in [
+            (&every, &came, &every, true),
+            (&every, &now, &every, true),
+            (&every, &came, none, true),
+            (none, &now, &every, true),
+            (none, &came, none, true),
+            (none, &now, none, false),
+        ] {
+            let minted = window_projection(&came).project(minted_under).unwrap();
+            let work = tag_mint_inputs(&minted, &core, None, &HashSet::new());
+            let rows = tag_mint_rows(&[], work.inputs, 1);
+            let projection = window_projection(read).project(tools).unwrap();
+            let meta = ModuleMeta::default();
+            let protected = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#1"),
+                is_protected,
+                "{rows:?} {protected:?}"
+            );
+            // The row of a result that was empty as it came holds none either, and none of a list.
+            let empty = |row: &Arc<TagRow>| {
+                let (source_bytes, token_count) = (Vec::new(), 0);
+                Arc::new(TagRow {
+                    source_bytes,
+                    token_count,
+                    ..TagRow::clone(row)
+                })
+            };
+            let rows: Vec<_> = rows.iter().map(empty).collect();
+            let protected = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#1"),
+                tools.matches("vault"),
+                "{rows:?}"
+            );
+        }
+    }
+
+    /// The fingerprint of a window that no stored anchor meets is stored and logged, so it is none of a transient
+    /// result's text.
+    #[test]
+    fn the_shape_of_an_absent_window_says_nothing_of_a_transient_result() {
+        let shape = |words: &str, tools: &TransientTools| {
+            let message = json!({ "mid": "r", "ordinal": 1, "ck": { "role": "tool", "content": [
+                { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": words } } } },
+            ] } });
+            let message: IngressMessage = serde_json::from_value(message).unwrap();
+            let messages = [Arc::new(message)];
+            let window = wire::MessageProjection::new(&messages).with_covered_head();
+            let projection = window.project(tools).unwrap();
+            absent_shape_fingerprint(&projection.blocks.iter().collect::<Vec<_>>())
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        assert_eq!(shape("amber maps", &every), shape("quiet lanterns", &every));
+        assert_ne!(shape("amber maps", none), shape("quiet lanterns", none));
+    }
+
     /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
     /// the same bytes.
     #[test]
@@ -26700,7 +26935,7 @@ pub(crate) mod tests {
             if is_covered {
                 projection = projection.with_covered_head();
             }
-            let blocks = projection.project().unwrap().blocks;
+            let blocks = projection.project(TransientTools::none()).unwrap().blocks;
             let live: Vec<_> = blocks.iter().collect();
             let view = ArrayView {
                 messages: &projection,
@@ -35012,7 +35247,8 @@ pub(crate) mod tests {
                 }
                 let mut result = transform_with_projection(&s, request, &smart_pctx()).unwrap();
                 let served = canonical_output(result.response.messages());
-                let fingerprints = served_output_fingerprints(result.response.messages());
+                let fingerprints =
+                    served_output_fingerprints(result.response.messages(), TransientTools::none());
                 if mode != "fresh" {
                     assert_eq!(result.response.action, "PASSTHROUGH");
                     assert!(
@@ -35071,7 +35307,7 @@ pub(crate) mod tests {
                     );
                     assert_eq!(overlaid_bytes[1..], served[1..]);
                     assert_eq!(
-                        served_output_fingerprints(&overlaid)[1..],
+                        served_output_fingerprints(&overlaid, TransientTools::none())[1..],
                         fingerprints[1..]
                     );
                 }
@@ -35164,7 +35400,7 @@ pub(crate) mod tests {
             ],
         );
         let ingress = normalize_synthetic_todo_ingress(&request);
-        let projection = ingress.projection.project().unwrap();
+        let projection = ingress.projection.project(TransientTools::none()).unwrap();
         let blocks_by_mid = projection_blocks_by_mid(&projection);
         let overlay = TagOverlayState {
             tag_by_block_id: BTreeMap::from([
@@ -35640,7 +35876,10 @@ pub(crate) mod tests {
         let messages = fake_compaction_messages("2026-08-06", &summary);
         let request = fake_compaction_request("B", "A", 2, 101, true, messages);
         let ingress = normalize_synthetic_todo_ingress(&request);
-        let anchor = continuation_summary_anchor(&ingress, &ingress.projection.project().unwrap());
+        let anchor = continuation_summary_anchor(
+            &ingress,
+            &ingress.projection.project(TransientTools::none()).unwrap(),
+        );
         store
             .descend_lineage(LineageDescentRequest {
                 target_key: "B",

@@ -34,7 +34,7 @@ use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
     boundary_splits_completed_tool_arc, is_host_summary,
 };
-use crate::wire::{BlockKind, FlatBlock, IngressMessage, fingerprint_digest};
+use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::Arc;
 
 /// Stores block identity and UTF-8 byte length without retaining block content.
@@ -279,7 +279,7 @@ impl<'a> Builder<'a> {
             block_hashes: message
                 .blocks
                 .iter()
-                .map(|block| fingerprint_digest(&block.content_hash))
+                .map(|block| block.kept_digest())
                 .collect(),
             transformed: transformed || escaped.is_some(),
             presented: escaped.unwrap_or(text),
@@ -667,7 +667,7 @@ fn build_chunk<'a>(
         .map(|block| ChunkSnapshotOwnedItem {
             id: block.id.clone(),
             kind: block.kind_tag.clone(),
-            byte_len: block.bytes.len(),
+            byte_len: block.kept(&block.bytes).len(),
         })
         .collect();
     let built = HistorySummarizerBuiltChunk {
@@ -1512,7 +1512,7 @@ fn tool_parts(
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
                 let (call, outcome) = (
                     digest_call(name, input),
-                    crate::tool_outcome::output_outcome(output),
+                    crate::tool_outcome::shown_outcome(block.transient, output),
                 );
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
@@ -1908,6 +1908,39 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![1, 2]
         );
+    }
+
+    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result.
+    #[test]
+    fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {
+        use crate::transient::TransientTools;
+        let fingerprint = |words: &str, tools: &TransientTools| {
+            let call = BlockKind::ToolCall {
+                id: "c".to_owned(),
+                name: "vault".to_owned(),
+                input: json!({}),
+                provider_executed: false,
+            };
+            let output = memory_store::OutputKind::Text {
+                text: words.to_owned(),
+            };
+            let result = BlockKind::ToolResult {
+                id: "c".to_owned(),
+                tool_name: "vault".to_owned(),
+                output: memory_store::ToolOutput::bare(output),
+                provider_executed: false,
+            };
+            let messages = vec![msg("a", 1, "assistant", vec![call, result])];
+            let window = crate::wire::MessageProjection::new(&messages);
+            let blocks = window.project(tools).unwrap().blocks;
+            let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000, 3);
+            let items: Vec<_> = built.snapshot.iter().map(|item| item.as_item()).collect();
+            crate::history_summarizer::compute_chunk_fingerprint(&items)
+        };
+        let (short, long) = ("amber maps", "amber lantern folds seven quiet maps");
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        assert_eq!(fingerprint(short, &every), fingerprint(long, &every));
+        assert_ne!(fingerprint(short, none), fingerprint(long, none));
     }
 
     #[test]

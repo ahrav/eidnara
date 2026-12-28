@@ -45,6 +45,7 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "@eidnara/opencode/config/schema/issue-path";
+import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
 import {
     type SubstituteFailure,
     substituteConfigVariables,
@@ -97,6 +98,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -148,6 +151,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                refusals.length === 0 ? rawText : undefined,
+                config,
+            ),
             // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
@@ -173,6 +182,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                read?.rejections.length === 0 ? read.rawText : undefined,
+                {},
+            ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
                     ? "project-file-io-error"
@@ -572,6 +587,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[config] ${warning}`,
         ),
     );
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),

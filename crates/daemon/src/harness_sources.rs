@@ -476,11 +476,11 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, i64::MIN, &mut |_| true)
+    opencode_units_within(session, message, i64::MIN, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
 ///
 /// # Errors
 ///
@@ -489,6 +489,7 @@ pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
     not_before: i64,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::OpenCode {
@@ -594,6 +595,10 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
+                // What the user typed into the call stands in its result, so it is left out with that.
+                if leaves_out(&outcome.tool_name) {
+                    continue;
+                }
                 if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
@@ -623,11 +628,11 @@ pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    pi_units_within(session, entry, &mut |_| true)
+    pi_units_within(session, entry, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked once for a tool result, with its tool's name, and where it answers `true` the result gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///
@@ -635,6 +640,7 @@ pub fn pi_units(
 pub fn pi_units_within(
     session: &SessionIdentity,
     entry: &Value,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::Pi {
@@ -680,6 +686,10 @@ pub fn pi_units_within(
                 .and_then(Value::as_bool)
                 .ok_or(AdapterRefusal::UnsupportedShape("message.isError"))?,
         };
+        let tool_name = message_value.get("toolName").and_then(Value::as_str);
+        if tool_name.is_some_and(leaves_out) {
+            return Ok(Some(kept.units));
+        }
         for (index, item) in message.content_items()?.iter().enumerate() {
             let text = item
                 .get("text")

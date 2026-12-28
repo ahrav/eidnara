@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -197,6 +197,7 @@ describe("loadPiConfig", () => {
         });
         expect(isCompactionEnabled(refused.config)).toBe(false);
         expect(refused.config.memory.enabled).toBe(false);
+        expect(refused.warnings[0]).toContain("every tool's result is transient");
 
         writeFileSync(userPath, Buffer.from("\ufeff{}", "utf16le"));
         const unparsed = loadPiConfig({ cwd });
@@ -205,8 +206,9 @@ describe("loadPiConfig", () => {
             "not valid UTF-8, so Eidnara's daemon does not read it; Invalid JSONC",
         );
         // Ahead of the other warnings, of which doctor shows a few alone.
-        expect(unparsed.warnings.length).toBeGreaterThan(1);
-        expect(unparsed.warnings[0]).toContain("configuration unresolved");
+        expect(unparsed.warnings.length).toBeGreaterThan(2);
+        expect(unparsed.warnings[0]).toContain("every tool's result is transient");
+        expect(unparsed.warnings[1]).toContain("configuration unresolved");
 
         writeFileSync(userPath, text);
         const repaired = loadPiConfig({ cwd });
@@ -2365,5 +2367,51 @@ describe("a project settings file that Pi does not read", () => {
         const directory = makeTempRoot("eidnara-pi-unread-plain-");
         writeProjectConfig(directory, MEMORY_OFF);
         expect(unreadProjectFileNotice(directory)).toBeUndefined();
+    });
+});
+
+describe("transient-tools fixture", () => {
+    interface TransientToolsRow {
+        name: string;
+        user: string;
+        cause?: string;
+        plugins_refuse?: true;
+    }
+    const fixture = JSON.parse(
+        readFileSync(
+            join(
+                import.meta.dir,
+                "../../../opencode-plugin/src/config/__fixtures__/transient-tools.json",
+            ),
+            "utf-8",
+        ),
+    ) as { line: string; rows: TransientToolsRow[] };
+
+    beforeEach(() => {
+        process.env.MADE_UP_TOOL = "bash";
+    });
+    afterEach(() => {
+        delete process.env.MADE_UP_TOOL;
+    });
+
+    it("a list that cannot be read gives the daemon's line first, and no other one names the key", () => {
+        expect(fixture.rows.length).toBeGreaterThan(0);
+        for (const row of fixture.rows) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            const path = writeUserConfig(home, row.user);
+            if (row.plugins_refuse) {
+                expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(/transient_tool/);
+                continue;
+            }
+            const { warnings } = loadPiConfigDetailed({ cwd });
+            const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            const line = fixture.line.replace("{path}", path).replace("{cause}", row.cause ?? "");
+            expect(named, row.name).toEqual(
+                row.cause === undefined ? [] : [`[user config] ${line}`],
+            );
+            if (row.cause !== undefined) expect(warnings[0], row.name).toBe(named[0] as string);
+        }
     });
 });

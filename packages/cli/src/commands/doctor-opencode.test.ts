@@ -622,6 +622,9 @@ describe("doctor OpenCode conflict repair", () => {
                 expect(authority[0]).toContain(
                     `${eidnaraConfig}: not valid UTF-8, so Eidnara's daemon does not read it`,
                 );
+                expect(warns.filter((m) => m.includes("transient"))).toEqual([
+                    `[user config] ${eidnaraConfig}: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`,
+                ]);
                 expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toEqual([]);
                 const nobody = warns.filter((m) =>
                     m.startsWith(

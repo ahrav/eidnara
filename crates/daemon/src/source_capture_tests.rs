@@ -154,7 +154,7 @@ fn capture_tip(handler: &Handler) -> i64 {
     kernel_store(handler).tip().unwrap() - i64::try_from(serves).unwrap()
 }
 
-fn live(store: &KernelStore, class: OccurrenceClass) -> Vec<LiveDescriptor> {
+pub(super) fn live(store: &KernelStore, class: OccurrenceClass) -> Vec<LiveDescriptor> {
     let budget = kernel::applicability::EvalBudget::new(
         Some(Instant::now() + Duration::from_secs(5)),
         Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -592,6 +592,7 @@ async fn capture_job(
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
         .unwrap()
         .into_job(
@@ -863,6 +864,7 @@ async fn the_capture_report_carries_no_unit_text() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
     };
     let foreign = vec![Arc::new(json!({
@@ -1423,6 +1425,7 @@ async fn a_window_past_the_remaining_budget_is_refused_resident_short() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
     };
     let held = offer().expect("the first window fits");
@@ -1622,6 +1625,7 @@ async fn identity_keys_past_the_remaining_budget_end_resident_short() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
         .expect("the filler fits");
     let parts: Vec<Value> = (0..9_000)
@@ -3972,7 +3976,8 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
     push_answer(&mut asked, "prt_q2", "A young answer.", young);
     let mut second = opencode_user("msg_u2", young + 2_000, "and here");
     push_comment(&mut second, "prt_c2", "A young comment.");
-    pass(&handler, transform_with(&[first, asked, second], "base-1")).await;
+    let window = [first, asked, second];
+    pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
 
     let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
@@ -3988,6 +3993,27 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
             "opencode-question-answer#prt_q2#0#0",
         ]
     );
+    let ids = message_ids_where_question_is_transient(&window).await;
+    assert_eq!(
+        ids,
+        ["msg_a1", "msg_u1", "msg_u2", "opencode-line-comment#prt_c2"]
+    );
+}
+
+/// The ids of the messages that a pass over `window` publishes where the user lists the question tool, whose results are left out with what the user typed into them.
+async fn message_ids_where_question_is_transient(window: &[Value]) -> Vec<String> {
+    let mut config = capture_config(true);
+    let list = json!({ "retention": { "transient_tools": ["question"] } });
+    config.transient_tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+    let (handler, _dir, _project) = capture_handler(config, true).await;
+    pass(&handler, transform_with(window, "base-1")).await;
+    settle(&handler).await;
+    let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
+    let mut ids: Vec<String> = (rows.iter())
+        .map(|row| identity_of(row)[3].1.to_owned())
+        .collect();
+    ids.sort_unstable();
+    ids
 }
 
 /// What the user typed in answer to OpenCode's question tool, and their comment on a line in the app, are published under the ids the plugin offers them by: a memory of either cites its own text. The answer's text is the user's and is dated by the reply.
@@ -4009,6 +4035,11 @@ async fn an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers() {
     ];
     pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
+
+    assert_eq!(
+        message_ids_where_question_is_transient(&window).await,
+        ["msg_a1", "msg_u1", "msg_u2", "opencode-line-comment#prt_c"]
+    );
 
     let store = kernel_store(&handler);
     let sources = [

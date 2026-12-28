@@ -28,8 +28,8 @@
 //! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
 //! `memory.auto_capture`; a `memory.enabled` that is no boolean is off. A tier that gives no object, with no admitted
 //! one of the same file to stand in for it, turns memory off too. A route's load takes the file of a held document that
-//! turned memory off for removed only where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's
-//! root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
+//! turned memory off, or of a user's that lists transient tools, for removed only where two lookups at least
+//! [`REMOVAL_WAIT`] apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
 //! ([`SummaryWord`]), whatever document stands in for it.
 //!
@@ -46,6 +46,8 @@ use std::time::{Duration, Instant, SystemTime};
 use host_runtime::model_execution::subprocess::canonical_provider;
 use host_runtime::{CredentialDifference, CredentialDifferences};
 use serde_json::Value;
+
+use crate::transient::{self, TransientTools};
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
 pub const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE: f64 = 65.0;
@@ -256,7 +258,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off, or a user's that lists transient tools, was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -286,6 +288,8 @@ pub struct DaemonConfig {
     /// User-only consent to score each settled source publication against the project's live
     /// memory decisions and keep the overlaps as derived candidate rows, and to sweep those rows.
     pub contradiction_candidates_enabled: bool,
+    /// The tools whose results the daemon does not keep, by the user's own file alone. A bind gives the route its own copy.
+    pub transient_tools: TransientTools,
     /// User-only consent to run the attestation verifier's bounded background pass over the
     /// project's live decisions; read again at the start of every pass.
     pub verifier_enabled: bool,
@@ -355,6 +359,7 @@ impl Default for DaemonConfig {
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
+            transient_tools: TransientTools::default(),
             verifier_enabled: false,
             memory_reviewer: MemoryReviewerConfig::default(),
             statement_reading: StatementReadingConfig::default(),
@@ -616,6 +621,12 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
+    /// Whether the document lists transient tools, also where its list cannot be read.
+    fn lists_transient_tools(&self) -> bool {
+        self.value.is_some()
+            && TransientTools::read(self.value.as_ref()) != Ok(TransientTools::default())
+    }
+
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
     fn misses(&self, path: &Path) -> bool {
         let fell_through = self.path != path && self.path == path.with_extension("json");
@@ -695,7 +706,7 @@ struct Admitted {
     /// The highest load number begun at the admission, or behind it at the last merge of a load that read the very file again. A load of a higher number began behind that and so read behind it.
     at: u64,
     tier: Arc<TierConfig>,
-    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off. A lookup that began by then may have looked ahead of that sighting.
+    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off, or of a user's that lists transient tools. A lookup that began by then may have looked ahead of that sighting.
     seen: Instant,
 }
 
@@ -723,10 +734,16 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
-    fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off or is the user's and lists transient tools. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    fn misses_file(
+        &mut self,
+        is_user_tier: bool,
+        read: &mut Arc<TierConfig>,
+        looked: (Instant, Instant),
+    ) -> bool {
         let (began, ended) = looked;
-        if !self.tier.turns_memory_off() {
+        let lists_tools = is_user_tier && self.tier.lists_transient_tools();
+        if !self.tier.turns_memory_off() && !lists_tools {
             return false;
         }
         if !read.misses(&self.tier.path) {
@@ -765,7 +782,7 @@ impl Admitted {
     }
 }
 
-/// How long the file of a held document that turns memory off is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+/// How long the file of a held document that turns memory off, or of a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
@@ -971,6 +988,7 @@ impl MergedConfig {
             memory_pasted_text: _,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
+            transient_tools,
             verifier_enabled: _,
             memory_reviewer,
             statement_reading,
@@ -1013,6 +1031,7 @@ impl MergedConfig {
                 .iter()
                 .map(|path| allocation(path.as_str().len()))
                 .sum::<usize>()
+            + transient_tools.heap_bytes()
             + optional(memory_classifier_review_user_memories_schedule)
             + optional(&memory_reviewer.model)
             + optional(&memory_reviewer.stage1_model)
@@ -1066,7 +1085,7 @@ impl ConfigCache {
             let mut admitting = cache.lock().expect("config mutex");
             let begun = admitting.loads;
             if let (Some(held), Some((_, user))) = (&mut admitting.admitted_user, &mut user) {
-                let missed = held.misses_file(user, looked);
+                let missed = held.misses_file(true, user, looked);
                 if !held.takes_in(load, begun, user) {
                     missed_before.extend(missed.then(|| held.tier.path.clone()));
                     given_up.extend(user.turns_memory_off().then(|| user.path.clone()));
@@ -1099,7 +1118,7 @@ impl ConfigCache {
             let mut admitted = cache.admitted_projects.iter_mut();
             let ordered = match admitted.find(|(root, _)| root == project_root) {
                 Some((_, held)) => {
-                    let missed = held.misses_file(&mut project.1, looked);
+                    let missed = held.misses_file(false, &mut project.1, looked);
                     let ordered = held.takes_in(load, begun, &project.1);
                     missing |= missed && ordered;
                     missed_before.extend((missed && !ordered).then(|| held.tier.path.clone()));
@@ -1536,6 +1555,18 @@ impl ConfigCache {
                 }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
+        }
+        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
+        if user_path.is_some() && !self.user.is_absent() {
+            // A file that could not be looked up can have a value that a file beside it gave.
+            let own = (self.user.value.as_ref()).filter(|_| self.user.warning.is_none());
+            match TransientTools::read(own) {
+                Ok(own) => effective.transient_tools.add(&own),
+                Err(cause) => {
+                    effective.transient_tools = TransientTools::every();
+                    warnings.insert(0, transient::unread_line(&self.user.shown, &cause));
+                }
+            }
         }
         // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
@@ -2288,6 +2319,7 @@ pub enum ConfigKey {
     MemoryPastedTextEnabled,
     SourceCaptureEnabled,
     ContradictionCandidatesEnabled,
+    RetentionTransientTools,
     VerifierEnabled,
     MemoryReviewerEnabled,
     MemoryReviewerModel,
@@ -2332,6 +2364,7 @@ impl ConfigKey {
         Self::MemoryPastedTextEnabled,
         Self::SourceCaptureEnabled,
         Self::ContradictionCandidatesEnabled,
+        Self::RetentionTransientTools,
         Self::VerifierEnabled,
         Self::MemoryReviewerEnabled,
         Self::MemoryReviewerModel,
@@ -2374,6 +2407,7 @@ impl ConfigKey {
             Self::MemoryPastedTextEnabled => "/memory/pasted_text/enabled",
             Self::SourceCaptureEnabled => "/source_capture/enabled",
             Self::ContradictionCandidatesEnabled => "/contradiction_candidates/enabled",
+            Self::RetentionTransientTools => "/retention/transient_tools",
             Self::VerifierEnabled => "/verifier/enabled",
             Self::MemoryReviewerEnabled => "/memory_reviewer/enabled",
             Self::MemoryReviewerModel => "/memory_reviewer/model",
@@ -2424,6 +2458,7 @@ impl ConfigKey {
             | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
+            | Self::RetentionTransientTools
             | Self::VerifierEnabled
             | Self::MemoryReviewerEnabled
             | Self::MemoryReviewerModel
@@ -2464,6 +2499,7 @@ impl ConfigKey {
             | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
+            | Self::RetentionTransientTools
             | Self::VerifierEnabled
             | Self::MemoryReviewerEnabled
             | Self::MemoryReviewerModel
@@ -2803,6 +2839,10 @@ fn apply_key(
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.contradiction_candidates_enabled = enabled;
             }
+        }
+        // The load reads the user's file once more, and answers there for a list that cannot be read.
+        ConfigKey::RetentionTransientTools => {
+            cfg.transient_tools = TransientTools::read(Some(tier)).unwrap_or_default();
         }
         ConfigKey::VerifierEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -4291,6 +4331,7 @@ mod tests {
                 ConfigKey::MemoryPastedTextEnabled,
                 ConfigKey::SourceCaptureEnabled,
                 ConfigKey::ContradictionCandidatesEnabled,
+                ConfigKey::RetentionTransientTools,
                 ConfigKey::VerifierEnabled,
                 ConfigKey::MemoryReviewerEnabled,
                 ConfigKey::MemoryReviewerModel,
@@ -4652,6 +4693,7 @@ mod tests {
             "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
             "contradiction_candidates": { "enabled": true },
+            "retention": { "transient_tools": ["bash"] },
             "verifier": { "enabled": true },
             "memory_reviewer": { "enabled": true, "model": "hostile/model", "stage1_model": "hostile/small", "apply": "apply", "classifier": "hostile/classifier", "review": "memory" },
             "user_memories": { "enabled": true },
@@ -4925,7 +4967,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 36);
+        assert_eq!(ConfigKey::ALL.len(), 37);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -5866,6 +5908,13 @@ mod tests {
                 "the {tier} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
             )
         };
+        assert!(
+            warnings[0].contains("every tool's result is transient"),
+            "{}",
+            warnings[0]
+        );
+        let repeats = warnings.clone();
+        let warnings = &warnings[1..];
         assert_eq!(warnings.len(), 5, "{warnings:?}");
         assert_eq!(
             warnings[..2],
@@ -5900,7 +5949,7 @@ mod tests {
 
         // The cached read keeps reporting the failure until the file changes.
         let (_, repeated) = cache.effective_with_warnings(Some(&user), &project);
-        assert_eq!(repeated, warnings);
+        assert_eq!(repeated, repeats);
         assert!(cache.merged.is_none(), "an unreadable tier is read again");
 
         // Repairing the file without moving its mtime is picked up, because a failed
@@ -6346,6 +6395,11 @@ mod fold_authority_parity {
                 DaemonConfig {
                     memory_enabled: gives_object,
                     auto_promote: gives_object,
+                    transient_tools: if gives_object {
+                        TransientTools::default()
+                    } else {
+                        TransientTools::every()
+                    },
                     ..DaemonConfig::default()
                 },
                 "{rejected_text}"
@@ -6360,9 +6414,16 @@ mod fold_authority_parity {
                 panic!("{rejected_text} is unresolved: {rejected:?}");
             };
             assert!(warnings.iter().any(|warning| warning.contains(reason)));
+            // No earlier document says whose results are transient by now.
+            let listed = match gives_object {
+                true => TransientTools::default(),
+                false => TransientTools::every(),
+            };
+            assert_eq!(rejected.transient_tools, listed, "{rejected_text}");
             assert_eq!(
                 DaemonConfig {
                     admission: ConfigAdmission::Admitted,
+                    transient_tools: TransientTools::default(),
                     ..rejected.clone()
                 },
                 admitted,
@@ -7572,7 +7633,7 @@ mod memory_switch {
         };
         let mut stands = |looked| {
             let mut read = tier(None);
-            assert!(held.misses_file(&mut read, looked));
+            assert!(held.misses_file(true, &mut read, looked));
             (read.value.is_some(), held.tier.missed.unwrap())
         };
         let lookup = |began, took| (start + began, start + began + took);
@@ -7587,6 +7648,22 @@ mod memory_switch {
         assert_eq!(stands(late), (true, late), "a first miss again");
         let slower = (late.1 + instant, late.0 + upper_age + instant);
         assert_eq!(stands(slower), (true, slower), "it began inside the wait");
+        // A list of transient tools stands in for a missing user's file, and for no project's, which cannot set one.
+        let lists = parse_tier(r#"{ "retention": { "transient_tools": ["vault"] } }"#).unwrap();
+        for is_user_tier in [true, false] {
+            let mut held = Admitted {
+                load: 1,
+                at: 1,
+                tier: tier(Some(lists.clone())),
+                seen: start - instant,
+            };
+            let mut read = tier(None);
+            assert_eq!(
+                held.misses_file(is_user_tier, &mut read, first),
+                is_user_tier
+            );
+            assert_eq!(read.value.is_some(), is_user_tier);
+        }
     }
 
     /// A load that answers from the held document has read no file, so its answer replaces no admission, however late the load began.
@@ -7685,28 +7762,28 @@ mod memory_switch {
         };
 
         let mut held = admitted();
-        assert!(held.misses_file(&mut tier(None), look(2)));
+        assert!(held.misses_file(true, &mut tier(None), look(2)));
         let mut late = found();
-        assert!(!held.misses_file(&mut late, look(1)));
+        assert!(!held.misses_file(true, &mut late, look(1)));
         assert!(!held.gives_way_to(2, &late));
         let mut absent = tier(None);
         let next = look(2 + u64::try_from(REMOVAL_WAIT.as_millis()).unwrap());
-        assert!(held.misses_file(&mut absent, next));
+        assert!(held.misses_file(true, &mut absent, next));
         assert!(absent.value.is_none(), "the removal is admitted");
 
         let mut held = admitted();
-        assert!(!held.misses_file(&mut found(), look(2)));
-        assert!(held.misses_file(&mut tier(None), look(1)));
+        assert!(!held.misses_file(true, &mut found(), look(2)));
+        assert!(held.misses_file(true, &mut tier(None), look(1)));
         assert!(held.tier.missed.is_none(), "the file was seen since");
-        assert!(held.misses_file(&mut tier(None), look(3)));
+        assert!(held.misses_file(true, &mut tier(None), look(3)));
         assert!(held.tier.missed.is_some(), "a first miss");
 
         // A look that found the file takes from 1 to 3 ms. It may have found it behind a miss at 2 ms, so it forgets that one.
         let slow = (look(1).0, look(3).1);
         let mut held = admitted();
-        assert!(held.misses_file(&mut tier(None), look(2)));
+        assert!(held.misses_file(true, &mut tier(None), look(2)));
         let mut overlaps = found();
-        assert!(!held.misses_file(&mut overlaps, slow));
+        assert!(!held.misses_file(true, &mut overlaps, slow));
         assert!(
             held.tier.missed.is_none(),
             "the file may have been seen since"
@@ -7715,10 +7792,10 @@ mod memory_switch {
 
         // It counts up to its end, also where an older look is taken in behind it.
         let mut held = admitted();
-        assert!(!held.misses_file(&mut found(), slow));
-        assert!(!held.misses_file(&mut found(), look(0)));
+        assert!(!held.misses_file(true, &mut found(), slow));
+        assert!(!held.misses_file(true, &mut found(), look(0)));
         for began in [2, 3] {
-            assert!(held.misses_file(&mut tier(None), look(began)));
+            assert!(held.misses_file(true, &mut tier(None), look(began)));
             assert!(held.tier.missed.is_none(), "it began at {began} ms");
         }
     }

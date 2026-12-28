@@ -746,6 +746,8 @@ text, an identity, a path, a digest, or a project.
 | `refused_queue_full`, `refused_resident_short`, `refused_window_too_large`, `refused_shutting_down` | unsigned integer | windows refused before or at handoff, by reason; `refused_resident_short` also counts jobs whose unit copies the capture budget refused |
 | `completed`, `discarded`, `session_invalidated`, `kernel_unavailable`, `deadline`, `kernel_error`, `worker_panicked` | unsigned integer | job ends by reason |
 | `adapter_refused` | unsigned integer | native records the adapters refused |
+| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient |
+| `transient_failed_command` | unsigned integer | failed-command records skipped because the result was transient |
 | `units_published`, `units_replayed`, `units_memo_skipped`, `units_deferred`, `units_unit_too_large`, `units_identity_conflict`, `units_refused_terminal`, `units_refused_retryable`, `units_superseded` | unsigned integer | unit dispositions |
 | `active`, `draining` | unsigned integer | jobs holding the publication slot, reported as `draining` once shutdown began |
 | `retained_bytes` | unsigned integer | bytes the capture budget holds now |
@@ -2319,7 +2321,8 @@ turns it on, together with `contradiction_candidates.enabled`, because a memory 
 cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
-supervisor after the transform response settles and reported through `metrics.source_capture`. Of an OpenCode message's
+supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no result
+of a transient tool (below). Of an OpenCode message's
 text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
 that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
 a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
@@ -2982,6 +2985,17 @@ optional failure lines and pasted blocks. The store still checks the actual size
 lease token enters the model text. The system instructions, source message ids, work envelope and durable plan format
 are unchanged.
 
+The daemon reads `retention.transient_tools` from the user's own configuration when the route binds; it ignores a
+project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
+64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
+absent the list is empty. A tool that the list names is a transient tool of the route. If the value is invalid or the
+user's file cannot be read whole, the route treats every tool result as transient, with one warning naming the file
+and cause, which each harness's doctor also reports. The daemon writes neither the content nor a digest of a transient
+result, does not summarize the output, and publishes neither a captured source nor a failed-command fact from it. It
+stores that the result stood in the session, its place, its kind and its token count. The History Summarizer is shown
+the call, the status and the size, `<call>; <status>; bytes=N`. Source capture counts each such skip and logs the path
+alone once per route. The call is kept with its arguments as any call is.
+
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
 against each message of the batch on its own, a memory taking its best
@@ -3343,6 +3357,8 @@ window's tool calls and results, so the daemon reads failed commands there,
 with no model call. A failed-command fact is a durable copy of part of a tool
 result, so it is written under the consent that already retains tool
 results: `source_capture.enabled`, which is user-only and defaults to false.
+A transient tool result produces no failed-command fact; the daemon counts
+the skip and logs the path alone once per route.
 A session writes these facts when `source_capture.enabled`,
 `memory.enabled`, `memory.auto_promote`, and `memory.auto_capture` all
 permit, the session is primary, and the request's serializer profile and its
@@ -3892,7 +3908,7 @@ The daemon resolves a window against one snapshot of the session's coverage, wit
 
 A fold whose newest history segment ends on a message the window no longer holds runs `HARD` (a `SOFT` pass that would advance coverage to that segment folds `HARD` instead). It keeps the newest segment whose end message is in the window and removes the later ones, or resets the session when none is. A switched pass or one with a failed lineage anchor check cannot make this re-cut. A pass that asks the question below meets no such segment.
 
-A message can get other content under its `mid` behind the publication of a segment that covers it. While Eidnara holds the session's fold authority, and no response has rendered that segment yet, the first pass that sees the change removes the segment and the later ones and advances the revert epoch, whether or not the pass folds. A switched pass or one that fails the lineage anchor check makes no edit cut and keeps the prior identity of each affected message, so the first eligible pass still sees the edit. The messages stay in the window, and a later segment covers them with the content that they have then. A trailing blank that the daemon strips by a decision of an earlier pass is no other content, and neither is what no run of the History Summarizer reads: reasoning, and the parts of a harness's own, such as the numbers of an OpenCode step. The data beside a text or a tool counts with it. Under a rendered segment no change is seen, since the message stands ahead of the window. That begins with the response that rendered it, also where the response was lost on its way and no request held the segment. A reduction, a compression or a strip that an earlier pass froze for a message, or for one block of it, is let go by the first pass that compares the message and sees other content there, or that misses the block; the newest answer of a turn that is under way is compared once, by the first pass that finds it so, where an earlier pass had taken it as settled, and the anchor of a lineage is not compared. That pass serves it as it is and compresses nothing of it, and a later one can freeze another, made of the content that the block has then; only a drop that is due for the new content by the usual rules can come with the same pass. What was frozen of the other blocks of the message stays, so a tool result whose call was dropped as a whole stays out with the call.
+A message can get other content under its `mid` behind the publication of a segment that covers it. While Eidnara holds the session's fold authority, and no response has rendered that segment yet, the first pass that sees the change removes the segment and the later ones and advances the revert epoch, whether or not the pass folds. A switched pass or one that fails the lineage anchor check makes no edit cut and keeps the prior identity of each affected message, so the first eligible pass still sees the edit. The messages stay in the window, and a later segment covers them with the content that they have then. A trailing blank that the daemon strips by a decision of an earlier pass is no other content, and neither is what no run of the History Summarizer reads: reasoning, and the parts of a harness's own, such as the numbers of an OpenCode step. A change of a transient tool's result is not seen, since the daemon keeps nothing to compare it with. The data beside a text or a tool counts with it. Under a rendered segment no change is seen, since the message stands ahead of the window. That begins with the response that rendered it, also where the response was lost on its way and no request held the segment. A reduction, a compression or a strip that an earlier pass froze for a message, or for one block of it, is let go by the first pass that compares the message and sees other content there, or that misses the block; the newest answer of a turn that is under way is compared once, by the first pass that finds it so, where an earlier pass had taken it as settled, and the anchor of a lineage is not compared. That pass serves it as it is and compresses nothing of it, and a later one can freeze another, made of the content that the block has then; only a drop that is due for the new content by the usual rules can come with the same pass. What was frozen of the other blocks of the message stays, so a tool result whose call was dropped as a whole stays out with the call.
 
 A segment that no pass has rendered covers by its stored numbers, and an edit of the host array moves the messages under them: a message that is left out, or a compaction by the host, whose own messages stand in front or, behind a second one, among the others. So under Eidnara's fold authority the daemon asks in each pass, also of a window that a suffix follows, whether these segments still stand. It asks once the window has passed its checks, so this question removes nothing for a window that they refuse. The messages that a segment starts and ends on have to stand in the window under the segment's numbers, no visible message before its end may lack the segment's proved identity, as said above, and no message with a block may stand between it and the segment before it. A segment whose last number lies behind a window that goes to the end of the array does not stand either, since its end message is gone. For a provisional assistant message already covered by a stored segment, the pass keeps a prior identity to check the existing fold, but does not use it to authorize a new publication. The first segment that does not stand is removed with every segment after it, and the request is served with the others. Where none is rendered and none is left, the daemon resets the session as above and serves the request as a first pass. The numbers begin behind the rendered segment, or at the window's first number where none is rendered. A covered message that left can go unseen where a message that the session holds took its place. A run of the History Summarizer that is under way is refused at its publication where a pass has shown that a message it reads is gone, or that another one stands under a number that it covers. Not asked are a pass that carries `lineage_switched`, a first pass of the profile `claude-code-anthropic`, and segments whose ranges are out of order: the fold that would use those fails.
 

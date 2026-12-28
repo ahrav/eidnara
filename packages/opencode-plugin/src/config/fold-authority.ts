@@ -17,7 +17,7 @@ const CHAIN_MODEL_KEYS = ["module_model", "model"] as const;
 const CHAIN_FALLBACK_KEYS = ["module_fallback_models", "fallback_models"] as const;
 const AUTHORITY_BLOCKS: readonly string[] = ["history_summarizer", "compaction"];
 
-function hasVariableReference(text: string): boolean {
+export function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 

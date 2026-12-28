@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::transient::{TRANSIENT_DIGEST, TransientTools};
+
 pub use memory_store::{
     BlockKind, HarnessMeta, MediaBlock, MediaKind, MessageOrigin, OpaqueBlock, OutputKind,
     ProviderExtras, ResultBlock, ResultBlockKind, ToolOutput, WireBlock, WireMessage,
@@ -136,6 +138,9 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
+    /// The result of a transient tool of the route ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text.
+    #[serde(skip_serializing)]
+    pub(crate) transient: bool,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -168,6 +173,20 @@ impl FlatBlock {
     /// Includes projection overrides; synthetic blocks are left out of `identity_by_mid`.
     pub fn synthetic(&self) -> bool {
         self.synthetic
+    }
+
+    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient result.
+    pub(crate) fn kept_digest(&self) -> String {
+        if self.transient {
+            TRANSIENT_DIGEST.to_owned()
+        } else {
+            fingerprint_digest(&self.content_hash)
+        }
+    }
+
+    /// What a row keeps of `text`, a text of the block: nothing where the block is a transient result.
+    pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
+        if self.transient { "" } else { text }
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
@@ -229,7 +248,7 @@ pub const MAX_MID_BYTES: usize = 128;
 /// [`WireError`]. The ID rules mirror [`split_block_id`], so every projected
 /// `mid#index` splits back into its parts and names exactly one message.
 pub fn project_messages(messages: &[Arc<IngressMessage>]) -> Result<FlatProjection, WireError> {
-    MessageProjection::new(messages).project()
+    MessageProjection::new(messages).project(TransientTools::none())
 }
 
 /// Tracks synthetic message IDs separately from ingress messages.
@@ -271,8 +290,9 @@ impl<'a> MessageProjection<'a> {
             .filter(|message| !self.is_synthetic(message))
     }
 
-    pub(crate) fn project(&self) -> Result<FlatProjection, WireError> {
-        project_messages_from_state(self, FlatProjectionBuilder::default())
+    /// Marks the results of `tools`. A projection whose blocks reach a row, the log or the summarizer takes the list of the bound route.
+    pub(crate) fn project(&self, tools: &TransientTools) -> Result<FlatProjection, WireError> {
+        project_messages_from_state(self, tools, FlatProjectionBuilder::default())
     }
 }
 
@@ -285,6 +305,7 @@ struct FlatProjectionBuilder<'a> {
 
 fn project_messages_from_state<'a>(
     ingress: &MessageProjection<'a>,
+    tools: &TransientTools,
     mut builder: FlatProjectionBuilder<'a>,
 ) -> Result<FlatProjection, WireError> {
     builder.blocks.reserve(
@@ -386,11 +407,12 @@ fn project_messages_from_state<'a>(
                 .next()
                 .expect("one receipt per projected block")
                 .ok();
-            let flat = flatten_block(receipt, &msg, index, arc_id)?;
+            let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
+            flat.transient = tools.marks(&flat.wire);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
-                    byte_fingerprint: fingerprint_digest(&flat.content_hash),
+                    byte_fingerprint: flat.kept_digest(),
                 });
             }
             builder.blocks.push(flat);
@@ -576,6 +598,7 @@ fn flatten_block(
         arc_id,
         bytes,
         content_hash,
+        transient: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,
@@ -1067,7 +1090,7 @@ mod tests {
         assert!(matches!(err, WireError::UnpairedToolResult { .. }));
         let projection = MessageProjection::new(&messages)
             .with_covered_head()
-            .project()
+            .project(TransientTools::none())
             .expect("a covered head result projects");
         let head = projection
             .blocks
@@ -1086,7 +1109,7 @@ mod tests {
         ];
         let err = MessageProjection::new(&messages)
             .with_covered_head()
-            .project()
+            .project(TransientTools::none())
             .expect_err("a result after the head still needs its call");
         assert!(matches!(
             err,
@@ -1301,7 +1324,7 @@ mod tests {
         ]);
         let mut ingress = MessageProjection::new(&messages);
         ingress.mark_synthetic(&messages[1]);
-        let projection = ingress.project().unwrap();
+        let projection = ingress.project(TransientTools::none()).unwrap();
         let shell = |mid: &str| {
             let block = projection.blocks.iter().find(|block| block.mid == mid);
             Arc::clone(&block.unwrap().wire.message)

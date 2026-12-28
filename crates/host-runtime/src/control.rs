@@ -760,7 +760,7 @@ const MAX_COUNTER: u64 = 1 << 53;
 
 pub(crate) const SOURCE_CAPTURE_KEY: &str = "source_capture";
 /// `SOURCE_CAPTURE_COUNTERS` defines the counter allowlist for `metrics.source_capture` in `docs/host-wire-protocol.md`.
-const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
+const SOURCE_CAPTURE_COUNTERS: [&str; 47] = [
     "admitted",
     "refused_queue_full",
     "refused_resident_short",
@@ -774,6 +774,8 @@ const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
     "kernel_error",
     "worker_panicked",
     "adapter_refused",
+    "transient_source_capture",
+    "transient_failed_command",
     "units_published",
     "units_replayed",
     "units_memo_skipped",

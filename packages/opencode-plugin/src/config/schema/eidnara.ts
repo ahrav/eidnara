@@ -14,6 +14,9 @@ export const MIN_EXECUTE_THRESHOLD_PERCENTAGE = 20;
 export const MAX_EXECUTE_THRESHOLD_PERCENTAGE = 90;
 export const MIN_EXECUTE_THRESHOLD_TOKENS = 5_000;
 export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
+/** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
+export const MAX_TRANSIENT_TOOLS = 64;
+export const MAX_TRANSIENT_TOOL_BYTES = 256;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -327,6 +330,11 @@ export interface EidnaraConfig {
      */
     contradiction_candidates?: { enabled: boolean };
     /**
+     * User-only list of the tools whose results Eidnara does not keep. The daemon reads and validates this key itself;
+     * a project value is ignored.
+     */
+    retention?: { transient_tools?: string[] };
+    /**
      * User-only consent for the daemon to run the attestation verifier's bounded background pass
      * over the project's live memory decisions. The daemon reads this key itself. Defaults to off.
      */
@@ -639,13 +647,25 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out. Project values are ignored with a warning.",
                     ),
             })
             .default({ enabled: false })
             .describe(
-                "User-only exact source capture of message text and tool results, and the consent for failed-command facts.",
+                "User-only exact source capture of message text and tool results, and the consent for failed-command facts; neither reaches a tool that retention.transient_tools names.",
             ),
+        retention: z
+            .strictObject({
+                transient_tools: z
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .max(MAX_TRANSIENT_TOOLS)
+                    .optional()
+                    .describe(
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result is stored, summarized or captured; the harness's own transcript still holds it. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                    ),
+            })
+            .optional()
+            .describe("User-only retention of tool results."),
         contradiction_candidates: z
             .strictObject({
                 enabled: z

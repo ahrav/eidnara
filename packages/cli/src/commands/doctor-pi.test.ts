@@ -808,6 +808,28 @@ describe("Pi doctor", () => {
         ]);
     });
 
+    it("prints the loader's own line on a list of transient tools that cannot be read, and none on one that can", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        for (const [transient_tools, lines] of [
+            [["bash"], []],
+            [
+                "bash",
+                [
+                    `warn:WARN [user config] ${user}: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`,
+                ],
+            ],
+        ] as const) {
+            writeFileSync(user, JSON.stringify({ retention: { transient_tools } }));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
+        }
+    });
+
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

@@ -478,6 +478,7 @@ describe("TUI entry config warnings", () => {
                 [
                     "Eidnara config warning:",
                     REMEDY,
+                    expect.stringContaining("retention.transient_tools cannot be read"),
                     expect.stringContaining("not valid JSONC before variable substitution"),
                     `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
                 ],
