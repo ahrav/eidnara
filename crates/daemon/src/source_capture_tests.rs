@@ -1838,13 +1838,13 @@ async fn a_rerun_keeps_one_live_generation_across_a_restart() {
 }
 
 pub(super) async fn delete_session(handler: &Handler, session_id: &str) -> Value {
-    delete_on(&handler.core, session_id).await
+    delete_on(&handler.core, test_route(7), session_id).await
 }
 
-async fn delete_on(core: &Arc<HandlerCore>, session_id: &str) -> Value {
+async fn delete_on(core: &Arc<HandlerCore>, route: RouteHandle, session_id: &str) -> Value {
     let outcome = core
         .handle_session_delete_value(
-            test_route(7),
+            route,
             &json!({ "method": "session.delete", "session_id": session_id }),
         )
         .await;
@@ -1853,6 +1853,20 @@ async fn delete_on(core: &Arc<HandlerCore>, session_id: &str) -> Value {
         PreparedOutcome::Error { code, message } => json!({ "error": code, "message": message }),
         other => panic!("unexpected outcome {other:?}"),
     }
+}
+
+/// The retirement of `session` as `session.delete` runs it: its pages, then the hand-over of the artifacts they named, which comes behind a page that failed too.
+fn retire_pages(
+    store: &KernelStore,
+    session: source_capture::CapturedSession<'_>,
+    page_rows: NonZeroUsize,
+    pages: usize,
+) -> Result<bool, kernel::KernelError> {
+    let mut artifacts = HashSet::new();
+    let retired =
+        source_capture::retire_session_pages(store, session, page_rows, pages, &mut artifacts);
+    source_capture::hand_over(store, &artifacts);
+    retired
 }
 
 /// The live captured descriptors naming `session_id`, across both classes.
@@ -2056,17 +2070,26 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     assert!(!object_of(dir.path(), &cited).exists());
     assert_eq!(live(&of_other), vec![true; of_other.len()]);
 
-    // A page that is refused, here by a receipt under its key, keeps no earlier page's object from the collector.
+    // A page that is refused, here by a receipt under its key, keeps no earlier page's object from the collector: the delete answers the refusal, and the hand-over behind it takes what the page before it ended. The refused page is that of the other session's replaced run, keyed by the tip that the receipt's commit and the page of the live descriptors leave.
+    let current = live_for_session(&store, "ses_other");
+    let replaced = of_other.iter().find(|row| !current.contains(row)).unwrap();
+    let (_, evidence) = store
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.source_descriptor_evidence(&replaced.object_id)
+        })
+        .unwrap()
+        .1
+        .unwrap();
     let other = source_capture::CapturedSession {
         session_id: "ses_other",
         ..session
     };
-    let last = live_for_session(&store, "ses_other").pop().unwrap();
-    let page = source_capture::session_page_intent(other, &[last.object_id]);
+    let tip = store.tip().unwrap() + 2;
+    let page = source_capture::session_page_intent(other, &[evidence, format!("@{tip}")]);
     store.commit(page, |_| Ok(String::new())).unwrap();
-    let one = NonZeroUsize::new(1).unwrap();
-    let refused = source_capture::retire_session_pages(&store, other, one, usize::MAX);
-    assert_eq!(refused, Err(kernel::KernelError::Conflict));
+    let refused = delete_on(&handler.core, test_route(8), "ses_other").await;
+    assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
+    assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
 }
 
@@ -2107,6 +2130,54 @@ async fn a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete() {
         let left = objects.iter().filter(|object| object.exists()).count();
         assert_eq!(left, [1, objects.len() - 1, 0][slow.len()]);
     }
+}
+
+/// The hand-overs of a `session.delete` come behind the release of the capture commit gate. With the first one held in its unlink, a `memory.capture` hand-in of another session is accepted, and the delete answers `ok` once the unlink goes on, with every object gone. It rejects a delete that hands over under the gate: a hand-in of any session would wait there for each artifact of the deleted one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let handler = Arc::new(handler);
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let captured = live_for_session(&store, SESSION);
+    consumers_have_passed(&store);
+    let mut other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
+    other.config = citing_config(true);
+    handler.bind_route(test_route(8), other);
+    let (entered, held) = mpsc::channel();
+    let (go, released) = mpsc::channel::<()>();
+    let mut first = true;
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::Unlink, move || {
+        if std::mem::take(&mut first) {
+            entered.send(()).unwrap();
+            let _ = released.recv_timeout(Duration::from_secs(30));
+        }
+        None
+    });
+
+    let deleting = {
+        let handler = Arc::clone(&handler);
+        tokio::spawn(async move { delete_session(&handler, SESSION).await })
+    };
+    let reached = tokio::task::spawn_blocking(move || held.recv_timeout(Duration::from_secs(30)));
+    reached.await.unwrap().expect("the first hand-over");
+    let hand_in = json!({ "method": "memory.capture", "session_id": "ses_other",
+        "messages": [{ "id": "msg_o1", "role": "user", "text": "a made-up line of another session" }] });
+    let answer = handler.handle_memory_capture(test_route(8), &hand_in);
+    let answer = tokio::time::timeout(Duration::from_secs(10), answer).await;
+    let state = answer.map(|answer| tool_body(answer)["state"].clone());
+    assert_eq!(state, Ok(json!("accepted")), "no wait for the hand-over");
+    assert!(!deleting.is_finished(), "the unlink is still held");
+    go.send(()).unwrap();
+    let deleted = deleting.await.unwrap();
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let left = |row: &LiveDescriptor| object_of(dir.path(), row).exists();
+    assert_eq!(captured.iter().filter(|row| left(row)).count(), 0);
 }
 
 /// A page of `session.delete` ends at most 128 descriptors. Its commit writes an outbox row for each descriptor and one for its capture, and a consumer takes a commit whole, so the largest page writes the 256 rows that it wrote while the captures outlived it. A session of 130 captures of distinct made-up text ends in two commits, of 128 descriptors and of 2. It rejects a page of 256 descriptors.
@@ -2377,9 +2448,7 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         harness: "opencode",
         session_id: SESSION,
     };
-    let done =
-        source_capture::retire_session_pages(&store, session, NonZeroUsize::new(2).unwrap(), 1)
-            .unwrap();
+    let done = retire_pages(&store, session, NonZeroUsize::new(2).unwrap(), 1).unwrap();
     assert!(!done);
     let remaining = live_for_session(&store, SESSION);
     let paged: Vec<LiveDescriptor> = all
@@ -2419,15 +2488,7 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         .into_iter()
         .partition(|row| identity_of(row)[1] == ("harness", "pi"));
     let tip = store.tip().unwrap();
-    assert!(
-        source_capture::retire_session_pages(
-            &store,
-            project_b,
-            NonZeroUsize::new(1).unwrap(),
-            usize::MAX,
-        )
-        .unwrap()
-    );
+    assert!(retire_pages(&store, project_b, NonZeroUsize::new(1).unwrap(), usize::MAX,).unwrap());
     assert_eq!([ended(&of_b), ended(&of_pi)], [of_b.len(), 0]);
     let commits = usize::try_from(store.tip().unwrap() - tip).unwrap();
     assert_eq!(commits, of_b.len(), "one commit ends one capture");
@@ -2442,7 +2503,7 @@ async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_betwee
         ..session
     };
     let one = NonZeroUsize::new(1).unwrap();
-    assert!(source_capture::retire_session_pages(&store, pi, one, usize::MAX).unwrap());
+    assert!(retire_pages(&store, pi, one, usize::MAX).unwrap());
     assert_eq!(ended(&of_pi), of_pi.len(), "each revision of a message");
 }
 
@@ -2518,10 +2579,10 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry, a pass over an inventory with nothing left, and for one call that takes every page of a second session, its listing thread waiting in the second snapshot for pages to be taken.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write, and the hand-over behind them takes the object of that page all the same: a page names its artifacts ahead of its commit, whose error can stand for a durable one. Once the record takes a write, a retry confirms the completion and commits nothing. The completion is asserted for that retry, a pass over an inventory with nothing left, and for one call that takes every page of a second session, its listing thread waiting in the second snapshot for pages to be taken.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
-    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
     let mut window: Vec<Value> = (0..6u64)
         .flat_map(|index| {
             let mut assistant = opencode_assistant_with_tools(
@@ -2557,20 +2618,27 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
         session_id: SESSION,
     };
     let one = NonZeroUsize::new(1).unwrap();
-    assert!(!source_capture::retire_session_pages(&store, session, one, 5).unwrap());
+    assert!(!retire_pages(&store, session, one, 5).unwrap());
     assert_eq!(live_for_session(&store, SESSION).len(), captured - 5);
     // The last page's retirement is durable while its commit record is not written. A repeat finds nothing left and
     // confirms no deletion until the record is.
-    assert!(!source_capture::retire_session_pages(&store, session, one, captured - 6).unwrap());
+    assert!(!retire_pages(&store, session, one, captured - 6).unwrap());
+    let last = live_for_session(&store, SESSION).pop().unwrap();
+    consumers_have_passed(&store);
     store.fail_commit_record_writes_for_test(true);
+    let mut artifacts = HashSet::new();
     for left in ["one page", "none"] {
-        let refused = source_capture::retire_session_pages(&store, session, one, usize::MAX);
+        let refused =
+            source_capture::retire_session_pages(&store, session, one, usize::MAX, &mut artifacts);
         assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
         assert!(live_for_session(&store, SESSION).is_empty());
     }
     store.fail_commit_record_writes_for_test(false);
+    assert!(object_of(dir.path(), &last).exists());
+    source_capture::hand_over(&store, &artifacts);
+    assert!(!object_of(dir.path(), &last).exists());
     let tip = store.tip().unwrap();
-    assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
+    assert!(retire_pages(&store, session, one, usize::MAX).unwrap());
     assert_eq!(store.tip().unwrap(), tip, "a retry commits nothing");
 
     let mut other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
@@ -2592,12 +2660,7 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
             harness: "opencode",
             session_id: "ses_other",
         };
-        done.send(source_capture::retire_session_pages(
-            &of_other,
-            session,
-            one,
-            usize::MAX,
-        ))
+        done.send(retire_pages(&of_other, session, one, usize::MAX))
     });
     let ended = ended.recv_timeout(Duration::from_secs(60));
     assert_eq!(ended, Ok(Ok(true)), "the pages are taken to the end");

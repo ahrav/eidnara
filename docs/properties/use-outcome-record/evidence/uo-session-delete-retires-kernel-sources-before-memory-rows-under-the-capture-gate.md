@@ -22,16 +22,22 @@ revision.
   the session's Kernel sources in pages with the evidence that no other live row
   cites, then deletes the Memory Store rows; a failed inventory read, page commit
   or use-outcome mark returns before the Memory Store is touched. The hand-over
-  of the artifacts to the collector, between the two, is best effort.
+  of the artifacts to the collector, behind the release of the gate and ahead
+  of the answer, is best effort.
 - Since [#2026](https://github.com/ahrav/eidnara/issues/2026) a page's commit
   retires the descriptors first and then the evidence they name, where no other
   live row cites it (`crates/daemon/src/source_capture.rs#retire_page`). Pages
   behind them retire the uncited captures whose descriptors ended earlier, as
   behind a tool call that ran again, which
   `crates/kernel/src/source_descriptor.rs#captures_without_live_descriptor`
-  lists. Behind the pages, also where one failed, the artifacts they name go to
-  the collector (`crates/kernel/src/cas/gc.rs#reclaim_artifact`), whose answer
-  changes nothing of what the delete answers. None goes while the listing thread
+  lists. The artifacts that the pages name, those of a failed page too, go to
+  the collector (`crates/kernel/src/cas/gc.rs#reclaim_artifact`) by
+  `crates/daemon/src/source_capture.rs#hand_over`, whose answer
+  changes nothing of what the delete answers. The drop of
+  `crates/daemon/src/lib.rs#ArtifactHandOver` makes the hand-overs once the
+  deletion has let go of the gate, on each way out of it but a panic: under the
+  gate a capture of any other session would wait for two write transactions and
+  an unlink for each artifact. None goes while the listing thread
   runs: it holds one of the two pooled readers while it waits for a page to be
   taken, and a hand-over waits for a reader.
 - Existing check:
@@ -39,6 +45,8 @@ revision.
   `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`;
   `crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`;
+  `crates/daemon/src/source_capture_tests.rs#a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`;
+  `crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`;
   `crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`;
   `crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`;
   `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
@@ -56,7 +64,7 @@ days later.
 ## Timing windows and dependencies
 
 Between the Kernel step and the memory delete; between two pages; between a
-page's commit and the hand-over behind the last page, where a stop of the daemon
+page's commit and the hand-over, where a stop of the daemon
 leaves the artifacts to the collector's own run, behind the later of its grace
 of 14 days, from the retirement and from the end of a pin, and the capture's
 retention deadline.
@@ -105,4 +113,23 @@ descriptors, without which no artifact leaves.
   hand-over, and a hand-over that waited out a lock of another process, which
   ends the hand-overs of its call as any that took its whole wait; both are by
   reading.
+- Conclusion: resolved with answer.
+
+### Q: Where does the hand-over stand, and which defects of it do the checks reject?
+
+- Sources examined: `crates/daemon/src/lib.rs#ArtifactHandOver`,
+  `crates/daemon/src/source_capture.rs#hand_over`, and the tests that the trail
+  names, each run against planted defects one at a time at the branch of #2026.
+- Findings: the deletion handed over under the gate, so a hand-in of another
+  session waited for every artifact of the deleted one. The hand-over now
+  stands behind the gate's release, and
+  `crates/daemon/src/source_capture_tests.rs#a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`
+  holds it there. Hand-overs that share one wait, a page of 256 descriptors,
+  and a page that names its artifacts behind its commit's answer are rejected
+  by a third case of the hand-over test, by
+  `crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`,
+  and by the snapshot test's hand-over behind a commit that is durable and
+  answers an error.
+- Missing evidence: no test reads the line that counts the failed hand-overs,
+  so that it holds numbers alone is by reading.
 - Conclusion: resolved with answer.
