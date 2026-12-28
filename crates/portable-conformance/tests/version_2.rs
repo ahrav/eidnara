@@ -119,6 +119,9 @@ enum Fault {
     EndsOnEveryGateway,
     /// A gateway whose binding an `end` has ended takes another Bind.
     BindsBehindAnEnd,
+    /// A Find or a Read that is refused for a member `end` ends the alias that the member names.
+    EndsByAMemberOfAFind,
+    EndsByAMemberOfARead,
 }
 
 #[test]
@@ -204,12 +207,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::EndsNothing, "end-of-a-binding", 11),
         (Fault::BindsBehindAnEnd, "end-of-a-binding", 18),
         (Fault::EndsOnEveryGateway, "end-of-a-binding", 20),
-        (Fault::PassesOverMembersOfAFind, "end-denied", 14),
-        (Fault::PassesOverMembersOfARead, "end-denied", 15),
-        (Fault::EndsThoughDenied(5), "end-denied", 16),
-        (Fault::EndsThoughDenied(2), "end-denied", 17),
-        (Fault::EndsThoughDenied(3), "end-denied", 17),
-        (Fault::EndsThoughDenied(4), "end-denied", 18),
+        (Fault::PassesOverMembersOfAFind, "end-denied", 17),
+        (Fault::PassesOverMembersOfARead, "end-denied", 18),
+        (Fault::EndsThoughDenied(5), "end-denied", 19),
+        (Fault::EndsByAMemberOfAFind, "end-denied", 20),
+        (Fault::EndsByAMemberOfARead, "end-denied", 20),
+        (Fault::EndsThoughDenied(2), "end-denied", 21),
+        (Fault::EndsThoughDenied(3), "end-denied", 21),
+        (Fault::EndsThoughDenied(4), "end-denied", 22),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -669,6 +674,31 @@ fn answered(outcome: ReachOutcome) -> ReachBody {
     ReachBody::Answered { outcome }
 }
 
+impl Faulty {
+    /// Under the fault, ends the alias that the member `end` of the call's line names.
+    fn ends_by_a_member(
+        &mut self,
+        fault: Fault,
+        gateway: &str,
+        handle: &str,
+        extra: &Map<String, Value>,
+    ) -> Result<(), ProviderError> {
+        let Some(source) = extra.get("end").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        if self.has(fault) {
+            let request = EndRequest {
+                request_id: "by-a-member".into(),
+                handle: handle.to_owned(),
+                source: Some(source.to_owned()),
+            };
+            let extra = Map::new();
+            self.inner.end(gateway, &Sent { request, extra })?;
+        }
+        Ok(())
+    }
+}
+
 impl Provider for Faulty {
     fn build_identity(&self) -> String {
         self.inner.build_identity()
@@ -935,6 +965,8 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
+        let fault = Fault::EndsByAMemberOfAFind;
+        self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
         let gateway = self.route(gateway, &mut sent.request.handle);
         if self.drops(Fault::PassesOverMembersOfAFind, &sent.extra) {
@@ -1005,6 +1037,8 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
+        let fault = Fault::EndsByAMemberOfARead;
+        self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
         let gateway = self.route(gateway, &mut sent.request.handle);
         if self.drops(Fault::PassesOverMembersOfARead, &sent.extra) {
