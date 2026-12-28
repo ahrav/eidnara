@@ -1,7 +1,7 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
-import { isMissingTier } from "@eidnara/opencode/config/fold-authority";
+import { checkNesting, isMissingTier } from "@eidnara/opencode/config/fold-authority";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -52,7 +52,9 @@ export function projectModeOverrides(
 ): ProjectModeReport {
     let project: unknown;
     try {
-        project = parseConfigJsonc(readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES));
+        const text = readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES);
+        checkNesting(text);
+        project = parseConfigJsonc(text);
     } catch (error) {
         return isMissingTier(error, projectConfigPath) ? { kind: "none" } : { kind: "unreadable" };
     }

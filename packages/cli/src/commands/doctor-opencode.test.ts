@@ -129,14 +129,17 @@ function installThrowingFetch(): unknown[] {
     return fetchCalls;
 }
 
+/** A line of the doctor without the word for how it was judged. */
+const unjudged = (line: string): string => line.replace(/^(?:PASS|WARN|FAIL) /, "");
+
 function captureDoctorLog(): { errors: string[]; successes: string[]; restore: () => void } {
     const errors: string[] = [];
     const successes: string[] = [];
     const errorSpy = spyOn(log, "error").mockImplementation((message: string) => {
-        errors.push(message);
+        errors.push(unjudged(message));
     });
     const successSpy = spyOn(log, "success").mockImplementation((message: string) => {
-        successes.push(message);
+        successes.push(unjudged(message));
     });
     return {
         errors,
@@ -369,6 +372,30 @@ describe("doctor OpenCode conflict repair", () => {
         },
     );
 
+    // Rejects a doctor that calls a file valid JSONC which the plugin and the daemon both refuse.
+    it("fails on a user config nested past the bound of the loaders", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_TUI);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const nested = `${"[".repeat(127)}${"]".repeat(127)}`;
+        const eidnara = join(configDir, "..", "eidnara");
+        writeFileSync(join(eidnara, "nested"), nested);
+        const { errors, successes, restore } = captureDoctorLog();
+        try {
+            for (const written of [nested, "{file:./nested}"]) {
+                errors.length = 0;
+                writeFileSync(join(eidnara, "eidnara.jsonc"), `{"protected_tags":${written}}`);
+                expect(await runDoctor({})).toBe(1);
+                expect(errors).toContain(
+                    "Eidnara user eidnara.jsonc parse failed: nested deeper than 127 levels",
+                );
+            }
+            expect(successes).not.toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+        } finally {
+            restore();
+        }
+    });
+
     it("fails when EIDNARA_LOG_PATH names a directory instead of a log file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_TUI);
@@ -475,7 +502,7 @@ describe("doctor OpenCode conflict repair", () => {
             infos.push(m);
         });
         const warnSpy = spyOn(log, "warn").mockImplementation((m: string) => {
-            warns.push(m);
+            warns.push(unjudged(m));
         });
 
         try {
@@ -572,7 +599,7 @@ describe("doctor OpenCode conflict repair", () => {
         const { errors, successes, restore } = captureDoctorLog();
         const warns: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warns.push(message);
+            warns.push(unjudged(message));
         });
 
         try {
@@ -692,6 +719,39 @@ describe("doctor OpenCode conflict repair", () => {
 });
 
 describe("doctor OpenCode read-only checks", () => {
+    it("says by a word how it judged each line, as many of each as the summary counts", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".eidnara"));
+        // A project cannot turn this one on, and the doctor warns of the try.
+        writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), {
+            memory: { pasted_text: { enabled: true } },
+        });
+        const lines: [string, string][] = [];
+        const summaries: string[] = [];
+        const spies = [
+            spyOn(log, "success").mockImplementation((line) => void lines.push(["PASS", line])),
+            spyOn(log, "warn").mockImplementation((line) => void lines.push(["WARN", line])),
+            spyOn(log, "error").mockImplementation((line) => void lines.push(["FAIL", line])),
+            spyOn(log, "message").mockImplementation((line) => void summaries.push(line)),
+        ];
+        try {
+            await runDoctor({ cwd });
+            expect(lines.filter(([word, line]) => !line.startsWith(`${word} `))).toEqual([]);
+            const [passed, warned, failed] = ["PASS", "WARN", "FAIL"].map(
+                (word) => lines.filter(([judged]) => judged === word).length,
+            );
+            expect(Math.min(passed ?? 0, warned ?? 0, failed ?? 0)).toBeGreaterThan(0);
+            expect(summaries).toEqual([
+                `Summary: PASS ${passed} / WARN ${warned} / FAIL ${failed}`,
+            ]);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
     it("says whether pasted blocks can be kept, from the user's own file, and what OpenCode puts in the way", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -764,7 +824,7 @@ describe("doctor OpenCode read-only checks", () => {
         const { restore } = captureDoctorLog();
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warnings.push(message);
+            warnings.push(unjudged(message));
         });
         try {
             for (const openFiles of [{ limit: 700, needed: 864 }, undefined]) {
@@ -799,7 +859,7 @@ describe("doctor OpenCode read-only checks", () => {
         const { restore } = captureDoctorLog();
         const warns: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warns.push(message);
+            warns.push(unjudged(message));
         });
         try {
             for (const [config, warned] of [
@@ -869,7 +929,7 @@ describe("doctor OpenCode read-only checks", () => {
         const { restore } = captureDoctorLog();
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warnings.push(message);
+            warnings.push(unjudged(message));
         });
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         const run = async (model: string | undefined) => {
@@ -1040,7 +1100,7 @@ describe("doctor OpenCode read-only checks", () => {
             const refusal = spyOn(hostLifecycle, "payloadRefusal");
             const warnings: string[] = [];
             const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-                warnings.push(message);
+                warnings.push(unjudged(message));
             });
             try {
                 for (const [plugins, code, line] of [
@@ -1195,7 +1255,7 @@ describe("doctor OpenCode read-only checks", () => {
         });
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warnings.push(message);
+            warnings.push(unjudged(message));
         });
         const { errors, restore } = captureDoctorLog();
 
@@ -1306,7 +1366,7 @@ describe("doctor OpenCode read-only checks", () => {
         writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {});
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warnings.push(message);
+            warnings.push(unjudged(message));
         });
         const { successes, restore } = captureDoctorLog();
 
@@ -2041,7 +2101,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         writeFileSync(file, '{"memory":{"enabled":false}}');
         const warnings: string[] = [];
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
-            warnings.push(message);
+            warnings.push(unjudged(message));
         });
         const switches = async (cwd: string) =>
             (await toldBy(cwd)).told.filter((line) => line.startsWith("Memory switches"));

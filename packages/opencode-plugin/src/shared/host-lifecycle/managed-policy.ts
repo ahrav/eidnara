@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import { bedrockSettings, parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { MAX_PACKAGE_JSON_BYTES } from "../harness-closure-fit";
 import {
     type AuthenticatedPeer,
     AwsSourceError,
@@ -17,6 +18,7 @@ import {
 } from "../host-client";
 import { parseNetworkReport } from "../network-report";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
+import { readRegularFileSync } from "../regular-file";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import {
@@ -659,7 +661,7 @@ function findDeclaringParentRoot(moduleUrl: string, packageName: string): string
         const packagePath = join(current, "package.json");
         let text: string | null;
         try {
-            text = readFileSync(packagePath, "utf8");
+            text = readRegularFileSync(packagePath, MAX_PACKAGE_JSON_BYTES);
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             // Only a genuine absence lets the walk climb. A descriptor that exists but cannot be read may name this package, and climbing past it would certify a farther install's payload as the declaring one.

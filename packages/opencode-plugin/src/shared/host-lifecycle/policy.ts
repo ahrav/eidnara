@@ -527,6 +527,12 @@ export function startObstacle(
     const cure = cureOf(staging);
     const links =
         "followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.";
+    if (reason === "data_dir_too_long")
+        return (
+            `Eidnara's data root ${shellQuote(dataRoot)}, as it is behind every link, has ${Buffer.byteLength(dataRoot)} bytes, and 84 are the most: ` +
+            "the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and " +
+            "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
+        );
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);

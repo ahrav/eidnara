@@ -38,6 +38,19 @@ describe("the sidebar's values", () => {
         ] as const) {
             expect(sidebarValues({ ...counted, memoryState }).memories).toBe(memories);
         }
+        for (const [memoryBySearchAlone, memories] of [
+            [undefined, "4"],
+            [1, "4, 1 by search alone"],
+            [4, "4 by search alone"],
+        ] as const) {
+            const some = { ...counted, memoryBySearchAlone, memoryState: "available" };
+            expect(sidebarValues(some).memories).toBe(memories);
+        }
+        const some = { ...counted, memoryBySearchAlone: 3, memoryTruncated: true };
+        expect(sidebarValues({ ...some, memoryState: "stale" }).memories).toBe(
+            "4+, 3+ by search alone (stale)",
+        );
+        expect(sidebarValues({ ...some, memoryState: "disabled" }).memories).toBe("disabled");
         const cut = { ...counted, memoryTruncated: true };
         const stale = { ...cut, memoryState: "stale" };
         expect(sidebarValues(stale).memories).toBe("4+ (stale)");
