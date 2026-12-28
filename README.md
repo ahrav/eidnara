@@ -1256,9 +1256,10 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 
 Any other cause means that the text is replaced, and the same command is run again.
 
-The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. `joined`
-lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
-memory, and this erase left its text as it was.
+The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. A memory that
+an earlier release erased needs the command once more, and until then the store keeps a fingerprint and the length of
+its text. `joined` lists the object ids of the memories that this one was merged into and that were merged into it.
+Each is another memory, and this erase left its text as it was.
 
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
