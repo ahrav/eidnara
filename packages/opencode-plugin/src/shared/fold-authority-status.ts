@@ -9,6 +9,7 @@ import {
 } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
 import { followParents } from "../config/variable";
+import { physicalIdentityPath } from "../features/context/project-identity";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { type ConflictWarning, formatConflictShort, warningTextPrefix } from "./conflict-detector";
 import { markdownCodeSpan } from "./markdown-code-span";
@@ -179,9 +180,13 @@ export function parseDaemonFoldAuthority(summary: unknown): DaemonFoldAuthority 
     };
 }
 
-/** The daemon joins paths without normalizing them, so each `..` is followed, and `//` and `.` segments are removed, before the roots compare. */
+/**
+ * The daemon joins paths without normalizing them, so each `..` is followed, and `//` and `.` segments are removed, before
+ * the roots compare. A root that stands is compared by its real path, since each side can name it through another link.
+ */
 function configRoot(path: string): string {
-    return dirname(normalize(followParents(path)));
+    const root = dirname(normalize(followParents(path)));
+    return physicalIdentityPath(root) ?? root;
 }
 
 function pendingStep(reason: string): string {
