@@ -107,6 +107,21 @@ describe("eidnara doctor", () => {
         }
     });
 
+    test("with no terminal a report fails ahead of its first question, though its harness is named", async () => {
+        const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+        const reported = spyOn(piDoctor, "runDoctor").mockResolvedValue(0);
+        try {
+            const report = runDoctor({ argv: ["--harness", "pi", "--issue"], issue: true });
+            await expect(report).rejects.toThrow("Nothing was written.");
+            expect(reported).not.toHaveBeenCalled();
+        } finally {
+            reported.mockRestore();
+            if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", terminal);
+        }
+    });
+
     test.skipIf(!checkPlatform().ok)(
         "the version line of an installed command states its own payload's launcher digest",
         () => {
