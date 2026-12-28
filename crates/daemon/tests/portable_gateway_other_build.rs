@@ -1,7 +1,8 @@
 //! A gateway of one build at a daemon of another, on real builds.
 //!
 //! The two share the internal host wire, which carries no version; the wire word shows the skew. Each test starts the
-//! daemon of one build under a data root of its own and seeds two memories through that build's seeding mode. The other
+//! daemon of one build, or of one behind the other, under a data root of its own with three memories, of which two match
+//! the tests' query. The other build seeds through its own seeding mode and this build through the test seeder. The other
 //! build is the release's pinned one, which publishes no word, or the `eidnara-host` that `EIDNARA_OTHER_HOST` names:
 //!
 //! ```text
@@ -18,12 +19,15 @@
 
 mod support;
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use portable_conformance::{BuildProvider, Stored};
 use serde_json::Value;
-use support::gateway_process::{GatewayProcess, bind, find, read};
+use support::gateway_process::{
+    GatewayProcess, TEST_SEEDER_BIN, bind, find, private_dir, read, test_seeder,
+};
 use support::held_calls::Scene;
 use support::two_builds::{opened, put};
 
@@ -37,16 +41,16 @@ struct Host {
     provider: BuildProvider,
     data: PathBuf,
     matching: [Stored; 2],
-    _scratch: Scene,
+    scene: Scene,
 }
 
 impl Host {
     /// Starts the daemon of the launcher `daemon`, or of the pinned build, and seeds two memories that hold both terms
     /// of `harbor lantern` and one that holds neither.
     fn started(daemon: Option<&Path>) -> Self {
-        let scratch = Scene::new();
-        let data = scratch.data_root();
-        let mut provider = opened(daemon, &scratch, WORKSPACE);
+        let scene = Scene::new();
+        let data = scene.data_root();
+        let mut provider = opened(daemon, &scene, WORKSPACE);
         let mut put = |summary: &str| put(&mut provider, WORKSPACE, summary);
         let matching = [put(FIRST), put("the harbor master keeps the lantern oil")];
         put("a ledger of tides hangs by the door");
@@ -54,7 +58,7 @@ impl Host {
             provider,
             data,
             matching,
-            _scratch: scratch,
+            scene,
         }
     }
 
@@ -116,6 +120,34 @@ impl Host {
 
 fn named_other() -> Option<PathBuf> {
     std::env::var_os("EIDNARA_OTHER_HOST").map(PathBuf::from)
+}
+
+/// The fixture's scratch directory and its data root are their owner's alone where the caller's umask is open, and the
+/// provider takes the data root. The umask is the one of a process of its own, which runs this test again.
+#[test]
+fn the_fixture_is_private_under_an_open_umask() {
+    const OPEN: &str = "OTHER_BUILD_UNDER_AN_OPEN_UMASK";
+    if std::env::var_os(OPEN).is_none() {
+        let again = Command::new("sh")
+            .args(["-c", r#"umask 000 && exec "$0" --exact "$1""#])
+            .arg(std::env::current_exe().expect("this test's program"))
+            .arg("the_fixture_is_private_under_an_open_umask")
+            .env(OPEN, "1")
+            .env(TEST_SEEDER_BIN, test_seeder())
+            .output()
+            .expect("the test runs again");
+        let said = String::from_utf8_lossy(&again.stdout);
+        assert!(said.contains("1 passed; 0 failed"), "{again:?}");
+        return;
+    }
+    let host = Host::started(Some(Path::new(OWN)));
+    let scratch = host.scene.scratch.path();
+    // The control: what is made with no mode of its own is open here.
+    std::fs::create_dir(scratch.join("open")).expect("a directory");
+    for (made, mode) in [("open", 0o777), ("", 0o700), ("data", 0o700)] {
+        let found = std::fs::metadata(scratch.join(made)).expect("an entry");
+        assert_eq!(found.mode() & 0o777, mode, "{made:?}");
+    }
 }
 
 #[test]
@@ -190,7 +222,7 @@ fn this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it() {
 
 #[test]
 fn a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let scratch = private_dir();
     let launcher = scratch.path().join("eidnara-host");
     let other = Host::started(named_other().as_deref());
     let running = other.publication();

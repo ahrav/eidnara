@@ -1,10 +1,12 @@
-//! The daemon of this build, of the release's pinned one or of another, and the memories that its own seeding mode puts.
+//! The daemon of this build, of the release's pinned one or of another, and the memories put there: this build's through
+//! the test seeder, any other's through its own seeding mode.
 
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{BuildProvider, Launch, Memory, Provider as _, Statement, Stored};
 use portable_contract::MemoryContent;
 
+use super::gateway_process::seeding_launcher;
 use super::held_calls::Scene;
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -19,13 +21,18 @@ pub fn opened(daemon: Option<&Path>, scene: &Scene, workspace: &str) -> BuildPro
     let provider = match daemon {
         None => BuildProvider::from_release(&repository(), &scene.data_root()),
         Some(launcher) => {
+            let is_own = launcher == Path::new(OWN);
             assert!(
-                launcher != Path::new(OWN) || cfg!(debug_assertions),
+                !is_own || cfg!(debug_assertions),
                 "a payload with no manifest digest needs a debug build"
             );
             let payload = scene.scratch.path().join("payload");
             let launch = Launch {
-                launcher: launcher.to_owned(),
+                launcher: if is_own {
+                    seeding_launcher(scene.scratch.path())
+                } else {
+                    launcher.to_owned()
+                },
                 start_args: vec!["--payload-dir".into(), payload.into_os_string()],
                 env: vec![
                     ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),

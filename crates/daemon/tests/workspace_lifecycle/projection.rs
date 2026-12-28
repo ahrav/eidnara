@@ -25,7 +25,7 @@ pub const SEEDS: &str = "eidnara/lifecycle/generations/";
 pub const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
-async fn start() -> KernelDaemon {
+pub async fn start() -> KernelDaemon {
     start_as("test").await
 }
 
