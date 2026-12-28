@@ -187,6 +187,7 @@ async fn bind_other_project(daemon: &KernelDaemon) -> (RouteHandle, std::path::P
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     };
     assert!(matches!(
         daemon.handler().bind(route, identity).await,

@@ -155,7 +155,7 @@ export function fakeContext(
 export function createCountingPi() {
     const events: string[] = [];
     const tools: string[] = [];
-    const toolDefinitions = new Map<string, Pick<ToolDefinition, "execute">>();
+    const toolDefinitions = new Map<string, Omit<ToolDefinition, "name">>();
     const flags: string[] = [];
     const commands: string[] = [];
     const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();

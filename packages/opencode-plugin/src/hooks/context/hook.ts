@@ -151,6 +151,7 @@ export interface EidnaraDeps {
             auto_promote?: boolean;
             auto_capture?: boolean;
             injection_budget_tokens: number;
+            auto_inject?: { enabled: boolean };
             auto_search?: {
                 enabled: boolean;
                 score_threshold: number;
@@ -1263,6 +1264,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
+        autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,

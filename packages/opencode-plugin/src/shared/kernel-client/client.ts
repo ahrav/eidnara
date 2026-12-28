@@ -29,6 +29,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseStaleMarks,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
@@ -167,6 +168,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** `false` leaves the tokens of the receipt out of the token cache. */
+    cacheTokens?: boolean;
 }
 
 export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
@@ -635,6 +638,21 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    async staleMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ stale: string[] }>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parseStaleMarks(raw, args.objectIds),
+        );
+        return result;
+    }
+
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
     async query(args: QueryArgs): Promise<QueryResult> {
         const deadline = this.deadline(args);
@@ -813,7 +831,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
-        if (isAvailable(result)) {
+        if (isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,

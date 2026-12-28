@@ -128,7 +128,8 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
-import { calledModels } from "./called-models";
+import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
+import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -680,6 +681,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const named = namedForDaemon(config, userFile);
     const addresses: AddressSource = {
         current: () => session && piAddresses(calledModels(session), environment, named()),
+        listed: () => listedForSession(session),
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
@@ -788,6 +790,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
+        memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
     info(
         compactionOff
@@ -1075,6 +1078,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return identity ? root : undefined;
         },
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
 

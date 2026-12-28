@@ -1015,7 +1015,7 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
 
 /** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
  * other bases. */
-function likelyUserFile(): string {
+export function likelyUserFile(): string {
     const own = resolveEidnaraUserConfigPath();
     return own === undefined ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc" : shownFilePath(own);
 }
