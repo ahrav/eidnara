@@ -15,6 +15,7 @@ import {
     type SummarizerHost,
     summarizerDoctorText,
     summarizerNotice,
+    summaryOutage,
 } from "./summarizer-failure";
 
 const failed = (...failures: [model: string, cause: string][]) => ({
@@ -23,6 +24,45 @@ const failed = (...failures: [model: string, cause: string][]) => ({
 });
 const text = (host: SummarizerHost, ...failures: [model: string, cause: string][]) =>
     summarizerNotice(failed(...failures), host)?.text;
+
+describe("summaryOutage", () => {
+    it("tells a refused key and a provider with no answer from every other cause", () => {
+        const expected = {
+            credential_missing: undefined,
+            credential_refused: "key_refused",
+            aws_login: undefined,
+            aws_credentials: undefined,
+            provider_unsupported: undefined,
+            unavailable: "no_answer",
+            refused: undefined,
+            harness_unavailable: undefined,
+            too_long: undefined,
+            unusable_answer: undefined,
+            unknown: undefined,
+        };
+        expect(Object.keys(expected).sort()).toEqual([...causes].sort());
+        const outage = (...of: string[]) =>
+            summaryOutage({
+                history_summarizer: failed(...of.map((cause): [string, string] => ["a/b", cause])),
+            });
+        for (const [cause, answer] of Object.entries(expected)) {
+            expect([cause, outage(cause)]).toEqual([cause, answer]);
+            expect([cause, outage("refused", cause)]).toEqual([cause, answer]);
+        }
+        expect(outage("unavailable", "credential_refused")).toBe("key_refused");
+        expect(outage("credential_refused", "unavailable")).toBe("key_refused");
+        expect(outage("a cause of a later daemon")).toBeUndefined();
+        for (const status of [
+            undefined,
+            {},
+            { history_summarizer: null },
+            { history_summarizer: {} },
+            failed(["a/b", "unavailable"]),
+        ]) {
+            expect(summaryOutage(status)).toBeUndefined();
+        }
+    });
+});
 
 describe("summarizerNotice", () => {
     it("says nothing where the daemon reports no failure", () => {

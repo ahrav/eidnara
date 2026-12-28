@@ -15,6 +15,7 @@ import {
     UNSTATED_ADDRESS,
     type UnservedAddresses,
 } from "./moved-address";
+import { isRecord } from "./record-type-guard";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
@@ -237,6 +238,20 @@ function parseFailures(failures: unknown): Failure[] {
               ]
             : [],
     );
+}
+
+/**
+ * What keeps the session of `status`, a whole `session.status`, without summaries, by the models of its last failed
+ * run: a provider that refused the key, else one that gave no answer. `undefined` where neither did.
+ */
+export function summaryOutage(
+    status: Record<string, unknown> | undefined,
+): "key_refused" | "no_answer" | undefined {
+    const summarizer = status?.history_summarizer;
+    const failures = parseFailures(isRecord(summarizer) ? summarizer.model_failures : undefined);
+    const has = (cause: string) => failures.some((failure) => failure.cause === cause);
+    if (has("credential_refused")) return "key_refused";
+    return has("unavailable") ? "no_answer" : undefined;
 }
 
 /** Whether `value` is an object with the members `keys` and no other. */

@@ -86,6 +86,9 @@ export function endTurns(client: object): void {
     for (const { owner, settle } of waiting) if (owner === client) settle(false);
 }
 
+/** Whether the instance of `client` has ended, so that nothing is told through it any more. */
+export const hasEnded = (client: object): boolean => ended.has(client);
+
 async function serve(screen: Screen): Promise<void> {
     screen.isServed = true;
     while (screen.waiting.length > 0) {

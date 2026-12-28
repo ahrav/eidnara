@@ -544,6 +544,38 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("chooses what it says behind a refusal by the last failed run", async () => {
+            const nothing = "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.\n\n";
+            const goOn =
+                'The model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+            const compact =
+                'The model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+            const noAnswer =
+                'The model refused a recent request as too long, and Eidnara\'s summaries get no answer from their provider now. Type /compact, and OpenCode makes room at once; or send a short message, such as "go on", once the provider answers again.';
+            for (const [causes, folds, said] of [
+                [[], true, goOn],
+                [["refused"], true, goOn],
+                [["unavailable"], true, noAnswer],
+                [["credential_refused"], true, compact],
+                [["unavailable", "credential_refused"], true, compact],
+                [["unavailable"], false, compact],
+            ] as const) {
+                const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+                const { run } = setup(
+                    ({ method }) =>
+                        method === "session.flush"
+                            ? { armed: true }
+                            : { pending_drop_count: 0, history_summarizer: { model_failures } },
+                    {
+                        refusedForLength: (sessionId) => sessionId === "ses-refused",
+                        foldsNothing: () => !folds,
+                    },
+                );
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(nothing + said);
+                expect(await answerOf(run("eidnara-flush", "ses-answered"))).toBe(nothing.trim());
+            }
+        });
+
         it("reports the not-armed wording and unwraps a `result` envelope", async () => {
             const { run } = setup(() => ({ result: { armed: false } }));
 

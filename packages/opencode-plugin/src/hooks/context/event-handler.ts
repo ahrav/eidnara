@@ -117,6 +117,16 @@ export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
     "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
     'as "go on".';
 
+/** Both again where the session's last summary run got no answer from its provider. A short message helps behind that alone. */
+export const REFUSED_NO_ANSWER_NOTICE =
+    "The model refused this request as too long, and Eidnara's summaries get no answer from their provider now. " +
+    "Type /compact, and OpenCode makes room at once; or send a short message, such as " +
+    '"go on", once the provider answers again.';
+export const REFUSED_NO_ANSWER_ELSEWHERE_NOTICE =
+    "The model refused a request as too long, and Eidnara's summaries get no answer from their provider now. " +
+    "Type /compact in that session, and OpenCode makes room at once; or send a short message there, such as " +
+    '"go on", once the provider answers again.';
+
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
  * refusal. Those in `detection` serve an error that OpenCode gave no name.

@@ -7390,9 +7390,10 @@ describe("eidnara hook", () => {
         function refusing(config: Partial<EidnaraDeps["config"]> = {}, noFire?: () => unknown) {
             useTempDataHome("hook-refused-");
             const client = createClientMock();
+            const daemon = { status: (): unknown => ({ pending_drop_count: 0 }) };
             const liveSessionState = createLiveSessionState();
             const fake = createFakeModuleClient(({ method, body }) => {
-                if (method === "session.status") return { pending_drop_count: 0 };
+                if (method === "session.status") return daemon.status();
                 if (method !== "transform") return { armed: true };
                 const { native_messages: messages } = body as { native_messages: unknown[] };
                 const history_summarizer = { fired: false, no_fire: noFire?.() };
@@ -7405,14 +7406,19 @@ describe("eidnara hook", () => {
             });
             Object.assign(deps.config, config);
             const hook = requireHook(createEidnaraHook(deps));
-            const send = (type: string, properties: Record<string, unknown>) =>
-                hook.event({ event: { type, properties } } as never);
+            const send = async (type: string, properties: Record<string, unknown>) => {
+                await hook.event({ event: { type, properties } } as never);
+                // The notice comes behind the daemon's answer, which the event does not wait for.
+                await Bun.sleep(0);
+            };
             const updated = (sessionID: string, id: string, fields: Record<string, unknown>) =>
                 send("message.updated", {
                     info: { id, role: "assistant", sessionID, ...fields },
                 });
             return {
                 client,
+                daemon,
+                calls: spyOn(fake.client, "call").mock.calls,
                 toasts: client.tui.showToast,
                 /** The host toasts that tell of a refusal: a command's answer and a failed capture bring their own. */
                 notices: () =>
@@ -7516,8 +7522,198 @@ describe("eidnara hook", () => {
             }
         });
 
+        const failedRun = (...causes: string[]) => ({
+            result: {
+                pending_drop_count: 0,
+                history_summarizer: {
+                    model_failures: causes.map((cause) => ({ model: "anthropic/m", cause })),
+                },
+            },
+        });
+        const NO_ANSWER =
+            "The model refused this request as too long, and Eidnara's summaries get no answer from their provider now. " +
+            'Type /compact, and OpenCode makes room at once; or send a short message, such as "go on", once the provider answers again.';
+        const NO_ANSWER_ELSEWHERE =
+            "The model refused a request as too long, and Eidnara's summaries get no answer from their provider now. " +
+            "Type /compact in that session, and OpenCode makes room at once; or send a short message there, such as " +
+            '"go on", once the provider answers again.';
+        const TODAY = [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE] as const;
+        const COMPACT = [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE] as const;
+        const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
+
+        it("a_refusal_behind_a_run_with_no_answer_names_compact", async () => {
+            const { client, daemon, calls, toasts, refuse } = refusing();
+            (client.session.get as ReturnType<typeof mock>).mockImplementation(
+                async ({ path }: { path: { id: string } }) => ({
+                    data: hostSession(path.id, `/repos/${path.id}`),
+                }),
+            );
+            const received: unknown[] = [];
+            for (const [label, status, pair] of [
+                ["no-answer", () => failedRun("unavailable"), NEW],
+                ["second-has-none", () => failedRun("too_long", "unavailable"), NEW],
+                ["key", () => failedRun("credential_refused"), COMPACT],
+                ["key-behind", () => failedRun("unavailable", "credential_refused"), COMPACT],
+                ["other", () => failedRun("refused"), TODAY],
+                ["none", () => ({ pending_drop_count: 0, history_summarizer: {} }), TODAY],
+                ["unread", () => Promise.reject(new Error("socket closed")), TODAY],
+            ] as const) {
+                daemon.status = status;
+                const shown = `ses-${label}-shown`;
+                const disconnect = registerNotificationSink({
+                    sessionId: shown,
+                    protocol: 2,
+                    send: ({ payload }) => received.push(payload),
+                });
+                await refuse(shown, "m-1").finally(disconnect);
+                expect([label, received.splice(0)]).toEqual([
+                    label,
+                    [{ ...TOAST.body, message: pair[0] }],
+                ]);
+                expect(toasts).not.toHaveBeenCalled();
+                expect(calls.splice(0).map(([call]) => call)).toEqual([
+                    {
+                        sessionId: shown,
+                        projectRoot: `/repos/${shown}`,
+                        method: "session.status",
+                        body: { method: "session.status", session_id: shown },
+                        timeoutMs: 2_000,
+                    },
+                ]);
+                await refuse(`ses-${label}-hidden`, "m-1");
+                expect([label, toasts.mock.calls]).toEqual([
+                    label,
+                    [[{ body: { ...TOAST.body, message: pair[1] } }]],
+                ]);
+                toasts.mockClear();
+                calls.splice(0);
+            }
+        });
+
+        it("a_later_refusal_shows_one_more_pair_and_no_third", async () => {
+            const { daemon, liveSessionState, toasts, refuse } = refusing();
+            const none = () => ({ pending_drop_count: 0 });
+            const away = () => failedRun("unavailable");
+            const key = () => failedRun("credential_refused");
+            for (const [label, statuses, pairs] of [
+                ["works", [none, none, none], [TODAY]],
+                ["goes-away", [none, away, away, key], [TODAY, NEW]],
+                ["key-refused", [none, none, key, away], [TODAY, COMPACT]],
+                ["away-first", [away, none, key], [NEW]],
+                ["key-first", [key, away, none], [COMPACT]],
+            ] as const) {
+                const sessionID = `ses-later-${label}`;
+                for (const [at, status] of statuses.entries()) {
+                    daemon.status = status;
+                    await refuse(sessionID, `m-${at}`);
+                }
+                expect([label, toasts.mock.calls]).toEqual([
+                    label,
+                    pairs.map(([, message]) => [{ body: { ...TOAST.body, message } }]),
+                ]);
+                toasts.mockClear();
+            }
+            daemon.status = none;
+            await refuse("ses-later-unfolded", "m-1");
+            daemon.status = away;
+            liveSessionState.foldsNothing = () => true;
+            await refuse("ses-later-unfolded", "m-2");
+            await refuse("ses-later-unfolded", "m-3");
+            expect(toasts.mock.calls as unknown[][]).toEqual(
+                [TODAY, COMPACT].map(([, message]) => [{ body: { ...TOAST.body, message } }]),
+            );
+        });
+
+        it("shows one pair for the two events of a refusal while the daemon has not answered", async () => {
+            const { daemon, calls, toasts, refuse } = refusing();
+            const answer = Promise.withResolvers<unknown>();
+            daemon.status = () => answer.promise;
+            await refuse("ses-refused-slow", "m-1");
+            expect(calls).toHaveLength(1);
+            await refuse("ses-refused-beside", "m-1");
+            expect(calls).toHaveLength(2);
+            expect(toasts).not.toHaveBeenCalled();
+            answer.resolve({ pending_drop_count: 0 });
+            await Bun.sleep(0);
+            expect(toasts.mock.calls).toEqual([[TOAST], [TOAST]]);
+        });
+
+        it("takes the two events of a refusal for one where the failed run ends between them", async () => {
+            const { daemon, calls, toasts, notices, send, updated, refuse } = refusing();
+            const sessionID = "ses-refused-between";
+            await send("session.error", { sessionID, error: refusal });
+            daemon.status = () => failedRun("unavailable");
+            await updated(sessionID, "m-1", { error: refusal });
+            expect(calls).toHaveLength(1);
+            expect(toasts.mock.calls).toEqual([[TOAST]]);
+            await updated(sessionID, "m-2", { error: refusal });
+            expect(toasts.mock.calls.at(-1) as unknown).toEqual([
+                { body: { ...TOAST.body, message: NO_ANSWER_ELSEWHERE } },
+            ]);
+            await refuse(sessionID, "m-3");
+            expect(notices()).toBe(2);
+        });
+
+        it("tells of a refusal that comes by its message alone, behind an answer or a compaction", async () => {
+            for (const end of ["answer", "compaction"]) {
+                const { daemon, notices, send, updated, answer } = refusing();
+                const sessionID = `ses-refused-behind-${end}`;
+                await send("session.error", { sessionID, error: refusal });
+                if (end === "answer") await answer(sessionID, "m-1");
+                else await send("session.compacted", { sessionID });
+                daemon.status = () => failedRun("unavailable");
+                await updated(sessionID, "m-2", { error: refusal });
+                expect([end, notices()]).toEqual([end, 2]);
+            }
+        });
+
+        for (const [what, end] of [
+            [
+                "the session is deleted",
+                ({ send }, sessionID) => send("session.deleted", { info: hostSession(sessionID) }),
+            ],
+            [
+                "a compaction makes room",
+                ({ send }, sessionID) => send("session.compacted", { sessionID }),
+            ],
+            ["a later request is answered", ({ answer }, sessionID) => answer(sessionID, "m-2")],
+            ["the instance ends", async ({ client }) => endTurns(client)],
+            [
+                "the session is found to be a subagent's",
+                async ({ liveSessionState }, sessionID) => {
+                    liveSessionState.subagentSessions.add(sessionID);
+                },
+            ],
+        ] as [string, (of: ReturnType<typeof refusing>, sessionID: string) => Promise<void>][]) {
+            it(`tells nothing where ${what} while the status is read`, async () => {
+                const refused = refusing();
+                const status = Promise.withResolvers<unknown>();
+                refused.daemon.status = () => status.promise;
+                await refused.refuse("ses-refused-over", "m-1");
+                await end(refused, "ses-refused-over");
+                status.resolve(failedRun("unavailable"));
+                await Bun.sleep(0);
+                expect(refused.notices()).toBe(0);
+            });
+        }
+
+        it("tells again of a refusal whose toast was still out at the one before", async () => {
+            const { daemon, toasts, refuse } = refusing();
+            const taken = Promise.withResolvers<never>();
+            toasts.mockImplementationOnce(() => taken.promise);
+            await refuse("ses-refused-out", "m-1");
+            daemon.status = () => failedRun("unavailable");
+            await refuse("ses-refused-out", "m-2");
+            expect(toasts.mock.calls).toEqual([[TOAST]]);
+            taken.reject(new Error("no terminal"));
+            await Bun.sleep(0);
+            daemon.status = () => ({ pending_drop_count: 0 });
+            await refuse("ses-refused-out", "m-3");
+            expect(toasts.mock.calls).toEqual([[TOAST], [TOAST]]);
+        });
+
         it("is said at the next refusal where OpenCode did not take the notice", async () => {
-            const { toasts, send } = refusing();
+            const { daemon, toasts, send } = refusing();
             const properties = { sessionID: "ses-refused-untold", error: refusal };
             toasts.mockImplementationOnce(async () => {
                 throw new Error("no terminal");
@@ -7529,6 +7725,19 @@ describe("eidnara hook", () => {
             await Bun.sleep(0);
             await send("session.error", properties);
             expect(toasts).toHaveBeenCalledTimes(2);
+
+            daemon.status = () => failedRun("unavailable");
+            toasts.mockClear();
+            toasts.mockImplementationOnce(async () => {
+                throw new Error("no terminal");
+            });
+            await send("session.error", properties);
+            daemon.status = () => ({ pending_drop_count: 0 });
+            await send("session.error", properties);
+            daemon.status = () => failedRun("unavailable");
+            for (let at = 0; at < 2; at += 1) await send("session.error", properties);
+            const again = [{ body: { ...TOAST.body, message: NO_ANSWER_ELSEWHERE } }];
+            expect(toasts.mock.calls as unknown[][]).toEqual([again, again]);
         });
 
         it("is told to the terminals that show the session, and to all where none does", async () => {

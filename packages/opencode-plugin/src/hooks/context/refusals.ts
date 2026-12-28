@@ -44,23 +44,25 @@ export function createRefusals(maxSessions: number) {
     const sessions = new BoundedSessionMap<{
         newest?: string;
         refused: boolean;
+        /** That refusal came by an event that names no message, so its message has yet to tell of it. */
+        isUnnamed?: boolean;
         /** A compaction is under way, and an error that names no message can be its own. */
         compacting?: boolean;
     }>(maxSessions);
-    /** Records the outcome of `messageId`, or answers `false` where a message as new has had its own. */
+    /** Records the outcome of `messageId`, or answers `false` where a message as new has had its own, or where its refusal has been told. */
     const settle = (sessionId: string, messageId: string, refused: boolean): boolean => {
         const known = sessions.get(sessionId);
         if (known?.newest !== undefined && messageId <= known.newest) return false;
-        sessions.set(sessionId, { ...known, newest: messageId, refused });
-        return true;
+        sessions.set(sessionId, { ...known, newest: messageId, refused, isUnnamed: false });
+        return !(refused && known?.isUnnamed);
     };
     return {
-        /** `messageId` is left out where the event names none; `false` for a request that is not the latest. */
+        /** `messageId` is left out where the event names none; `false` for a request that is not the latest, and for a refusal told before. */
         refuse(sessionId: string, messageId?: string): boolean {
             if (messageId !== undefined) return settle(sessionId, messageId, true);
             const known = sessions.get(sessionId);
             if (known?.compacting) return false;
-            sessions.set(sessionId, { ...known, refused: true });
+            sessions.set(sessionId, { ...known, refused: true, isUnnamed: true });
             return true;
         },
         answer(sessionId: string, messageId: string): void {
@@ -76,7 +78,7 @@ export function createRefusals(maxSessions: number) {
         },
         compacted(sessionId: string): void {
             const known = sessions.get(sessionId);
-            if (known) known.refused = false;
+            if (known) known.refused = known.isUnnamed = false;
         },
         end(sessionId: string): void {
             sessions.delete(sessionId);

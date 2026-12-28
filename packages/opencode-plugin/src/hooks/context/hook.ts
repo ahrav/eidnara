@@ -25,6 +25,7 @@ import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
+import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
@@ -65,7 +66,7 @@ import {
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
-import { holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
+import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
@@ -77,15 +78,18 @@ import {
     notifySession,
 } from "../../shared/rpc-notifications";
 import { resendDeletions } from "../../shared/session-deletions";
+import { summaryOutage } from "../../shared/summarizer-failure";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
-import { createEidnaraCommandHandler } from "./command-handler";
+import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import {
     type ContextUsageEntry,
     createEventHandler,
     REFUSED_ELSEWHERE_NOTICE,
     REFUSED_FOR_LENGTH_NOTICE,
+    REFUSED_NO_ANSWER_ELSEWHERE_NOTICE,
+    REFUSED_NO_ANSWER_NOTICE,
     REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
@@ -1458,26 +1462,57 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const foldsNothing = (sessionId: string): boolean =>
         deps.liveSessionState?.foldsNothing?.() === true ||
         rustTransform.getState(sessionId).isUnfoldedByFile === true;
-    const refusalNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const noticeRefusedForLength = (sessionId: string): void => {
-        // Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured.
-        if (compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId))
-            return;
-        if (refusalNoticed.has(sessionId)) return;
-        refusalNoticed.set(sessionId, true);
-        const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
-        const [here, elsewhere] = foldsNothing(sessionId)
-            ? [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]
-            : [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE];
-        if (notifySession("toast", { ...toast, message: here }, sessionId)) {
-            holdScreen(toast.duration);
-            return;
+    /** The sessions that were told of a refusal, each with whether what it was told last names `/compact`. */
+    const refusalNoticed = new BoundedSessionMap<boolean>(MAX_LIVE_USAGE_SESSIONS);
+    /** The sessions that are told of a refusal now. One that comes meanwhile is left to the next. */
+    const tellingOfRefusal = new Set<string>();
+    /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
+    const isNeverToldOfRefusals = (sessionId: string): boolean =>
+        compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId);
+    /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
+    const statusAtRefusal = async (sessionId: string) => {
+        try {
+            const answer = await moduleClient.call({
+                sessionId,
+                projectRoot: await projectRootForLiveSession(sessionId),
+                method: "session.status",
+                body: { method: "session.status", session_id: sessionId },
+                timeoutMs: FLUSH_STATUS_TIMEOUT_MS,
+            });
+            return moduleResponseValue(answer);
+        } catch (error) {
+            sessionLog.debug(sessionId, "the status at a refusal:", error);
+            return undefined;
         }
-        const shown = showHostToast(deps.client, { ...toast, message: elsewhere });
+    };
+    /** Says the way out of a refusal once, and once more where a later one finds that a short message does not help now. */
+    const tellOfRefusal = async (sessionId: string, last: boolean | undefined): Promise<void> => {
+        const outage = foldsNothing(sessionId)
+            ? undefined
+            : summaryOutage(await statusAtRefusal(sessionId));
+        // A compaction or an answer can have ended the refusal by now.
+        if (isNeverToldOfRefusals(sessionId) || !refusals.isRefused(sessionId)) return;
+        if (hasEnded(deps.client)) return;
+        const [here, elsewhere, namesCompact] =
+            foldsNothing(sessionId) || outage === "key_refused"
+                ? [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE, true]
+                : outage === "no_answer"
+                  ? [REFUSED_NO_ANSWER_NOTICE, REFUSED_NO_ANSWER_ELSEWHERE_NOTICE, true]
+                  : [REFUSED_FOR_LENGTH_NOTICE, REFUSED_ELSEWHERE_NOTICE, false];
+        if (last === namesCompact) return;
+        const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
+        const isTaken =
+            (notifySession("toast", { ...toast, message: here }, sessionId) &&
+                holdScreen(toast.duration)) ||
+            (await showHostToast(deps.client, { ...toast, message: elsewhere }));
         // A notice that OpenCode did not take is tried again at the next refusal.
-        void shown.then((taken) => {
-            if (!taken) refusalNoticed.delete(sessionId);
-        });
+        if (isTaken && !deletedSessions.has(sessionId)) refusalNoticed.set(sessionId, namesCompact);
+    };
+    const noticeRefusedForLength = (sessionId: string): void => {
+        const last = refusalNoticed.get(sessionId);
+        if (last || tellingOfRefusal.has(sessionId) || isNeverToldOfRefusals(sessionId)) return;
+        tellingOfRefusal.add(sessionId);
+        void tellOfRefusal(sessionId, last).finally(() => tellingOfRefusal.delete(sessionId));
     };
     const rustTransform = createRustModeTransform(
         {

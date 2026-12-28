@@ -51,7 +51,7 @@ import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
-import { summarizerNotice } from "../../shared/summarizer-failure";
+import { summarizerNotice, summaryOutage } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -252,7 +252,7 @@ function rethrowDeletedCommand(error: unknown, command: string): void {
     if (error instanceof SessionDeletedDuringCommandError) throwSentinel(command);
 }
 
-function moduleResponseValue(response: unknown): Record<string, unknown> {
+export function moduleResponseValue(response: unknown): Record<string, unknown> {
     if (response && typeof response === "object") {
         const value = response as Record<string, unknown>;
         if (value.result && typeof value.result === "object") {
@@ -786,10 +786,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     });
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
-                    if (deps.refusedForLength?.(sessionId))
-                        result += deps.foldsNothing?.(sessionId)
-                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
-                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+                    if (deps.refusedForLength?.(sessionId)) {
+                        const outage = summaryOutage(status);
+                        result +=
+                            deps.foldsNothing?.(sessionId) || outage === "key_refused"
+                                ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                                : outage === "no_answer"
+                                  ? '\n\nThe model refused a recent request as too long, and Eidnara\'s summaries get no answer from their provider now. Type /compact, and OpenCode makes room at once; or send a short message, such as "go on", once the provider answers again.'
+                                  : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+                    }
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
