@@ -28,3 +28,12 @@
 [strict] the second root's session.status then: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
 [strict] the second root's session.delete: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
 [strict] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[off] the first Pi session's provider request holds 17 of its 20 history segments' contents; one begins "decay segment cache decay segment segment budget budget budget fold de"
+[off] the second Pi session's provider request (7909 characters, 1 request(s)) holds 17 of the first root's 20 history segments' contents (3718 characters) and 10 of its own lines
+[off] the first root's status then serves 20 history segment(s)
+[rule] the first Pi session's provider request holds 17 of its 20 history segments' contents; one begins "decay segment cache decay segment segment budget budget budget fold de"
+[rule] the second Pi session's provider request (7909 characters, 1 request(s)) holds 17 of the first root's 20 history segments' contents (3718 characters) and 10 of its own lines
+[rule] the first root's status then serves 20 history segment(s)
+[strict] the first Pi session's provider request holds 17 of its 20 history segments' contents; one begins "decay segment cache decay segment segment budget budget budget fold de"
+[strict] the second Pi session's provider request (7909 characters, 1 request(s)) holds 17 of the first root's 20 history segments' contents (3718 characters) and 10 of its own lines
+[strict] the first root's status then serves 20 history segment(s)

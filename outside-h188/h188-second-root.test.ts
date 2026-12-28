@@ -94,3 +94,76 @@ it("a second root's calls on a folded Pi session of a first root", async () => {
         rmSync(fixture.root, { recursive: true, force: true });
     }
 }, 900_000);
+
+it("a second Pi session at a second root, under the first's session id and message ids, with words of its own", async () => {
+    const { MESSAGES, pluginModules, userConfig, writeTextSession } = await import("../src/pi-runner/rust-fixture");
+    const { readFileSync, writeFileSync } = await import("node:fs");
+    const binaries = await buildBinaries();
+    const fixture = await startFixture(binaries, [SESSION]);
+    const rootA = join(fixture.root, "a", "proj");
+    const rootB = join(fixture.root, "b", "proj");
+    mkdirSync(rootB, { recursive: true });
+    const own = { project_root: rootA, harness: "pi", session: SESSION };
+    const status = { method: "session.status", session_id: SESSION, include_history_segments_after_seq: -1 };
+    const read = async () => {
+        try {
+            const answer = await fixture.stack.contextRequest(own, status);
+            return ((answer.history_segments as { content: string }[] | undefined) ?? []).map((segment) => segment.content);
+        } catch (error) {
+            say(`the first root's status is refused: ${(error as { message?: string }).message}`);
+            return [];
+        }
+    };
+    const saved = process.env.XDG_CONFIG_HOME;
+    try {
+        const first = await openPiSession(fixture.root, fixture.stack, SESSION, rootA);
+        await first.harness.session.prompt("in the first project");
+        const contents = await read();
+        const sentFirst = JSON.stringify(first.harness.requests.at(-1)?.messages ?? []);
+        const inFirst = contents.filter((content) => sentFirst.includes(JSON.stringify(content).slice(1, -1)));
+        say(`the first Pi session's provider request holds ${inFirst.length} of its ${contents.length} history segments' contents; one begins ${JSON.stringify((contents[0] ?? "").slice(0, 70))}`);
+        await first.close();
+
+        // The second Pi session: a home and a session file of its own, the first's session id and message ids, other words.
+        const home = join(fixture.root, "second");
+        const modules = await pluginModules();
+        const configHome = join(home, `${SESSION}-config`);
+        userConfig(configHome, fixture.stack.connectionFile);
+        const file = join(home, `${SESSION}.jsonl`);
+        writeTextSession(file, SESSION, rootB, MESSAGES);
+        const rows = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => {
+            const row = JSON.parse(line);
+            if (row.type !== "message") return line;
+            const text = `globex line ${row.id} holds nothing of acme`;
+            if (typeof row.message.content === "string") row.message.content = text;
+            else for (const part of row.message.content) if (part.type === "text") part.text = text;
+            return JSON.stringify(row);
+        });
+        writeFileSync(file, `${rows.join("\n")}\n`);
+        process.env.XDG_CONFIG_HOME = configHome;
+        modules.extension.__test.clearPiEidnaraActive();
+        const harness = await modules.agent.createTestAgentSession({
+            cwd: rootB,
+            extensionFactories: [modules.extension.default],
+            sessionManager: modules.agent.openSessionFile(file, rootB),
+            contextWindow: 1_000_000,
+        });
+        try {
+            await harness.session.prompt("in the second project");
+            const sent = JSON.stringify(harness.requests.at(-1)?.messages ?? []);
+            const given = contents.filter((content) => sent.includes(JSON.stringify(content).slice(1, -1)));
+            const characters = given.reduce((sum, content) => sum + content.length, 0);
+            const lines = sent.split("globex line").length - 1;
+            say(`the second Pi session's provider request (${sent.length} characters, ${harness.requests.length} request(s)) holds ${given.length} of the first root's ${contents.length} history segments' contents (${characters} characters) and ${lines} of its own lines`);
+            const after = await read();
+            say(`the first root's status then serves ${after.length} history segment(s)`);
+        } finally {
+            await harness.dispose();
+        }
+    } finally {
+        if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = saved;
+        await fixture.stack.stop();
+        rmSync(fixture.root, { recursive: true, force: true });
+    }
+}, 900_000);
