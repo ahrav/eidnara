@@ -750,18 +750,16 @@ impl MemoryStore {
         now_ms: i64,
     ) -> BTreeMap<(String, String), bool> {
         let asks = self.capture_asks(now_ms);
-        let queues: Vec<_> = match own {
-            Some((project, harness)) => vec![(project.to_owned(), harness.to_owned())],
-            None => asks.keys().cloned().collect(),
+        let asked_an_hour =
+            |(first, _): &(i64, i64)| now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS;
+        let Some((project, harness)) = own else {
+            return (asks.iter())
+                .map(|(queue, ask)| (queue.clone(), asked_an_hour(ask)))
+                .collect();
         };
-        (queues.into_iter())
-            .map(|queue| {
-                let first = asks.get(&queue).map(|(first, _)| *first);
-                let asked_an_hour = first
-                    .is_some_and(|first| now_ms.saturating_sub(first) >= CAPTURE_PRUNE_INTERVAL_MS);
-                (queue, asked_an_hour)
-            })
-            .collect()
+        let queue = (project.to_owned(), harness.to_owned());
+        let asked_an_hour = asks.get(&queue).is_some_and(asked_an_hour);
+        BTreeMap::from([(queue, asked_an_hour)])
     }
 
     /// Runs the hour's one prune where this call claims it. An enqueue names its queue as `own` and holds every other one

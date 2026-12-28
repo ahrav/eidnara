@@ -462,7 +462,7 @@ describe("what is told of messages that were given up", () => {
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
-            "1 of 2 waited thirty days in a project and harness that nobody worked in. What still waits there is read once you open that project in that harness and send a message. ";
+            "1 of 2 waited thirty days for a session of its own project and harness. What still waits there is read once you open that project in that harness and send a message. ";
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);

@@ -1116,9 +1116,10 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
- * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
- * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
- * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
+ * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited where no session asked
+ * for them, which can be the user's own project behind a time away, and the notice names no path, since it can reach any
+ * terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
+ * ({@link emptyChainCause}) says why the user's file has none. */
 export function givenUpNotice(
     count: number,
     unopened = 0,
@@ -1131,7 +1132,7 @@ export function givenUpNotice(
             : "";
     const inAnother =
         elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in a project and harness that nobody worked in. ${isRead}`
+            ? `${elsewhere} of ${count} waited thirty days for a session of ${elsewhere === 1 ? "its" : "their"} own project and harness. ${isRead}`
             : "";
     const reader =
         cause === SUMMARIZER_DISABLED
