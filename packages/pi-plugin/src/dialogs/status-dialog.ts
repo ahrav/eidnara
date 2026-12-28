@@ -114,7 +114,7 @@ interface StatusDialogDetail {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
-    /** How many of `memoryCount` no new session begins with: the agent finds them by a search. */
+    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
     memoryBySearchAlone?: number;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
@@ -397,7 +397,10 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
+        ...wrapTextWithAnsi(
+            `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
+            innerWidth,
+        ),
     );
     if (s.memoryProject) {
         lines.push(memoryRootRow(s.memoryProject.root, innerWidth));

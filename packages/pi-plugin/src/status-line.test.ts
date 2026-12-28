@@ -38,7 +38,7 @@ describe("Pi footer status", () => {
         expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: -- (--)");
     });
 
-    it("says whether the latest request went out as the daemon prepared it, until the session ends", async () => {
+    it("says whether the latest pass took what the daemon prepared, until the session ends", async () => {
         const sessionId = "ses-footer-pass";
         const counting = createCountingPi();
         registerStatusLine(counting.pi as never, { projectIdentity: "" });
@@ -66,6 +66,17 @@ describe("Pi footer status", () => {
             },
         };
         expect(() => showPass(replaced as never, sessionId, false)).not.toThrow();
+        showPass(ctx as never, sessionId, true);
+        // The user has stopped the first, and Pi has replaced the context of the second.
+        const stopped = { ...ctx, signal: AbortSignal.abort() };
+        const stale = {
+            ...ctx,
+            get signal(): AbortSignal {
+                throw new Error("This extension ctx is stale");
+            },
+        };
+        for (const gone of [stopped, stale]) showPass(gone as never, sessionId, false);
+        expect(renderStatusText(ctx as never, sessionId)).toEndWith(" · on");
         const shutdown = counting.handlers.get("session_shutdown") as (
             event: unknown,
             context: unknown,

@@ -1164,7 +1164,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) return undefined;
+            if (!eidnaraFolds && !deps.projectIdentity) {
+                showPass(ctx, sessionId, false);
+                return undefined;
+            }
             const model = ctx.model;
             const geometry = model
                 ? resolvePiWindowGeometry({ rawContextWindow: model.contextWindow, model })
@@ -1240,8 +1243,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     })),
             });
             const { outcome } = result;
-            // Of a request that the user stopped nobody knows how it would have gone out.
-            if (!ctx.signal?.aborted) showPass(ctx, sessionId, outcome?.kind === "applied");
+            showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],

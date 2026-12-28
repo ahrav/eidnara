@@ -87,14 +87,14 @@ describe("a question with Yes and No", () => {
 describe("a list that is searched by typing", () => {
     const [HAIKU, SONNET] = ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-5"];
 
-    async function searched(keys: string[]) {
+    async function searched(keys: string[], initialValue?: string) {
         const [input, output] = [new PassThrough(), new PassThrough()];
         let screen = "";
         output.on("data", (drawn) => {
             screen += drawn;
         });
         const options = [HAIKU, SONNET].map((value) => ({ label: value, value }));
-        const over = selectAutocomplete("Which?", options, {}, { input, output });
+        const over = selectAutocomplete("Which?", options, { initialValue }, { input, output });
         for (const key of keys) {
             await Bun.sleep(20);
             input.write(key);
@@ -107,6 +107,29 @@ describe("a list that is searched by typing", () => {
         const { answer, screen } = await searched(["sonet", ENTER, BACK, BACK, "net", ENTER]);
         expect(answer).toBe(SONNET);
         expect(screen).toContain("No line of the list has that. Change what you typed.");
+    });
+
+    it("stays there with a model that stands, too, and keeps that one by Enter alone", async () => {
+        const [BACK, ENTER] = ["\u007f", "\r"];
+        expect((await searched([ENTER], SONNET)).answer).toBe(SONNET);
+        const keys = ["x", ENTER, BACK, "haiku", ENTER];
+        const { answer, screen } = await searched(keys, SONNET);
+        expect(answer).toBe(HAIKU);
+        expect(screen).toContain("No line of the list has that.");
+    });
+
+    it("puts the cursor on a model for a word that (none) has as well", async () => {
+        const [DOWN, BACK, ENTER] = ["\u001b[B", "\u007f", "\r"];
+        // Behind a refusal the arrow would take the first model.
+        for (const word of ["e", "ON"]) {
+            const { answer, screen } = await searched([word, ENTER, DOWN, ENTER]);
+            expect([word, answer]).toEqual([word, word === "e" ? HAIKU : SONNET]);
+            expect(screen).not.toContain("Nothing is chosen yet");
+        }
+        // Without the word every line is back, and the cursor stays where it is shown.
+        const emptied = await searched(["e", BACK, ENTER]);
+        expect(emptied.answer).toBe(HAIKU);
+        expect(emptied.screen).toContain(`○ (none)\n│  ● ${HAIKU}`);
     });
 
     it("finds a word with blanks around it", async () => {

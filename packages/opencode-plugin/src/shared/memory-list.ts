@@ -91,8 +91,8 @@ export function beginsWithMemories(config: object | undefined): boolean {
 }
 
 /**
- * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them reach no new
- * session, which is each of them where none begins with memories.
+ * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them cannot enter a
+ * block, which is each of them where no session begins with one. The room of a block can leave out more.
  */
 export function countMemories(
     rows: readonly ReadRow[],

@@ -6,7 +6,7 @@ export const MEMORY_STATUS_KEY = "eidnara-memory";
 /** The calls for a wrapup that this process has under way in each session. The daemon refuses a second one at
  * once, and the first goes on. */
 const wrapupsBySession = new Map<string, number>();
-/** Whether the latest request of each session went out as the daemon prepared it, once one has gone out. */
+/** Whether the latest pass of each session took what the daemon prepared, once a request has had one. */
 const preparedBySession = new Map<string, boolean>();
 
 export interface StatusLineDeps {
@@ -43,15 +43,16 @@ function reportedTokens(message: unknown): number | undefined {
 }
 
 /**
- * Says in the footer from here on whether the session's request went out as the daemon prepared it. The numbers stay as they
- * were painted: a request waits for this, and Pi would read the whole branch for them.
+ * Says in the footer from here on whether the session's request leaves this plugin as the daemon prepared it. Another
+ * extension can change it behind that. Of a request that the user has stopped nobody knows how it would have gone out, so the
+ * word stays. The numbers stay as they were painted: a request waits for this, and Pi would read the whole branch for them.
  */
 export function showPass(ctx: ExtensionContext, sessionId: string, isPrepared: boolean): void {
-    preparedBySession.set(sessionId, isPrepared);
-    const usageText = usageTextBySession.get(sessionId);
-    if (usageText === undefined) return;
     try {
-        paintStatusLine(ctx, sessionId, false, usageText);
+        if (ctx.signal?.aborted) return;
+        preparedBySession.set(sessionId, isPrepared);
+        const usageText = usageTextBySession.get(sessionId);
+        if (usageText !== undefined) paintStatusLine(ctx, sessionId, false, usageText);
     } catch {
         // The footer informs and stops no request, and Pi throws on a context it has replaced.
     }

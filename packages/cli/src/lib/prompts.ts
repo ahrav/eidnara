@@ -290,9 +290,13 @@ export async function selectMany(
 /** What a list without an initial value opens on. The prompt always has some option under its cursor, and Enter takes it. */
 const NONE: SelectOption = { label: "(none)", value: "" };
 
-/** Whether a line of a list is shown for what was typed. A blank around the word is no part of it, as behind a paste. */
+/**
+ * Whether a line of a list is shown for what was typed. A blank around the word is no part of it, as behind a paste.
+ * {@link NONE} is no line to search for: a word leaves the cursor on the first line that has it.
+ */
 function matchesSearch(search: string, { label, hint, value }: SelectOption): boolean {
     const word = search.trim().toLowerCase();
+    if (value === NONE.value) return word === "";
     return [label, hint, value].some((text) => text?.toLowerCase().includes(word));
 }
 

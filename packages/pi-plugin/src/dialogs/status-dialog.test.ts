@@ -718,6 +718,26 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("shows the whole line of the counts at the width that Pi gives the dialog", async () => {
+        const fake = fakeKernelResolver();
+        for (const n of [1, 2, 3, 4])
+            fake.kernel.seedDecision({
+                object_id: `mem_${String(n).repeat(32)}`,
+                decision_kind: "NAMING",
+                summary: `Memory ${n}.`,
+                labeled: n === 4,
+            });
+        const state = { kind: "unavailable", reason: "no_required_consumer" } as const;
+        fake.kernel.gatedSurfaceStates.set("explicit_search", state);
+        const { ctx, text } = renderingContext("ses-status-narrow", 78);
+
+        await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
+        const shown = text().replace(/[│\s]+/g, " ");
+        expect(shown).toContain(
+            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+        );
+    });
+
     it("forwards the command's abort signal to the memory read", async () => {
         const sessionId = "ses-status-signal";
         const fake = fakeKernelResolver();
