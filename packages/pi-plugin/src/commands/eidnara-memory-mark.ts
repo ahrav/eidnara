@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { configuredPrincipalName } from "@eidnara/opencode/hooks/context/module-transport";
 import type { CommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
     type DispositionPreview,
@@ -101,6 +102,7 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        principal: configuredPrincipalName(),
                         signal,
                     }),
                 );

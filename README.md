@@ -46,7 +46,10 @@ sessions, and a long session keeps working inside its context window.
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
   the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
   eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows the memories stored
-  for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. A
+  for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. In a
+  session that names a person ([Configuration](#configuration)) the list says so, and marks each memory `yours`, kept
+  under that name, or `the project's`, kept for every session of the project: a mark on one of those changes it for
+  all of them. A
   page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
   bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
   and quarantined memories and the named files are not listed. When a rule no longer applies, run

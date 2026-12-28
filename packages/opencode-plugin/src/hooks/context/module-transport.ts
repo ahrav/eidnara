@@ -543,6 +543,11 @@ export function configurePrincipal(principal: string | undefined): void {
     configuredPrincipal = principal;
 }
 
+/** The name that the routes this process opens from now on carry, or `undefined` where they name nobody. */
+export function configuredPrincipalName(): string | undefined {
+    return configuredPrincipal;
+}
+
 function errorChainSome(
     error: unknown,
     predicate: (value: Record<string, unknown>) => boolean,

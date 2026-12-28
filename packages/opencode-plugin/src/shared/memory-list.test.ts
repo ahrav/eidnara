@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { KernelClient } from "./kernel-client";
+import { isAvailable, KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
@@ -41,7 +41,29 @@ function harness(enabled = true) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, capture, answer, list };
+    return { kernel, transport, client, capture, answer, list };
+}
+
+/**
+ * The `entity` term of the principal `alice`, as the worked example of `docs/host-wire-protocol.md` gives it. The
+ * daemon serves a row that alice alone reads under the project's scope id with this term behind it.
+ */
+const ALICE_TERM = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+
+/** The client of a route that names alice: `hers` are served under her scope, every other row under the project's. */
+function asAlice(client: KernelClient, hers: readonly string[]): KernelClient {
+    const named: KernelClient = Object.create(client);
+    named.read = async (...args) => {
+        const read = await client.read(...args);
+        if (!isAvailable(read)) return read;
+        const rows = read.rows.map((row) =>
+            hers.includes(row.object.object_id)
+                ? { ...row, scope_id: `${row.scope_id}:${ALICE_TERM}` }
+                : row,
+        );
+        return { ...read, rows };
+    };
+    return named;
 }
 
 /** The listed ids, in order. */
@@ -97,6 +119,49 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
         );
+    });
+
+    // A list that printed every row alike, or called the project's row hers, would pass every test above: a person
+    // who names herself could not tell which rows a mark of hers changes for everybody.
+    test("says whose each row is in a session that names its person, and how many are kept under the name", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Pin the toolchain to version seven.", false);
+        h.capture(2, "User stated: Indent with tabs.", false);
+        h.capture(3, "Deploy on Fridays only.", true);
+        h.capture(4, "User stated: Wrap lines at 80 columns.", false);
+        const client = asAlice(h.client, [id(2), id(4)]);
+
+        expect(await h.list("", undefined, { client, principal: "alice" })).toBe(
+            [
+                "4 memories of /repo/project, page 1 of 1.",
+                'This session reads as "alice": 2 of them are kept under that name, 2 for the project.',
+                "",
+                `- ${id(4)}`,
+                "  block, yours: User stated: Wrap lines at 80 columns.",
+                `- ${id(2)}`,
+                "  block, yours: User stated: Indent with tabs.",
+                `- ${id(1)}`,
+                "  block, the project's: User stated: Pin the toolchain to version seven.",
+                `- ${id(3)}`,
+                "  not in block, the project's: Deploy on Fridays only.",
+                "",
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
+                '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
+                "Find one by words of its text or by its id:",
+                "/eidnara-memory-mark list WORDS",
+                "Take one out of the block. You confirm it first, and it stays listed here:",
+                "/eidnara-memory-mark mark_stale ID",
+            ].join("\n"),
+        );
+        // The count is of all that is stored for her, and a page of words keeps the marks.
+        expect(await h.list("list tabs", undefined, { client, principal: "alice" })).toContain(
+            `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,
+        );
+        // A session under no name is given the project's rows alone, and its list says nothing of names.
+        const plain = await h.list();
+        expect(plain).not.toContain("yours");
+        expect(plain).not.toContain("This session reads as");
     });
 
     test("counts as block kinds the ones the daemon renders, and says so on their lines", async () => {

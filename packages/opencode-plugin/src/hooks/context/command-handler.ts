@@ -45,7 +45,7 @@ import {
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { configuredPrincipalName, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -509,6 +509,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: deps.memoryNotice,
+        principal: configuredPrincipalName(),
         pageRows: DIALOG_PAGE_ROWS,
         signal,
     });

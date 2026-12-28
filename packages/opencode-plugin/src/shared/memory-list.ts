@@ -28,6 +28,18 @@ const LIST_WORD = "list";
 const PAGE_ROWS = 5;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
+const MAX_SHOWN_NAME_CHARS = 60;
+
+/**
+ * The term behind the project's in the scope id of a row that one principal alone reads (`docs/host-wire-protocol.md`,
+ * Section 7.2). A route is served such rows for its own principal alone, beside the rows of the project.
+ */
+const PRINCIPAL_TERM = ":principal:";
+
+/** Whether the row is kept for the session's name alone, and not for every session of the project. */
+function keptUnderName(row: ReadRow): boolean {
+    return row.scope_id?.includes(PRINCIPAL_TERM) === true;
+}
 
 /** The daemon's `POSITIVE_MEMORY_CATEGORIES`: the kinds of memory a `<project-memory>` block renders. */
 export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
@@ -91,8 +103,9 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
-function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
+function listedRow(row: ReadRow, result: KernelMemorySearchResult, named: boolean): string {
     const state = [entersBlock(row) ? "block" : "not in block"];
+    if (named) state.push(keptUnderName(row) ? "yours" : "the project's");
     if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
@@ -115,6 +128,8 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /** The name that the session's routes carry, where the user configuration names one: the list then says whose each row is. */
+    principal?: string;
     pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
@@ -191,13 +206,29 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
     const contested = results.some((result) => result.source === "memory" && result.contestedBy);
+    const named = input.principal !== undefined;
+    const name = shownPlainText(input.principal ?? "", MAX_SHOWN_NAME_CHARS);
+    const mine = stored.filter(keptUnderName).length;
     return [
         place,
+        ...(named
+            ? [
+                  `This session reads as "${name}": ${mine} of them are kept under that name, ${stored.length - mine} for the project.`,
+              ]
+            : []),
         "",
-        ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
+        ...shown.map((row, index) =>
+            listedRow(row, results[index] as KernelMemorySearchResult, named),
+        ),
         "",
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(named
+            ? [
+                  `"yours": kept under the name "${name}", for the sessions of this project that name it. A mark changes it for them alone.`,
+                  '"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.',
+              ]
+            : []),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
