@@ -1041,7 +1041,7 @@ describe("eidnara hook", () => {
                     if (isServed !== undefined)
                         fake.client.hasSessionRoute = (id) => (id === SESSION) === isServed;
                     const own = withNotice(fake.client);
-                    const { client, submit, idle } = subtaskHook(own);
+                    const { client, hook, submit, idle } = subtaskHook(own);
                     const messages = () =>
                         client.tui.showToast.mock.calls.map(
                             ([toast]) => (toast as { body: { message: string } }).body.message,
@@ -1054,6 +1054,8 @@ describe("eidnara hook", () => {
                     await submit("native-two", "", [body()]);
                     await idle();
                     expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
+                    // A checkpoint that found no daemon arms the timer of a further one, which the close ends.
+                    await hook.closeMemoryCapture();
                 }
             }
             // OpenCode's own transcript did not answer, and nothing was asked of the daemon.
@@ -1069,18 +1071,22 @@ describe("eidnara hook", () => {
             expect(host.client.tui.showToast.mock.calls as unknown).toMatchObject([
                 [{ body: { message: INCOMPLETE } }],
             ]);
+            await host.hook.closeMemoryCapture();
             // One outage is told once, also where its failures differ.
             useTempDataHome("capture-still-starting-");
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture" ? waits() : { state: "store_failed" },
             );
             fake.client.hasSessionRoute = () => false;
-            const { client, submit, idle } = subtaskHook({ rustModeModuleClient: fake.client });
+            const { client, hook, submit, idle } = subtaskHook({
+                rustModeModuleClient: fake.client,
+            });
             await submit("native-one", "", [body()]);
             await idle();
             expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
                 [{ body: { message: STARTING } }],
             ]);
+            await hook.closeMemoryCapture();
         });
 
         it("stops a line that waits behind an offer while its session is deleted", async () => {

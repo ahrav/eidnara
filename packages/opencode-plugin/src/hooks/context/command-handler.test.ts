@@ -935,6 +935,30 @@ describe("createEidnaraCommandHandler", () => {
             });
         });
 
+        it("says in a status asked in a start that memory stays off where a settings file could not be read, in a toast", async () => {
+            const STAYS_OFF =
+                "Memory stays off behind the start: a settings file could not be read.";
+            const memoryOffUnread =
+                "Memory is off (eidnara.jsonc cannot be read), and no more of it.";
+            for (const [sessionId, extra, said] of [
+                ["ses-off", { memoryOffUnread }, `${NOT_UP} ${STAYS_OFF}`],
+                ["ses-on", {}, NOT_UP],
+            ] as const) {
+                const received = connectTui(sessionId);
+                const fails = () => {
+                    throw new WaiterDetachedError("deadline");
+                };
+                const { run } = setup(fails, extra, { hasSessionRoute: () => false });
+                const text = await answerOf(run("eidnara-status", sessionId));
+                const message = `## Eidnara Status: Unavailable\n\n${said}`;
+                expect(text).toBe(`Eidnara Status: Unavailable\n\n${said}`);
+                expect(received.map(({ type, payload }) => [type, payload.message])).toEqual([
+                    ["toast", message],
+                ]);
+                expect(message.length).toBeLessThanOrEqual(200);
+            }
+        });
+
         it("keeps no word of a start for a terminal that comes when it is over", async () => {
             __setAnswerWaitForTests(5);
             for (const [error, isPassing] of [
