@@ -65,3 +65,12 @@ table.ts ROOT` prints those days alone.
 
 The byte counts by table come from the system's `sqlite3` (`select name, sum(pgsize), count(*) from dbstat group
 by name order by 2 desc`) on a stopped daemon's files; Bun's SQLite has no `dbstat`.
+
+## A correction to the first commit's message
+
+The message of `446259fcd` quotes the commit of 12 September (`fae42104c`) with "so the audit tables no longer grow
+with the pass count" as if that commit had covered the receipt that `trace_pass_settled` keeps. It had not: it gave
+the skip to the receive's breadcrumb and left the completion's recording its clean scan, and the property document
+says so. The write of a settled pass, which is both since 8 December, records as the completion did. The change of
+`446259fcd` therefore extends the receive's skip to that write and changes one sentence of that document's rule;
+the request `OUTSIDE-explore-settled-pass-receipt` says what it trades.
