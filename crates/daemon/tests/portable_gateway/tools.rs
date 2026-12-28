@@ -103,8 +103,9 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 }
 
 /// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
-/// contract crate's constant. A third tool, a drifted schema or a bound written by hand that the constant left behind
-/// fails.
+/// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
+/// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
+/// labels' words exchanged in both copies fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let (_, section) = README
@@ -126,6 +127,32 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
     assert_eq!(MAX_CHANGED_FOLLOWS, 3, "the listing's `three`");
+    for tool in [0, 1] {
+        let described = listed["tools"][tool]["description"].as_str();
+        let described = described.expect("a description");
+        for (label, opening, of_row) in [
+            (
+                "inferred",
+                "no verification or approval stands behind the record: a claim to check",
+                "Use it as a claim: show the caution with it, and check what it says",
+            ),
+            (
+                "outdated",
+                "the store holds it as stale, as after the user's `mark_stale`: use it as history and look for the \
+                 current fact",
+                "Use it as history, and look for the current fact",
+            ),
+            (
+                "disputed",
+                "rely on it only where another source confirms it",
+                "rely on it only where another source confirms it",
+            ),
+        ] {
+            let says = format!("`{label}` ({opening}");
+            assert!(described.contains(&says), "{says}: {described}");
+            assert!(action(label).contains(of_row), "{label}");
+        }
+    }
 
     let member = |tool: usize, member: &str| {
         let described = &listed["tools"][tool]["inputSchema"]["properties"][member]["description"];
@@ -845,6 +872,30 @@ async fn a_tool_server_has_a_serving_gateways_huge_page_flag() {
     }
 }
 
+/// `memory_find`'s advice on a standing rule holds: a rule about an act has no word of the file to be changed, so a Find
+/// of the file's words answers `complete` with no result; one of the act's word finds it, and so does one of a part of a
+/// word. A build that matched whole words alone, or anything but the text, fails.
+#[tokio::test]
+async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word() {
+    let daemon = Daemon::start().await;
+    let rule = "until Friday, don't push to main";
+    let rule = label::put(&daemon, "ws-alpha", "rule", rule).await;
+    let mut server = server(&daemon, "ws-alpha").await;
+    for (id, query, found) in [
+        (1, "parser header", None),
+        (2, "push", Some(&rule.object_id)),
+        (3, "rida", Some(&rule.object_id)),
+    ] {
+        let answer = result(&mut server, &find_call(id, query))["structuredContent"].take();
+        assert_eq!(answer["sources"][0]["outcome"], "complete", "{answer}");
+        let results = answer["results"].as_array().expect("results");
+        let keys: Vec<_> = results.iter().map(|it| it["key"].as_str()).collect();
+        let expected: Vec<_> = found.iter().map(|key| Some(key.as_str())).collect();
+        assert_eq!(keys, expected, "{query}");
+    }
+    assert_eq!(server.finish().0, 0);
+}
+
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
@@ -861,7 +912,7 @@ fn action(word: &str) -> &'static str {
 }
 
 /// The last block of an answer that carries `label` alone.
-fn asks(label: &str) -> String {
+fn label_block(label: &str) -> String {
     format!("{label}: {}", action(label))
 }
 
@@ -927,10 +978,11 @@ fn sentence(word: &str) -> String {
 
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
 /// id, the answer of a plain gateway to the same request; the second block is the word's sentence; a third stands where
-/// that answer carries a label; and `isError` stands for `malformed_request` alone. The word of a Find is its `memory`
-/// report's, also where another source's report stands first, and `denied` where it asks no `memory`. The last two stand
-/// behind the daemon's end: an idle server stays up, also behind a Find with no term, which asks the daemon nothing, and
-/// the call that finds the daemon lost answers `unavailable` and ends it with status 1.
+/// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
+/// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
+/// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
+/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
+/// 1.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -1000,6 +1052,10 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         let blocks = result["content"].as_array().expect("the blocks");
         let labeled = plainly.to_string().contains(r#""label""#);
         assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
+        assert!(labeled || word != "partial", "{plainly}");
+        if labeled {
+            assert_eq!(blocks[2]["text"], label_block("inferred"), "{word}");
+        }
         assert!(
             blocks.iter().all(|block| block["type"] == "text"),
             "{result}"
@@ -1028,12 +1084,43 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert_eq!(plain.finish().0, 1);
 }
 
+/// Sends `asked` to the plain gateway and the call that asks the same to the tool server, whose call `id` it is by the
+/// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
+/// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
+/// Returns the plain gateway's line.
+fn compared(
+    plain: &mut Process,
+    server: &mut Process,
+    id: u64,
+    mut asked: Value,
+    behind: &[String],
+) -> String {
+    for body in asked.as_object_mut().expect("a request").values_mut() {
+        body["request_id"] = json!(format!("call-{id}"));
+    }
+    plain.send(asked.to_string().as_bytes());
+    let line = plain.answer_line();
+    let answer: Value = serde_json::from_str(&line).expect("an answer");
+    let is_error = answer["refusal"] == "malformed_request";
+    let blocks: Vec<Value> = std::iter::once(&line)
+        .chain(behind)
+        .map(|text| json!({"type": "text", "text": text}))
+        .collect();
+    let mut expected = json!({"content": blocks, "structuredContent": answer});
+    if is_error {
+        expected["isError"] = json!(true);
+    }
+    assert_eq!(result(server, &called(id, &asked)), expected, "{asked}");
+    line
+}
+
 /// O1.5 and O1.3: a Read and a Find that carry a label hold a last block with the label and its row of the contract,
 /// also where the sentence of the answer's word says otherwise: beside `outdated` no block calls the content current. A
 /// Find of every label holds one line for each in the table's order, though its results stand in another and hold two
-/// labels twice, and none for the result without one. The first block and `structuredContent` are the answer beside each
-/// label, and none is an error. A text that drifts from the contract's row, a Find that says what its first result's
-/// label asks alone, a mode that keeps the row of `content` beside a stale record and one that marks it an error fail.
+/// labels twice, and none for the result without one; one of two labels holds no line for the third. All else is the
+/// plain gateway's answer, as [`compared`] has it. A text that drifts from the contract's row, a Find that says what its
+/// first result's label asks alone or what every label asks, a mode that keeps the row of `content` beside a stale
+/// record, one that marks it an error and one that drops a member from both copies fail.
 #[tokio::test]
 async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     let daemon = Daemon::start().await;
@@ -1059,48 +1146,48 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     let verified = format!("mem_{}", "0b".repeat(16));
     daemon.verified(&kept[0].2.object_id, &verified, "a rowan lantern");
 
-    let mut server = server(&daemon, "ws-alpha").await;
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
+    let mut calls = 0;
+    let mut ask = |asked: Value, behind: &[String]| -> Value {
+        calls += 1;
+        let line = compared(&mut plain, &mut server, calls, asked, behind);
+        serde_json::from_str(&line).expect("an answer")
+    };
     let labels = |found: &Value| -> Vec<Value> {
-        let results = &found["structuredContent"]["results"];
-        let results = results.as_array().expect("results");
+        let results = found["results"].as_array().expect("results");
         results.iter().map(|it| it["label"].clone()).collect()
     };
-    // The blocks behind the first, which is the answer.
-    let behind = |result: &Value| -> Vec<String> {
-        let blocks = result["content"].as_array().expect("the blocks");
-        let text = |block: &Value| block["text"].as_str().expect("a text").to_owned();
-        let first: Value =
-            serde_json::from_str(&text(&blocks[0])).expect("the first block is JSON");
-        assert_eq!(first, result["structuredContent"], "{result}");
-        assert!(result["isError"].is_null(), "{result}");
-        blocks[1..].iter().map(text).collect()
-    };
     for (name, label, written) in &kept {
-        let read = read_call(1, &json!(written.object_id), written.revision);
-        let read = result(&mut server, &read);
-        let provenance = &read["structuredContent"]["provenance"];
-        assert_eq!(provenance["label"], *label, "{read}");
-        let summary = &read["structuredContent"]["content"]["summary"];
-        assert_eq!(*summary, format!("a {name} lantern"), "{read}");
         let next = match *label {
             "outdated" => sentence_of_an_outdated_record().to_owned(),
             _ => sentence("content"),
         };
-        assert_eq!(behind(&read), [next, asks(label)], "{name}: {read}");
+        let asked = read("r", &handle, &written.object_id, written.revision);
+        let answer = ask(asked, &[next, label_block(label)]);
+        assert_eq!(answer["provenance"]["label"], *label, "{answer}");
+        let summary = format!("a {name} lantern");
+        assert_eq!(answer["content"]["summary"], summary, "{answer}");
 
-        let found = result(&mut server, &find_call(2, name));
+        let behind = [sentence("complete"), label_block(label)];
+        let found = ask(find("r", &handle, name), &behind);
         assert_eq!(labels(&found), [*label], "{found}");
-        let expected = [sentence("complete"), asks(label)];
-        assert_eq!(behind(&found), expected, "{name}");
     }
-    let found = result(&mut server, &find_call(3, "lantern"));
+    let lines = |labels: &[&str]| labels.iter().copied().map(label_block).collect::<Vec<_>>();
+    let every = lines(&["inferred", "outdated", "disputed"]).join("\n");
+    let mut asked = find("r", &handle, "lantern");
+    let found = ask(asked.clone(), &[sentence("complete"), every]);
     let newest_first = json!([
         null, "outdated", "inferred", "disputed", "inferred", "outdated"
     ]);
     assert_eq!(json!(labels(&found)), newest_first, "{found}");
-    let lines = ["inferred", "outdated", "disputed"].map(asks).join("\n");
-    assert_eq!(behind(&found), [sentence("complete"), lines]);
-    assert_eq!(server.finish().0, 0);
+    asked["find"]["limit"] = json!(3);
+    let two = lines(&["inferred", "outdated"]).join("\n");
+    let found = ask(asked, &[sentence("complete"), two]);
+    let newest_first = json!([null, "outdated", "inferred"]);
+    assert_eq!(json!(labels(&found)), newest_first, "{found}");
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
 /// O1.3: an answer that carries no label holds two blocks and no other, the line a plain gateway answers to the same
@@ -1137,26 +1224,13 @@ async fn an_answer_without_a_label_is_as_today() {
         ("unavailable", read("r", &handle, &verified, 1)),
     ];
     let mut lines = Vec::new();
-    for (id, (word, mut asked)) in (1..).zip(asks) {
+    for (id, (word, asked)) in (1..).zip(asks) {
         if word == "unavailable" {
             daemon.fixture.kill();
         }
-        for body in asked.as_object_mut().expect("a request").values_mut() {
-            body["request_id"] = json!(format!("call-{id}"));
-        }
-        plain.send(asked.to_string().as_bytes());
-        let line = plain.answer_line();
+        let line = compared(&mut plain, &mut server, id, asked, &[sentence(word)]);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
         assert!(!line.contains(r#""label""#), "{word}: {line}");
-        let answer: Value = serde_json::from_str(&line).expect("an answer");
-        let mut expected = json!({
-            "content": [{"type": "text", "text": line}, {"type": "text", "text": sentence(word)}],
-            "structuredContent": answer,
-        });
-        if word == "malformed_request" {
-            expected["isError"] = json!(true);
-        }
-        assert_eq!(result(&mut server, &called(id, &asked)), expected, "{word}");
         lines.push(line);
     }
     assert!(lines[4].contains(r#""results":[]"#), "{}", lines[4]);

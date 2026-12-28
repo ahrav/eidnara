@@ -1099,8 +1099,11 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
 /// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
 /// the decoder refuses is `malformed_request`, whatever the binding and the handle, under the id the decoder yields or
 /// none, and so for a Find, a Read and an `end`; a `reach` the binding does not take is `denied`; any other finds no
-/// daemon, and maps nothing, so a second one is answered alike. Each row but the last breaks one condition of a `reach`
-/// alone, so a stand-in that leaves that condition out fails there.
+/// daemon, and maps nothing, so a second one is answered alike. A Find behind them finds the aliases of the `reach` that
+/// mapped the binding, where one did, and no other. Each row but the last breaks one condition of a `reach` alone, so a
+/// stand-in that leaves that condition out fails there. A binding of version 1 whose Bind offered that version alone is
+/// taken as one of a build that serves version 2 as well, since that Bind does not tell. A build that binds version 1
+/// where 2 is offered serves version 1 alone, and refuses each `reach` as a line it does not know, whatever the handle.
 #[test]
 fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
     let denied = ReachBody::Answered {
@@ -1108,6 +1111,7 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
     };
     let refused = |refusal| ReachBody::Refused { refusal };
     let unreachable = refused(Refusal::DaemonUnreachable);
+    let unknown = refused(Refusal::MalformedRequest);
     let words = |words: &[&str]| {
         words
             .iter()
@@ -1115,25 +1119,37 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
             .collect::<Vec<_>>()
     };
     let (both, all) = (["north", "south"], ["find", "reach"]);
+    let two = [1, 2];
     let rows = [
-        ("mapped", "reach1", &both[..], &all[..], true, &denied),
-        ("version 1", "gone1", &both, &all, false, &denied),
-        ("no `reach`", "reach1", &both, &all[..1], false, &denied),
-        ("one alias", "reach1", &both[..1], &all, false, &denied),
-        ("unmapped", "reach1", &both, &all, false, &unreachable),
+        ("mapped", "reach1", &two[..], &both[..], &all[..], &denied),
+        ("version 1", "gone1", &two[..1], &both, &all, &denied),
+        ("version 1 alone", "gone1", &two, &both, &all, &unknown),
+        ("no `reach`", "reach1", &two, &both, &all[..1], &denied),
+        ("one alias", "reach1", &two, &both[..1], &all, &denied),
+        ("unmapped", "reach1", &two, &both, &all, &unreachable),
     ];
-    for (row, gateway, aliases, operations, maps, expected) in rows {
+    for (row, gateway, offered, aliases, operations, expected) in rows {
+        let maps = row == "mapped";
+        let foreign = if expected == &unknown {
+            &unknown
+        } else {
+            &denied
+        };
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
         provider.open(None).expect("the launcher starts");
         let bind = BindRequest {
-            versions: vec![1, 2],
+            versions: offered.to_vec(),
             sources: words(&[&["memory"], aliases].concat()),
             operations: words(operations),
             ..bind_ws()
         };
         let bound = provider.bind("g", &sent(bind)).expect("the Bind").body;
-        assert!(matches!(bound, BindBody::Bound { .. }), "{row}: {bound:?}");
+        let selected = if gateway == "gone1" { 1 } else { 2 };
+        assert!(
+            matches!(bound, BindBody::Bound { version, .. } if version == selected),
+            "{row}: {bound:?}"
+        );
         let reach = |handle: &str| {
             sent(ReachRequest {
                 request_id: "m".to_owned(),
@@ -1173,17 +1189,31 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
         let mut nameless = reach("h-1");
         nameless.request.request_id.clear();
         let refusal = Refusal::MalformedRequest;
-        for (line, sent, id, expected) in [
-            ("malformed", malformed, Some("m"), &refused(refusal)),
-            ("an empty id", nameless, None, &refused(refusal)),
-            ("another handle", reach("h-2"), Some("m"), &denied),
+        for (line, request, id, body) in [
+            ("malformed", malformed, Some("m"), &unknown),
+            ("an empty id", nameless, None, &unknown),
+            ("another handle", reach("h-2"), Some("m"), foreign),
             ("well-formed", reach("h-1"), Some("m"), expected),
             ("a second time", reach("h-1"), Some("m"), expected),
         ] {
-            let answer = provider.reach("g", &sent).expect("a `reach`");
+            let answer = provider.reach("g", &request).expect("a `reach`");
             assert_eq!(answer.request_id.as_deref(), id, "{row}, {line}");
-            assert_eq!(&answer.body, expected, "{row}, {line}");
+            assert_eq!(&answer.body, body, "{row}, {line}");
         }
+        let mut aliased = find("f");
+        aliased.request.sources = words(&both);
+        let answer = provider.find("g", &aliased).expect("a Find of the aliases");
+        let coverage = if maps {
+            Coverage::Unavailable
+        } else {
+            Coverage::Denied
+        };
+        let report = |source| SourceReport { source, coverage };
+        let found = FindBody::Found {
+            results: Vec::new(),
+            sources: words(&both).into_iter().map(report).collect(),
+        };
+        assert_eq!(answer.body, found, "{row}");
 
         let answer = provider.find("g", &find("")).expect("a Find");
         assert_eq!(answer.request_id, None, "{row}");
@@ -1473,7 +1503,7 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
-      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
