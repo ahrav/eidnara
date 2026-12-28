@@ -1331,6 +1331,9 @@ export function scanHostIds(
     return -1;
 }
 
+/** What the filter of {@link hostIdFilter} holds of one slot. */
+const HOST_ID_BYTES = Uint32Array.BYTES_PER_ELEMENT;
+
 /**
  * The sorted id hashes of `host`, retaining no id string; `undefined` when `reserve` refuses the
  * four bytes per slot. A hit may be a collision, so the caller verifies it with an id scan.
@@ -1339,7 +1342,7 @@ export function hostIdFilter(
     host: TransformHostView,
     reserve: (bytes: number) => boolean,
 ): Uint32Array | undefined {
-    if (!reserve(host.length * 4)) return undefined;
+    if (!reserve(host.length * HOST_ID_BYTES)) return undefined;
     const hashes = new Uint32Array(host.length);
     let count = 0;
     scanHostIds(host, (id) => {
@@ -2278,7 +2281,11 @@ export function createTransformSessionClient(
                     // The whole host holds none of this page; later pages probe the filter.
                     timings.scannedItems += host.length;
                     filter = hostIdFilter(host, (bytes) => lease.reserve(bytes));
-                    if (!filter) throw new CaptureBudgetExceeded("membership filter");
+                    if (!filter)
+                        throw new CaptureBudgetExceeded(
+                            "membership filter",
+                            host.length * HOST_ID_BYTES <= lease.aloneBytes,
+                        );
                     continue;
                 }
                 const wanted = new Set<string>();
