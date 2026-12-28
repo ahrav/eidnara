@@ -18,8 +18,10 @@ import {
 } from "@eidnara/opencode/config/agent-disable";
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { PROJECT_TIER_IGNORED } from "@eidnara/opencode/config/project-security";
 import * as pruneModule from "@eidnara/opencode/config/prune-config-leaf";
 import {
+    type EidnaraConfig,
     EidnaraConfigSchema,
     UnknownConfigKeyError,
     UnusablePrincipalError,
@@ -55,6 +57,16 @@ function writeConfig(path: string, text: string): void {
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, text, "utf-8");
 }
+
+/** The defaults of `memory` with each switch off that a file's no can turn off. */
+const { auto_search: AUTO_SEARCH, ...MEMORY } = EidnaraConfigSchema.parse({}).memory;
+const MEMORY_OFF = {
+    ...MEMORY,
+    enabled: false,
+    auto_promote: false,
+    auto_capture: false,
+    auto_search: { ...AUTO_SEARCH, enabled: false },
+};
 
 function writeProjectConfig(
     cwd: string,
@@ -463,10 +475,12 @@ describe("loadPiConfig", () => {
 
         const result = loadPiConfig({ cwd });
 
-        // The unreadable tier leaves the configuration unresolved, which withdraws fold authority.
+        // The unreadable tier leaves the configuration unresolved, which withdraws fold authority, and may turn memory off.
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
+            memory: MEMORY_OFF,
             compaction: { enabled: false },
+            memoryOffSources: [{ tier: "project", shownPath: projectPath, unread: true }],
         });
         expect(result.loadedFromPaths).toEqual([projectPath]);
         expect(result.warnings.join("\n")).toContain("failed to load config");
@@ -1020,19 +1034,34 @@ describe("loadPiConfig", () => {
         // The merge drops the project's `true` here.
         ["the user's", { enabled: false }, { enabled: true }, ["user"]],
         ["both", { enabled: false }, { enabled: false }, ["user", "project"]],
+        // A string is a no of its tier, and no file holds a literal `false` to name.
         ["neither, with a string", {}, { enabled: "false" }, undefined],
+        ["the user's, cut short", undefined, {}, ["user"]],
+        [
+            "the project's, cut short, and the user's",
+            { enabled: false },
+            undefined,
+            ["user", "project"],
+        ],
     ] as const)("names the files that turn memory off: %s", (_name, user, project, tiers) => {
         const home = makeTempRoot("eidnara-pi-home-");
         const cwd = makeTempRoot("eidnara-pi-project-");
         withHome(home);
+        const textOf = (memory: object | undefined) =>
+            memory === undefined ? '{ "memory": {' : JSON.stringify({ memory });
         const path = {
-            user: writeUserConfig(home, JSON.stringify({ memory: user })),
-            project: writeProjectConfig(cwd, JSON.stringify({ memory: project })),
+            user: writeUserConfig(home, textOf(user)),
+            project: writeProjectConfig(cwd, textOf(project)),
         };
         const { config } = loadPiConfig({ cwd });
-        expect(config.memory.enabled).toBe(tiers === undefined);
+        expect(config.memory.enabled).toBe(false);
+        const isUnread = { user: user === undefined, project: project === undefined };
         expect(config.memoryOffSources).toEqual(
-            tiers?.map((tier) => ({ tier, shownPath: path[tier] })),
+            tiers?.map((tier) => ({
+                tier,
+                shownPath: path[tier],
+                ...(isUnread[tier] && { unread: true }),
+            })),
         );
     });
 
@@ -1054,7 +1083,7 @@ describe("loadPiConfig", () => {
         const recoveryKept = (warnings: readonly string[]) =>
             warnings.filter((warning) => warning.includes("Config recovery kept"));
         const ignoredProject =
-            "[merged config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+            "[merged config] Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
         const allDefaults = "Config recovery failed, using all defaults.";
         const ignoredCommand =
             "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
@@ -1087,7 +1116,13 @@ describe("loadPiConfig", () => {
                         leaf,
                         project,
                         value: false,
-                        warnings: [rejection(leaf)],
+                        warnings:
+                            project === true
+                                ? [rejection(leaf)]
+                                : [
+                                      expect.stringContaining(`memory.${leaf} is no boolean, so`),
+                                      rejection(leaf),
+                                  ],
                     });
                 }
                 const accepted = { leaf, project: false, value: false, warnings: [] };
@@ -1319,11 +1354,14 @@ describe("loadPiConfig", () => {
             });
         });
 
-        it("prints the warning of an invalid USER switch that a PROJECT value hides", () => {
+        it("takes an invalid USER switch for a no, over a PROJECT true, and prints its warnings", () => {
             const result = load({ memory: { enabled: "false" } }, { memory: { enabled: true } });
 
-            expect(result.config.memory.enabled).toBe(true);
+            expect(result.config.memory.enabled).toBe(false);
             expect(result.warnings).toEqual([
+                expect.stringContaining(
+                    "/eidnara.jsonc: memory.enabled is no boolean, so the user config counts as setting it to false.",
+                ),
                 '[user config] "memory": invalid nested field(s) "enabled", using defaults for those.',
             ]);
         });
@@ -1419,15 +1457,20 @@ describe("loadPiConfig", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
         withHome(home);
-        writeUserConfig(home, "null");
-        writeProjectConfig(cwd, "[1, 2]");
+        const userPath = writeUserConfig(home, "null");
+        const projectPath = writeProjectConfig(cwd, "[1, 2]");
 
         const result = loadPiConfigDetailed({ cwd });
 
         expect(result.admission.status).toBe("unresolved");
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
+            memory: MEMORY_OFF,
             compaction: { enabled: false },
+            memoryOffSources: [
+                { tier: "user", shownPath: userPath, unread: true },
+                { tier: "project", shownPath: projectPath, unread: true },
+            ],
         });
         expect(result.sources.userConfig).toBe("project-file-parse-error");
         expect(result.sources.projectConfig).toBe("project-file-parse-error");
@@ -1689,6 +1732,268 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
+    // Rejects a warning that names the tier alone, and a loader that takes such a value for the default.
+    it("a_wrong_form_names_its_key_and_its_file", () => {
+        const switches = (config: EidnaraConfig) => [
+            config.memory.enabled,
+            config.memory.auto_promote,
+            config.memory.auto_capture,
+            config.memory.auto_search.enabled,
+        ];
+        // An array is an object to `typeof`. A reader that takes a null for a key left out, an object for a block that
+        // names no switch, or a 1 or a "true" for a yes fails here too.
+        const values = [
+            '"value-of-the-file"',
+            '["value-of-the-file"]',
+            "null",
+            "1",
+            '"true"',
+            '{"value-of-the-file": false}',
+        ];
+        const cases = (["user", "project"] as const).flatMap((tier) =>
+            values.map((value) => [tier, value] as const),
+        );
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [tier, value] of cases) {
+                for (const [block, key, reads] of [
+                    ['{"enabled": @}', "enabled", [false, true, true, true]],
+                    ['{"auto_promote": @}', "auto_promote", [true, false, true, true]],
+                    ['{"auto_capture": @}', "auto_capture", [true, true, false, true]],
+                    [
+                        '{"auto_search": {"enabled": @}}',
+                        "auto_search.enabled",
+                        [true, true, true, false],
+                    ],
+                    ['{"auto_search": @}', "auto_search.enabled", [true, true, true, false]],
+                    ["@", "enabled", [false, false, false, false]],
+                ] as const) {
+                    // In a block's place an object is a block, whose one key the schema does not hold.
+                    if (value.startsWith("{") && ["@", '{"auto_search": @}'].includes(block))
+                        continue;
+                    const cwd = makeTempRoot("eidnara-pi-cwd-");
+                    const home = makeTempRoot("eidnara-pi-home-");
+                    withHome(home);
+                    const text = `{"memory": ${block.replace("@", value)}}`;
+                    const path =
+                        tier === "user"
+                            ? writeUserConfig(home, text)
+                            : writeProjectConfig(cwd, text);
+
+                    const { config, warnings } = load(cwd);
+
+                    const told = warnings.filter((warning) => warning.includes(" is no boolean"));
+                    expect({ loader, tier, text, reads: switches(config), told }).toEqual({
+                        loader,
+                        tier,
+                        text,
+                        reads: [...reads],
+                        told: [
+                            expect.stringContaining(
+                                `] ${path}: memory.${key} is no boolean, so the ${tier} config counts as setting it to false.`,
+                            ),
+                        ],
+                    });
+                    expect(warnings.join("\n")).not.toContain("value-of-the-file");
+                }
+            }
+            // Where both files hold a wrong form of one switch, each is told of with its own file. Rejects a guard that
+            // tells of the first alone.
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            const text = '{"memory": {"auto_promote": "value-of-the-file"}}';
+            const paths = [writeUserConfig(home, text), writeProjectConfig(cwd, text)];
+
+            const { config, warnings } = load(cwd);
+
+            const told = warnings.filter((warning) => warning.includes(" is no boolean"));
+            expect({ loader, reads: switches(config), told }).toEqual({
+                loader,
+                reads: [true, false, true, true],
+                told: ["user", "project"].map((tier, at) =>
+                    expect.stringContaining(
+                        `] ${paths[at]}: memory.auto_promote is no boolean, so the ${tier} config counts as setting it to false.`,
+                    ),
+                ),
+            });
+        }
+    });
+
+    // Rejects a loader that takes the defaults or the other tier's values for such a file, and one that names one file of two.
+    it("every memory switch, for a file that gives no object, over the other tier's true, and names the file", () => {
+        const on = JSON.stringify({
+            memory: {
+                enabled: true,
+                auto_promote: true,
+                auto_capture: true,
+                auto_search: { enabled: true },
+            },
+        });
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const broken of [["project"], ["user", "project"]]) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const paths = new Map([
+                    ["user", writeUserConfig(home, broken.includes("user") ? "[]" : on)],
+                    ["project", writeProjectConfig(cwd, broken.includes("project") ? "[]" : on)],
+                ]);
+
+                const { config, warnings } = load(cwd);
+
+                expect({ loader, broken, memory: config.memory }).toEqual({
+                    loader,
+                    broken,
+                    memory: MEMORY_OFF,
+                });
+                expect(warnings.filter((warning) => warning.includes("so memory is off"))).toEqual(
+                    broken.map((tier) =>
+                        expect.stringContaining(
+                            `] ${paths.get(tier)} gives no JSON object and may turn memory off, so memory is off.`,
+                        ),
+                    ),
+                );
+            }
+        }
+    });
+
+    // Rejects a loader that tells of the switch behind the rest: the doctors show the first four warnings alone. Rejects as
+    // well one that tells of every repeated key of a project's file, or by a name that the schema does not hold.
+    it("a switch of a wrong form ahead of the other warnings, however many keys the file repeats", () => {
+        const twice = (keys: string[]) =>
+            keys.map((key) => `"${key}": {}, "${key}": {}`).join(", ");
+        const unknown = Array.from({ length: 20 }, (_, key) => `k${key}`);
+        const known = ["pasted_text", ...Object.keys(MEMORY_OFF)].filter((k) => k !== "enabled");
+        const text = `{"command": {${twice(unknown)}}, "memory": {"enabled": "false", ${twice(known)}}}`;
+        for (const [loader, load] of Object.entries(loaders)) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            withHome(makeTempRoot("eidnara-pi-home-"));
+            writeProjectConfig(cwd, text);
+
+            const { warnings } = load(cwd);
+
+            const repeats = warnings.filter((warning) => warning.includes("more than once"));
+            expect({ loader, first: warnings[0] }).toEqual({
+                loader,
+                first: expect.stringContaining("memory.enabled is no boolean"),
+            });
+            expect(known.length).toBeGreaterThan(8);
+            expect(new Set(repeats).size).toBe(8);
+            expect(repeats).toHaveLength(8);
+            // A name that the schema does not hold is withheld, so the twenty are one line.
+            expect(repeats[0]).toContain(": command.<key> stands more than once.");
+        }
+    });
+
+    // The file that cannot be read is told of, and the one beside it is not blamed for a form that this one has.
+    it("no wrong form of an eidnara.json beside an eidnara.jsonc that cannot be read, which turns every switch off itself", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            const beside = writeUserConfig(home, '{"memory": false}', "json");
+            symlinkSync("gone.jsonc", `${beside}c`);
+
+            const { config, warnings } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+            expect({ loader, memory: config.memory }).toEqual({ loader, memory: MEMORY_OFF });
+            expect(warnings.join("\n")).not.toContain("is no boolean");
+            expect(warnings.join("\n")).toContain(`${beside}c gives no JSON object`);
+        }
+    });
+
+    // Rejects a loader that looks at the user's file alone, and one that keeps the first value.
+    it("a_key_written_twice_in_a_projects_file_is_warned_of", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [text, captures, told] of [
+                [
+                    '{"memory": {"auto_capture": true, "auto_capture": false}}',
+                    false,
+                    ["memory.auto_capture"],
+                ],
+                [
+                    '{"memory": {"auto_capture": false}, "memory": {"enabled": true}}',
+                    true,
+                    ["memory"],
+                ],
+                ['{"memory": {"auto_capture": true}}', true, []],
+            ] as const) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                withHome(makeTempRoot("eidnara-pi-home-"));
+                const path = writeProjectConfig(cwd, text);
+
+                const { config, warnings } = load(cwd);
+
+                expect({ loader, text, captures: config.memory.auto_capture, warnings }).toEqual({
+                    loader,
+                    text,
+                    captures,
+                    warnings: told.map(
+                        (key) =>
+                            `[project config] ${path}: ${key} stands more than once. Only the last one counts, and nothing of the others does.`,
+                    ),
+                });
+            }
+        }
+    });
+
+    // Rejects a loader that takes such a user's file for a no to the search hint over the project's yes, or for no no at all.
+    it("a user's file that gives no object, but for the search hint that a project turns on", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [project, hint] of [
+                ['{"memory": {"enabled": true, "auto_search": {"enabled": true}}}', true],
+                ['{"memory": {"enabled": true}}', false],
+                ['{"memory": {"auto_search": {"enabled": "true"}}}', false],
+            ] as const) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const path = writeUserConfig(home, "[]");
+                writeProjectConfig(cwd, project);
+
+                const { config, warnings } = load(cwd);
+
+                const auto_search = { ...AUTO_SEARCH, enabled: hint };
+                expect({ loader, project, memory: config.memory }).toEqual({
+                    loader,
+                    project,
+                    memory: { ...MEMORY_OFF, auto_search },
+                });
+                expect(warnings.join("\n")).toContain(`${path} gives no JSON object`);
+            }
+        }
+    });
+
+    // Rejects a fallback to the user's tier that drops the project's word on a switch with the rest of its file.
+    it("a project's false, and its yes to the search hint, through a load that falls back to the user's tier", () => {
+        for (const [loader, load] of failing) {
+            for (const [project, reads] of [
+                ['{"memory": {"enabled": false}}', [false, false]],
+                ['{"memory": {"enabled": "false"}}', [false, false]],
+                ['{"memory": {"auto_search": {"enabled": true}}}', [true, true]],
+                ["{}", [true, false]],
+            ] as const) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                writeUserConfig(
+                    home,
+                    '{"command":{"review":{"template":7}},"memory":{"auto_search":{"enabled":false}}}',
+                );
+                writeProjectConfig(cwd, project);
+
+                const { config, warnings } = load(cwd);
+
+                expect(warnings.join("\n")).toContain(PROJECT_TIER_IGNORED);
+                const { enabled, auto_search } = config.memory;
+                expect({ loader, project, reads: [enabled, auto_search.enabled] }).toEqual({
+                    loader,
+                    project,
+                    reads: [...reads],
+                });
+            }
+        }
+    });
+
     it("a user's auto_capture false and the user's name, through a recovery that fails", () => {
         for (const [loader, load] of failing) {
             const home = makeTempRoot("eidnara-pi-home-");
@@ -1801,10 +2106,6 @@ describe("what a file turns off stays off in both loaders", () => {
                     project:
                         '{"memory": {"auto_search": {"enabled": false}, "retrieval_count_promotion_threshold": 0}}',
                 },
-                ...["{}", '{"x": false}', "true"].map((other) => ({
-                    user: '{"memory": {"auto_search": {"enabled": false}}}',
-                    projectBeside: `{"memory": {"auto_search": {"enabled": ${other}}}}`,
-                })),
             ]) {
                 const { memory } = loadBeside(load, files);
                 expect({ loader, files, autoSearch: memory.auto_search.enabled }).toEqual({
@@ -1853,11 +2154,12 @@ describe("what a file turns off stays off in both loaders", () => {
     });
 
     it("each false of an eidnara.json beside an eidnara.jsonc that cannot be looked at, and none of its other settings", () => {
+        // The switches of memory are off for the file that cannot be read.
         const on = {
             enabled: true,
-            memory: true,
-            autoPromote: true,
-            autoCapture: true,
+            memory: false,
+            autoPromote: false,
+            autoCapture: false,
             autoInject: true,
             budget: 4000,
             smartDrops: false,
@@ -1867,14 +2169,11 @@ describe("what a file turns off stays off in both loaders", () => {
             for (const [loader, load] of Object.entries(loaders)) {
                 for (const [settings, off] of [
                     ['"memory": {"enabled": true, "injection_budget_tokens": 900}', {}],
-                    ['"memory": {"enabled": false}', { memory: false, autoPromote: false }],
-                    [
-                        '"memory": {"enabled": {env:EIDNARA_TEST_PI_SWITCH}}',
-                        { memory: false, autoPromote: false },
-                    ],
-                    ['"memory": {"auto_promote": false}', { autoPromote: false }],
-                    ['"memory": {"auto_capture": false}', { autoCapture: false }],
                     ['"memory": {"auto_inject": {"enabled": false}}', { autoInject: false }],
+                    [
+                        '"memory": {"auto_inject": {"enabled": {env:EIDNARA_TEST_PI_SWITCH}}}',
+                        { autoInject: false },
+                    ],
                     ['"enabled": false', { enabled: false }],
                 ] as const) {
                     const home = makeTempRoot("eidnara-pi-home-");

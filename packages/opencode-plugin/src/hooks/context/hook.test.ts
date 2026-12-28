@@ -7957,7 +7957,7 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        // The sign of memory that is off is Pi's alone: a status of OpenCode that took it would show it in the notice's place.
+        // The sign of memory that a `false` turned off is Pi's alone.
         [
             "holds no sign of its own for memory that a file turned off",
             {
@@ -7967,6 +7967,17 @@ describe("eidnara hook", () => {
                 ],
             },
             undefined,
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "says that memory is off since the settings file cannot be read, with no directory",
+            {
+                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc", unread: true },
+                ],
+            },
+            "Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why)",
             NO_SUMMARIZER_CAUSE,
         ],
         [
@@ -8012,6 +8023,7 @@ describe("eidnara hook", () => {
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes("**Memory:**")).toBe(notice !== undefined);
+        if (notice !== undefined) expect(answer).toContain(`**Memory:** ${notice}`);
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);

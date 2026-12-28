@@ -407,7 +407,7 @@ describe("Pi factory with a configuration that the daemon refuses", () => {
         const notice = (retry: string) => [
             "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, " +
                 "and a folded one may get no new summary; its daemon can go by older settings or the defaults. " +
-                "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. " +
+                "If the file gives no JSON object, memory can be off for new sessions. " +
                 `(${configPath}: not valid UTF-8, so Eidnara's daemon does not read it) ` +
                 `Run \`eidnara doctor\` for details. ${retry}`,
             "warning",
