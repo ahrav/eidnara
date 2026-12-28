@@ -1304,6 +1304,10 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         ["a result is missing while its call stays", without(3)],
         ["a call is missing with its result", without(2, 3)],
         ["one stands there twice", [...session, { ...session[4] }]],
+        [
+            "one stands there twice and a line was put in",
+            [...session.slice(0, 5), { ...session[4] }, goal, ...session.slice(5)],
+        ],
         ["a copy of the newest stands at the front", [{ ...session[6] }, ...session]],
         ["two are the other way round", [...without(4, 5), session[5] as Json, session[4] as Json]],
         ["a note stands elsewhere", [plan, ...without(1)]],
