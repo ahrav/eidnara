@@ -33,6 +33,7 @@ import {
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -152,6 +153,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     unreadFileNotice?: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
+    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -479,6 +482,13 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
 
+    const [heading, ...usage] = s.modelUsage;
+    if (heading !== undefined) {
+        lines.push("", theme.fg("muted", heading.replace(/^#+ /, "")));
+        for (const line of usage)
+            lines.push(...wrapTextWithAnsi(line.replace(/^( *)- /, "$1"), innerWidth));
+    }
+
     lines.push("");
     lines.push(theme.fg("muted", "Press Escape to close"));
     return lines;
@@ -667,6 +677,7 @@ export function buildPiStatusDetail(
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
+        modelUsage: modelUsageLines(daemonStatus),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

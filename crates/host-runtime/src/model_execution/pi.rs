@@ -28,6 +28,7 @@ use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, EnvSnapshot, PrivateDir, ProbeSignal, StdoutFilter, SubprocessLimits, SubprocessSpec,
 };
+use super::usage::TokenUsage;
 use crate::harness_closure::ValidatedHarnessClosure;
 
 /// The Eidnara Pi recursion guard causes the plugin to return before full extension registration.
@@ -357,6 +358,7 @@ async fn run_pi_with_provider_fallback(
     let mut again = run;
     again.deadline = Some(started + again.limits.run_timeout);
     again.limits.run_timeout = remaining;
+    let _ = events.emit(BackendEvent::AttemptReplaced);
     run_pi(again, request, events, cancel, canonical).await
 }
 
@@ -1114,7 +1116,19 @@ fn assistant_message_terminal(
             return Err(format!("unknown stop reason at line {line_no}"));
         }
     };
-    Ok(decision)
+    Ok(decision.map(|(mut events, terminal)| {
+        // Pi can put opening stream counts on an error message. Take a report only from a
+        // successful deciding message with written text, before the replay-charged answer.
+        if matches!(&terminal, BackendTerminal::Completed { .. })
+            && events.iter().any(|event| {
+                matches!(event, BackendEvent::AssistantText { text, .. } if !text.is_empty())
+            })
+            && let Some(usage) = message.get("usage").and_then(TokenUsage::from_pi)
+        {
+            events.insert(0, BackendEvent::ReportedUsage(usage));
+        }
+        (events, terminal)
+    }))
 }
 
 /// `content` must be an array; an explicitly empty array is a valid empty answer. Each `text` block must carry a string `text`; other block kinds are skipped, since this executor never publishes them.
@@ -1187,6 +1201,25 @@ mod tests {
         assert!(!pi_line_discardable(deep.as_bytes()));
     }
 
+    #[test]
+    fn opening_counts_on_a_pi_error_or_abort_are_not_final_usage() {
+        for reason in ["error", "aborted"] {
+            let message = serde_json::json!({
+                "role": "assistant",
+                "stopReason": reason,
+                "errorMessage": "the stream ended early",
+                "content": [{ "type": "text", "text": "partial" }],
+                "usage": { "input": 12, "output": 1, "cacheRead": 0, "cacheWrite": 0 }
+            });
+            let (events, terminal) = assistant_message_terminal(&message, 1).unwrap().unwrap();
+            assert!(events.is_empty(), "{reason}: {events:?}");
+            assert!(
+                matches!(terminal, BackendTerminal::Failed(_)),
+                "{terminal:?}"
+            );
+        }
+    }
+
     /// A Pi 1.8.0 print-mode run records its system message, ends with `agent_settled` after
     /// `agent_end`, and appends an `entry_appended` line when it omits a failed attempt; the
     /// final assistant message still decides the run.
@@ -1218,6 +1251,12 @@ mod tests {
         assert_eq!(
             events,
             [
+                BackendEvent::ReportedUsage(
+                    TokenUsage::from_wire(&serde_json::json!({
+                        "input": 4, "output": 1, "cache_read": 0, "cache_write": 0
+                    }))
+                    .unwrap()
+                ),
                 BackendEvent::AnsweringModel {
                     model: "global.anthropic.claude-haiku-5-5".to_owned(),
                 },

@@ -10,7 +10,9 @@ use std::time::Duration;
 use host_runtime::CancellationToken;
 use host_runtime::CompositeComponent;
 use host_runtime::model_execution::ModelExecutionComponent;
-use host_runtime::model_execution::backend::{BackendError, BackendTerminal, ErrorClass, Harness};
+use host_runtime::model_execution::backend::{
+    BackendError, BackendEvent, BackendTerminal, ErrorClass, FinishReason, Harness, SinkStatus,
+};
 use host_runtime::model_execution::config::{self, ModelExecutionLimits, TERMINAL_RETENTION};
 use host_runtime::model_execution::protocol::{self, SendRequest};
 use host_runtime::model_execution::provider_address;
@@ -21,6 +23,7 @@ use host_runtime::model_execution::subprocess::{PrivateDir, merge_cleanup};
 use host_runtime::model_execution::supervisor::{
     SessionKey, Subscription, Supervisor, SupervisorMetrics,
 };
+use host_runtime::model_execution::usage::{RunObservation, TokenUsage};
 
 use support::model_execution::{
     ScriptedBackend, open_model_execution_route, send_call, send_params, start_model_execution_host,
@@ -79,6 +82,212 @@ async fn drain_bytes(mut subscription: Subscription) -> Vec<Vec<u8>> {
 
 fn unit_json(bytes: &[u8]) -> serde_json::Value {
     serde_json::from_slice(bytes).expect("unit is JSON")
+}
+
+fn tally(input: u64) -> TokenUsage {
+    TokenUsage::from_wire(&serde_json::json!({
+        "input": input, "output": 7, "cache_read": 4, "cache_write": 0
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
+    let reported = tally(12);
+    let error = BackendError {
+        class: ErrorClass::Permanent,
+        message: "test transport stopped".to_owned(),
+        retry_after_secs: None,
+        provider_code: None,
+    };
+    for (outcome, terminal_kind, observation) in [
+        (
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Completed,
+            },
+            "run_finished",
+            RunObservation::Observed(Some(reported)),
+        ),
+        (
+            BackendTerminal::Failed(error.clone()),
+            "error",
+            RunObservation::Observed(Some(reported)),
+        ),
+        (
+            BackendTerminal::SourceFailed(error),
+            "error",
+            RunObservation::Unsent,
+        ),
+    ] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            let outcome = outcome.clone();
+            Box::pin(async move {
+                if let RunObservation::Observed(Some(reported)) = observation {
+                    events.emit(BackendEvent::ReportedUsage(reported));
+                }
+                outcome
+            })
+        });
+        let supervisor = Supervisor::new(backend);
+        let run = send(&supervisor, "owned", "one request");
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        let terminal = unit_json(replay.last().unwrap());
+        assert_eq!(terminal["unit"]["type"], terminal_kind);
+        assert_eq!(terminal["unit"]["run_id"], run);
+        match observation {
+            RunObservation::Observed(Some(_)) => assert_eq!(
+                terminal.pointer("/unit/usage"),
+                Some(
+                    &serde_json::json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0})
+                )
+            ),
+            _ => assert!(terminal.pointer("/unit/usage").is_none()),
+        }
+        assert!(supervisor.claim_usage(&key("another"), &run).is_none());
+        assert_eq!(send(&supervisor, "owned", "one request"), run);
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert_eq!(receipt.observation(), Some(observation));
+        assert!(supervisor.claim_usage(&key("owned"), &run).is_none());
+        supervisor.delete(&key("owned")).await.unwrap();
+        assert_eq!(receipt.observation(), Some(observation));
+    }
+}
+
+#[tokio::test]
+async fn the_replacement_attempt_does_not_inherit_a_report() {
+    for winner in [None, Some(tally(3))] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            Box::pin(async move {
+                events.emit(BackendEvent::ReportedUsage(tally(99)));
+                events.emit(BackendEvent::AttemptReplaced);
+                if let Some(winner) = winner {
+                    events.emit(BackendEvent::ReportedUsage(winner));
+                }
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        });
+        let supervisor = Supervisor::new(backend);
+        let run = send(&supervisor, "owned", "one request");
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert!(receipt.observation().is_none());
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        let terminal = unit_json(replay.last().unwrap());
+        let expected = winner.map(|winner| serde_json::json!(winner));
+        assert_eq!(terminal.pointer("/unit/usage"), expected.as_ref());
+        assert_eq!(
+            receipt.observation(),
+            Some(RunObservation::Observed(winner))
+        );
+    }
+}
+
+#[tokio::test]
+async fn both_replay_limits_keep_the_tally_but_not_the_rejected_text() {
+    let tally = tally(12);
+    for (per_run, retained, reason) in [
+        (
+            12 * 1024,
+            config::MAX_RETAINED_BYTES,
+            "replay exceeded the per-run retained cap",
+        ),
+        (
+            config::MAX_RUN_REPLAY_BYTES,
+            20 * 1024,
+            "aggregate retained budget is exhausted",
+        ),
+    ] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            Box::pin(async move {
+                assert_eq!(
+                    events.emit(BackendEvent::ReportedUsage(tally)),
+                    SinkStatus::Accepted
+                );
+                assert_eq!(
+                    events.emit(BackendEvent::AssistantText {
+                        text: "x".repeat(24 * 1024),
+                        finish_reason: None,
+                    }),
+                    SinkStatus::Closed
+                );
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        });
+        let supervisor = Supervisor::with_limits(
+            backend,
+            ModelExecutionLimits {
+                max_run_replay_bytes: per_run,
+                max_retained_bytes: retained,
+                ..ModelExecutionLimits::default()
+            },
+        );
+        let run = send(&supervisor, "owned", "one request");
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        assert_eq!(
+            replay.len(),
+            2,
+            "the rejected text and usage are not replay frames"
+        );
+        let terminal = unit_json(replay.last().unwrap());
+        assert_eq!(terminal["unit"]["type"], "error");
+        assert_eq!(terminal["unit"]["error"]["message"], reason);
+        assert_eq!(terminal["unit"]["usage"], serde_json::json!(tally));
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert_eq!(
+            receipt.observation(),
+            Some(RunObservation::Observed(Some(tally)))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_held_report_survives_deletion_without_a_late_answer() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let reported = tally(12);
+    let emitted = Arc::new(AtomicBool::new(false));
+    let backend = ScriptedBackend::with_behavior({
+        let emitted = Arc::clone(&emitted);
+        move |_, events, cancel| {
+            let emitted = Arc::clone(&emitted);
+            Box::pin(async move {
+                assert_eq!(
+                    events.emit(BackendEvent::ReportedUsage(reported)),
+                    SinkStatus::Accepted
+                );
+                emitted.store(true, Ordering::Release);
+                cancel.cancelled().await;
+                assert_eq!(
+                    events.emit(BackendEvent::AssistantText {
+                        text: "a late answer".to_owned(),
+                        finish_reason: None,
+                    }),
+                    SinkStatus::Closed
+                );
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        }
+    });
+    let supervisor = Supervisor::new(backend);
+    let run = send(&supervisor, "owned", "one request");
+    let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+    until(
+        || emitted.load(Ordering::Acquire),
+        "backend reports before terminal",
+    )
+    .await;
+    assert!(receipt.observation().is_none());
+    supervisor.delete(&key("owned")).await.unwrap();
+    assert_eq!(supervisor.status(&key("owned"), &run), Ok("missing"));
+    assert_eq!(
+        receipt.observation(),
+        Some(RunObservation::Observed(Some(reported)))
+    );
 }
 
 fn assert_baseline(metrics: SupervisorMetrics, limits: &ModelExecutionLimits, sessions: usize) {
@@ -635,11 +844,13 @@ async fn cancel_covers_queued_and_running_runs_and_stays_idempotent() {
     let running = send(&supervisor, "s-running", "p1");
     until(|| backend.starts() == 1, "first run starts").await;
     let queued = send(&supervisor, "s-queued", "p2");
+    let accounting = supervisor.claim_usage(&key("s-queued"), &queued).unwrap();
 
     supervisor
         .cancel(&key("s-queued"), &queued)
         .await
         .expect("cancel queued");
+    assert_eq!(accounting.observation(), Some(RunObservation::Unsent));
     assert_eq!(
         supervisor.status(&key("s-queued"), &queued),
         Ok("cancelled")

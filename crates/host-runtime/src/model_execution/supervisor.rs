@@ -21,13 +21,14 @@ use tokio_util::task::TaskTracker;
 
 use super::backend::{
     BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ErrorClass,
-    EventSink, Harness, LlmExecutionBackend, SinkStatus,
+    EventSink, Harness, LlmExecutionBackend, PI_NO_MODEL_MESSAGE, SinkStatus,
 };
 use super::config::{
     KEY_META_OVERHEAD_BYTES, ModelExecutionLimits, SESSION_IDENTITY_COPIES, TERMINAL_HEADROOM_BYTES,
 };
 use super::protocol::{self, ErrorScope, RequestError, SendRequest};
 use super::subprocess;
+use super::usage::{RunObservation, TokenUsage, UsageReceipt};
 use crate::handler::RunnerQuestion;
 use crate::wire::{ByteBudget, ByteCharge};
 
@@ -187,6 +188,54 @@ enum TerminalOutcome {
     Cancelled { message: &'static str },
 }
 
+// Allows adoption after an early terminal, but never two accounting owners for one run.
+enum ObservationSlot {
+    Open,
+    Watching(UsageReceipt),
+    Ready(RunObservation),
+    Taken,
+}
+
+impl ObservationSlot {
+    fn claim(&mut self) -> Option<UsageReceipt> {
+        let ready = match self {
+            Self::Open => None,
+            Self::Ready(observation) => Some(*observation),
+            Self::Watching(_) | Self::Taken => return None,
+        };
+        let receipt = UsageReceipt::pending();
+        if let Some(observation) = ready {
+            receipt.settle(observation);
+            *self = Self::Taken;
+        } else {
+            *self = Self::Watching(receipt.clone());
+        }
+        Some(receipt)
+    }
+
+    fn settle(&mut self, observation: RunObservation) {
+        match self {
+            Self::Open => *self = Self::Ready(observation),
+            Self::Watching(receipt) => {
+                receipt.settle(observation);
+                *self = Self::Taken;
+            }
+            Self::Ready(_) | Self::Taken => {}
+        }
+    }
+}
+
+/// The part of the existing terminal headroom reserved for bounded usage metadata.
+pub const USAGE_META_HEADROOM_BYTES: usize = 192;
+const _: () = assert!(
+    std::mem::size_of::<ObservationSlot>()
+        + std::mem::size_of::<Option<TokenUsage>>()
+        + std::mem::size_of::<bool>()
+        + std::mem::size_of::<std::sync::OnceLock<RunObservation>>()
+        + 2 * std::mem::size_of::<usize>()
+        <= USAGE_META_HEADROOM_BYTES
+);
+
 struct RunState {
     status: Status,
     /// `Arc` lets subscribers clone replay frames without copying bytes; only a terminal append closes the log.
@@ -196,6 +245,9 @@ struct RunState {
     replay_bytes: usize,
     started_appended: bool,
     terminal_appended: bool,
+    usage: Option<TokenUsage>,
+    attempt_replaced: bool,
+    observation: ObservationSlot,
     subscriber_count: usize,
     /// The run task has fully stopped (backend returned or never started).
     /// Cancel and delete wait for `work_done` so no backend work outlives their completion.
@@ -585,6 +637,9 @@ impl Supervisor {
                 replay_bytes: 0,
                 started_appended: false,
                 terminal_appended: false,
+                usage: None,
+                attempt_replaced: false,
+                observation: ObservationSlot::Open,
                 subscriber_count: 0,
                 work_done: false,
                 work_unresolved: false,
@@ -688,6 +743,22 @@ impl Supervisor {
             Some(run) if run.key.is_public(key) => Ok(lock_run(run).status.as_str()),
             _ => Ok(protocol::STATUS_MISSING),
         }
+    }
+
+    /// Lets the daemon's owning producer adopt the exact acknowledged run's observation once.
+    /// The handle retains neither the run nor replay and never waits for a terminal. This is a
+    /// local API; public `session.send` and `run.subscribe` do not claim an accounting owner.
+    pub fn claim_usage(&self, key: &SessionKey, run_id: &str) -> Option<UsageReceipt> {
+        let index = lock_index(&self.inner);
+        if index.closed {
+            return None;
+        }
+        let run = index
+            .runs
+            .get(run_id)
+            .filter(|run| run.key.is_public(key))?;
+        let mut state = lock_run(run);
+        state.observation.claim()
     }
 
     /// A successful cancel resolves only after the run's task has fully stopped, so no backend work outlives it.
@@ -1245,6 +1316,17 @@ fn append_reserved(run: &Arc<Run>, unit: Vec<u8>) -> SinkStatus {
     SinkStatus::Accepted
 }
 
+fn note_usage(run: &Arc<Run>, tally: Option<TokenUsage>) -> SinkStatus {
+    let mut state = lock_run(run);
+    if state.terminal_appended || state.purged {
+        return SinkStatus::Closed;
+    }
+    state.usage = tally;
+    // None denotes a replacement attempt's boundary, not an unreported answer.
+    state.attempt_replaced |= tally.is_none();
+    SinkStatus::Accepted
+}
+
 /// `Closed` tells the backend not to send further events for the run.
 fn append_event(inner: &Arc<Inner>, run: &Arc<Run>, event: BackendEvent) -> SinkStatus {
     let (text, finish_reason) = match event {
@@ -1258,6 +1340,8 @@ fn append_event(inner: &Arc<Inner>, run: &Arc<Run>, event: BackendEvent) -> Sink
             }
             return append_reserved(run, protocol::answering_model_unit(&run.run_id, &model));
         }
+        BackendEvent::ReportedUsage(tally) => return note_usage(run, Some(tally)),
+        BackendEvent::AttemptReplaced => return note_usage(run, None),
         BackendEvent::AssistantText {
             text,
             finish_reason,
@@ -1346,6 +1430,18 @@ fn finish(inner: &Arc<Inner>, run: &Arc<Run>, outcome: TerminalOutcome) {
         if state.terminal_appended || state.purged {
             return;
         }
+        let source_failed = matches!(
+            &outcome,
+            TerminalOutcome::Backend(BackendTerminal::SourceFailed(_))
+        );
+        let pi_refused_model = matches!(&run.key, RunKey::Public(key) if key.harness == Harness::Pi)
+            && matches!(&outcome, TerminalOutcome::Backend(BackendTerminal::Failed(error))
+                if error.message.starts_with(PI_NO_MODEL_MESSAGE));
+        // The deciding attempt's pre-dispatch error cannot prove what a replaced attempt did.
+        // The synthetic run_started below is not evidence that a child ran.
+        let unsent = !state.started_appended
+            || (!state.attempt_replaced && (source_failed || pi_refused_model));
+        let usage = state.usage.take().filter(|_| !unsent && !source_failed);
         // Cancellation while queued prevents `run_started` from being appended.
         // Replay stays well-formed by prepending `run_started` from reserved headroom.
         if !state.started_appended {
@@ -1358,22 +1454,22 @@ fn finish(inner: &Arc<Inner>, run: &Arc<Run>, outcome: TerminalOutcome) {
         }
         let (unit, status): (Vec<u8>, Status) = match &outcome {
             TerminalOutcome::Backend(BackendTerminal::Completed { finish_reason }) => (
-                protocol::run_finished_unit(&run.run_id, *finish_reason),
+                protocol::run_finished_unit(&run.run_id, *finish_reason, usage),
                 Status::Completed,
             ),
             TerminalOutcome::Backend(BackendTerminal::Failed(error)) => (
-                protocol::error_unit(&run.run_id, error, ErrorScope::Model),
+                protocol::error_unit(&run.run_id, error, ErrorScope::Model, usage),
                 Status::Failed,
             ),
             TerminalOutcome::Backend(BackendTerminal::SourceFailed(error)) => (
-                protocol::error_unit(&run.run_id, error, ErrorScope::CredentialSource),
+                protocol::error_unit(&run.run_id, error, ErrorScope::CredentialSource, None),
                 Status::Failed,
             ),
             // `work_unresolved` prevents cancel and delete from reporting success while backend work may still run.
             TerminalOutcome::Backend(BackendTerminal::FailedUnresolved(error)) => {
                 mark_unresolved(inner, &mut state);
                 (
-                    protocol::error_unit(&run.run_id, error, ErrorScope::Model),
+                    protocol::error_unit(&run.run_id, error, ErrorScope::Model, usage),
                     Status::Failed,
                 )
             }
@@ -1387,6 +1483,7 @@ fn finish(inner: &Arc<Inner>, run: &Arc<Run>, outcome: TerminalOutcome) {
                         provider_code: None,
                     },
                     ErrorScope::Model,
+                    usage,
                 ),
                 Status::Cancelled,
             ),
@@ -1394,6 +1491,11 @@ fn finish(inner: &Arc<Inner>, run: &Arc<Run>, outcome: TerminalOutcome) {
         state.replay.push(ReplayFrame::uncharged(unit));
         state.terminal_appended = true;
         state.status = status;
+        state.observation.settle(if unsent {
+            RunObservation::Unsent
+        } else {
+            RunObservation::Observed(usage)
+        });
         state.completed_at = Some(Instant::now());
         if let TerminalOutcome::Cancelled { message } = &outcome {
             state.cancel_reason = Some(message);

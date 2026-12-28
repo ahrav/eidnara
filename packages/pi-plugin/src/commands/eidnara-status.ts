@@ -11,6 +11,7 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -208,6 +209,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                const spent = modelUsageLines(daemonStatus);
+                if (spent.length > 0) lines.push("", ...spent);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 answer(ctx, lines.join("\n"), "info", { sessionId, daemonStatus });
             } catch (error) {

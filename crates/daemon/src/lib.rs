@@ -84,6 +84,7 @@ pub mod memory_reviewer;
 pub mod memory_tool;
 pub mod message_cleanup;
 pub mod metered_decode;
+mod model_usage;
 mod named_files;
 pub mod packing;
 pub mod panic_words;
@@ -2879,6 +2880,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + source_capture::RETAINED_BYTES_BOUND
     + use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND
     + use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND
+    + model_usage::RETAINED_BYTES_BOUND
     + config::MERGED_CONFIG_RETAINED_BYTES_BOUND;
 
 const NATIVE_OUTPUT_BUDGET_BYTES: usize = 256 * 1024 * 1024;
@@ -3109,6 +3111,9 @@ pub struct HandlerCore {
     cancel: CancellationToken,
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
+    usage_supervisor:
+        Arc<std::sync::OnceLock<Arc<host_runtime::model_execution::supervisor::Supervisor>>>,
+    model_usage: Arc<model_usage::ModelUsage>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     /// The last sample of the capture queue, which `health()` serves; see [`memory_capture::CaptureQueueSampler`].
     capture_queue: Arc<memory_capture::CaptureQueueHealth>,
@@ -3343,6 +3348,8 @@ pub trait HistorySummarizerProducerFactory: Send + Sync {
 struct RealHistorySummarizerProducerFactory {
     cancellation: CancellationToken,
     own: history_summarizer_producer::OwnConnection,
+    usage_supervisor:
+        Arc<std::sync::OnceLock<Arc<host_runtime::model_execution::supervisor::Supervisor>>>,
 }
 
 #[async_trait]
@@ -3365,7 +3372,8 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
                 },
                 self.own.clone(),
             )
-            .await?,
+            .await?
+            .with_usage_supervisor(self.usage_supervisor.get().cloned()),
         ))
     }
 }
@@ -3786,6 +3794,7 @@ struct HistorySummarizerFiringTask {
     harness: String,
     project_slug: String,
     firing: AssembledHistorySummarizerFiring,
+    usage_scope: Option<model_usage::PendingCall>,
     live_guard: SessionSetGuard,
     connect_failure_commit_hook: ConnectFailureCommitHook,
     publication_fence: Option<Arc<dyn history_summarizer::HistorySummarizerPublicationFence>>,
@@ -4307,6 +4316,7 @@ impl Handler {
         self,
         host: Arc<memory_reviewer::worker::MemoryReviewerHost>,
     ) -> Self {
+        let _ = self.usage_supervisor.set(Arc::clone(&host.supervisor));
         *self
             .memory_reviewer_host
             .lock()
@@ -4341,10 +4351,12 @@ impl Handler {
 
     pub fn new_with_connection_file(connection_file: Option<PathBuf>) -> Self {
         let cancel = CancellationToken::new();
+        let usage_supervisor = Arc::new(std::sync::OnceLock::new());
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
             Some(path) => Arc::new(RealHistorySummarizerProducerFactory {
                 cancellation: cancel.clone(),
                 own: history_summarizer_producer::OwnConnection::new(path),
+                usage_supervisor: Arc::clone(&usage_supervisor),
             }),
             None => Arc::new(MissingProducerFactory),
         };
@@ -4379,6 +4391,8 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory,
+            usage_supervisor,
+            model_usage: Arc::default(),
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             capture_queue: Arc::default(),
             block_order: Arc::default(),
@@ -4588,6 +4602,7 @@ impl HandlerCore {
         let memory_reviewer_home = Arc::clone(&self.memory_reviewer_home);
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
+        let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
         // The worker asks each half minute, so its looks write no warning.
@@ -4738,7 +4753,8 @@ impl HandlerCore {
                                     memory_by_root,
                                     Some(claims_published),
                                     review_classifiers,
-                                ),
+                                )
+                                .with_model_usage(review_usage),
                             });
                             let _ = memory_reviewer_worker.set(Arc::clone(&worker));
                             task_admission
@@ -5040,6 +5056,8 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory: factory,
+            usage_supervisor: Arc::default(),
+            model_usage: Arc::default(),
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             capture_queue: Arc::default(),
             block_order: Arc::default(),
@@ -7253,6 +7271,11 @@ impl HandlerCore {
                 project_root: binding.project_root.clone(),
                 harness: binding.harness.clone(),
                 project_slug,
+                usage_scope: self.history_summarizer_usage_scope(
+                    binding,
+                    &parsed.session_id,
+                    &firing,
+                ),
                 firing,
                 live_guard,
                 connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7451,6 +7474,7 @@ impl HandlerCore {
             project_root: binding.project_root.clone(),
             harness: binding.harness.clone(),
             project_slug,
+            usage_scope: self.history_summarizer_usage_scope(binding, &parsed.session_id, &firing),
             firing,
             live_guard,
             connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7504,6 +7528,24 @@ impl HandlerCore {
         let _ = store.commit(session_id, loaded.row_version, &loaded.core, &meta);
     }
 
+    fn history_summarizer_usage_scope(
+        &self,
+        binding: &SessionBinding,
+        session_id: &str,
+        firing: &AssembledHistorySummarizerFiring,
+    ) -> Option<model_usage::PendingCall> {
+        if firing.placeholder_output.is_some() {
+            return None;
+        }
+        // Register under the same fence that forgets usage. If a deletion holds it, let the
+        // firing go on without accounting rather than waiting for a statistic.
+        let gate = self.capture_commit_gate.try_lock().ok()?;
+        if gate.contains(session_id) || gate.contains(&binding.session) {
+            return None;
+        }
+        self.model_usage.prepare_summary(binding)
+    }
+
     async fn execute_history_summarizer_firing_task(
         factory: Arc<dyn HistorySummarizerProducerFactory>,
         task: HistorySummarizerFiringTask,
@@ -7528,6 +7570,7 @@ impl HandlerCore {
             producer_started,
             trigger,
             summarizer_run,
+            usage_scope,
         } = task;
         let cancel = live_guard.cancel.clone();
         let retired = live_guard.retired.clone();
@@ -7561,6 +7604,7 @@ impl HandlerCore {
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
                 request.summarizer_run = Some(&summarizer_run);
+                request.usage_scope = usage_scope.as_ref();
                 tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                     outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
@@ -8418,6 +8462,7 @@ impl HandlerCore {
                 );
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
+                let usage_project = binding.kernel_project.digest().to_owned();
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
                 core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
@@ -8449,10 +8494,19 @@ impl HandlerCore {
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
                 // its source gone from the queue and is dropped.
-                core.native_capture
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .forget_session(&session_id);
+                {
+                    let mut capture = core
+                        .native_capture
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    capture.forget_session(&session_id);
+                    core.model_usage.forget_session(
+                        &usage_project,
+                        Some(binding.kernel_project.digest()),
+                        &binding.harness,
+                        &binding.session,
+                    );
+                }
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
@@ -8857,6 +8911,14 @@ impl HandlerCore {
         }
         if let Some(says) = Self::capture_says(looked, &store, &binding) {
             response["capture"] = json!(says);
+        }
+        if let Some(usage) = self.model_usage.status(&binding) {
+            response["model_usage"] = json!(usage);
+        }
+        if self.memory_reviewer_status.recorded_state()
+            == memory_reviewer::lifecycle::ActivationState::Open
+        {
+            response["recorded_review_usage_excluded"] = json!(true);
         }
         if let Ok(record) = &authority_record
             // A row written behind the snapshot can have another authority than the one these runs were made under, so this answer leaves them out.
@@ -26948,6 +27010,7 @@ mod tests {
         connects: AtomicUsize,
         starts: AtomicUsize,
         start_errors: Mutex<VecDeque<Result<RunHandle, HistorySummarizerProducerError>>>,
+        usage_receipts: Mutex<BTreeMap<String, host_runtime::model_execution::usage::UsageReceipt>>,
         binds: AtomicUsize,
         statuses: AtomicUsize,
         await_outputs: AtomicUsize,
@@ -27063,6 +27126,13 @@ mod tests {
 
     #[async_trait]
     impl HistorySummarizerProducerDriver for TestProducer {
+        fn claim_usage_receipt(
+            &self,
+            run_id: &str,
+        ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
+            self.state.usage_receipts.lock().unwrap().remove(run_id)
+        }
+
         async fn bind_session(
             &mut self,
             session_id: &str,

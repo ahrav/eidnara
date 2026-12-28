@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 
+use super::usage::TokenUsage;
 use crate::handler::RunnerQuestion;
 
 /// A closed enum rejects unsupported harnesses at bind instead of carrying them into a run.
@@ -284,6 +285,10 @@ pub enum BackendEvent {
     AnsweringModel {
         model: String,
     },
+    /// The deciding answer's reported tally, independent of its replay-charged text.
+    ReportedUsage(TokenUsage),
+    /// A fallback is starting. Its report must not inherit the earlier attempt's tally.
+    AttemptReplaced,
     AssistantText {
         text: String,
         finish_reason: Option<FinishReason>,

@@ -125,7 +125,7 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
                 &mut Default::default(),
             )
             .await;
-        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
+        assert_eq!(failed.err(), Some(HostFailure { error, sent }), "{code}");
     }
 }
 
@@ -684,6 +684,156 @@ const RETIRE_CITING_SOURCE: &str = r#"{"v":1,"step":{"kind":"propose","action":"
 const RETIRE_CITING_MEMORY: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-1"}],"limitations":[],"uncertainty":"low"}}"#;
 const RETIRE_UNSURE: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"medium"}}"#;
 const REVISE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Cut release branches from main every Tuesday.","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+
+/// The hosted adapter takes a real supervisor receipt, then status reads the bound project's
+/// review row. An open recorded-review gate is a caveat, not a zero row or a switched-review flag.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
+    use crate::memory_reviewer::host_execution::HostExecution;
+    use crate::memory_reviewer::model_request::ResponseAccounting;
+    use host_runtime::model_execution::backend::{
+        BackendEvent, BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason,
+        Harness, LlmExecutionBackend,
+    };
+    use host_runtime::model_execution::protocol::SendRequest;
+    use host_runtime::model_execution::supervisor::SessionKey;
+    use host_runtime::model_execution::usage::TokenUsage;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    struct Reported;
+    impl LlmExecutionBackend for Reported {
+        fn execute(
+            &self,
+            _: BackendRequest,
+            events: EventSink,
+            _: CancellationToken,
+        ) -> BackendFuture {
+            Box::pin(async move {
+                let usage = TokenUsage::from_wire(&json!({
+                    "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+                }))
+                .unwrap();
+                events.emit(BackendEvent::ReportedUsage(usage));
+                events.emit(BackendEvent::AssistantText {
+                    text: "review answer".to_owned(),
+                    finish_reason: None,
+                });
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        }
+    }
+
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let review = &rig.handler.memory_reviewer_status;
+    let status = async || {
+        tool_body(
+            rig.handler
+                .handle_session_status_value(
+                    test_route(FIRST),
+                    &json!({"method": "session.status", "session_id": "s1"}),
+                )
+                .await,
+        )
+    };
+    review.set_switched_review(true);
+    let switched = status().await;
+    assert!(switched.get("recorded_review_usage_excluded").is_none());
+    assert!(switched.get("model_usage").is_none());
+    review.set_activation(ActivationState::Open);
+    let recorded = status().await;
+    assert_eq!(recorded["recorded_review_usage_excluded"], true);
+    assert!(recorded.get("model_usage").is_none());
+
+    let child = "owned-review-test";
+    let key = SessionKey {
+        project_root: rig.project.clone(),
+        harness: Harness::Pi,
+        session: child.to_owned(),
+    };
+    let supervisor = Supervisor::new(Arc::new(Reported));
+    let run_id = supervisor
+        .send(
+            &key,
+            SendRequest {
+                prompt: "review this".to_owned(),
+                system: None,
+                provider: "test".to_owned(),
+                model: ANSWERING_MODEL.to_owned(),
+                max_output_tokens: 20,
+            },
+            b"review fixture",
+        )
+        .unwrap();
+    let receipt = supervisor.claim_usage(&key, &run_id).unwrap();
+    let mut replay = supervisor.subscribe(&key).unwrap();
+    while replay.next().await.is_some() {}
+    rig.state
+        .start_errors
+        .lock()
+        .unwrap()
+        .push_back(Ok(RunHandle {
+            run_id: run_id.clone(),
+        }));
+    rig.state
+        .usage_receipts
+        .lock()
+        .unwrap()
+        .insert(run_id, receipt);
+    rig.state
+        .await_results
+        .lock()
+        .unwrap()
+        .push_back(Ok(ProducerOutput {
+            text: "review answer".to_owned(),
+            length_capped: false,
+            model: Some(ANSWERING_MODEL.to_owned()),
+        }));
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let host = HostExecution::new(
+        Arc::new(TestProducerFactory {
+            state: Arc::clone(&rig.state),
+        }),
+        rig.project.clone(),
+        "pi".to_owned(),
+        BTreeMap::new(),
+        Default::default(),
+        MODEL.to_owned(),
+    )
+    .unwrap()
+    .with_model_usage(Some(&rig.handler.model_usage), project.digest());
+    host.complete(
+        child,
+        ("", "review this"),
+        20,
+        tokio::time::Instant::now() + Duration::from_secs(10),
+        ResponseAllowance::FULL,
+        &mut ResponseAccounting::default(),
+    )
+    .await
+    .unwrap();
+
+    let counted = status().await;
+    assert_eq!(
+        counted["model_usage"]["project"],
+        json!([{
+            "kind": "review", "calls": 1, "unreported": 0, "refused": 0,
+            "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+        }])
+    );
+    assert!(counted["model_usage"].get("session").is_none());
+    assert_eq!(counted["recorded_review_usage_excluded"], true);
+    let other = rig.project.join("other-project");
+    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
+    assert!(rig.handler.model_usage.status(&unrelated).is_none());
+    review.expire_for_test();
+    let stale = status().await;
+    assert!(stale.get("recorded_review_usage_excluded").is_none());
+    assert_eq!(stale["model_usage"], counted["model_usage"]);
+    supervisor.delete(&key).await.unwrap();
+}
 
 /// States two rules, then has the user replace the first in a later session, and runs the review to its end with the model retiring the replaced rule. The other rule has no later evidence and is left unreviewed.
 async fn reviewed(apply: ReviewApply) -> Rig {

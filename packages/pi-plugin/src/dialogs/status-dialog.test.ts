@@ -500,6 +500,33 @@ describe("Pi status dialog", () => {
         );
     });
 
+    it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 3, refused: 1, ...tokens };
+        const word = "Reviews under the recorded approval are not counted.";
+        for (const [model_usage, isExcluded] of [
+            [undefined, false],
+            [undefined, true],
+            [{ since_ms: 1, session: [row] }, true],
+        ] as const) {
+            const name = `ses-status-usage-${!!model_usage}-${isExcluded}`;
+            const { ctx, rows } = renderingContext(name, 120);
+            const excluded = isExcluded ? { recorded_review_usage_excluded: true } : {};
+            const status = { ...DAEMON_STATUS, model_usage, ...excluded };
+            await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+            const text = rows().join("\n");
+            const isCounted = model_usage !== undefined;
+            expect(text.includes("Model calls of Eidnara's daemon since ")).toBe(isCounted);
+            expect(text.includes(" Summaries of this session: 3 calls, 5,000 tokens ")).toBe(
+                isCounted,
+            );
+            expect(text.includes(" Answers among them that Eidnara could not use: 1.")).toBe(
+                isCounted,
+            );
+            expect(text.split(word)).toHaveLength(isExcluded ? 2 : 1);
+        }
+    });
+
     it("says that capture is on, and not where this process hands in nothing", async () => {
         for (const offersCapture of [true, false]) {
             const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);

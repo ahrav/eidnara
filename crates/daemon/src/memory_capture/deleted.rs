@@ -42,7 +42,8 @@ impl DeletedSessions {
         self.0.push_back((session.to_owned(), number));
     }
 
-    pub(super) fn contains(&self, session: &str) -> bool {
+    /// Whether the gate still names this session as deleted.
+    pub(crate) fn contains(&self, session: &str) -> bool {
         self.0.iter().any(|(deleted, _)| deleted == session)
     }
 

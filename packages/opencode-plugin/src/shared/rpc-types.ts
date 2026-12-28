@@ -224,6 +224,8 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The compaction-timing lines `/eidnara-status` prints, heading first; absent when the daemon reported no summarizer timeline. */
     compactionTiming?: string[];
     foldAuthorityLines?: string[];
+    /** What the model calls of Eidnara's daemon took, as `/eidnara-status` prints it, heading first; absent where the daemon counts none. */
+    modelUsage?: string[];
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;

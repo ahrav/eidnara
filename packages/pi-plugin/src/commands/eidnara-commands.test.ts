@@ -341,6 +341,23 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 2, ...tokens };
+        for (const model_usage of [undefined, { since_ms: 1, session: [row] }]) {
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, model_usage } }));
+            registerCtxStatusCommand(pi, statusDeps(module.client));
+            const [entry] = await run("eidnara-status");
+            const says =
+                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 written.\n";
+            expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
+            expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
+                model_usage !== undefined,
+            );
+        }
+    });
+
     it("says in the text that capture is on, ahead of what waits", async () => {
         const { pi, run } = harness();
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };

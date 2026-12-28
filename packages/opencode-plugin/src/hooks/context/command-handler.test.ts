@@ -775,6 +775,20 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
         });
 
+        it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
+            const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+            const row = { kind: "summary", calls: 2, ...tokens };
+            const model_usage = { since_ms: 1, session: [row] };
+            const { run } = setup(() => ({ ...STATUS_RESPONSE, model_usage }));
+            expect(await answerOf(run("eidnara-status", "ses-status-usage"))).toContain(
+                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 written.\n",
+            );
+            const older = setup(() => STATUS_RESPONSE);
+            expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
+                "Model calls of",
+            );
+        });
+
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
             for (const isSubagent of [false, true]) {
                 const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {

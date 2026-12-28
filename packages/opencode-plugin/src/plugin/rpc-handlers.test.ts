@@ -1984,6 +1984,9 @@ describe("buildStatusDetail", () => {
         });
 
         expect(detail.compactionTiming).toBeUndefined();
+        expect(detail.modelUsage).toBeUndefined();
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 2, ...tokens };
         const timed = buildStatusDetail(
             "ses-status-timed",
             process.cwd(),
@@ -1993,6 +1996,7 @@ describe("buildStatusDetail", () => {
             undefined,
             {
                 ...DAEMON_STATUS,
+                model_usage: { session: [row] },
                 history_summarizer: {
                     recent_firings: [
                         {
@@ -2013,6 +2017,10 @@ describe("buildStatusDetail", () => {
             "- Last summary #3 (wrapup): published, not yet activated",
             "- Waited to start unknown, ran 1.5s, sat unactivated still",
             "- Publish to activation: max unknown over 0 (none), 1 pending",
+        ]);
+        expect(timed.modelUsage?.slice(0, 2)).toEqual([
+            "### Model calls of Eidnara's daemon since it started",
+            "- Summaries of this session: 2 calls, 5,000 tokens read, 900 written.",
         ]);
 
         const bare = buildStatusDetail("ses-status-neutral", process.cwd());

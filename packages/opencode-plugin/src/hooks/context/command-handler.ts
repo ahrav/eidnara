@@ -47,6 +47,7 @@ import {
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
 import { statusProjectLines } from "../../shared/memory-project";
+import { modelUsageLines } from "../../shared/model-usage";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
@@ -926,6 +927,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                const usage = modelUsageLines(rustStatus);
+                if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }

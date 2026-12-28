@@ -15,11 +15,14 @@ use std::{
 };
 
 use async_trait::async_trait;
+use host_runtime::model_execution::backend::Harness;
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
     STATUS_RUNNING,
 };
+use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::model_execution::usage::UsageReceipt;
 use host_runtime::{
     CLIENT_CANCEL_QUEUE_FRAMES, CLIENT_CLEANUP_QUEUE_FRAMES, CLIENT_HANDSHAKE_TIMEOUT, CallError,
     Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
@@ -954,6 +957,7 @@ pub struct HistorySummarizerProducer {
     session_id: Option<String>,
     command_route: Option<BoundRoute>,
     subscribe_route: Option<BoundRoute>,
+    usage_supervisor: Option<Arc<Supervisor>>,
 }
 
 /// `text` with a space in the place of each NUL. What a tool printed can hold one, and a chunk shows it. The host refuses
@@ -1035,7 +1039,26 @@ impl HistorySummarizerProducer {
             session_id: None,
             command_route: None,
             subscribe_route: None,
+            usage_supervisor: None,
         })
+    }
+
+    pub(crate) fn with_usage_supervisor(mut self, supervisor: Option<Arc<Supervisor>>) -> Self {
+        self.usage_supervisor = supervisor;
+        self
+    }
+
+    /// Adopts an acknowledged run from the same supervisor this daemon serves. The key is
+    /// the producer's actual route identity, not an accounting field in a request.
+    pub(crate) fn claim_usage_receipt(&self, run_id: &str) -> Option<UsageReceipt> {
+        let supervisor = self.usage_supervisor.as_ref()?;
+        let identity = self.semantic_identity().ok()?;
+        let key = SessionKey {
+            project_root: identity.project_root,
+            harness: Harness::parse(&identity.harness)?,
+            session: identity.session,
+        };
+        supervisor.claim_usage(&key, run_id)
     }
 
     pub fn bind_session(&mut self, session_id: impl Into<String>) {

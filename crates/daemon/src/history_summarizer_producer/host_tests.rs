@@ -202,6 +202,7 @@ async fn a_run_of_the_daemons_factory_states_the_addresses_that_it_was_given() {
     let factory = crate::RealHistorySummarizerProducerFactory {
         cancellation: CancellationToken::new(),
         own: host.own.clone(),
+        usage_supervisor: Arc::default(),
     };
     let entries = [
         ("anthropic", "https://gw.corp/a/key"),
