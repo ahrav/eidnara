@@ -130,7 +130,7 @@ export async function renderMemoryShow(
               "",
               block,
               ...contestLines(memory),
-              "No time is kept here; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
           ]
         : [noMemoryText(projectRoot, markableId(objectId))];
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };

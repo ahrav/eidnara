@@ -163,7 +163,7 @@ const LISTED = `- ${NEWEST}\n  block: Run clippy with --locked.`;
 
 const NEWEST_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}`,
-    show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nNo time is kept here; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${SENTENCE}\n${LISTED}\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`,
     search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\nRun clippy with --locked.`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,

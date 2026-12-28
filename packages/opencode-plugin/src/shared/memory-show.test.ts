@@ -8,7 +8,7 @@ import { renderMemoryShow } from "./memory-show";
 
 const PROJECT = "/repo/project";
 const TIME =
-    "No time is kept here; the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
+    "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
 const NOT_APPROVED =
     'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 const BY_TOOL = "No source is kept: the memory tool or a gateway wrote this memory.";
