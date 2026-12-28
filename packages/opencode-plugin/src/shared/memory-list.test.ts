@@ -118,7 +118,7 @@ describe("parseMemoryListArgs", () => {
 });
 
 describe("listedMemory", () => {
-    test("gives the lines that the list has for the memory, in one read of it, and writes nothing", async () => {
+    test("gives the line from the list, checks any contest, and writes nothing", async () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "User stated: The limit is 300.", false, {
@@ -147,10 +147,21 @@ describe("listedMemory", () => {
                 object_ids: [listed],
                 gated: false,
             });
-            // What contests a rule is named in it alone, so it takes a read of its own.
-            const reads = lines?.includes("contested") ? 2 : 1;
-            expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
-            // Neither read keeps a token, of the memory or of what contests it: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+            if (listed === id(2)) {
+                expect(h.transport.methods()).toStrictEqual([
+                    "kernel.read",
+                    "kernel.read",
+                    "kernel.chain",
+                ]);
+                expect(h.transport.calls[1]?.body).toMatchObject({
+                    object_ids: [id(1)],
+                    as_of: h.kernel.tip,
+                });
+                expect(h.transport.calls[2]?.body).toMatchObject({ ids: [id(1)] });
+            } else {
+                expect(h.transport.methods()).toStrictEqual(["kernel.read"]);
+            }
+            // Neither row read keeps a token: it would carry the agent's tool past what the agent read.
             expect(h.client.tokens.size(PROJECT)).toBe(0);
         }
         expect(h.kernel.receipts.size).toBe(0);
@@ -558,6 +569,32 @@ describe("renderMemoryList", () => {
         expect(await h.list("list port")).not.toContain('"contested"');
     });
 
+    for (const disposition of ["stale", "disputed"] as const) {
+        test(`a ${disposition} observation stays listed but no longer calls its target contested`, async () => {
+            const h = harness();
+            h.kernel.seedDecision({
+                object_id: id(1),
+                projectRoot: PROJECT,
+                decision_kind: "PROJECT_RULES",
+                summary: "Assistant reported: The limit is 500.",
+                source_id: "memory_capture",
+                disposition,
+            });
+            h.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            const page = await h.list();
+            expect(h.transport.methods()).toStrictEqual(["kernel.read", "kernel.chain"]);
+            expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(1)] });
+            expect(page).toContain("  not in block: Assistant reported: The limit is 500.");
+            expect(page).toContain("  block: User stated: The limit is 300.");
+            expect(page).not.toContain('"contested":');
+            expect(await listedMemory(h.client, id(2))).toBe(
+                `- ${id(2)}\n  block: User stated: The limit is 300.`,
+            );
+        });
+    }
+
     for (const [what, unread] of [
         ["reads the observation of its own snapshot", false],
         ["says that a statement may be contested when the observation cannot be read", true],
@@ -572,6 +609,7 @@ describe("renderMemoryList", () => {
             const asked: Array<[ids: unknown, asOf: unknown]> = [];
             const call = h.transport.call.bind(h.transport);
             h.transport.call = async (request) => {
+                if (request.method !== "kernel.read") return call(request);
                 const body = request.body as { object_ids?: string[]; as_of?: number | null };
                 asked.push([body.object_ids, body.as_of ?? null]);
                 if (unread && body.object_ids)
@@ -583,13 +621,14 @@ describe("renderMemoryList", () => {
             };
             const snapshot = h.kernel.tip;
             const label = unread ? "may be contested" : "contested";
-            expect((await h.list()).split("\n")).toContain(
-                `  block, ${label}: User stated: The limit is 300.`,
-            );
-            expect(asked).toEqual([
+            const page = await h.list();
+            expect(page.split("\n")).toContain(`  block, ${label}: User stated: The limit is 300.`);
+            expect(page.includes('"contested":')).toBe(!unread);
+            expect(asked).toStrictEqual([
                 [undefined, null],
                 [[id(1)], snapshot],
             ]);
+            expect(h.transport.methods().includes("kernel.chain")).toBe(!unread);
             // The list keeps no token, of its rows or of what contests one.
             expect(h.client.tokens.size(PROJECT)).toBe(0);
         });
@@ -727,20 +766,33 @@ describe("renderMemoryList", () => {
         const reads = async (endsAt: number, asked = "") => {
             const lifetime = new AbortController();
             const before = h.transport.calls.length;
+            let sentAfterAbort = false;
             h.transport.call = async (args) => {
+                if (lifetime.signal.aborted) sentAfterAbort = true;
                 const answer = await reply(args);
                 if (h.transport.calls.length - before === endsAt) lifetime.abort();
                 return answer;
             };
             const page = await h.list(asked, undefined, { signal: lifetime.signal });
+            expect(sentAfterAbort).toBe(false);
             return [page.split("\n")[0], h.transport.calls.length - before];
         };
-        expect(await reads(1)).toEqual(["cancelled", 1]);
-        expect(await reads(2)).toEqual(["cancelled", 2]);
-        // The last call asks whether the memory tool's row is marked stale.
-        expect(await reads(4)).toEqual(["cancelled", 4]);
-        expect(await reads(5)).toEqual(["cancelled", 5]);
-        expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 5]);
+        for (const call of [1, 2, 3, 4, 5, 6]) {
+            expect(await reads(call)).toStrictEqual(["cancelled", call]);
+        }
+        expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 6]);
+        const complete = h.transport.calls.slice(-6);
+        expect(complete.map((call) => call.method)).toStrictEqual([
+            "kernel.read",
+            "kernel.read",
+            "kernel.read",
+            "kernel.read",
+            "kernel.chain",
+            "kernel.chain",
+        ]);
+        // The first chain checks the contests; the second checks the memory tool's row.
+        expect(complete[4]?.body).toMatchObject({ ids: [id(2), id(1)] });
+        expect(complete[5]?.body).toMatchObject({ ids: [id(5)] });
         // The rows that were read hold neither version. The second request asks for the newest one, and the third reads it.
         expect(await reads(2, `list ${id(7)}`)).toEqual(["cancelled", 2]);
         expect(await reads(0, `list ${id(7)}`)).toEqual([expect.stringContaining(id(8)), 3]);

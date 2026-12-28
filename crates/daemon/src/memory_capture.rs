@@ -6424,7 +6424,7 @@ fn contest_statement(
     )
 }
 
-/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is no live memory decision of `project`, or is a pasted block, marks nothing. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it, or when its successor's id already holds a row.
+/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is not a live memory decision of `project`, is a pasted block, or has a governing stale or disputed mark in this commit records no contest and leaves the row and any earlier contest unchanged. Otherwise the statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it, or when its successor's id already holds a row.
 pub(crate) fn contest_reviewed_statement(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -6911,9 +6911,10 @@ struct PendingContest<'a> {
 /// the rows the plan named. The contests run after every replacement and
 /// duplicate check of the commit, so a target is checked before any contest
 /// rewrites it. A target the commit replaced, retired, or settled is passed
-/// over, and a target is contested once, by the first memory that names it.
-/// `renamed` maps each statement this commit rewrote to the row that
-/// superseded it, so a contest names the observation's live row.
+/// over. A governing stale or disputed mark on the observation's final row
+/// leaves the target and its existing contest unchanged; a later unmarked
+/// observation in the plan can still contest it. Each target takes at most
+/// one contest. `renamed` maps a statement this commit rewrote to its successor.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
@@ -16483,6 +16484,113 @@ mod tests {
                 },
             )
             .unwrap();
+    }
+
+    /// The prepared-plan format can hold both links. This fixture supplies them directly;
+    /// today's native submission keeps only the first before freezing.
+    #[test]
+    fn a_marked_first_observation_leaves_the_next_one_its_contest() {
+        const RULE: &str = "The gateway admits at most 300 clients at once.";
+        const FIRST: &str = "The deploy log says the gateway admits 400 clients at once.";
+        const SECOND: &str = "The client limit is 500 now, so the gateway admits more clients.";
+        let report = |text| CapturedMemory {
+            content: format!("Assistant reported: {text}"),
+            speaker: None,
+            ..memory(text)
+        };
+        for mark_first in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (source, output) = stated_job("job-rule", &[RULE.to_owned()]);
+            publish_plan(&kernel, &project, &source, &output);
+            let target = published_id(&source, 0);
+
+            let mut first_source = job("job-first-report");
+            first_source.role = "assistant".into();
+            first_source.text = FIRST.into();
+            let mut output = PreparedCapture {
+                memories: vec![report(FIRST)],
+                ..output
+            };
+            publish_plan(&kernel, &project, &first_source, &output);
+            let first = published_id(&first_source, 0);
+
+            let mut source = job("job-two-contests");
+            source.role = "assistant".into();
+            source.text = format!("{FIRST}\n\n{SECOND}");
+            output.existing = select_existing_memories(
+                &kernel,
+                &project,
+                &[CaptureMessage {
+                    id: source.message_id.clone(),
+                    role: CaptureRole::Assistant,
+                    text: source.text.clone(),
+                    own_id: true,
+                }],
+                &[None],
+                (16, 16 * 1024),
+            )
+            .unwrap();
+            assert!(output.existing.iter().any(|row| row.id == first));
+            assert!(
+                output
+                    .existing
+                    .iter()
+                    .any(|row| row.id == target && row.automatic)
+            );
+            output.memories = vec![
+                CapturedMemory {
+                    duplicate_of: Some(first.clone()),
+                    contests: vec![target.clone()],
+                    ..report(FIRST)
+                },
+                CapturedMemory {
+                    contests: vec![target.clone()],
+                    ..report(SECOND)
+                },
+            ];
+            let frozen = serde_json::to_string(&output).unwrap();
+            if mark_first {
+                dispose(
+                    &kernel,
+                    &project,
+                    &first,
+                    "stale-first",
+                    kernel::EventKind::MarkStale,
+                );
+            }
+            let receipt = publish_now(
+                &kernel,
+                &project,
+                &source,
+                &output,
+                &frozen,
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            )
+            .unwrap_or_else(|error| panic!("mark_first={mark_first}: {error:?}"));
+            let second = published_id(&source, 1);
+            assert!(
+                object_state(&kernel, &second).is_some(),
+                "mark_first={mark_first}"
+            );
+            let successor = object_state(&kernel, &target)
+                .and_then(|state| state.object.superseded_by)
+                .unwrap_or_else(|| panic!("no contest was recorded: mark_first={mark_first}"));
+            let rows = kernel
+                .decisions_for_objects_as_of(&[successor], receipt.commit_seq)
+                .unwrap();
+            assert_eq!(rows.len(), 1, "mark_first={mark_first}");
+            let expected = if mark_first { second } else { first };
+            assert_eq!(
+                capture_rationale(&rows[0])
+                    .contested_by
+                    .map(|contest| contest.memory),
+                Some(expected),
+                "mark_first={mark_first}",
+            );
+        }
     }
 
     fn dispositions(

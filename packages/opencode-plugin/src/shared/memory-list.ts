@@ -171,7 +171,7 @@ function listedRow(
         if (result.changedBy) {
             state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
         }
-        // Without an excerpt the contesting memory could not be read, so it may be gone.
+        // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
         }
@@ -180,9 +180,6 @@ function listedRow(
     const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
-
-const listContests = (args: Parameters<typeof resolveContests>[0]) =>
-    resolveContests({ ...args, checkTipMarks: false });
 
 /** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
 export async function listedMemory(
@@ -203,7 +200,7 @@ export async function listedMemory(
     if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
-    await listContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
+    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
     return listedRow(row, result, await keptForSearchByTool(client, [row], signal));
 }
 
@@ -334,7 +331,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
     const results = shown.map((row) => memoryResultFromRow(row, 0, "exact"));
     const asOf = read.known_as_of;
-    await listContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     const keptForSearch = await keptForSearchByTool(client, shown, input.signal);
     if (input.signal?.aborted) return undefined;
 
@@ -347,7 +344,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
-    const contested = results.some((result) => result.source === "memory" && result.contestedBy);
+    const contested = results.some(
+        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
+    );
     return [
         place,
         "",

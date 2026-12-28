@@ -350,8 +350,6 @@ export async function resolveContests(args: {
     deadline?: Deadline;
     /** `false` keeps the token of a contesting memory that is read here out of the token cache. */
     cacheTokens?: false;
-    /** The explicit list renders a contest label but never its excerpt. */
-    checkTipMarks?: false;
 }): Promise<string | undefined> {
     const pending = args.results.filter(
         (result): result is MemorySearchResult & { contestingMemoryId: string } =>
@@ -392,13 +390,18 @@ export async function resolveContests(args: {
         },
     );
     let marked = new Set<string>();
-    if (args.checkTipMarks !== false && candidates.length > 0) {
+    if (candidates.length > 0) {
+        const deadline = args.deadline?.stage(2_000) ?? Deadline.start(2_000);
         const marks = await args.client.contestMarks({
             objectIds: candidates,
             ...(args.signal ? { signal: args.signal } : {}),
-            deadlineMs: Math.min(2_000, args.deadline?.remainingMs() ?? 2_000),
+            deadlineMs: deadline.remainingMs(),
         });
-        const checked = isAvailable(marks) && args.client.connectionIdentity() === connection;
+        const checked =
+            isAvailable(marks) &&
+            !args.signal?.aborted &&
+            !deadline.isExpired() &&
+            args.client.connectionIdentity() === connection;
         if (checked) marked = new Set(marks.marked);
         for (const id of checked ? marks.unread : candidates) unreadIds.add(id);
     }
@@ -418,7 +421,7 @@ export async function resolveContests(args: {
         }
     }
     return unresolved
-        ? "Memory: a contesting observation could not be read; its statement names it without its text."
+        ? "Memory: The memory that contradicts this could not be checked just now."
         : undefined;
 }
 

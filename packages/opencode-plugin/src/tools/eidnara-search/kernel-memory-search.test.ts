@@ -364,6 +364,7 @@ describe("a contested statement in explicit search", () => {
         return client(kernel);
     };
     const record = { memory: OBJECT_B, stated_seq: 4 };
+    const unchecked = "Memory: The memory that contradicts this could not be checked just now.";
     /** The contest a search shows for `row` when the rows it read are `rows`. */
     const shown = async (row: ReadRow, rows: readonly ReadRow[]) => {
         const result = memoryResultFromRow(row, 1, "exact");
@@ -438,11 +439,76 @@ describe("a contested statement in explicit search", () => {
             rows: [observed()],
             asOf: 1,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
     });
+
+    for (const failure of [
+        "unavailable",
+        "malformed",
+        "late",
+        "aborted",
+        "unresolved",
+        "expired",
+    ] as const) {
+        test(`names only the contest id when the mark check is ${failure}`, async () => {
+            let now = 0;
+            const deadline = Deadline.start(5_000, () => now);
+            const controller = new AbortController();
+            const rows = [observed()];
+            const { client: kernelClient, transport } = fromRows(rows);
+            const call = transport.call.bind(transport);
+            transport.call = async (request) => {
+                const reply = await call(request);
+                switch (failure) {
+                    case "unavailable":
+                        return { state: { kind: "unavailable", reason: "store_unavailable" } };
+                    case "malformed":
+                        return { state: { kind: "available" }, chains: [] };
+                    case "late":
+                        // The tip check has only two of the search's five seconds.
+                        now = 2_000;
+                        break;
+                    case "aborted":
+                        controller.abort();
+                        break;
+                    case "unresolved":
+                        return { state: { kind: "available" }, chains: [{ state: "unresolved" }] };
+                }
+                return reply;
+            };
+            const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+            if (result.source === "memory")
+                result.contestedBy = { memory: OBJECT_B, excerpt: JSON.stringify(observation) };
+            if (failure === "expired") now = deadline.endMs;
+            const note = await resolveContests({
+                client: kernelClient,
+                results: [result],
+                rows,
+                asOf: 1,
+                deadline,
+                signal: controller.signal,
+            });
+            expect(transport.methods()).toStrictEqual(
+                failure === "expired" ? [] : ["kernel.chain"],
+            );
+            if (failure !== "expired") {
+                const asked = transport.calls[0];
+                expect(asked?.body).toMatchObject({ ids: [OBJECT_B] });
+                expect(asked?.signal).toBe(controller.signal);
+                expect(asked?.timeoutMs ?? Infinity).toBeLessThanOrEqual(2_000);
+            }
+            expect(note).toBe(unchecked);
+            expect(result.source === "memory" ? result.contestedBy : undefined).toStrictEqual({
+                memory: OBJECT_B,
+            });
+            const packed = packSearchResults(OBJECT_A, [result], "/repo");
+            expect(packed.text.endsWith(`\nContested by ${OBJECT_B}`)).toBe(true);
+            expect(packed.text).not.toContain(observation);
+        });
+    }
 
     test("an observation outside the rows already read is read by id at the same store state", async () => {
         const kernel = new FakeKernel();
@@ -512,7 +578,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
@@ -549,7 +615,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });

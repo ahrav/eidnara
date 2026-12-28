@@ -3233,7 +3233,11 @@ names that fact's id, so the rule below shows it no longer than until the work i
 contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its
 other writes, and a target the commit replaced, retired, or settled is passed
 over. A contest recorded through a duplicated fact that the commit retires as
-a restated memory is dropped, and its target keeps its row. When the contested fact is a capture-owned fact that the Kernel serves as
+a restated memory is dropped, and its target keeps its row. A governing stale
+or disputed mark on the observation's final row in the write transaction also
+prevents the contest. The target keeps its row and any existing contest; an
+eligible observation later in the same plan can still contest it. When the
+contested fact is a capture-owned fact that the Kernel serves as
 approved, the commit supersedes it with a fact of the same
 text, category, and approval whose rationale holds `contested_by`, an object
 with `memory` (the contesting fact's id),
@@ -3251,9 +3255,9 @@ row that superseded the second; contests that name each other in a ring are
 left unrecorded, and a contest that names a fact of such a ring records that
 fact's unchanged row. A stored plan whose fact names more than four contests
 is refused as invalid. A fact the Kernel does not serve as approved, or serves above normal
-sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later contest by another
-fact supersedes the statement again and names that newer fact, and a contest
-by the fact already named writes nothing. A fact that capture writes as the
+sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later
+eligible contest by another fact supersedes the statement again and names
+that newer fact. A marked observation or the fact already named writes no contest. A fact that capture writes as the
 user's statement, its stored text being the label and the quotation alone,
 holds `replaces_observation` in its rationale when it names at least one
 fact under `replaces` or `also_replaces` and every fact the plan's facts of
@@ -3329,9 +3333,12 @@ contesting fact's own result id, shown by the block's rule for a fact id, and th
 of that fact's served text. After reading it, the plugins ask `kernel.chain`
 at the tip: a stale or disputed caution on the same live head suppresses the
 contest line. If the observation or the head's caution cannot be checked, the
-line is `Contested by <fact id>` and a note says so. That caution reports the
-head's own marks, so a governing lineage mark can still leave an excerpt in
-search. A deliberate explicit read of the marked memory itself is unchanged.
+line is `Contested by <fact id>` and a note says so. The explicit memory list
+uses the same check for its contest label. It says `may be contested` when
+the check cannot answer and gives settlement advice only for `contested`.
+The caution reports the head's own marks, so a governing lineage mark can
+still leave an excerpt in search or a contest label in the list. A deliberate
+explicit read of the marked memory itself is unchanged.
 `eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel
