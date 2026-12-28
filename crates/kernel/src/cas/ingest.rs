@@ -650,9 +650,12 @@ impl KernelStore {
                 let committed = committed_digest(&mut writer, &receipt);
                 match committed {
                     Ok(Some(digest)) if digest == prepared.digest => {
-                        if let Err(error) =
-                            self.merge_replayed_classification(&mut writer, &prepared, &digest)
-                        {
+                        if let Err(error) = self.merge_replayed_classification(
+                            &mut writer,
+                            &prepared,
+                            &digest,
+                            &receipt.result,
+                        ) {
                             self.cleanup_failed_reference(
                                 &mut writer,
                                 &reservation_id,
@@ -1079,7 +1082,7 @@ impl KernelStore {
         drop(tx);
         // As on every other replay, an absent or damaged object is answered with no handle.
         self.read_verified_object(&earlier)?;
-        self.merge_replayed_classification(&mut writer, prepared, &earlier)?;
+        self.merge_replayed_classification(&mut writer, prepared, &earlier, &receipt.result)?;
         Ok(Some(ArtifactHandle {
             digest: earlier,
             evidence_id: receipt.result,
@@ -1091,9 +1094,10 @@ impl KernelStore {
         writer: &mut Connection,
         prepared: &PreparedArtifact,
         digest: &str,
+        evidence_id: &str,
     ) -> Result<(), ArtifactError> {
         let _change = self.begin_classification_change();
-        self.merge_replayed_classification_inner(writer, prepared, digest)
+        self.merge_replayed_classification_inner(writer, prepared, digest, evidence_id)
     }
 
     /// A replay that only repeats the stored classification commits nothing. One
@@ -1108,6 +1112,7 @@ impl KernelStore {
         writer: &mut Connection,
         prepared: &PreparedArtifact,
         digest: &str,
+        evidence_id: &str,
     ) -> Result<(), ArtifactError> {
         // Kept for a refused classification commit whatever the engine said: exhausted storage is told of the
         // reservation and the reference alone.
@@ -1119,6 +1124,7 @@ impl KernelStore {
             let merged = load_merged_classification(
                 &tx,
                 digest,
+                evidence_id,
                 prepared.sensitivity,
                 prepared.request.provider_egress,
             )
@@ -1146,11 +1152,12 @@ impl KernelStore {
                 let merged = load_merged_classification(
                     envelope.tx,
                     digest,
+                    evidence_id,
                     prepared.sensitivity,
                     prepared.request.provider_egress,
                 )?;
                 let outcome = merged.outcome(digest);
-                merged.apply(envelope, digest)?;
+                merged.apply(envelope, digest, evidence_id)?;
                 Ok(outcome)
             },
             || Ok(()),
@@ -1391,14 +1398,9 @@ fn insert_reference(
         return Err(KernelError::Conflict);
     }
 
-    let merged = load_merged_classification(
-        envelope.tx,
-        &prepared.digest,
-        prepared.sensitivity,
-        prepared.request.provider_egress,
-    )?;
-    let (sensitivity, egress) = (merged.sensitivity, merged.egress);
-    merged.apply(envelope, &prepared.digest)?;
+    // A reference keeps the class its own ingest declared and derived. No other reference to the digest is read
+    // or rewritten: what another holder declared of the same bytes is that holder's.
+    let (sensitivity, egress) = (prepared.sensitivity, prepared.request.provider_egress);
 
     // Identity columns must survive round-trip, so a detected secret is refused
     // rather than replaced: two ids differing only inside a redacted span would
@@ -1524,8 +1526,8 @@ fn insert_reference(
     Ok(evidence_id)
 }
 
-/// The classification one digest's evidence rows share once a new assertion is
-/// folded in, and the rows that assertion tightens.
+/// The classification of one reference to a digest once a replayed assertion is
+/// folded in, and whether that assertion tightens the reference.
 struct MergedClassification {
     sensitivity: Sensitivity,
     egress: ProviderEgress,
@@ -1547,18 +1549,26 @@ impl MergedClassification {
         )
     }
 
-    /// Writes the merged class onto every row for `digest`, invalidated rows
-    /// included so the digest-level class survives when no live reference
-    /// remains, and records a `classify` change for each live row it tightened,
-    /// so the tightening reaches the change log and outbox the way the original
-    /// insert did.
-    fn apply(self, envelope: &mut crate::Envelope<'_>, digest: &str) -> Result<(), KernelError> {
+    /// Writes the merged class onto the reference `evidence_id` to `digest`, also where it is invalidated, and
+    /// records a `classify` change where it is live and was tightened, so the tightening reaches the change log
+    /// and outbox the way the original insert did.
+    fn apply(
+        self,
+        envelope: &mut crate::Envelope<'_>,
+        digest: &str,
+        evidence_id: &str,
+    ) -> Result<(), KernelError> {
         envelope
             .tx
             .execute_cached(
                 "UPDATE evidence_meta SET sensitivity_class=?1,provider_egress_class=?2
-                 WHERE artifact_digest=?3",
-                params![self.sensitivity.as_str(), self.egress.as_str(), digest],
+                 WHERE artifact_digest=?3 AND evidence_id=?4",
+                params![
+                    self.sensitivity.as_str(),
+                    self.egress.as_str(),
+                    digest,
+                    evidence_id
+                ],
             )
             .map_err(crate::map_sqlite_to_io)?;
         for mut object in self.tightened {
@@ -1579,13 +1589,13 @@ impl MergedClassification {
     }
 }
 
-/// Folds `sensitivity` and `egress` with every stored class for `digest`; a class
-/// only ever tightens. Invalidated rows contribute their class and receive the
-/// merged one, so a label asserted while no reference is live still governs the
-/// next reference to the same bytes; only live rows are reported as tightened.
+/// Folds `sensitivity` and `egress` with the stored class of the reference `evidence_id` to `digest`; a
+/// reference's class only ever tightens. Another reference to the same bytes neither contributes its class nor
+/// receives the merged one; only a live reference is reported as tightened.
 fn load_merged_classification(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
+    evidence_id: &str,
     mut sensitivity: Sensitivity,
     mut egress: ProviderEgress,
 ) -> Result<MergedClassification, KernelError> {
@@ -1596,12 +1606,12 @@ fn load_merged_classification(
                     o.source_revision,o.created_commit_seq,o.superseded_by
              FROM evidence_meta e
              JOIN object_registry o ON o.object_id=e.object_id
-             WHERE e.artifact_digest=?1
+             WHERE e.artifact_digest=?1 AND e.evidence_id=?2
              ORDER BY o.object_id",
         )
         .map_err(|_| KernelError::Io)?;
     let rows = statement
-        .query_map([digest], |row| {
+        .query_map([digest, evidence_id], |row| {
             let stored_sensitivity: String = row.get(0)?;
             let stored_egress: String = row.get(1)?;
             let invalidated: Option<i64> = row.get(2)?;

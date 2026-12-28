@@ -4241,9 +4241,10 @@ pub(crate) fn egress_candidates_tx(
         })
         .collect();
     // One registry read for the batch, and one egress-facts read per
-    // distinct digest, instead of one of each per candidate.
+    // distinct pair of owner and digest, instead of one of each per candidate:
+    // the facts are those of the references the owner cites.
     let states = load_object_states(tx, &ids)?;
-    let mut artifacts: HashMap<&str, ArtifactEgressFacts> = HashMap::new();
+    let mut artifacts: HashMap<(&str, &str), ArtifactEgressFacts> = HashMap::new();
     candidates
         .iter()
         .map(|(object_id, digest)| {
@@ -4261,12 +4262,13 @@ pub(crate) fn egress_candidates_tx(
                 {
                     None
                 }
-                Some(digest) => Some(match artifacts.get(digest) {
+                Some(digest) => Some(match artifacts.get(&(*object_id, *digest)) {
                     Some(facts) => *facts,
                     None => {
-                        let facts = crate::cas::egress_facts_tx(tx, digest, destination)
+                        let cited = crate::cas::Cited::By(object_id);
+                        let facts = crate::cas::egress_facts_tx(tx, digest, cited, destination)
                             .map_err(map_sqlite)?;
-                        artifacts.insert(digest, facts);
+                        artifacts.insert((*object_id, *digest), facts);
                         facts
                     }
                 }),

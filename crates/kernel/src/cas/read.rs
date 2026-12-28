@@ -119,9 +119,12 @@ impl KernelStore {
         Ok(bytes)
     }
 
-    /// Computes the most restrictive live classification for an artifact destination.
+    /// The egress facts of the reference `handle` names: the class of that reference, not of every reference to
+    /// the same bytes.
     ///
-    /// Tombstones deny every destination. Missing live metadata permits local use but denies remote use as unknown-sensitive. Any secret classification denies use; remote use additionally requires normal sensitivity and provider egress permission.
+    /// A purge tombstone denies every destination to a reference of the digest. A handle that names no live
+    /// reference permits local use but denies remote use as unknown-sensitive. A secret classification denies use;
+    /// remote use additionally requires normal sensitivity and provider egress permission.
     ///
     /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read.
     pub fn artifact_eligibility(
@@ -150,7 +153,8 @@ impl KernelStore {
         let snapshot = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(metadata_unavailable)?;
-        let facts = egress_facts_tx(&snapshot, &handle.digest, destination)
+        let cited = Cited::Evidence(&handle.evidence_id);
+        let facts = egress_facts_tx(&snapshot, &handle.digest, cited, destination)
             .map_err(metadata_unavailable)?;
         drop(snapshot);
         drop(reader);
@@ -158,34 +162,55 @@ impl KernelStore {
     }
 }
 
-/// The egress facts for `digest` as `tx` sees them. The caller has already
-/// checked the digest's shape.
+/// The references to a digest whose class an egress fact reads.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Cited<'a> {
+    /// The reference `evidence_id`.
+    Evidence(&'a str),
+    /// The references that the decision or observation `object_id` cites.
+    By(&'a str),
+}
+
+/// The egress facts of the references `cited` names to `digest`, as `tx` sees them: the most restrictive class
+/// among the live ones. A caller with no reference to the digest, live or ended, is answered as for bytes that
+/// nobody holds, so neither another holder's class nor a purge is its to learn. The caller has already checked the
+/// digest's shape.
 pub(crate) fn egress_facts_tx(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
+    cited: Cited<'_>,
     destination: ArtifactDestination,
 ) -> rusqlite::Result<ArtifactEgressFacts> {
-    let tombstoned = tx
-        .prepare_cached("SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1")?
-        .query_row([digest], |_| Ok(()))
-        .optional()?
-        .is_some();
-    if tombstoned {
-        return Ok(ArtifactEgressFacts {
-            eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
-            stored_class: None,
-        });
-    }
-    let mut statement = tx.prepare_cached(
-        "SELECT sensitivity_class,provider_egress_class FROM evidence_meta
-         WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
-    )?;
-    let rows = statement.query_map([digest], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    let (sql, key) = match cited {
+        Cited::Evidence(evidence_id) => (
+            "SELECT sensitivity_class,provider_egress_class,invalidated_commit_seq IS NULL
+             FROM evidence_meta WHERE artifact_digest=?1 AND evidence_id=?2",
+            evidence_id,
+        ),
+        Cited::By(object_id) => (
+            "SELECT sensitivity_class,provider_egress_class,invalidated_commit_seq IS NULL
+             FROM evidence_meta WHERE artifact_digest=?1 AND evidence_id IN (
+                 SELECT evidence_id FROM decisions WHERE object_id=?2
+                 UNION ALL SELECT evidence_id FROM observations WHERE object_id=?2)",
+            object_id,
+        ),
+    };
+    let mut statement = tx.prepare_cached(sql)?;
+    let rows = statement.query_map([digest, key], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, bool>(2)?,
+        ))
     })?;
+    let mut held = false;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
     for row in rows {
-        let (sensitivity, egress) = row?;
+        let (sensitivity, egress, live) = row?;
+        held = true;
+        if !live {
+            continue;
+        }
         let sensitivity = Sensitivity::from_stored(&sensitivity);
         let egress = ProviderEgress::from_stored(&egress);
         stored_class = Some(match stored_class {
@@ -194,6 +219,18 @@ pub(crate) fn egress_facts_tx(
                 current_egress.restrictive(egress),
             ),
             None => (sensitivity, egress),
+        });
+    }
+    let tombstoned = held
+        && tx
+            .prepare_cached("SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1")?
+            .query_row([digest], |_| Ok(()))
+            .optional()?
+            .is_some();
+    if tombstoned {
+        return Ok(ArtifactEgressFacts {
+            eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
+            stored_class: None,
         });
     }
     Ok(ArtifactEgressFacts {

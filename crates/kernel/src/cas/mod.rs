@@ -509,7 +509,7 @@ pub use gc::ArtifactGcResult;
 pub(crate) use gc::ObjectPresence;
 pub use ingest::exact_text_refusal;
 pub(crate) use ingest::is_exact_retention;
-pub(crate) use read::egress_facts_tx;
+pub(crate) use read::{Cited, egress_facts_tx};
 #[cfg(feature = "test-support")]
 pub(crate) use usage::ReconciliationHook;
 pub(crate) use usage::{ArtifactCensus, ArtifactUsage};
