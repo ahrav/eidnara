@@ -845,8 +845,9 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
     });
     assert_eq!(unlabelled, labels("tasks"));
 
-    // The answer `unknown-host` carries the abstention word and would grade as right where nothing
-    // was settled, and the abstention would where it carries the required value.
+    // Where nothing was settled the answer `unknown-host` carries the abstention word and would grade
+    // as right. An abstention would grade as right where it carries the required value, and as
+    // stale where it carries a replaced one.
     let relabel = |run: &mut Run, task: &str, change: &dyn Fn(&mut TaskLabel)| {
         change(run.labels.tasks.get_mut(task).unwrap());
     };
@@ -855,11 +856,19 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
     let aged = refused(&|run| relabel(run, "task-2", &|label| label.replaced.aged = host()));
     assert_eq!([fresh, aged], [labels("replaced"), labels("replaced")]);
     let abstained = refused(&|run| {
+        run.manifest.workflows[0].outcome.abstain = "not known".to_string();
         relabel(run, "task-1", &|label| {
-            label.required = Some("unknown".to_string())
+            label.required = Some("known".to_string())
         });
     });
     assert_eq!(abstained, labels("required"));
+    let as_stale = refused(&|run| {
+        run.manifest.workflows[0].outcome.abstain = "not known".to_string();
+        relabel(run, "task-1", &|label| {
+            label.replaced.fresh = vec!["known".to_string()]
+        });
+    });
+    assert_eq!(as_stale, labels("replaced"));
     let mut told_apart = run.clone();
     relabel(&mut told_apart, "task-1", &|label| {
         label.replaced.aged = host()

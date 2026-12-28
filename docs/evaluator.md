@@ -4829,8 +4829,9 @@ is split by; `entry`, the stage at which the task's evidence enters (`capture` o
 `replaced`, with the values that a correction replaced in the `fresh` and in the
 `aged` project. A value is not empty and has no white space at an end. A replaced value
 does not carry the required one as a whole word, since an answer of `48213.7` would
-grade as `48213`. The step holds the workflow's `abstain` word to the same: it does not
-carry a required value, and where `required` is null no replaced value carries it.
+grade as `48213`. The step holds the workflow's `abstain` word to the same, so that an
+abstention is graded as no value: the word carries no required value and, of a task with
+one, no replaced value, and where `required` is null no replaced value carries the word.
 
 A thresholds file (`parse_comparison_thresholds`) holds `invented` as above and two
 sections, `quality` and `cost`. Each is an object with at least one key, and each key

@@ -941,8 +941,8 @@ pub enum ThresholdVerdict {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScoreRefused {
     /// The manifest lacks the labels' `workflow`, a record holds other `tasks`, or the workflow's
-    /// abstention word would grade a wrong answer as right: it carries a `required` value, or a
-    /// `replaced` value carries it where nothing was settled.
+    /// abstention word would be graded as an answer: it carries a `required` or a `replaced` value,
+    /// or, where nothing was settled, a `replaced` value carries it.
     Labels { member: &'static str },
     /// Two records of one cell cannot be compared.
     Cell(CellDisagreement),
@@ -954,14 +954,11 @@ pub enum ScoreRefused {
 debug_display!(ScoreRefused);
 
 impl MeansScores {
-    /// The one figure of `score` that a bound is on, and whether it is a point or a lower bound.
+    /// The one figure of `score` that a bound is on, and whether that is a lower bound alone.
     /// `None` where there is none: a tally over no task, an upkeep of `none`, or a count past the
     /// integers that a `Ratio` holds.
-    fn figure(&self, score: ComparisonScore) -> Option<(Ratio, PercentileBound)> {
-        let mut bound = PercentileBound::Point;
-        if score == ComparisonScore::Tokens && self.tokens.lower_bound {
-            bound = PercentileBound::Lower;
-        }
+    fn figure(&self, score: ComparisonScore) -> Option<(Ratio, bool)> {
+        let mut lower = score == ComparisonScore::Tokens && self.tokens.lower_bound;
         let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
@@ -971,7 +968,7 @@ impl MeansScores {
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
             ComparisonScore::Latency => {
                 let median = self.latency.percentiles.iter().find(|at| at.p == 50)?;
-                bound = median.bound;
+                lower = median.bound == PercentileBound::Lower;
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
@@ -985,7 +982,7 @@ impl MeansScores {
                 }
             },
         };
-        Some((Ratio::try_new(numerator, denominator).ok()?, bound))
+        Some((Ratio::try_new(numerator, denominator).ok()?, lower))
     }
 }
 
@@ -1018,10 +1015,11 @@ pub fn score_comparison(
     let abstain = &workflow.outcome.abstain;
     for label in labels.tasks.values() {
         let ReplacedValues { fresh, aged } = &label.replaced;
-        let as_right = |old: &String| carries(old, abstain);
+        let mut old = fresh.iter().chain(aged);
         let member = match &label.required {
             Some(required) if carries(abstain, required) => "required",
-            None if fresh.iter().chain(aged).any(as_right) => "replaced",
+            Some(_) if old.any(|old| carries(abstain, old)) => "replaced",
+            None if old.any(|old| carries(old, abstain)) => "replaced",
             _ => continue,
         };
         return Err(ScoreRefused::Labels { member });
@@ -1078,9 +1076,9 @@ fn threshold_verdict(
             });
             scores?.figure(bound.score)
         };
-        let (mut judged, at) = figure(bound.means)?;
+        let (mut judged, lower) = figure(bound.means)?;
         if let Some(against) = bound.against {
-            let (other, PercentileBound::Point) = figure(against)? else {
+            let (other, false) = figure(against)? else {
                 return None;
             };
             judged = judged.checked_sub(other).ok()?;
@@ -1090,7 +1088,7 @@ fn threshold_verdict(
             BoundDirection::AtMost => (judged <= bound.value, false),
         };
         // The true figure lies at or above a lower bound, which proves one of the two words.
-        (at == PercentileBound::Point || keeps == proved).then_some(keeps)
+        (!lower || keeps == proved).then_some(keeps)
     };
     let covered = |cell: &&AskedCell| cell.age == bound.age && cell.means.contains(&bound.means);
     let judged: Vec<Option<bool>> = asked.iter().filter(covered).map(holds).collect();
