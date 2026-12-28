@@ -61,6 +61,7 @@ import {
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
+    holdsFinishedCopy,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
@@ -1879,6 +1880,16 @@ export class HostModuleTransport {
         return this.connectionOrigin === "managed-default" && this.demandStart !== undefined;
     }
 
+    /**
+     * Whether a call could only wait for the daemon's first start under its data root. That start copies the daemon's
+     * files and makes its stores, which takes longer than a request waits, and nothing is stored there to wait for.
+     */
+    awaitsFirstStart(): boolean {
+        if (this.client !== null || !this.canDemandStart()) return false;
+        const resolution = this.selectDefaultConnectionFile?.resolution();
+        return resolution?.ok === true && !holdsFinishedCopy(resolution.root);
+    }
+
     /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is not awaited: `HostClient.closeRoute` flushes under its own shutdown deadline, and the caller's deadline does not reach here, so waiting could hold a cancelled kernel call open for seconds. */
     forgetRoute(sessionId: string, rawProjectRoot: string): void {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
@@ -2463,6 +2474,7 @@ export function createHostModuleClient(
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
         endBackoff: () => transport.endBackoff(),
+        awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),
     };

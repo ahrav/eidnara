@@ -264,6 +264,9 @@ export function lifecycleDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), "lifecycle");
 }
 
+/** The name of a copy of the daemon's files that a start still writes, or that was cut off. */
+const UNFINISHED_COPY = /^tmp-[0-9a-f]{16}$/;
+
 /**
  * Whether an unfinished copy of the daemon's files lies in the store: one that a start still writes, or one that was
  * cut off, which the next start removes ahead of all else. Which of the two it is only the launcher can tell. The
@@ -272,10 +275,24 @@ export function lifecycleDirPath(dataRoot: string): string {
 export function holdsUnfinishedCopy(dataRoot: string): boolean {
     try {
         const names = readdirSync(path.join(lifecycleDirPath(dataRoot), "generations"));
-        return names.some((name) => /^tmp-[0-9a-f]{16}$/.test(name));
+        return names.some((name) => UNFINISHED_COPY.test(name));
     } catch {
         // No store, or none that this user can read.
         return false;
+    }
+}
+
+/**
+ * Whether a finished copy of the daemon's files lies in the store. Until one does, a start writes that copy first,
+ * and no daemon has served under the root, so no memory and no summary of any session stand there. A store that
+ * cannot be read counts as holding one, since that is no sign of a new root.
+ */
+export function holdsFinishedCopy(dataRoot: string): boolean {
+    try {
+        const names = readdirSync(path.join(lifecycleDirPath(dataRoot), "generations"));
+        return names.some((name) => !UNFINISHED_COPY.test(name));
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== "ENOENT";
     }
 }
 

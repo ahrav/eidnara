@@ -2595,6 +2595,45 @@ describe("waiter detach is not a connection failure", () => {
     });
 });
 
+describe("a first start under a data root", () => {
+    // Wrong implementations that this rejects: one that takes the storage directory for the sign of a served root,
+    // which OpenCode's plugin makes for its own files as it loads, one that takes a copy that is still written for
+    // a finished one, and one that answers for a daemon behind a named connection file.
+    test("is awaited until a finished copy of the daemon's files lies there, and never behind a named file", () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-first-start-")));
+        const saved = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = root;
+        const demandStart: ManagedDemandStart = () => {
+            throw new Error("the question starts no daemon");
+        };
+        const generations = join(root, "eidnara", "lifecycle", "generations");
+        try {
+            const managed = new HostModuleTransport({ demandStart });
+            expect(managed.awaitsFirstStart()).toBe(true);
+            const named = new HostModuleTransport({
+                connectionFile: join(root, "connection.json"),
+                demandStart,
+            });
+            expect(named.awaitsFirstStart()).toBe(false);
+            mkdirSync(join(root, "eidnara", "context", "rpc"), { recursive: true });
+            expect(managed.awaitsFirstStart()).toBe(true);
+            mkdirSync(join(generations, "tmp-0123456789abcdef"), { recursive: true });
+            expect(managed.awaitsFirstStart()).toBe(true);
+            mkdirSync(
+                join(
+                    generations,
+                    "92f3963c5cdacd8e74d50ae66144152e3e295aedcf648e6017b0bb79791e42d9",
+                ),
+            );
+            expect(managed.awaitsFirstStart()).toBe(false);
+        } finally {
+            if (saved === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = saved;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("module identity and send deadline", () => {
     test("the default module id is the daemon's default module id", () => {
         const rustSource = readFileSync(join(REPO_ROOT, "crates/daemon/src/lib.rs"), "utf8");

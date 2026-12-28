@@ -5407,6 +5407,10 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ? new Promise(() => undefined)
                 : Promise.resolve(),
         );
+        // The daemon runs and is silent, so no first start is under way.
+        const start = spyOn(HostModuleTransport.prototype, "awaitsFirstStart").mockReturnValue(
+            false,
+        );
         const { forMs } = __test.endWait;
         try {
             // More than two batches hold.
@@ -5439,6 +5443,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             if (silent === "the last checkpoint") expect(asked).toHaveLength(1);
         } finally {
             __test.endWait.forMs = forMs;
+            start.mockRestore();
             sweep.mockRestore();
             end.mockRestore();
             call.mockRestore();
@@ -5486,12 +5491,24 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // The last row rejects an end that gives a first start no more than any other: the first request of such a session
+    // waited a tenth of a second for it where it had three seconds (#1623), so those three seconds are the end's.
     it.each([
-        ["what a stopped run has left of it, right behind that run", true, 650, 350],
-        ["all of it, a moment later", true, 651, 1000],
-        ["all of it, behind a run that nobody stopped", false, 400, 1000],
-    ])("gives the end of a session %s", async (_case, isStopped, endsAt, expected) => {
+        ["what a stopped run has left of it, right behind that run", true, 650, 350, false],
+        ["all of it, a moment later", true, 651, 1000, false],
+        ["all of it, behind a run that nobody stopped", false, 400, 1000, false],
+        [
+            "all of it and a first request's three seconds, where a first start still copies",
+            false,
+            400,
+            4000,
+            true,
+        ],
+    ])("gives the end of a session %s", async (_case, isStopped, endsAt, expected, copies) => {
         let at = 0;
+        const start = spyOn(HostModuleTransport.prototype, "awaitsFirstStart").mockReturnValue(
+            copies,
+        );
         const clock = spyOn(performance, "now").mockImplementation(() => at);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
             at = 400;
@@ -5520,6 +5537,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             __test.endWait.forMs = forMs;
             call.mockRestore();
             clock.mockRestore();
+            start.mockRestore();
         }
     });
 

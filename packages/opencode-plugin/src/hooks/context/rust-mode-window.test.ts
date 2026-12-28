@@ -615,6 +615,25 @@ describe("boundary discovery", () => {
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
     });
 
+    // A wrong implementation that this rejects: one that gives this walk the three seconds of a first pass, as for a
+    // start whose files are staged. The daemon's first start under a data root took 3.06 s on a memory file system.
+    it("only asks for the daemon's first start under a data root, and waits for it no more than a tenth of a second", async () => {
+        const sessionId = `discovery-first-start-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: () => {
+                throw new Error("managed startup waiter detached: deadline");
+            },
+        });
+        client.awaitsFirstStart = () => true;
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+
+        expect(bodies).toHaveLength(0);
+        expect(timeouts).toHaveLength(1);
+        expect(timeouts[0]).toBeGreaterThan(0);
+        expect(timeouts[0]).toBeLessThanOrEqual(100);
+    });
+
     it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
         const sessionId = `discovery-lost-${Date.now()}`;
         const { client, bodies, timeouts } = fakeDaemon({
