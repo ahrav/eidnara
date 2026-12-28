@@ -95,10 +95,9 @@ impl GatewayProcess {
 
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
-        let written = input
-            .write_all(line)
-            .and_then(|()| input.write_all(b"\n"))
-            .and_then(|()| input.flush());
+        // One write of the line with its break: the process may end between two.
+        let line = [line, b"\n"].concat();
+        let written = input.write_all(&line).and_then(|()| input.flush());
         if let Err(error) = written {
             panic!(
                 "a request line was not written ({error}); standard error: {}",
