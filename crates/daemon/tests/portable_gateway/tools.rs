@@ -1414,26 +1414,31 @@ fn nothing_found() -> Value {
 
 /// O1.3, I2: an empty Find is one result, [`nothing_found`], whatever lies behind it: a workspace with no record, one
 /// whose record of the word is hidden from the binding, a record of the word in another workspace alone, a visible record
-/// that holds the query's stop word or has it as its category and no more, and a query with no word that is searched.
-/// Each is the first call of a server of its own. The control is a Find that the hidden record was a result of ahead of
-/// its rejection. A sentence that tells one cause from another fails.
-/// `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
+/// that holds the query's stop word alone or has its word as its category alone, and a query with no word that is
+/// searched. Each is the first call of a server of its own. The controls are a Find that the hidden record was a result
+/// of ahead of its rejection and one that the visible record is a result of. A sentence that tells one cause from another
+/// fails. `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let hidden = label::put(&daemon, "ws-alpha", "hidden", "a lantern stands").await;
     seeded(&daemon, &put("ws-theirs", "theirs", "a harbor opens")).await;
-    seeded(&daemon, &put("ws-common", "common", "the ferry waits")).await;
+    let common = seeded(&daemon, &put("ws-common", "common", "the ferry waits")).await;
     let ask = async |workspace: &str, query: &str| {
         let mut server = server(&daemon, workspace).await;
         let found = result(&mut server, &find_call(1, query));
         assert_eq!(server.finish().0, 0);
         found
     };
-    let shown = ask("ws-alpha", "lantern").await;
-    let results = &shown["structuredContent"]["results"];
-    assert_eq!(results[0]["key"], hidden.object_id, "{shown}");
+    for (workspace, query, key) in [
+        ("ws-alpha", "lantern", &json!(hidden.object_id)),
+        ("ws-common", "ferry", &common["object_id"]),
+    ] {
+        let shown = ask(workspace, query).await;
+        let results = &shown["structuredContent"]["results"];
+        assert_eq!(results[0]["key"], *key, "{shown}");
+    }
     let root = Path::new(ALPHA_ROOT);
     daemon
         .dispose(root, &hidden.object_id, "explicit_reject", "rejected")
@@ -1453,11 +1458,12 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
 }
 
 /// O1.5: a refused call's sentence names the rule that the call broke and the argument at fault, or, where the member at
-/// fault is none that the tool takes, the arguments that it takes. Of a line past 64 KiB the decoder names no member, so
-/// there the sentence says that the argument may be one that the tool does not take, as a `handle` is that the caller
-/// gave once. All else of the result is as it is for every refused call. No sentence holds a value or a name of the call, each of which holds `zebrine` where the rule leaves room for
-/// it. A mode that keeps one sentence for every refused call fails, as does one that names `handle` or `candidates`,
-/// which the listing does not have, and one that repeats what the caller wrote.
+/// fault is none that the tool takes, the arguments that it takes. Past 64 KiB the decoder names a member only for a value
+/// out of its range in a call that it read whole. Where it names none, the sentence says that the argument may be one
+/// that the tool does not take, as a `handle` is that the caller gave once. All else of the result is as it is for every
+/// refused call. No sentence holds a value or a name of the call, each of which holds `zebrine` where the rule leaves
+/// room for it. A mode that keeps one sentence for every refused call fails, as does one that names `handle` or
+/// `candidates`, which the listing does not have, and one that repeats what the caller wrote.
 #[tokio::test]
 async fn a_refused_call_names_the_rule_and_the_argument() {
     let daemon = Daemon::start().await;
@@ -1474,6 +1480,8 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
     let long_word = long(r#","sources":["memory"],"limit":"zebrine""#);
     let long_lack = long(r#","sources":["memory"]"#);
     let long_handle = long(r#","sources":["memory"],"limit":8,"handle":"zebrine""#);
+    let long_query = long(r#","sources":["memory"],"limit":8"#);
+    let long_key = format!(r#"{{"source":"memory","key":"{}"}}"#, "k".repeat(70_000));
     // The message is within the line bound, and the request line that the mode writes for it is over it.
     let over = format!(r#"{{"query":"{}"}}"#, "q".repeat(MAX_LINE_BYTES - 125));
     #[rustfmt::skip]
@@ -1497,6 +1505,8 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_find", &long_lack, "An argument is missing, or is one that `memory_find` does not take."),
         ("memory_find", &long_word, "An argument is of the wrong type, or is one that `memory_find` does not take."),
         ("memory_find", &long_handle, "An argument is given twice, or is one that `memory_find` does not take."),
+        ("memory_find", &long_query, "The argument `query` is out of its range."),
+        ("memory_read", &long_key, "An argument is missing, or is one that `memory_read` does not take."),
         ("memory_find", &over, "The call's line is over its length bound."),
     ];
     for (id, (tool, arguments, broken)) in (1..).zip(calls) {
