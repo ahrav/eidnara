@@ -1580,10 +1580,13 @@ connects for the project root and harness of the calling route and names the
 first entry of the configured model chain; a call on a route with an empty
 chain starts none. The judgements decide only which lasting memories a block
 leaves out, so the run asks only where the project's lasting memories, as a block
-prints and charges them, take more than three quarters of the room of one of its
+that lists a file prints and charges them, with a date on each statement of the
+user, take more than three quarters of the room of one of its
 blocks: `memory.injection_budget_tokens` as the calling session was bound with it, and
 as each other open session of the project with memory on was, a subagent's among
-them. Each model call asks about up to 40 of the
+them. The rooms are those of the sessions that are open as the queue runs empty: a
+session that opens later with a smaller room can leave memories out by their age
+until the next drain. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a

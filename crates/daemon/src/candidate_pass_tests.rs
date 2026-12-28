@@ -2539,7 +2539,7 @@ async fn review_candidates_answers_store_unavailable_when_the_store_connection_o
     holder.join().unwrap();
 }
 
-fn find_file(root: &Path, name: &str) -> PathBuf {
+pub(super) fn find_file(root: &Path, name: &str) -> PathBuf {
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {

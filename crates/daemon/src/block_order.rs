@@ -308,7 +308,8 @@ pub(crate) fn room(binding: &SessionBinding) -> Room {
     (config.memory_budget_tokens, handle)
 }
 
-/// Whether the project's lasting rows take more than [`JUDGED_ABOVE`] of one of `rooms`, as a block prints and charges them.
+/// Whether the project's lasting rows take more than [`JUDGED_ABOVE`] of one of `rooms`, as a block that lists a file prints
+/// and charges them.
 /// No session's own rows are left out, as in [`unjudged`].
 pub(crate) fn crowds(
     store: &KernelStore,

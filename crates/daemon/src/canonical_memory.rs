@@ -755,7 +755,8 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
-/// Every lasting row a new session of the project can receive, as its block prints it, with no budget over them.
+/// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
+/// block prints: a block that lists a file dates the user's statements and pays for the dates.
 pub(crate) fn lasting_rows(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -768,7 +769,9 @@ pub(crate) fn lasting_rows(
         (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
     )?;
     show_leads(&mut response);
+    let statements = crate::named_files::user_statements(&response);
     show_contests(store, project, &mut response)?;
+    crate::named_files::date_statements(store, &mut response, &statements)?;
     let snapshot = injectable_snapshot_with(
         response,
         vec![],
