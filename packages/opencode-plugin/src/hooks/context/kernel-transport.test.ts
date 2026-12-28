@@ -13,9 +13,13 @@ import {
     KernelClient,
     type KernelTransport,
     type KernelTransportCall,
+    type MemoryState,
+    renderToolStateText,
+    stateKey,
     TokenCache,
 } from "../../shared/kernel-client";
-import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import * as logger from "../../shared/logger";
 import { renderMemoryList } from "../../shared/memory-list";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -297,6 +301,157 @@ describe("createKernelTransport store lifecycle translation", () => {
             surface: "auto_inject",
         });
         expect(result.state).toEqual({ kind: "unavailable", reason: "store_unavailable" });
+    });
+});
+
+describe("createKernelTransport full lane translation", () => {
+    const BUSY =
+        "Memory is busy with other calls. Nothing is wrong: send this call again by itself.";
+    const INTERNAL = "Memory hit an internal error; see the plugin log.";
+    const told = ({ state }: { state: MemoryState }) => [
+        stateKey(state),
+        renderToolStateText(state),
+    ];
+
+    /** Its route opens for no call, so the first call of a session keeps the lane until its signal ends it. */
+    function heldTransport(): HostModuleTransport {
+        const ensureRoute = (
+            _session: string,
+            _root: string,
+            _until: unknown,
+            signal: AbortSignal,
+        ) =>
+            new Promise((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+        return Object.assign(managedTransport(), { ensureRoute });
+    }
+
+    test("of twelve reads in one step, the three without a place read as busy", async () => {
+        const kernel = client(createKernelTransport(heldTransport()));
+        const caller = new AbortController();
+        const { signal } = caller;
+        const answers = Array.from({ length: 12 }, () =>
+            kernel.read({ surface: "explicit_search", signal }).then(told),
+        );
+        const refused = await Promise.all(answers.slice(9));
+        caller.abort();
+        const placed = await Promise.all(answers.slice(0, 9));
+        expect(refused).toEqual(Array(3).fill(["unavailable:lane_full", BUSY]));
+        expect(placed.map(([key]) => key)).toEqual(Array(9).fill("cancelled"));
+    });
+
+    test("a write reads as busy too, also where other sessions hold the places that wait", async () => {
+        const transport = createKernelTransport(heldTransport());
+        const caller = new AbortController();
+        const { signal } = caller;
+        const of = (sessionId: string) =>
+            new KernelClient({ transport, enabled: true, sessionId, projectRoot: PROJECT });
+        // Two sessions of nine calls have sixteen that wait, and the third session has one that runs.
+        const held = ["one", "two"].flatMap((session) =>
+            Array.from({ length: 9 }, () => of(session).read({ surface: "auto_inject", signal })),
+        );
+        const third = of("three");
+        held.push(third.read({ surface: "auto_inject", signal }));
+        const write = await third.archive("mem_made_up", {
+            actor: "agent",
+            operationId: "made-up",
+            cause: "made up",
+            tokens: [{ object_id: "mem_made_up", known_as_of: 1 }],
+        });
+        caller.abort();
+        const placed = await Promise.all(held);
+        expect(placed.map(({ state }) => state.kind)).toEqual(Array(19).fill("cancelled"));
+        expect(told(write)).toEqual(["unavailable:lane_full", BUSY]);
+    });
+
+    test("every other failed call keeps its state and its text", async () => {
+        const absent = [
+            "unavailable:daemon_absent",
+            "Memory is unavailable because the daemon is not running.",
+        ];
+        const internal = ["invalid:internal", INTERNAL];
+        const named = Object.assign(new Error("made up"), { name: "MadeUpError", code: "EBUSY" });
+        for (const [error, today] of [
+            [new HostCallError("terminal", "made up", "internal_error"), internal],
+            [Object.assign(new Error("made up"), { code: "EBUSY" }), internal],
+            [named, internal],
+            // The two further errors of a call out of place.
+            [new HostCallError("not_sent", "made up", "ring_full"), absent],
+            [
+                new HostCallError("terminal", "made up", "authority_transform_page_in_progress"),
+                internal,
+            ],
+        ] as const) {
+            const module = managedTransport();
+            module.call = () => Promise.reject(error);
+            const read = await client(createKernelTransport(module)).read({
+                surface: "explicit_search",
+            });
+            expect([error, told(read)]).toEqual([error, [...today]]);
+        }
+    });
+
+    test("eight searches in one step are all answered", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: `mem_${"a".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "Made-up handlers end in Handler.",
+        });
+        const daemon = new FakeKernelTransport(kernel);
+        // The lane is the transport's own. Only the route and the daemon behind it are made up.
+        const module = Object.assign(managedTransport(), {
+            ensureRoute: async () => ({ client: null, generation: 0, projectRoot: PROJECT }),
+            requestUntil: async (_route: unknown, body: { method: string }) =>
+                daemon.call({
+                    sessionId: SESSION,
+                    projectRoot: PROJECT,
+                    method: body.method,
+                    body,
+                }),
+        });
+        const memory = client(createKernelTransport(module));
+        const found = await Promise.all(
+            Array.from({ length: 8 }, () =>
+                executeEidnaraSearch(
+                    { kernelClient: () => memory, resolveProjectPath: () => PROJECT },
+                    { query: "handlers", sources: ["memory"] },
+                    { sessionID: SESSION, directory: "/tmp" },
+                ),
+            ),
+        );
+        for (const { status, text } of found) {
+            expect([status, text]).toEqual([
+                "complete",
+                expect.stringContaining("Made-up handlers"),
+            ]);
+        }
+    });
+
+    test("the plugin's log names the full queue and holds no text of the query", async () => {
+        const lines: unknown[] = [];
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, ...line) => {
+            lines.push(...line);
+        });
+        const kernel = client(createKernelTransport(heldTransport()));
+        const caller = new AbortController();
+        const ask = {
+            query: "made-up words",
+            destination: "local",
+            signal: caller.signal,
+        } as const;
+        try {
+            const held = Array.from({ length: 9 }, () => kernel.query(ask));
+            await kernel.query(ask);
+            caller.abort();
+            await Promise.all(held);
+        } finally {
+            warn.mockRestore();
+        }
+        expect(lines).toEqual([
+            "memory retrieval.query failed as unavailable:lane_full: module transport queue is full",
+        ]);
     });
 });
 

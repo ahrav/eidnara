@@ -2,7 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { checkoutTree } from "../../testing/checkout-tree";
@@ -110,6 +110,28 @@ describe("eidnara_search through the fused route", () => {
         expect(bodies[0]).toMatchObject({ query: "semantic phrasing", destination: "local" });
         expect(bodies[0]?.remaining_ms as number).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS);
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
+    });
+
+    it("says that memory is busy where the ranked call or either read of the stored rows finds the lane full", async () => {
+        const unranked = { kind: "terminal", terminal: "lane_unavailable" };
+        for (const [method, ranked] of [
+            ["retrieval.query", unranked],
+            ["kernel.read", unranked],
+            ["kernel.read", fused([{ object: id(1) }])],
+        ] as const) {
+            class FullLane extends FakeKernelTransport {
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    if (args.method === method) throw new LaneFullError("made up");
+                    return super.call(args);
+                }
+            }
+            const { kernel, run } = harness(new FullLane());
+            kernel.routeReply = () => ranked;
+            expect(await run({ query: "made-up words" })).toEqual({
+                status: "invalid",
+                text: "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
+            });
+        }
     });
 
     it("puts the agent's own warning that holds every word ahead of ten rules of the user that hold one, wherever the scan answers", async () => {

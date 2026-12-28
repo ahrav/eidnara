@@ -779,6 +779,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [target]);
             }
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
+            if (refusal === "unavailable:lane_full") return renderCommit(action, probe, [target]);
             if (
                 refusal === "invalid:admission_policy" ||
                 refusal === "unavailable:outcome_unknown"

@@ -47,11 +47,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
+    | "lane_full"
     | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
@@ -151,6 +152,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "unavailable:daemon_unconfirmed": {
         tool: UNCONFIRMED_DAEMON,
+    },
+    "unavailable:lane_full": {
+        tool: "Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",

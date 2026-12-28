@@ -1965,6 +1965,7 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             "unavailable:store_starting",
             "unavailable:store_unavailable",
             "unavailable:daemon_absent",
+            "unavailable:lane_full",
             "unavailable:outcome_unknown",
             "invalid:internal",
             "cancelled",

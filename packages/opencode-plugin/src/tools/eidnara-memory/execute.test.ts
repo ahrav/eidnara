@@ -1,6 +1,6 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -156,6 +156,23 @@ describe("executeEidnaraMemory", () => {
         await expect(archive("mem_never", "call-other")).rejects.toThrow(
             "memory not found or not visible from this project: mem_never",
         );
+    });
+
+    test("a redelivered archive whose receipt check finds the lane full reads as busy, not as a missing memory", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw new LaneFullError("made up");
+        };
+        expect(await archive()).toBe(
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
+        );
+        transport.call = send;
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
     });
 
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
