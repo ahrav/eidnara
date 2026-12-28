@@ -827,6 +827,8 @@ Open questions:
   The older evidence cites the separate tag-mint API. How should unconditional
   source equality apply to redacted inputs? [R1][r1] owns the unchanged
   prepared-field policy; the clean-text corpus does not settle this conflict.
+  A text over 512 KiB, or one that its placeholders carry over it, leaves its
+  row without a text, and the active-tag match takes such a row.
   (needs human input)
 
 ### hygiene-digest-is-kind-prefixed-part-content
