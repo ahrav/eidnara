@@ -45,6 +45,10 @@ const _: () = assert!(MAX_CAPTURE_ATTEMPTS.is_multiple_of(MAX_CAPTURE_FAILURES))
 const MAX_CAPTURE_BATCH_JOBS: usize = 32;
 /// Mirrors `kernel::source_identity::HARNESSES`; a daemon test pins the two equal.
 pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
+/// The harness of an observational route, which a contract host opens: `daemon::OBSERVATIONAL_HARNESS`, which a daemon
+/// test holds it to. The Kernel captures no source of it, so it is none of [`CAPTURE_HARNESSES`]. A claim of it that
+/// keeps to its session gets no source of another one ([`MemoryStore::pending_memory_captures_for`]).
+pub const OBSERVATIONAL_CAPTURE_HARNESS: &str = "cli";
 /// A source whose recorded model failures reach a multiple of
 /// [`MAX_CAPTURE_FAILURES`] below [`MAX_CAPTURE_ATTEMPTS`] is paused for this
 /// duration. The pause keeps the count, and storing it starts a fresh failure
@@ -885,7 +889,8 @@ impl MemoryStore {
         beside: BesideFragment<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        if !CAPTURE_HARNESSES.contains(&source.harness)
+        if !(CAPTURE_HARNESSES.contains(&source.harness)
+            || source.harness == OBSERVATIONAL_CAPTURE_HARNESS)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
             || source.text.len() > MAX_CAPTURE_SOURCE_BYTES
@@ -998,8 +1003,9 @@ impl MemoryStore {
     }
 
     /// [`Self::pending_memory_captures`], and with a `session` without the sources of any other one that were queued
-    /// before this store was opened. A frozen plan is read either way, since a model has read its source. The call is
-    /// an ask of the queue, and an hour of these lets what waits there expire by its seven days.
+    /// before this store was opened, or in the queue of [`OBSERVATIONAL_CAPTURE_HARNESS`] at any time. A frozen plan is
+    /// read either way, since a model has read its source. The call is an ask of the queue, and an hour of these lets
+    /// what waits there expire by its seven days.
     pub fn pending_memory_captures_for(
         &self,
         project: &str,
@@ -1020,13 +1026,22 @@ impl MemoryStore {
                 (given_up.askers).insert((harness.to_owned(), session.to_owned()));
             }
         }
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
-        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &at_open];
+        let kept_through = self.kept_for_own_session_through(harness);
+        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &kept_through];
         let sources = match session {
             Some(_) => (PendingWindow::SourcesOfSession, &bound[..]),
             None => (PendingWindow::Sources, &bound[..3]),
         };
         self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
+    }
+
+    /// The row up to which a claim of `harness` that keeps to its session gets no source of another one: the last one
+    /// that was queued before this store was opened, and every one for [`OBSERVATIONAL_CAPTURE_HARNESS`].
+    fn kept_for_own_session_through(&self, harness: &str) -> i64 {
+        if harness == OBSERVATIONAL_CAPTURE_HARNESS {
+            return i64::MAX;
+        }
+        self.memory_capture_rowid_at_open.load(Ordering::Relaxed)
     }
 
     /// Sets each pause's end that stands further ahead of `now_ms` than [`CAPTURE_FAILURE_PAUSE_MS`] to that far ahead,
@@ -1078,12 +1093,12 @@ impl MemoryStore {
         session: Option<&str>,
         behind: i64,
     ) -> Result<Vec<RipeSource>, MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.prepare_cached(&ripe_sources_sql())?
                     .query_map(
-                        params![project, harness, now_ms, session, at_open, behind],
+                        params![project, harness, now_ms, session, kept_through, behind],
                         |row| {
                             Ok(RipeSource {
                                 rowid: row.get(0)?,
@@ -1545,20 +1560,20 @@ impl MemoryStore {
         Ok((count, oldest))
     }
 
-    /// [`Self::unprepared_in_queue`], and how many of these waited when this store was opened and are of another session
-    /// than `session`: those that [`Self::pending_memory_captures_for`] leaves out for it. None without one.
+    /// [`Self::unprepared_in_queue`], and how many of these are kept from `session` for another one: those that
+    /// [`Self::pending_memory_captures_for`] leaves out for it. None without one.
     pub fn unprepared_for(
         &self,
         project: &str,
         harness: &str,
         session: Option<&str>,
     ) -> Result<(i64, Option<i64>, i64), MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
                     UNPREPARED_IN_QUEUE_SQL,
-                    params![project, harness, session, at_open],
+                    params![project, harness, session, kept_through],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
             })
@@ -1573,12 +1588,12 @@ impl MemoryStore {
         harness: &str,
         session: Option<&str>,
     ) -> Result<bool, MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
                     WAITS_FOR_SESSION_SQL,
-                    params![project, harness, session, at_open],
+                    params![project, harness, session, kept_through],
                     |row| row.get(0),
                 )
             })
@@ -4855,6 +4870,54 @@ mod tests {
         assert!(!waits("opencode", "new"));
         offer("opencode", "came since");
         assert!(waits("opencode", "new"));
+    }
+
+    /// A session of a contract host gets none of another one's sources, also of those that came since the store was opened,
+    /// from each read that names it. A session of a plugin that keeps to its own gets what came since.
+    #[test]
+    fn a_contract_hosts_session_gets_its_own_sources_alone() {
+        for (harness, since) in [
+            (OBSERVATIONAL_CAPTURE_HARNESS, &[][..]),
+            ("pi", &["other"][..]),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let offer = |session_id: &str| {
+                let source = CaptureSource {
+                    harness,
+                    session_id,
+                    ..source("An unread project fact.")
+                };
+                accepted(store.enqueue_memory_capture(source, 1).unwrap());
+            };
+            let gets = || {
+                let window = store.pending_memory_captures_for("/project", harness, 1, Some("own"));
+                let sessions: Vec<_> =
+                    (window.unwrap().into_iter().map(|job| job.session_id)).collect();
+                let behind = store.ripe_memory_capture_sources_behind(
+                    "/project",
+                    harness,
+                    1,
+                    Some("own"),
+                    0,
+                );
+                assert_eq!(behind.unwrap().len(), sessions.len(), "{harness}");
+                let waits = store.memory_capture_waits_for("/project", harness, Some("own"));
+                assert_eq!(waits.unwrap(), !sessions.is_empty(), "{harness}");
+                let (count, _, kept) =
+                    (store.unprepared_for("/project", harness, Some("own"))).unwrap();
+                assert_eq!(
+                    usize::try_from(count - kept),
+                    Ok(sessions.len()),
+                    "{harness}"
+                );
+                sessions
+            };
+            offer("other");
+            assert_eq!(gets(), since, "{harness}");
+            offer("own");
+            assert_eq!(gets(), [since, &["own"]].concat(), "{harness}");
+        }
     }
 
     #[test]

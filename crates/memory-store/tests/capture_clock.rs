@@ -3,7 +3,9 @@
 //! store takes its clock as an argument, so no test moves a clock.
 
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{CaptureEnqueue, CaptureSource, MAX_CAPTURE_ATTEMPTS};
+use memory_store::memory_capture::{
+    CaptureEnqueue, CaptureSource, MAX_CAPTURE_ATTEMPTS, OBSERVATIONAL_CAPTURE_HARNESS,
+};
 
 /// A wall-clock reading that is right, in milliseconds.
 const NOON: i64 = 1_700_000_000_000;
@@ -345,4 +347,76 @@ fn a_claim_stores_an_end_at_six_hours_for_a_pause_that_a_clock_ahead_wrote() {
         (back_s, paused)
     });
     assert_eq!(met, paused, "by the seconds that the clock was set back");
+}
+
+/// The job of one message of a contract host's `session`, and whether its offer at `now_ms` is a replay.
+fn offered_by_a_host(
+    store: &MemoryStore,
+    session_id: &str,
+    message_id: &str,
+    now_ms: i64,
+) -> (String, bool) {
+    let offered = CaptureSource {
+        harness: OBSERVATIONAL_CAPTURE_HARNESS,
+        session_id,
+        ..source(message_id, "Use tabs in Makefiles.")
+    };
+    match store.enqueue_memory_capture(offered, now_ms).unwrap() {
+        CaptureEnqueue::Accepted { job_id, replayed } => (job_id, replayed),
+        other => panic!("{message_id} at {now_ms}: {other:?}"),
+    }
+}
+
+/// A contract host sends one checkpoint again 29 and 31 days behind the first, an hour behind another message each time.
+/// The message was read, so the first repeat queues no row, and the second one queues it anew.
+#[test]
+fn a_hosts_checkpoint_is_queued_anew_behind_its_30_days_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "capture");
+    let (id, _) = offered_by_a_host(&store, "session", "repeated", NOON);
+    let row = store.capture_row_for_test("/project", &id);
+    store.prepare_memory_capture(row, "[]").unwrap();
+    assert!(store.complete_memory_capture(row, 7).unwrap());
+    for (days, replayed) in [(29, true), (31, false)] {
+        let now_ms = NOON + days * DAY_MS;
+        let between = format!("between, day {days}");
+        offered_by_a_host(&store, "session", &between, now_ms - HOUR_MS);
+        assert_eq!(
+            offered_by_a_host(&store, "session", "repeated", now_ms),
+            (id.clone(), replayed),
+            "{days} days behind the first"
+        );
+    }
+}
+
+/// A contract host's part waits, and another session of its queue, which gets nothing of it, has asked for work for an
+/// hour. The part stays through its seventh day, and the next offer of the queue drops it.
+#[test]
+fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "capture");
+    let (id, _) = offered_by_a_host(&store, "gone", "waits", NOON);
+    let row = store.capture_row_for_test("/project", &id);
+    let week = NOON + 7 * DAY_MS;
+    for (now_ms, waits) in [
+        (week - HOUR_MS, true),
+        (week, true),
+        (week + HOUR_MS, false),
+    ] {
+        offered_by_a_host(&store, "at-work", &format!("at {now_ms}"), now_ms);
+        assert_eq!(
+            store.memory_capture_awaits_extraction(row).unwrap(),
+            waits,
+            "{} hours behind the week",
+            (now_ms - week) / HOUR_MS
+        );
+        let asked = store.pending_memory_captures_for(
+            "/project",
+            OBSERVATIONAL_CAPTURE_HARNESS,
+            now_ms,
+            Some("at-work"),
+        );
+        let asked = asked.unwrap();
+        assert!(asked.iter().all(|job| job.session_id == "at-work"));
+    }
 }
