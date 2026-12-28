@@ -6632,12 +6632,13 @@ fn apply_once(
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
     // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
-    if freezes_inventory && core != loaded.core {
+    let core_changed = core != loaded.core;
+    if freezes_inventory && core_changed {
         bound_core_with_inventory(&mut core);
     }
     let covered_system_delta =
         CoveredSystemMessageDelta::between(&stored_covered_systems, &covered_systems);
-    let state_changed = core != loaded.core
+    let state_changed = core_changed
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
         || !identity_enforcement.outdated_units.is_empty()
