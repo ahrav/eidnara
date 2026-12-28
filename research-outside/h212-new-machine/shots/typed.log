@@ -665,3 +665,10 @@
 21:13:45 mkessler sZ2 nF3-c-q typed: Which test covers the harbour chart
 21:13:58 mkessler sZ2 nF3-c-q seq=92
 21:14:01 mkessler sZ2 nF3-c-list typed: /eidnara-memory-mark list mussel
+21:15:58 rig: variant C: the new machine's user file is the old machine's, carried, with host.connection_file naming a file under the old home (absent here)
+21:16:12 mkessler cf nC-q typed: Which file holds the tide table code
+21:16:21 mkessler cf nC-q seq=94
+21:16:35 mkessler cf nC-status typed: /eidnara-status
+21:16:43 mkessler shell 180-new-doctor-with-carried-connection-file typed: cd /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch && eidnara doctor --harness pi
+21:16:44 mkessler shell 181-new-daemon-status-with-carried-connection-file typed: eidnara daemon status
+21:16:44 rig: variant C ended; the new machine's own user file is back

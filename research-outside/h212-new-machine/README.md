@@ -24,12 +24,12 @@ x86_64 Linux. This branch is cut from the seat's checkout (`ec3143933`) for the 
 - `runs/`: what each surface said, numbered by task: `0x` the old machine before the move; `1x` install and task 1;
   `2x` to `9x` tasks 2 to 9; `10x` to `12x` the variants (a whole copy of the root, a copy from a running daemon, the
   carried sessions, `drop-waiting all`); `13x` to `14x` the fork behind a stale mark, a correction and a rejection, across
-  two machines and on one; `15x` the evening with capture off; `16x` the same evening in OpenCode.
+  two machines and on one; `15x` the evening with capture off; `16x` the same evening in OpenCode; `17x` the fork in one folder; `18x` the carried user file with `host.connection_file`.
 - `shots/`: what each terminal showed (tmux captures), and `typed.log`, every typed line with its time and each change
   the rig made between cells (lines that begin `rig:`).
 - `proxy-mara/`, `proxy-mkessler/`: `connects.jsonl` (every CONNECT with its verdict), `model-requests.digest.jsonl`
   (every request, cut), `tool-results.jsonl` (each tool result a harness sent back).
-- `requests/`: the seat's requests to the lead as filed: the bet, five findings, the table in two parts, the result.
+- `requests/`: the seat's requests to the lead as filed: the bet, six findings, the table in two parts, the result.
 
 ## The two machines
 
