@@ -23,7 +23,6 @@ const encoder = new TextEncoder();
 // The lookahead preserves numeric references such as `§42.1` and adjacent tags such as `§1 §2§`.
 // The closed closer set prevents a broad symbol class from consuming an authored emoji or a `#` heading marker.
 const DANGLING_TAG_CORE = String.raw`\u00a7\d+(?!\d|\.\d|\u00a7)(?:">|[$"'\u04a9])?`;
-const DANGLING_TAG_GLOBAL_REGEX = new RegExp(DANGLING_TAG_CORE, "gu");
 
 // Sticky (`y`) makes each rule match only at the current offset. The malformed rule precedes the
 // dangling rule because both can match `§N">`, and only the malformed rule consumes the whole hybrid.
@@ -33,54 +32,25 @@ const LEADING_TAG_RULES: readonly RegExp[] = [
     new RegExp(String.raw`${DANGLING_TAG_CORE}[\s\u0085]*`, "uy"),
 ];
 
-/* */
-const COMPLETE_TAG_PAIR_GLOBAL_REGEX = /\u00a7\d+\u00a7/g;
+/** A whole tag. A digit right behind it makes it two citations, as in `§823§826`: a tag has a space there. */
+const TAG_PAIR = /\u00a7\d+\u00a7(?!\d)/g;
+const LEADING_TAG_PAIRS = /^(?:\u00a7\d+\u00a7(?!\d)\s*)+/;
 
-/* */
-const MALFORMED_TAG_GLOBAL_REGEX = /\u00a7\d+">(?:\u00a7(?:\d+\u00a7)?)?/g;
-
-/** Lone section signs removed after pair and malformed-notation removal. */
-const STRAY_SECTION_CHAR_REGEX = /\u00a7/g;
-
-export function stripWellFormedLeadingTagPrefix(value: string): string {
-    return value.replace(/^(\u00a7\d+\u00a7\s*)+/, "");
-}
-
-function stripCompleteTagPairsGlobally(value: string): string {
-    return value.replace(COMPLETE_TAG_PAIR_GLOBAL_REGEX, "");
-}
-
-function stripMalformedTagNotationGlobally(value: string): string {
-    return value.replace(MALFORMED_TAG_GLOBAL_REGEX, "");
-}
-
-/* */
-export function stripDanglingTagNotationGlobally(value: string): string {
-    return value.replace(DANGLING_TAG_GLOBAL_REGEX, "");
-}
-
-export function stripTagSectionCharacters(value: string): string {
-    return value.replace(STRAY_SECTION_CHAR_REGEX, "");
-}
+/** The ways in which models were seen to break a tag off. A quotation mark alone is none: it can close "§433". */
+const BROKEN_TAG = /\u00a7\d+(?:">(?:\u00a7(?:\d+\u00a7)?)?|[$\u04a9])/gu;
 
 /**
- * The function removes tag notation wherever it appears and leaves the surrounding whitespace in
- * place, so a caller that owns the text's boundaries decides what to trim.
- */
-export function stripTagNotationGlobally(value: string): string {
-    let text = stripCompleteTagPairsGlobally(value);
-    text = stripMalformedTagNotationGlobally(text);
-    // stripDanglingTagNotationGlobally runs before stripTagSectionCharacters so `§N$` and `§Nҩ` are removed as units.
-    text = stripDanglingTagNotationGlobally(text);
-    return stripTagSectionCharacters(text);
-}
-
-/**
- * The function removes whole `§N§` pairs.
- * It never removes bare digits; it then removes malformed tag notation and stray `§`.
+ * The agent's finished answer without the tags of Eidnara's that it repeats. Every other `§` stays, with the number behind
+ * it: a law, a contract or a specification is cited so, and the answer is stored and read as it leaves here. So a tag that
+ * a model leaves open, `§42`, stays too. Pi's plugin has the same rule (`stream-tag-strip.ts`), but for these two:
+ * a digit behind a pair, and the closers `$` and `ҩ`.
  */
 export function stripPersistedAssistantText(value: string): string {
-    return stripTagNotationGlobally(stripWellFormedLeadingTagPrefix(value)).trim();
+    return value
+        .replace(LEADING_TAG_PAIRS, "")
+        .replace(TAG_PAIR, "")
+        .replace(BROKEN_TAG, "")
+        .trim();
 }
 
 export function byteSize(value: string): number {
