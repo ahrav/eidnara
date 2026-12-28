@@ -1049,6 +1049,7 @@ fn chunk_from(
             .collect(),
         present_ordinals: (start..=end).collect(),
         tool_only_ranges: vec![],
+        tool_only_ordinals: vec![],
         completed_tool_arcs: vec![],
     }
 }

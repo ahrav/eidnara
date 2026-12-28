@@ -427,7 +427,7 @@ impl Client {
         let request_id = request.request_id();
         let offer = match request {
             Request::Bind(bind) => Some(bind.versions.as_slice()),
-            Request::Find(_) | Request::Read(_) | Request::Reach(_) => None,
+            Request::Find(_) | Request::Read(_) | Request::Reach(_) | Request::End(_) => None,
         };
         let mut until = called_at.checked_add(wait);
         // Whether the line has to wait behind an earlier one, which its time from the call then bounds.

@@ -1,7 +1,7 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
 //! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
-//! name form, a candidate's source is one of its Find's sources, and the source of an entry of `reach` is any such
-//! word but `memory` and `host_records`.
+//! name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
+//! word but `memory` and `host_records`, and so is the source of an `end`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
 //! other than unread or as no JSON, is read once more through the `Reader` of `json.rs`, to find the member at
@@ -42,6 +42,8 @@ pub enum Request {
     /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
     /// a Find or a Read. A build that serves version 1 alone refuses the line.
     Reach(ReachRequest),
+    /// Defined by version 2 and the host's alone, as `reach` is.
+    End(EndRequest),
 }
 
 /// The trusted host's request for a binding. Its fields stay the same in every version.
@@ -183,6 +185,24 @@ pub struct ReachSource {
     pub existing_project: bool,
 }
 
+/// The trusted host's request that ends its binding, or one source of it. The host's rule on what it holds under an ended
+/// source starts as it writes the line, ahead of any answer: the contract states it under "What the host holds under an
+/// ended source".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndRequest {
+    pub request_id: String,
+    pub handle: String,
+    /// The source to end, a source name other than `memory` and `host_records`. `None`, the absent member, ends the
+    /// binding.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub source: Option<String>,
+}
+
 /// A refused request line. The refusal word is `malformed_request`, and the request id is the line's own
 /// when the line yielded a valid one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,14 +218,14 @@ pub struct Malformed {
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
 /// refused at its first entry past the bound, so the decode keeps no more of it than the bound.
 ///
-/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind and `reach` are the
-/// host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read. And a provider
-/// still refuses with `malformed_request`:
+/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach` and `end`
+/// are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read. And a
+/// provider still refuses with `malformed_request`:
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
-/// - each [`Request::Reach`], where it serves version 1 alone; where it serves version 2 too, a `reach` on a version 1
-///   binding is `denied`;
+/// - each [`Request::Reach`] and [`Request::End`], where it serves version 1 alone; where it serves version 2 too, one on
+///   a version 1 binding is `denied`;
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -268,7 +288,7 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
         return Err(Refused::Listed(match request {
             Request::Find(_) => Some("candidates"),
             Request::Reach(_) => Some("sources"),
-            Request::Bind(_) | Request::Read(_) => None,
+            Request::Bind(_) | Request::Read(_) | Request::End(_) => None,
         }));
     }
     Ok(request)
@@ -308,8 +328,8 @@ pub enum Rule {
     Unread,
     /// The line is no JSON text, or a string of it holds an escape that stands for no character.
     NotJson,
-    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read` or `reach`,
-    /// whose value is an object.
+    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach` or
+    /// `end`, whose value is an object.
     NoOperation,
     /// An object holds a member its table does not list.
     UnknownMember,
@@ -321,9 +341,9 @@ pub enum Rule {
     WrongType,
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
-    /// does not ask or repeats another's source and key, an entry of `reach` that names `memory` or
-    /// `host_records`, or repeats another's source, and, which a provider finds behind the decoder, one that reaches a
-    /// memory another name of the binding reaches.
+    /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
+    /// `host_records`, an entry of `reach` that repeats another's source, and, which a provider finds behind the decoder,
+    /// one that reaches a memory another name of the binding reaches.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
     /// know the build, so a provider finds this fault behind it.
@@ -345,7 +365,7 @@ impl Fault {
     }
 }
 
-/// The members of the four request tables.
+/// The members of the five request tables.
 const MEMBERS: [&str; 17] = [
     "request_id",
     "versions",
@@ -478,7 +498,7 @@ enum Stop {
 fn stopped(line: &[u8], at: usize) -> Stop {
     let mut stop = Stop::NoObject;
     if let Some(line) = text(line) {
-        Reader::new(line).object(&["bind", "find", "read", "reach"], |line, _| {
+        Reader::new(line).object(&["bind", "find", "read", "reach", "end"], |line, _| {
             if line.peek()? != b'{' {
                 return None;
             }
@@ -503,6 +523,7 @@ impl Request {
             Self::Find(find) => &find.request_id,
             Self::Read(read) => &read.request_id,
             Self::Reach(reach) => &reach.request_id,
+            Self::End(end) => &end.request_id,
         }
     }
 
@@ -520,6 +541,7 @@ impl Request {
             Self::Find(find) => find.out_of_range(),
             Self::Read(read) => read.out_of_range(),
             Self::Reach(reach) => reach.out_of_range(),
+            Self::End(end) => end.out_of_range(),
         }
     }
 }
@@ -638,11 +660,21 @@ impl ReachRequest {
 
 impl ReachSource {
     fn in_range(&self) -> bool {
-        word_ok(&self.source)
-            && self.source != "memory"
-            && self.source != HOST_RECORDS_SOURCE
+        alias_ok(&self.source)
             && bytes_within(&self.workspace, NAME_BYTES)
             && mapping_out_of_range(self.directory.as_deref(), self.existing_project).is_none()
+    }
+}
+
+impl EndRequest {
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(&self.handle, HANDLE_BYTES) {
+            Some("handle")
+        } else if !self.source.as_deref().is_none_or(alias_ok) {
+            Some("source")
+        } else {
+            None
+        }
     }
 }
 
@@ -710,6 +742,11 @@ pub(crate) fn word_ok(word: &str) -> bool {
         && word
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+/// A source name that the contract does not define, so that a host may choose it as an alias.
+fn alias_ok(source: &str) -> bool {
+    word_ok(source) && source != "memory" && source != HOST_RECORDS_SOURCE
 }
 
 fn words_ok(words: &[String]) -> bool {

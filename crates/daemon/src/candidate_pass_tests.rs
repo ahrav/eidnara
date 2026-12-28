@@ -142,10 +142,21 @@ fn window(index: u64, text: &str) -> Vec<Value> {
 }
 
 fn publish(handler: &Handler, project: &Path, window: &[Value], candidates: bool) {
+    let project = kernel_routes::ProjectBinding::new(project);
+    publish_as(handler, project, window, candidates);
+}
+
+/// [`publish`] of a window whose pass is offered the reading `project`.
+fn publish_as(
+    handler: &Handler,
+    project: kernel_routes::ProjectBinding,
+    window: &[Value],
+    candidates: bool,
+) {
     let offer = source_capture::Offer {
         profile: SerializerProfile::OpencodeAiSdk,
         session_id: SESSION.to_owned(),
-        project: kernel_routes::ProjectBinding::new(project),
+        project,
         window: window.iter().cloned().map(Arc::new).collect(),
         epoch: handler.source_capture.epoch(),
         documents: None,
@@ -166,6 +177,33 @@ async fn settle(handler: &Handler) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the publication or its pass never finished");
+}
+
+/// Runs a transform of the user's `text` on route 7 as the transport does, its capture behind the response, and waits
+/// until the publication and its pass are over.
+async fn transform_and_settle(handler: &Handler, text: &str) {
+    let native = window(0, text);
+    let messages: Vec<IngressMessage> = codec::decode_opencode(&native)
+        .messages
+        .into_iter()
+        .map(|mut message| {
+            message.ck.meta.created_at_ms = Some(1_000 + message.ordinal as i64);
+            message
+        })
+        .collect();
+    let mut request = request_with_usage(messages, 1_000, 200_000);
+    request["serializer_profile"] = json!("opencode-aisdk");
+    request["native_messages"] = json!(native);
+    request["base_revision"] = json!("base-0");
+    let request = handler.test_client_prepare_request(request);
+    let mut outcome = handler
+        .handle_transform_for_test(test_route(7), request)
+        .await;
+    outcome
+        .take_after_response()
+        .expect("capture runs after the response")
+        .run();
+    settle(handler).await;
 }
 
 async fn until(handler: &Handler, name: &str, value: u64) {
@@ -1176,28 +1214,7 @@ async fn the_route_consent_reaches_the_pass_through_a_transform() {
             &binding,
             &[("one", TOPIC, EventKind::Other)],
         );
-        let native = window(0, &format!("{TOPIC} from a transform"));
-        let messages: Vec<IngressMessage> = codec::decode_opencode(&native)
-            .messages
-            .into_iter()
-            .map(|mut message| {
-                message.ck.meta.created_at_ms = Some(1_000 + message.ordinal as i64);
-                message
-            })
-            .collect();
-        let mut request = request_with_usage(messages, 1_000, 200_000);
-        request["serializer_profile"] = json!("opencode-aisdk");
-        request["native_messages"] = json!(native);
-        request["base_revision"] = json!("base-0");
-        let request = handler.test_client_prepare_request(request);
-        let mut outcome = handler
-            .handle_transform_for_test(test_route(7), request)
-            .await;
-        outcome
-            .take_after_response()
-            .expect("capture runs after the response")
-            .run();
-        settle(&handler).await;
+        transform_and_settle(&handler, &format!("{TOPIC} from a transform")).await;
         assert_eq!(capture_report(&handler)["units_published"], 1);
         assert_eq!(
             counts(&handler)["offered"],
@@ -3091,4 +3108,32 @@ async fn a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row() {
         &|| false,
     );
     assert_eq!(held(), ["object-rule"]);
+}
+
+/// A publication is scored against the project's own memories: one of the same text that one principal alone reads
+/// takes no row, where a transform on that principal's own route offers the pass. A pass that is offered her reading
+/// scores hers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
+    let config = candidate_config(true, true);
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::new(ProducerState::default()), config.clone()).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+    (bound.config, bound.principal) = (config, Some("alice".to_owned()));
+    let reader = bound.reader();
+    handler.bind_route(test_route(7), bound);
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    let kernel = kernel_of(&handler);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, TOPIC);
+    let scored = || {
+        let rows = rows(&store).into_iter();
+        rows.map(|row| row.decision_object_id).collect::<Vec<_>>()
+    };
+    transform_and_settle(&handler, &format!("{TOPIC} note")).await;
+    assert_eq!(scored(), ["object-shared"], "{}", counts(&handler));
+    let again = window(1, &format!("{TOPIC} again"));
+    publish_as(&handler, reader, &again, true);
+    settle(&handler).await;
+    let scored = scored();
+    assert!(scored.contains(&"object-hers".to_owned()), "{scored:?}");
 }
