@@ -12,7 +12,7 @@ use portable_conformance::{
 use portable_contract::{
     Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
     MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    NAME_BYTES, Operation, SourceReport,
+    NAME_BYTES, Operation, Retention, SourceReport,
 };
 use serde_json::{Map, Value};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
@@ -1689,6 +1689,11 @@ fn a_later_bind_answer_lists_what_the_first_lists() {
         listed.extend((bind > 0).then(|| capability("derived")));
         listed
     }
+    fn names_a_class_later(bind: usize) -> Vec<Capability> {
+        let mut memory = capability("memory");
+        memory.retention = (bind > 0).then_some(Retention::Durable);
+        vec![memory]
+    }
     fn reordered(bind: usize) -> Vec<Capability> {
         let mut listed: Vec<Capability> = ["memory", "derived"].map(capability).into();
         for each in &mut listed {
@@ -1717,6 +1722,7 @@ fn a_later_bind_answer_lists_what_the_first_lists() {
         takes_candidates_later,
         drops_candidates_later,
         adds_a_source_later,
+        names_a_class_later,
     ] {
         let result = alone(&mut Stub::new(listing), &case);
         let other = "this Bind answer lists others than the case's first";

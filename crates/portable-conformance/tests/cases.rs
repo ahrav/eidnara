@@ -526,6 +526,11 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (bind("g", "[1]", r#""expect": {"bound": {}}"#), "holds a binding already"),
         (bind("h", "[1]", r#""expect": {"bound": {"version": 2}}"#), "one of the request's"),
         (bind("h", "[1]", r#""expect": {"refused": "too_busy"}"#), "is no value the contract defines"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "kept"}}}"#), "is no value the contract defines"),
+        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "under version 2 alone"),
+        (bind("h", "[1, 2]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "under version 2 alone"),
+        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"Memory": null}}}"#), "is no source that a capability"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"north": null}}}"#), "is no source that a capability"),
         (
             bind("h", "[1]", r#""extra": {"workspace": "b"}, "expect": {"bound": {}}"#),
             "is a field of the request",

@@ -11,9 +11,9 @@ use portable_conformance::{
     Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness,
-    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, Candidate, Coverage, FindAnswer, FindBody, FindRequest,
+    Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
 };
 use serde_json::{Map, Value, json};
 
@@ -22,15 +22,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 10);
+    assert_eq!(cases.len(), 13);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[10..], "one");
-    assert_eq!(both.cases[10..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[13..], "one");
+    assert_eq!(both.cases[13..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -105,6 +105,20 @@ enum Fault {
     NamesAnotherRevision,
     /// The store answers on behind its loss.
     PassesOverTheLoss,
+    /// A Bind is answered as if the members the contract does not define were left out.
+    PassesOverMembersOfABind,
+    /// A Bind answer of version 2 names no retention class for `memory`, calls `host_records` durable, or names the
+    /// classes at the first Bind of the case alone; one of version 1 names them.
+    NamesNoClassForMemory,
+    CallsHostRecordsDurable,
+    NamesItsClassesOnce,
+    NamesItsClassesOnVersion1,
+    /// A result of `host_records` holds its candidate's first field in place of the key.
+    AnswersAFieldOfTheCandidate,
+    /// A result of `host_records` holds the revision that the key was first sent at.
+    AnswersTheFirstRevision,
+    /// A Find of `host_records` that carries no candidates is answered `complete` from the last one sent ahead of it.
+    AnswersKeptCandidates,
 }
 
 #[test]
@@ -177,6 +191,33 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
+        (Fault::PassesOverMembersOfABind, "class-of-each-source", 4),
+        (Fault::NamesNoClassForMemory, "class-of-each-source", 5),
+        (Fault::CallsHostRecordsDurable, "class-of-each-source", 5),
+        (Fault::PassesOverMembersOfAFind, "class-of-each-source", 7),
+        (Fault::PassesOverMembersOfARead, "class-of-each-source", 8),
+        (Fault::NamesItsClassesOnce, "class-of-each-source", 11),
+        (Fault::NamesItsClassesOnVersion1, "version-1-binding", 4),
+        (
+            Fault::AnswersAFieldOfTheCandidate,
+            "host-records-key-and-revision",
+            2,
+        ),
+        (
+            Fault::TellsAnUnwrittenKey,
+            "host-records-key-and-revision",
+            3,
+        ),
+        (
+            Fault::AnswersTheFirstRevision,
+            "host-records-change-between-finds",
+            7,
+        ),
+        (
+            Fault::AnswersKeptCandidates,
+            "host-records-change-between-finds",
+            8,
+        ),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -515,6 +556,8 @@ struct Faulty {
     stored: HashSet<String>,
     /// The ids of the case's workspaces.
     workspaces: Vec<String>,
+    /// The candidates of the case's Finds, in the order they were sent.
+    candidates: Vec<Candidate>,
 }
 
 impl Faulty {
@@ -533,6 +576,7 @@ impl Faulty {
             lost: false,
             stored: HashSet::new(),
             workspaces: Vec::new(),
+            candidates: Vec::new(),
         }
     }
 
@@ -629,6 +673,9 @@ impl Provider for Faulty {
         if self.has(Fault::MapsOnVersion1) && sent.request.versions == [1] {
             altered.request.versions = vec![2];
         }
+        if self.has(Fault::PassesOverMembersOfABind) {
+            altered.extra.clear();
+        }
         let operations = &mut altered.request.operations;
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
@@ -666,7 +713,23 @@ impl Provider for Faulty {
                 alias.source = "north".into();
                 capabilities.push(alias);
             }
-            if altered.request.versions != sent.request.versions {
+            let as_version_1 = altered.request.versions != sent.request.versions;
+            let unnamed = match self.fault {
+                Some(Fault::NamesNoClassForMemory) => 1,
+                Some(Fault::NamesItsClassesOnce) if !self.binds.is_empty() => 2,
+                _ if as_version_1 => 2,
+                _ => 0,
+            };
+            for capability in &mut capabilities[..unnamed] {
+                capability.retention = None;
+            }
+            if self.fault == Some(Fault::CallsHostRecordsDurable) && *version == 2 {
+                capabilities[1].retention = Some(Retention::Durable);
+            }
+            if self.fault == Some(Fault::NamesItsClassesOnVersion1) && *version == 1 {
+                capabilities[0].retention = Some(Retention::Durable);
+            }
+            if as_version_1 {
                 *version = 1;
             }
             (self.binds).insert(gateway.to_owned(), (sent.clone(), handle.clone()));
@@ -814,6 +877,10 @@ impl Provider for Faulty {
             places.truncate(limit);
             sent.request.limit = 32;
         }
+        if self.has(Fault::AnswersKeptCandidates) && sent.request.candidates.is_none() {
+            sent.request.candidates = Some(self.candidates.last().cloned().into_iter().collect());
+        }
+        (self.candidates).extend(sent.request.candidates.iter().flatten().cloned());
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             if self.has(Fault::FillsTheLimitBySource) {
@@ -831,6 +898,20 @@ impl Provider for Faulty {
                 results
                     .iter_mut()
                     .for_each(|result| result.source.clone_from(first));
+            }
+            for result in results.iter_mut() {
+                // The first candidate of the key that the case sent.
+                let key = result.key.as_str();
+                let Some(first) = self.candidates.iter().find(|sent| sent.key == key) else {
+                    continue;
+                };
+                match self.fault {
+                    Some(Fault::AnswersTheFirstRevision) => result.revision = first.revision,
+                    Some(Fault::AnswersAFieldOfTheCandidate) => {
+                        result.key = first.fields[0].clone()
+                    }
+                    _ => {}
+                }
             }
             if self.has(Fault::ReportsOneCoverage) {
                 let first = sources[0].coverage;

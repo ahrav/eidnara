@@ -22,8 +22,8 @@ use std::rc::Rc;
 use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, FindRequest, Freshness, Gap,
     HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    Operation, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, Refusal, SourceReport,
-    decode_request, expired, query_terms,
+    Operation, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, Refusal, Retention,
+    SourceReport, decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -283,6 +283,14 @@ pub enum BindExpect {
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
+        /// The class that each capability of these sources names, by the source, or `null` where it names none. The
+        /// answer lists each source. A capability names a class under version 2 alone, which the case then decides.
+        #[serde(
+            default,
+            skip_serializing_if = "BTreeMap::is_empty",
+            deserialize_with = "closed"
+        )]
+        retention: BTreeMap<String, Option<Retention>>,
     },
     /// A refusal with this word; with `unsupported_version`, the answer also lists served versions that share
     /// none with the request's.
@@ -2120,7 +2128,11 @@ impl BindCall {
             }
             _ => {}
         }
-        if let BindExpect::Bound { version } = self.expect {
+        if let BindExpect::Bound {
+            version,
+            ref retention,
+        } = self.expect
+        {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
@@ -2133,6 +2145,16 @@ impl BindCall {
             let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
+            }
+            let of_version_2 = decided == Some(CONTRACT_VERSION_2);
+            let lists = |source| source_name(source) && (!of_version_2 || of_contract(source));
+            if let Some(source) = retention.keys().find(|source| !lists(source)) {
+                return Err(format!(
+                    "{source:?} is no source that a capability of the binding lists"
+                ));
+            }
+            if !of_version_2 && retention.values().any(Option::is_some) {
+                return Err("a capability names a retention class under version 2 alone, so the Bind states that version, or the case shows it".into());
             }
             (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
             if declared.bound.len() > MAX_BOUND_GATEWAYS {
@@ -2154,6 +2176,7 @@ impl BindCall {
         let needed = match self.expect {
             BindExpect::Bound {
                 version: Some(version),
+                ..
             } => {
                 let above = self.versions.iter().filter(|offered| **offered > version);
                 declared.unserved_versions.extend(above);
@@ -2164,7 +2187,9 @@ impl BindCall {
                 return;
             }
             BindExpect::Refused(Refusal::MalformedRequest | Refusal::AlreadyBound) => return,
-            BindExpect::Bound { version: None } | BindExpect::Refused(_) => self.versions.clone(),
+            BindExpect::Bound { version: None, .. } | BindExpect::Refused(_) => {
+                self.versions.clone()
+            }
         };
         // A Bind that offers none is malformed, and `check` refuses it.
         if !needed.is_empty() {

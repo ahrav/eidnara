@@ -1,0 +1,20 @@
+{
+  "name": "one Find over memory, a mapped alias and the host's own records answers one ranked list and a report for each source, and a later Find answers from its own candidates alone: the new revision, and nothing of the first",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "harbor lantern quay", "rationale": "a memory of Bind's own workspace", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "harbor", "rationale": "a memory of the workspace the alias reaches", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north", "host_records"], "operations": ["find", "reach"], "expect": {"bound": {"version": 2}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "harbor lantern quay", "sources": ["north", "host_records", "memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "changes", "revision": 4, "fields": ["harbor lantern"]},
+      {"source": "host_records", "key": "goes", "revision": 1, "fields": ["quay"]}
+    ], "expect": {"count": 4, "includes": ["own", "in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "harbor lantern quay", "sources": ["north", "host_records", "memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "changes", "revision": 5, "fields": ["quay"]}
+    ], "expect": {"count": 3, "includes": ["own", "in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "harbor lantern quay", "sources": ["north", "host_records", "memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["own", "in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

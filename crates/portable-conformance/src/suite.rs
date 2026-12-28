@@ -14,7 +14,7 @@ use portable_contract::{
     Coverage, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES,
     MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
     Malformed, MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope, choose_version,
     decode_request,
 };
 use serde::Serialize;
@@ -199,9 +199,10 @@ struct CaseState {
     handles: HashMap<String, String>,
     /// What each gateway's binding allows.
     grants: HashMap<String, Grant>,
-    /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
-    /// accepted Bind answer of that version, which every later one of it lists alike.
-    listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
+    /// By version, the source-and-operation pairs, the sources listed with `candidates`, and each source with the class
+    /// its capability names, of the case's first accepted Bind answer of that version, which every later one of it lists
+    /// alike.
+    listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>, Classes)>,
     /// Whether a store state has made the store unavailable.
     lost: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
@@ -214,6 +215,9 @@ struct CaseState {
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
 }
+
+/// Each source a Bind answer lists, with the class its capability names.
+type Classes = HashSet<(String, Option<Retention>)>;
 
 struct BindTarget {
     id: String,
@@ -565,7 +569,7 @@ impl Run<'_> {
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
-                BindExpect::Bound { version },
+                BindExpect::Bound { version, retention },
                 BindBody::Bound {
                     version: bound,
                     handle,
@@ -643,6 +647,9 @@ impl Run<'_> {
                     return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
                 }
                 let offered = listed(&capabilities);
+                let classes: Classes = (capabilities.iter())
+                    .map(|capability| (capability.source.clone(), capability.retention))
+                    .collect();
                 let mut taking = HashSet::new();
                 for capability in capabilities.into_iter().filter(|c| c.candidates) {
                     let find = Needed {
@@ -661,7 +668,8 @@ impl Run<'_> {
                 state.grants.insert(bind.gateway.clone(), grant);
                 self.listed
                     .extend(offered.iter().map(|needed| (bound, needed.clone())));
-                let listing = (offered.clone(), taking);
+                let unmet = classed(retention, &classes);
+                let listing = (offered.clone(), taking, classes);
                 let first = state.listings.entry(bound);
                 if *first.or_insert_with(|| listing.clone()) != listing {
                     return Err("the build's capabilities are the same for every binding of one version, and this Bind answer lists others than the case's first of its version".into());
@@ -672,8 +680,9 @@ impl Run<'_> {
                 if first.is_some() {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
+                    return Ok(first);
                 }
-                Ok(first)
+                unmet.map(|()| None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })
                 if *expected == refusal =>
@@ -757,6 +766,23 @@ impl Run<'_> {
     }
 }
 
+/// Checks that each source `expected` names is listed, with the class it expects there and no other.
+fn classed(
+    expected: &BTreeMap<String, Option<Retention>>,
+    classes: &Classes,
+) -> Result<(), String> {
+    for (source, class) in expected {
+        let of_source = classes.iter().filter(|(of, _)| of == source);
+        let named: Vec<_> = of_source.map(|(_, class)| *class).collect();
+        if named != [*class] {
+            return Err(format!(
+                "the capabilities of {source:?} name the retention classes {named:?}, not {class:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Each source and operation a Bind answer's capabilities list.
 fn listed(capabilities: &[Capability]) -> HashSet<Needed> {
     capabilities
@@ -810,7 +836,7 @@ impl CaseState {
                 .version
                 .and_then(|version| self.listings.get(&version));
             own && grant.allows(source, operation)
-                && listing.is_some_and(|(offered, _)| offered.contains(&needed))
+                && listing.is_some_and(|(offered, ..)| offered.contains(&needed))
         })
     }
 
@@ -819,11 +845,11 @@ impl CaseState {
     fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
         let own = self.grants.get(gateway).and_then(|grant| grant.version);
         if let Some(version) = own {
-            return self.listings.get(&version).map(|(_, taking)| taking);
+            return self.listings.get(&version).map(|(_, taking, _)| taking);
         }
         let first = &self.listings.get(&CONTRACT_VERSION)?.1;
         let mut all = self.listings.values();
-        all.all(|(_, taking)| taking == first).then_some(first)
+        all.all(|(_, taking, _)| taking == first).then_some(first)
     }
 
     /// Keeps what an answer shows of a version, and refuses what another answer of the case rules out.
