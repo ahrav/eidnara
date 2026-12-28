@@ -1255,7 +1255,7 @@ different project, or under another principal or none, cannot be captured here w
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below), and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where routes of that queue have asked for work (`memory.capture.next`) for an hour or longer when the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below), and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` that read the queue, an hour or longer before the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls or between the last of them and the enqueue. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the pending sources against these limits, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1308,7 +1308,8 @@ that differ only in raw path bytes stay distinct.
 Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
 and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
 that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
-expires as above, and one with a frozen plan stays until such a route opens or its session is deleted.
+expires as above, and one with a frozen plan stays until such a route opens or its session is deleted. A source that an
+earlier build queued stands in the queue of the routes that name none, whatever its route named.
 
 A model dispatch is recorded
 only when work is issued; a `next` request cancelled during preparation
@@ -1551,8 +1552,8 @@ words.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
-source from routes that name the same principal, or none where the calling
-route names none, that this session can get, and no checkpoint of theirs
+source from routes that name the same principal, or from routes that name none
+where the calling route names none, that this session can get, and no checkpoint of theirs
 admitted by a transform still waiting to reach the store. A session gets none of the other harness. Where it
 gets, of what waited when the daemon was started, its own sources alone
 (`absent_on_host`, Section 7.2), it gets none of these of other sessions either.
@@ -1564,8 +1565,8 @@ being prepared produces `stale`. Clients treat `pending` and `stale` as work
 left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
 
-A `ready` reply, and a `pending` one that read the queue, hold the
-project-level counts `pending`, `failed`, and `completed`. Where the
+A `ready` reply, and a `pending` one that read the queue, hold the counts
+`pending`, `failed`, and `completed` of `memory.capture.status` (below). Where the
 history-summarizer model chain is empty, such a reply also holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue that
 can expire (`memory.capture`, above) was first queued. It is absent where no
@@ -1761,8 +1762,8 @@ completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
-`oldest_unread_at_ms`: when the oldest source without a frozen plan of the
-route's queue was first queued. Such a failure abandons no source, so what
+`oldest_unread_at_ms`: when the oldest source of the route's queue without a
+frozen plan was first queued. It is absent where no such source waits. Such a failure abandons no source, so what
 waits expires by its age alone (`memory.capture`, above). The replies to every
 other error and to a reading hold no such field. A plugin names the model of the
 lease to the user, once in a process with the notice of `next` (above), when
@@ -2126,7 +2127,7 @@ marks; a whole user statement eligible for approval is marked a duplicate of liv
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one, or a pause's end, holds the source until that clock reaches it, also after the clock was set back. A claim of the source's project and harness that finds a pause's end more than six hours ahead of the host's clock sets it to six hours ahead of that clock, whether or not the source's retry deadline has passed. A new store owner clears pauses only for
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one, or a pause's end, holds the source until that clock reaches it, also after the clock was set back. A claim of the source's queue that finds a pause's end more than six hours ahead of the host's clock sets it to six hours ahead of that clock, whether or not the source's retry deadline has passed. A new store owner clears pauses only for
 unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
@@ -2182,7 +2183,7 @@ toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
-sources, of any project and harness, were abandoned or expired. A part of a split message is one source. The host keeps
+sources, of any project, harness and principal, were abandoned or expired. A part of a split message is one source. The host keeps
 two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
 A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
 One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
@@ -2198,7 +2199,7 @@ of their harness asked for work that does not get those of others
 their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
 stands beside the two with how many others expired by an enqueue of another
-project or of the other harness, behind their 30 days. It names no project. Each
+queue (above), behind their 30 days. It names no project. Each
 of the two is absent where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
@@ -2233,8 +2234,8 @@ that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
-or with `all` those of every project of the route's harness from routes that name the same principal, or none where the
-calling route names none. The booleans `all`
+or with `all` those of every project of the route's harness from routes that name the same principal, or from routes
+that name none where the calling route names none. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
 answer names as `through` the last source that it counted, where it counted any: a whole number from 1 to
 9,223,372,036,854,775,807 without a leading zero, `-`, and sixteen lower-case hexadecimal digits. A client
@@ -2256,8 +2257,8 @@ up, and the capture switches are not asked. The answer is
 `{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c5a7e1b2d4068"}`, and behind a
 drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
 counted or dropped, `since` what the request covers and was queued behind `through`,
-which still waits, and `elsewhere` what of these waits in the other projects of the harness,
-always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
+which still waits, and `elsewhere` what waits in the other projects of the harness and a request with `all`
+would cover too, always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
 at the call, has `memory_reviewer.enabled` on with a model and does not turn it off by
 `history_summarizer.disable`: `"sessions"` under `review` `session` and an `apply` other than `propose`, and
 `"memories"` under any other setting. It is `"unanswered"` where that file gave no answer within two seconds,
@@ -2266,13 +2267,13 @@ There is no such member
 otherwise. A client says then, in its question and in its receipt, that this review can still send the
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
-counted. One of an earlier process, of another project, harness or principal, or of a count with another `all`, and
-one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
+counted. One of an earlier process, of another harness, of another principal or none, of a count with another `all`, or,
+where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
-of the sources from routes that name the same principal, or none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
+of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, which count as neither. Completed sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each

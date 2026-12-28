@@ -6,6 +6,7 @@ use kernel::DecisionAttribution;
 use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
+const HOUR_MS: i64 = 3_600_000;
 
 /// The routes of the rig: a channel, its session and the principal it names.
 type Route = (u16, &'static str, Option<&'static str>);
@@ -53,15 +54,20 @@ impl Rig {
     }
 
     /// Opens `route` with the reading of statements on or off.
-    fn open_reading(&self, (channel, session, principal): Route, enabled: bool) {
-        let binding = SessionBinding {
-            config: DaemonConfig {
-                statement_reading: crate::config::StatementReadingConfig {
-                    enabled,
-                    ..Default::default()
-                },
-                ..capture_config()
+    fn open_reading(&self, route: Route, enabled: bool) {
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled,
+                ..Default::default()
             },
+            ..capture_config()
+        };
+        self.open_with(route, config);
+    }
+
+    fn open_with(&self, (channel, session, principal): Route, config: DaemonConfig) {
+        let binding = SessionBinding {
+            config,
             principal: principal.map(str::to_owned),
             ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
         };
@@ -88,6 +94,61 @@ impl Rig {
         let answer = self
             .handler
             .handle_native_capture_next(test_route(channel), &request);
+        body(answer.await)
+    }
+
+    /// Queues a message of `route` as one that was offered at `at_ms`.
+    fn offered_at(&self, route: Route, id: &str, at_ms: i64) {
+        self.queued_at(&self.reader(route).reader_key(), route.1, id, at_ms);
+    }
+
+    fn queued_at(&self, project: &str, session_id: &str, message_id: &str, at_ms: i64) {
+        let source = CaptureSource {
+            project,
+            harness: "pi",
+            session_id,
+            message_id,
+            role: "user",
+            text: RULE,
+        };
+        let taken = self.store.enqueue_memory_capture(source, at_ms).unwrap();
+        assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
+    }
+
+    /// What `column` holds in the row of the message `id` that `route` queued.
+    fn stored<T: rusqlite::types::FromSql>(&self, route: Route, id: &str, column: &str) -> T {
+        let sql = format!(
+            "SELECT {column} FROM memory_capture_jobs WHERE project=?1 AND session_id=?2 AND message_id=?3"
+        );
+        let row = (self.reader(route).reader_key(), route.1, id);
+        let read =
+            (self.store).with_conn_for_test(|conn| conn.query_row(&sql, row, |row| row.get(0)));
+        read.unwrap()
+    }
+
+    /// Ends the extraction of `work` on `route` as one that reached no model.
+    async fn reach_no_model(&self, (channel, session, _): Route, work: &Value) -> Value {
+        let request = json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"], "error": "provider_unavailable"});
+        let answer = self
+            .handler
+            .handle_native_capture_submit(test_route(channel), &request);
+        body(answer.await)
+    }
+
+    /// `memory.capture.drop` on `route`: a count, or a drop that sends back the `through` of one.
+    async fn drops(
+        &self,
+        (channel, session, _): Route,
+        (all, preview): (bool, bool),
+        through: Option<&Value>,
+    ) -> Value {
+        let mut request = json!({"method": "memory.capture.drop", "session_id": session, "all": all, "preview": preview});
+        if let Some(through) = through {
+            request["through"] = through.clone();
+        }
+        let answer = self
+            .handler
+            .handle_memory_capture_drop(test_route(channel), &request);
         body(answer.await)
     }
 
@@ -1206,6 +1267,204 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     assert_eq!(body(deleted)["ok"], true);
     assert_eq!(counts(), (0, 0, 0, 0));
     assert_eq!(rig.rows_of(RULE), []);
+}
+
+/// The status of a session counts what waits in the queue of its route, and dates it.
+#[tokio::test]
+async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
+    // Fails where the status counts by the project alone.
+    let rig = Rig::new().await;
+    for (route, id, at_ms) in [
+        (ALICE, "m1", 5),
+        (ALICE, "m2", 6),
+        (BOB, "m1", 7),
+        (NOBODY, "m1", 8),
+    ] {
+        rig.offered_at(route, id, at_ms);
+    }
+    for (route, waits) in [
+        (ALICE_LATER, json!({"count": 2, "oldest_at_ms": 5})),
+        (BOB_LATER, json!({"count": 1, "oldest_at_ms": 7})),
+        (NOBODY_LATER, json!({"count": 1, "oldest_at_ms": 8})),
+    ] {
+        let request = json!({"method": "session.status", "session_id": route.1});
+        let channel = test_route(route.0);
+        let status = rig.handler.handle_session_status_value(channel, &request);
+        assert_eq!(body(status.await)["waiting_messages"], waits, "{route:?}");
+    }
+}
+
+/// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of another name's.
+#[tokio::test]
+async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
+    // Fails where the asks are kept by the project, or where an enqueue expires by its own seven days elsewhere.
+    let rig = Rig::new().await;
+    let now = now_ms();
+    rig.offered_at(ALICE, "old", now - 8 * DAY_MS);
+    assert_eq!(rig.next(BOB).await["state"], "ready");
+    // An enqueue expires nothing behind a clock that jumped by days, so the first only gives the next its reading.
+    for (hours, route) in [(1, BOB), (2, BOB), (3, ALICE_LATER)] {
+        rig.offered_at(route, &format!("at {hours}"), now + hours * HOUR_MS);
+        let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
+        assert_eq!(given_up, None, "{hours} hours on");
+    }
+    assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
+    rig.offered_at(ALICE_LATER, "at 4", now + 4 * HOUR_MS);
+    let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
+    assert_eq!(given_up.as_deref(), Some("source_expired"));
+    let abandoned: Option<i64> = rig.stored(ALICE, "old", "abandoned_at_ms");
+    assert_eq!(abandoned, Some(now + 4 * HOUR_MS));
+}
+
+/// A call that is answered `disabled` reads no queue, so it is no ask that lets a source expire by its seven days.
+#[tokio::test]
+async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
+    // Fails where the ask is kept ahead of the switches.
+    let rig = Rig::new().await;
+    let now = now_ms();
+    let queues = [ALICE, BOB, NOBODY];
+    for route in queues {
+        rig.offered_at(route, "old", now - 8 * DAY_MS);
+        let off = DaemonConfig {
+            memory_auto_capture: false,
+            ..capture_config()
+        };
+        rig.open_with(route, off);
+        assert_eq!(rig.next(route).await["state"], "disabled", "{route:?}");
+    }
+    let mut at_ms = now + HOUR_MS;
+    rig.offered_at(ALICE, "reading", at_ms);
+    for asks in [false, true] {
+        for route in queues {
+            if asks {
+                rig.open(route);
+                assert_eq!(rig.next(route).await["state"], "work", "{route:?}");
+            }
+            at_ms += HOUR_MS;
+            rig.offered_at(route, &format!("asks {asks}"), at_ms);
+            let abandoned: Option<i64> = rig.stored(route, "old", "abandoned_at_ms");
+            assert_eq!(abandoned, asks.then_some(at_ms), "{route:?}, asks {asks}");
+        }
+    }
+}
+
+/// With no model to read it, what waits is dated by the oldest source of the route's own queue.
+#[tokio::test]
+async fn a_claim_with_no_chain_dates_the_oldest_source_of_its_own_queue() {
+    // Fails where the date is that of the project's oldest source.
+    let rig = Rig::new().await;
+    rig.offered_at(ALICE, "m1", 5);
+    rig.offered_at(BOB, "m1", 9);
+    for (route, state, oldest) in [
+        (ALICE, "pending", Some(5)),
+        (BOB, "pending", Some(9)),
+        (NOBODY, "ready", None),
+    ] {
+        let config = DaemonConfig {
+            model_chain: Vec::new(),
+            ..capture_config()
+        };
+        rig.open_with(route, config);
+        let answer = rig.next(route).await;
+        assert_eq!(answer["state"], state, "{route:?}: {answer}");
+        let told = answer.get("oldest_unread_at_ms").cloned();
+        assert_eq!(told, oldest.map(|at_ms| json!(at_ms)), "{route:?}");
+    }
+}
+
+/// So is the answer to an extraction that reached no model, and it has no date where nothing waits there any more.
+#[tokio::test]
+async fn a_call_that_reached_no_model_is_dated_by_what_still_waits_in_its_own_queue() {
+    // Fails where the date is that of the project's oldest source, or that of the batch that was out.
+    let rig = Rig::new().await;
+    rig.offered_at(BOB, "m1", 5);
+    rig.offered_at(NOBODY, "m1", 6);
+    rig.offered_at(ALICE, "m1", 9);
+    let work = rig.next(ALICE).await;
+    let answer = rig.reach_no_model(ALICE, &work).await;
+    assert_eq!(
+        answer,
+        json!({"state": "pending", "oldest_unread_at_ms": 9})
+    );
+
+    end_backoffs(&rig.store);
+    let work = rig.next(ALICE).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let dropped = rig.drops(ALICE_LATER, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
+    let answer = rig.reach_no_model(ALICE, &work).await;
+    assert_eq!(answer, json!({"state": "pending"}));
+}
+
+/// The yes to a count drops nothing on a route of another name, or on one that names nobody where the count named one.
+#[tokio::test]
+async fn a_yes_to_a_count_under_one_name_drops_nothing_under_another_or_none() {
+    // Fails where the count signs the project and the harness alone.
+    let rig = Rig::new().await;
+    for route in [ALICE, BOB, NOBODY] {
+        rig.offered_at(route, "m1", 5);
+    }
+    for (counted, all, others) in [
+        (ALICE, true, &[BOB, NOBODY][..]),
+        (ALICE, false, &[BOB, NOBODY]),
+        (NOBODY, false, &[ALICE]),
+    ] {
+        let count = rig.drops(counted, (all, true), None).await;
+        assert_eq!(count["count"], 1, "{counted:?}, all {all}");
+        for other in others {
+            let answer = rig
+                .drops(*other, (all, false), Some(&count["through"]))
+                .await;
+            let case = format!("of {counted:?} on {other:?}, all {all}");
+            assert_eq!(answer, json!({"state": "outdated"}), "{case}");
+        }
+    }
+    for route in [ALICE, BOB, NOBODY] {
+        assert_eq!(rig.status(route)["pending"], 1, "{route:?}");
+    }
+}
+
+/// A drop in one project says how much waits in the others that one with `all` would take too: what waits there under
+/// another name is no part of it.
+#[tokio::test]
+async fn a_drop_in_one_project_counts_elsewhere_what_waits_under_its_own_name() {
+    // Fails where the drop counts every other queue of the harness.
+    let rig = Rig::new().await;
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let hers = other.read_by(Some("alice")).reader_key();
+    rig.queued_at(&hers, "alice-elsewhere", "m1", 5);
+    for (route, elsewhere) in [(BOB, 0), (NOBODY, 0), (ALICE, 1)] {
+        rig.offered_at(route, "m1", 6);
+        let dropped = rig.drops(route, (false, false), None).await;
+        let counts = [&dropped["count"], &dropped["elsewhere"]];
+        assert_eq!(counts, [&json!(1), &json!(elsewhere)], "{route:?}");
+    }
+}
+
+/// A claim sets the far end of a pause in the queue of its own route alone. The ends of the other queues stand until a
+/// claim of theirs.
+#[tokio::test]
+async fn a_claim_sets_the_far_pause_of_the_sources_own_queue_alone() {
+    // Fails where the claim sets the pauses of the project and the harness.
+    let rig = Rig::new().await;
+    let far = now_ms() + 7 * HOUR_MS;
+    for route in [ALICE, BOB, NOBODY] {
+        rig.offered_at(route, "m1", 5);
+    }
+    let pause = format!("UPDATE memory_capture_jobs SET paused_until_ms={far}");
+    rig.store.execute_tag_sql_for_test(&pause).unwrap();
+    let ends =
+        || [BOB, NOBODY, ALICE].map(|route| rig.stored::<i64>(route, "m1", "paused_until_ms"));
+    let mut expected = ends();
+    assert_eq!(expected, [far; 3]);
+    for (at, route) in [BOB, NOBODY, ALICE_LATER].into_iter().enumerate() {
+        let before = now_ms();
+        assert_eq!(rig.next(route).await["state"], "pending", "{route:?}");
+        let claimed = before..=now_ms();
+        expected[at] = ends()[at];
+        assert!(claimed.contains(&(expected[at] - 6 * HOUR_MS)), "{route:?}");
+        assert_eq!(ends(), expected, "{route:?}");
+    }
 }
 
 /// `docs/host-wire-protocol.md` gives a capture work item 90 seconds.
