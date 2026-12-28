@@ -2,13 +2,14 @@
 // whole version sets memory.enabled to false and which a refused write left at 0 bytes. The setup follows
 // typed-capture-pi.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -43,12 +44,14 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     for (const state of STATES) {
         it(`${state.name}: the typed message is queued for capture is ${state.queued}`, async () => {
-            const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-capture-")));
+            const hostRoot = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-capture-"))),
+            );
             const dataDir = join(hostRoot, "data");
             mkdirSync(dataDir, { recursive: true });
             const stack = await HermeticHostStack.start({
@@ -63,7 +66,7 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
             let h: PiTestHarness | undefined;
             try {
                 const env = createPiIsolatedEnv();
-                roots.push(env.baseDir);
+                roots.push(noteFixtureRoot(env.baseDir));
                 // Ahead of the project's file and at another root: over a file that turns memory off a read answers
                 // without the kernel store, and tells nothing of its opening.
                 await awaitStore(stack, hostRoot);

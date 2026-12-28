@@ -5,7 +5,6 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
-    rmSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +25,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
     buried,
@@ -1105,7 +1105,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     /** A daemon of its own for each test. `seeded` sessions have their first forty messages folded. */
     const start = async (...seeded: string[]) => {
         const fixture = await startSeededFixture(binaries, seeded);
-        roots.push(fixture.root);
+        roots.push(noteFixtureRoot(fixture.root));
         return fixture;
     };
     /** Each message was told in each request, and each request had Eidnara's history. */
@@ -1133,12 +1133,12 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
 
     afterAll(() => {
         console.log(`[whole history] pairs of a state and the next move:\n${PAIRS.table()}`);
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("keeps the live revisions and proven folds over seeded session changes", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-own-summary-walk-")));
-        roots.push(root);
+        roots.push(noteFixtureRoot(root));
         await ownSummaryWalk(binaries, root);
     }, 600_000);
 

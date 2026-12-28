@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
     type CompactionTiming,
     summarizeCompactionTiming,
@@ -29,6 +29,7 @@ import {
     managedSubtreePath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { probeCapabilities } from "@eidnara/shm-native";
+import { requireOwnedPath } from "../atomic-publish";
 import { waitForChildExit } from "../process-exit";
 import {
     cargoBuildExampleArgs,
@@ -40,7 +41,7 @@ import {
     workspaceExampleBinary,
 } from "./daemon-examples";
 import { dialDaemon } from "./dial";
-import { removeFixtureRoot } from "./fixture-root";
+import { nameLeft, noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 const CONTROL_FILE = "direct-host-control.sock";
@@ -48,12 +49,18 @@ const PID_FILE = "rust-e2e-pids.json";
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_LOG_BYTES = 256 * 1024;
 const STALE_PID_AGE_MS = 30 * 60 * 1_000;
+/** How far a process's start, which `ps` tells in whole seconds, may lie from the recorded one. */
+const START_TOLERANCE_MS = 5_000;
 const SIGNAL_STATE_TIMEOUT_MS = 2_000;
 const SIGNAL_STATE_POLL_MS = 10;
 const EXPECTED_CATALOG = ["context", "local_embeddings", "model_execution"] as const;
 
 interface RustE2ePidFile {
     createdAtMs: number;
+    /** The user whose fixture wrote the record. */
+    ownerUid: number | undefined;
+    /** The process that started the fixture. Its start time tells it from a later process under the same pid. */
+    holder: { pid: number; startedAtMs: number | null };
     pids: Array<{ pid: number; role: "host-runtime"; executable: string }>;
 }
 
@@ -282,53 +289,90 @@ function isStaleRustE2ePidRecord(createdAtMs: number, nowMs = Date.now()): boole
     );
 }
 
+/** Whether a process runs under `pid` that started at `recordedMs`, so that it is the recorded one. */
+function runsSince(pid: number, recordedMs: number): boolean {
+    const startedAtMs = processStartTimeMs(pid);
+    return startedAtMs !== null && Math.abs(startedAtMs - recordedMs) <= START_TOLERANCE_MS;
+}
+
+/**
+ * Throws, with the reason, unless the record at `pidPath` is a file of this user in directories of this user, from the
+ * entry of `scanned` down, with a data root that no other user can write. No other user can have put such a record there.
+ */
+function requireOwnRecordFile(pidPath: string, dataRoot: string, scanned: string): void {
+    requireOwnedPath(dirname(pidPath), scanned);
+    if ((lstatSync(dataRoot).mode & 0o022) !== 0) {
+        throw new Error(`${dataRoot} can be written by others`);
+    }
+    const stat = lstatSync(pidPath);
+    if (stat.isSymbolicLink()) throw new Error("it is a symbolic link");
+    if (!stat.isFile() || stat.uid !== process.getuid?.()) {
+        throw new Error("it is not a file owned by this user");
+    }
+}
+
+/**
+ * Whether the sweep acts on `record`: it is stale and the process that started its fixture is gone. Throws, with the
+ * reason, where the record does not name this user as its owner, or no holder.
+ */
+function isAbandonedRecord(record: RustE2ePidFile | null, nowMs: number): boolean {
+    if (record?.ownerUid === undefined) throw new Error("it names no owner");
+    if (record.ownerUid !== process.getuid?.()) throw new Error(`it is of user ${record.ownerUid}`);
+    const { holder } = record;
+    if (typeof holder?.pid !== "number" || typeof holder.startedAtMs !== "number") {
+        throw new Error("it names no holder");
+    }
+    return (
+        isStaleRustE2ePidRecord(record.createdAtMs, nowMs) &&
+        !runsSince(holder.pid, holder.startedAtMs)
+    );
+}
+
+/**
+ * Ends the processes that the fixtures of this user's dead runs left and removes their records. A record that is not
+ * shown to be this user's is left and named, and one whose run lives is left.
+ */
 function reapRecordedRustProcesses(scanned = tmpdir(), nowMs = Date.now()): void {
-    let candidates: string[];
+    const above = resolve(scanned);
+    let dataRoots: string[];
     try {
-        candidates = readdirSync(scanned, { withFileTypes: true })
+        dataRoots = readdirSync(above, { withFileTypes: true })
             .filter((entry) => entry.isDirectory() && entry.name.startsWith("opencode-e2e-"))
-            .map((entry) => join(managedSubtreePath(join(scanned, entry.name, "data")), PID_FILE));
+            .map((entry) => join(above, entry.name, "data"));
     } catch {
         return;
     }
-    for (const pidPath of candidates) {
-        if (!existsSync(pidPath)) continue;
-        let stale = false;
+    for (const dataRoot of dataRoots) {
+        const pidPath = join(managedSubtreePath(dataRoot), PID_FILE);
+        let record: RustE2ePidFile;
         try {
-            const record = JSON.parse(readFileSync(pidPath, "utf8")) as RustE2ePidFile;
-            if (!Array.isArray(record.pids)) continue;
-            stale = isStaleRustE2ePidRecord(record.createdAtMs, nowMs);
-            if (!stale) continue;
-            const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
-            for (const entry of record.pids) {
-                if (
-                    !Number.isInteger(entry?.pid) ||
-                    entry.pid <= 0 ||
-                    entry.role !== "host-runtime" ||
-                    typeof entry.executable !== "string"
-                ) {
-                    continue;
-                }
-                const startedAt = processStartTimeMs(entry.pid);
-                const executable = processExecutable(entry.pid);
-                if (
-                    startedAt === null ||
-                    Math.abs(startedAt - recordedSecond) > 5_000 ||
-                    executable !== entry.executable
-                ) {
-                    continue;
-                }
-                try {
-                    process.kill(entry.pid, "SIGKILL");
-                } catch {
-                    // The process exited between the identity check and the signal.
-                }
-            }
-        } catch {
-            // Malformed or unreadable records provide no usable process identity.
-        } finally {
-            if (stale) rmSync(pidPath, { force: true });
+            requireOwnRecordFile(pidPath, dataRoot, above);
+            record = JSON.parse(readFileSync(pidPath, "utf8"));
+            if (!isAbandonedRecord(record, nowMs) || !Array.isArray(record.pids)) continue;
+        } catch (error) {
+            // Most directories hold no record, and a fixture that stops takes its own away.
+            if (existsSync(pidPath)) nameLeft(pidPath, (error as Error).message);
+            continue;
         }
+        const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
+        for (const entry of record.pids) {
+            if (
+                !Number.isInteger(entry?.pid) ||
+                entry.pid <= 0 ||
+                entry.role !== "host-runtime" ||
+                typeof entry.executable !== "string" ||
+                !runsSince(entry.pid, recordedSecond) ||
+                processExecutable(entry.pid) !== entry.executable
+            ) {
+                continue;
+            }
+            try {
+                process.kill(entry.pid, "SIGKILL");
+            } catch {
+                // The process exited between the identity check and the signal.
+            }
+        }
+        rmSync(pidPath, { force: true });
     }
 }
 
@@ -1167,6 +1211,10 @@ export class HermeticHostStack {
     private stdout = "";
     private stderr = "";
     private pidFileCreatedAtMs = 0;
+    private readonly holder = {
+        pid: process.pid,
+        startedAtMs: processStartTimeMs(process.pid),
+    };
 
     private constructor(
         options: Required<Omit<HermeticHostOptions, OptionalHostOptions>> &
@@ -1463,13 +1511,13 @@ export class HermeticHostStack {
             // A surviving child's PID record remains in `dataDir` after failed teardown so the next run's reaper can identify and kill it.
             throw new Error("direct host fixture did not exit during teardown");
         }
-        rmSync(this.pidFilePath, { force: true });
         removeFixtureRoot(this.dataDir);
     }
 
     private async startHost(): Promise<void> {
         await this.closeClients();
         mkdirSync(managedSubtreePath(this.dataDir), { recursive: true });
+        noteFixtureRoot(this.dataDir);
         chmodSync(this.dataDir, 0o700);
         const fixtureConfigRoot = join(this.fixtureConfigDir, "eidnara");
         const fixtureConfigPath = join(fixtureConfigRoot, "eidnara.jsonc");
@@ -1664,6 +1712,8 @@ export class HermeticHostStack {
                 this.pidFilePath,
                 JSON.stringify({
                     createdAtMs: this.pidFileCreatedAtMs,
+                    ownerUid: process.getuid?.(),
+                    holder: this.holder,
                     pids:
                         typeof pid === "number" && pid > 0
                             ? [
@@ -1700,6 +1750,7 @@ export const __hermeticHostTest = {
         } catch {}
         return { stdout: internal.stdout, stderr: internal.stderr, retainedLog };
     },
+    isAbandonedRecord,
     isStaleRustE2ePidRecord,
     maxLineBytes: MAX_LINE_BYTES,
     parseReadyRecord,

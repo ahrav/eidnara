@@ -21,6 +21,7 @@ import {
     untagged,
 } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
 const rust = detectRustModePrereqs();
@@ -60,7 +61,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
     const roots: string[] = [];
     const startFixture = async (sessions: string[]) => {
         const fixture = await startSeededFixture(binaries, sessions);
-        roots.push(fixture.root);
+        roots.push(noteFixtureRoot(fixture.root));
         return fixture;
     };
 
@@ -69,7 +70,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("folds a Pi session to the m0, m1, and tail an equivalent OpenCode session gets", async () => {

@@ -19,6 +19,7 @@ import {
     buildDirectHostFixture,
     detectRustModePrereqs,
     HermeticHostStack,
+    processStartTimeMs,
     type ScriptMessage,
 } from "./hermetic-host";
 
@@ -180,6 +181,21 @@ describe("direct host fixture contract", () => {
             ),
         ).toBe(true);
         expect(__hermeticHostTest.isStaleRustE2ePidRecord(nowMs + 1, nowMs)).toBe(false);
+
+        const startedAtMs = processStartTimeMs(process.pid) as number;
+        const living = { pid: process.pid, startedAtMs };
+        const gone = { pid: process.pid, startedAtMs: startedAtMs - 3_600_000 };
+        const uid = process.getuid?.() as number;
+        const acts = (ageMs: number, ownerUid: number, holder: typeof gone) =>
+            __hermeticHostTest.isAbandonedRecord(
+                { createdAtMs: nowMs - ageMs, ownerUid, holder, pids: [] },
+                nowMs,
+            );
+        const stale = __hermeticHostTest.stalePidAgeMs;
+        expect(acts(stale - 1, uid, gone)).toBe(false);
+        expect(acts(stale, uid, gone)).toBe(true);
+        expect(acts(stale, uid, living)).toBe(false);
+        expect(() => acts(stale, uid + 1, gone)).toThrow(`it is of user ${uid + 1}`);
     });
 
     it("rejects readiness emitted before control and secure publication exist", async () => {

@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { EVAL_RUNNER } from "../rust-runner/daemon-examples";
+import { noteFixtureRoot, removeFixtureRoot } from "../rust-runner/fixture-root";
 import {
     buildDaemonExample,
     buildDirectHostFixture,
@@ -156,7 +157,8 @@ export async function startFixture(
     prepareSeed?: (dataDir: string) => void,
 ): Promise<{ root: string; stack: HermeticHostStack }> {
     const { fixtureBin, evalRunner } = binaries;
-    const root = parent ?? realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-")));
+    const root =
+        parent ?? noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-"))));
     const dataDir = join(root, `data-${Date.now()}`);
     mkdirSync(dataDir, { recursive: true });
     for (const session of sessions) {
@@ -184,7 +186,7 @@ export async function startFixture(
     } catch (error) {
         try {
             await stack.stop();
-            if (parent === undefined) rmSync(root, { recursive: true, force: true });
+            if (parent === undefined) removeFixtureRoot(root);
         } catch {
             // The caller needs the reason the stores did not open more than the failed teardown.
         }

@@ -15,6 +15,7 @@ import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -73,7 +74,9 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
     let dataDir: string;
 
     beforeAll(async () => {
-        hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-typed-host-")));
+        hostRoot = noteFixtureRoot(
+            realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-typed-host-"))),
+        );
         dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
         stack = await HermeticHostStack.start({
@@ -116,7 +119,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         await h?.dispose();
         await stack?.stop();
         if (env) rmSync(env.baseDir, { recursive: true, force: true });
-        if (hostRoot) rmSync(hostRoot, { recursive: true, force: true });
+        if (hostRoot) removeFixtureRoot(hostRoot);
     });
 
     it("offers the typed line of a prompt template, not its body, before the model call and at the run's end", async () => {

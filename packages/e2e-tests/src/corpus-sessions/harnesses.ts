@@ -2,13 +2,14 @@ import { join } from "node:path";
 
 import { awaitStore, pluginModules, userConfig } from "../pi-runner/rust-fixture.ts";
 import { type HarnessHost, RustTestHarness } from "../rust-harness.ts";
+import { noteFixtureRoot, removeFixtureRoot } from "../rust-runner/fixture-root.ts";
 import { buildDirectHostFixture, HermeticHostStack } from "../rust-runner/hermetic-host.ts";
 import type { ExpectedRecord } from "../source-corpus/expected.ts";
 import { openCodeMcpConfig } from "./opencode-mix.ts";
 import { corpusProbeExtension, PI_MIX_TOOLS, type PiMixHarness } from "./pi-mix.ts";
 import { prepareWorkspace } from "./workspace.ts";
 
-const { mkdirSync, mkdtempSync, realpathSync, rmSync } = process.getBuiltinModule("node:fs");
+const { mkdirSync, mkdtempSync, realpathSync } = process.getBuiltinModule("node:fs");
 const { tmpdir } = process.getBuiltinModule("node:os");
 
 /** The daemon configuration every corpus session runs under; `capture` is the consent switch. */
@@ -59,7 +60,7 @@ export interface PiCorpusRun {
 
 /** Starts the fixture and one in-process Pi session with the corpus tools, persisting its JSONL. */
 export async function startPi(capture: boolean): Promise<PiCorpusRun> {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "source-corpus-pi-")));
+    const root = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "source-corpus-pi-"))));
     const dataDir = join(root, "data");
     mkdirSync(dataDir);
     const saved = process.env.XDG_CONFIG_HOME;
@@ -78,7 +79,7 @@ export async function startPi(capture: boolean): Promise<PiCorpusRun> {
             daemonConfig: corpusDaemonConfig(capture),
         });
     } catch (error) {
-        rmSync(root, { recursive: true, force: true });
+        removeFixtureRoot(root);
         throw error;
     }
     const { agent, extension } = modules;
@@ -87,7 +88,7 @@ export async function startPi(capture: boolean): Promise<PiCorpusRun> {
         try {
             await stack.stop();
         } finally {
-            rmSync(root, { recursive: true, force: true });
+            removeFixtureRoot(root);
         }
     };
     try {

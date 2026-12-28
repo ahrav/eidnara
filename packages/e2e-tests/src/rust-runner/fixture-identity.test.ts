@@ -151,6 +151,22 @@ describe("what a fixture ends and removes", () => {
         expect(lines()).toEqual([`[fixture] left ${fixture.record}: ${state.reason(fixture)}`]);
     });
 
+    it("the_sweep_leaves_a_fixture_that_its_run_still_holds", async () => {
+        const living = { pid: process.pid, startedAtMs: startOf(process.pid) };
+        const child = liveChild();
+        const held = recorded(child, { ownerUid: UID, holder: living });
+        held.sweep();
+        expect(await answers(child)).toBe(true);
+        expect(existsSync(held.record)).toBe(true);
+
+        const left = recorded(child, { ownerUid: UID, holder: goneHolder() });
+        const exited = new Promise((resolve) => child.once("exit", (_, signal) => resolve(signal)));
+        left.sweep();
+        expect(await exited).toBe("SIGKILL");
+        expect(existsSync(left.record)).toBe(false);
+        expect(lines()).toEqual([]);
+    });
+
     it("a_fixture_root_is_removed_by_its_identity", () => {
         const base = directory();
         const root = join(base, "root");

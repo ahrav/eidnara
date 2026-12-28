@@ -14,6 +14,7 @@ import {
     writeConfigs,
 } from "../src/pi-runner/spawn";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -91,7 +92,9 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
     }
 
     beforeAll(async () => {
-        hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-untyped-host-")));
+        hostRoot = noteFixtureRoot(
+            realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-untyped-host-"))),
+        );
         dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
         stack = await HermeticHostStack.start({
@@ -129,7 +132,7 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         await mock?.stop();
         await stack?.stop();
         if (env) rmSync(env.baseDir, { recursive: true, force: true });
-        if (hostRoot) rmSync(hostRoot, { recursive: true, force: true });
+        if (hostRoot) removeFixtureRoot(hostRoot);
     });
 
     it("offers no `user` source for the brief of a print-mode run", async () => {

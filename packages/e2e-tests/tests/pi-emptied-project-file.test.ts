@@ -20,6 +20,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -74,12 +75,14 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     for (const state of STATES) {
         it(`${state.name}: project memory in the request is ${state.served}`, async () => {
-            const root = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-emptied-")));
+            const root = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-emptied-"))),
+            );
             const dataDir = join(root, "data");
             mkdirSync(dataDir, { recursive: true });
             const { agent, extension } = await pluginModules();
