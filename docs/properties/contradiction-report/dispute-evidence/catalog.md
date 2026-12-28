@@ -27,7 +27,7 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:110-120`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:111-121`),
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section

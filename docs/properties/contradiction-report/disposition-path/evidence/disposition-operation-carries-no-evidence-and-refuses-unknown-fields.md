@@ -40,7 +40,7 @@ the change is measured against.
   at `:1343` asserts that.
 - TypeScript: `DispositionOperation` has `op, object_id, event,
   approval_object_id?`, and at the PR A tip `evidence_id?` and
-  `evidence_ref?` (`shared/kernel-client/client.ts:110-120`); the command
+  `evidence_ref?` (`shared/kernel-client/client.ts:111-121`); the command
   builds the operation with the evidence it parsed
   (`memory-mark-command.ts:390-397`).
 
