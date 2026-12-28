@@ -97,10 +97,10 @@ struct CountedThrough {
 }
 
 impl CountedThrough {
-    /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
+    /// The count of what waits from `harness` in the queue `project`, or for `all` in those of the principal given, or of none. The signs differ from one
     /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
-    /// another: a yes covers what its own question counted, also where the user takes its line into another project or
-    /// changes it.
+    /// another: a yes covers what its own question counted, also where the user takes its line into another project, takes another
+    /// name, or changes it.
     fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
         static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
         Self {
@@ -2749,8 +2749,11 @@ impl HandlerCore {
             },
         };
         let (project, harness) = (capture_project(&binding), binding.harness);
-        let scope = (!all).then_some(project.as_str());
-        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope)) {
+        let queue = (!all).then_some(project.as_str());
+        let scope = queue
+            .or(project.split_once(':').unzip().1)
+            .map(str::to_owned);
+        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope.as_deref())) {
             return respond(json!({"state":"outdated"}));
         }
         let Some(store) = self.store() else {
@@ -2766,8 +2769,7 @@ impl HandlerCore {
                     let mut answer = json!({"state":"waiting","count":waiting.count,
                         "elsewhere":waiting.elsewhere});
                     if let Some(row) = waiting.through {
-                        let scope = (!all).then_some(project.as_str());
-                        let through = CountedThrough::new(row, &harness, scope);
+                        let through = CountedThrough::new(row, &harness, scope.as_deref());
                         answer["through"] = json!(through.to_string());
                     }
                     answer

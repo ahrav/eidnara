@@ -2240,8 +2240,8 @@ There is no such member
 otherwise. A client says then, in its question and in its receipt, that this review can still send the
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
-counted. One of an earlier process, of another project or harness, or of a count with another `all`, and one whose
-number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
+counted. One of an earlier process, of another project, harness or principal, or of a count with another `all`, and
+one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 

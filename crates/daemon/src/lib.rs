@@ -47665,9 +47665,13 @@ mod tests {
             capture_binding(elsewhere[0].path(), "pi"),
             capture_binding(&project, "opencode"),
             capture_binding(elsewhere[1].path(), "pi"),
+            SessionBinding {
+                principal: Some("alice".into()),
+                ..capture_binding(&project, "pi")
+            },
         ];
         for (index, binding) in routes.iter().enumerate() {
-            let project = binding.kernel_project.digest().to_owned();
+            let project = binding.reader().reader_key();
             let source = memory_store::memory_capture::CaptureSource {
                 project: &project,
                 harness: &binding.harness,
@@ -47702,6 +47706,7 @@ mod tests {
             ("project", 2, false, &here),
             ("harness", 3, false, &here),
             ("harness", 3, true, &everywhere),
+            ("principal", 5, true, &everywhere),
             ("row", 0, false, &higher),
         ] {
             let answer = ask(route, yes(all, through)).await;

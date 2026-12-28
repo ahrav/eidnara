@@ -1435,7 +1435,7 @@ impl MemoryStore {
     }
 
     /// What waits in the queue of `project` and `harness`, or with `every_project` in each queue of
-    /// `harness`.
+    /// `harness` and of the same principal, or of none.
     pub fn unprepared_by_project(
         &self,
         project: &str,
@@ -1457,7 +1457,7 @@ impl MemoryStore {
     }
 
     /// Drops the pending sources of `harness` that hold no frozen plan, those of `project` or of
-    /// every project, at the wish of the user. It is the write of an expiry with `CAPTURE_DROPPED`: the
+    /// every project under the same principal or none, at the wish of the user. It is the write of an expiry with `CAPTURE_DROPPED`: the
     /// text goes, the identity stays for [`CAPTURE_REPLAY_RETENTION_MS`], and an extraction that is
     /// out stores nothing. The identity holds the session's id, so what a fork offers of it is a new
     /// source. None of them counts as failed or as given up.
