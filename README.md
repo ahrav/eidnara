@@ -1147,7 +1147,7 @@ A configuration file that is there and gives no JSON object, your own or a proje
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches,
 for a gateway and for a directory that an OpenCode server had open before the file broke. A harness that starts beside
-the file, and a new session in Pi, take memory and the search hint for off. In
+the file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. The memory tools in
 OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that one too;
 Pi goes by the root's own file as well. A file that the daemon refuses for another of its settings keeps its own `false` for `memory.enabled`,

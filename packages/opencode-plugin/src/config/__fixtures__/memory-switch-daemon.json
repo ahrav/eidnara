@@ -104,6 +104,9 @@
     {"name":"project: the JSON crate's marker as the first key of memory","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
     {"name":"user auto_search.enabled false, project auto_search false","memory":"on","auto_promote":"on","auto_search":"off","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":true},
     {"name":"user auto_search.enabled false, project auto_search.enabled true","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":true},
-    {"name":"user empty, project auto_search.enabled true","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":true},
-    {"name":"user auto_capture the string false, project auto_capture true","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":true,"project_keys":true}
+    {"name":"user empty, project auto_search.enabled true","memory":"off","auto_promote":"off","auto_search":"on","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":true},
+    {"name":"user auto_capture the string false, project auto_capture true","memory":"on","auto_promote":"on","auto_search":"on","auto_capture":"off","admission":"admitted","user_keys":true,"project_keys":true},
+    {"name":"user auto_search.enabled false, project auto_search.enabled true beside a wrong form","memory":"on","auto_promote":"off","auto_search":"on","auto_capture":"on","admission":"admitted","user_keys":true,"project_keys":true},
+    {"name":"user: an object and a block comment that nothing closes","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false},
+    {"name":"project: an object and a block comment that nothing closes","memory":"off","auto_promote":"off","auto_search":"off","auto_capture":"off","admission":"unresolved","user_keys":false,"project_keys":false}
 ]

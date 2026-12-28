@@ -211,11 +211,15 @@ const TOLD_REPEATS = 8;
 
 /** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
 function repeatedKeyWarnings(rawText: string): string[] {
-    const paths = repeatedKeyPaths(parseJsoncTree(rawText)).slice(0, TOLD_REPEATS);
-    return paths.map(
-        (path) =>
-            `${redactConfigIssuePath(path).join(".")} stands more than once. Only the last one counts, and nothing of the others does.`,
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
+        redactConfigIssuePath(path).join("."),
     );
+    return [...new Set(keys)]
+        .slice(0, TOLD_REPEATS)
+        .map(
+            (key) =>
+                `${key} stands more than once. Only the last one counts, and nothing of the others does.`,
+        );
 }
 
 /** Throws where the text is no JSONC, as its parse behind this does. */

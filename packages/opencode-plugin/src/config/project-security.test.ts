@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    optOutsBeside,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
 import { EidnaraConfigSchema } from "./schema/eidnara";
@@ -1133,6 +1134,36 @@ describe("constrainProjectThresholdOverrides", () => {
     });
 });
 
+describe("optOutsBeside", () => {
+    // Rejects a filter that keeps an object in a switch's place or one without a `false`, which would lie over the other
+    // tier's value. No loader can show it for the memory switches, since the unread file turns each of them off.
+    it("keeps each false of the file beside, and no object that holds none or stands in a switch's place", () => {
+        const kept = (memory: unknown) =>
+            optOutsBeside({
+                path: "/eidnara.json",
+                writtenText: "",
+                tokensSubstituted: false,
+                config: { memory },
+            }).config;
+        for (const [memory, expected] of [
+            [
+                { auto_search: { enabled: false }, auto_inject: { enabled: true } },
+                { auto_search: { enabled: false } },
+            ],
+            [{ auto_promote: false, injection_budget_tokens: 900 }, { auto_promote: false }],
+            [{ auto_search: { enabled: true } }, undefined],
+            [{ auto_search: {} }, undefined],
+            [{ enabled: { x: false }, auto_capture: { x: false } }, undefined],
+            [
+                { git_commit_indexing: { enabled: false } },
+                { git_commit_indexing: { enabled: false } },
+            ],
+        ] as const) {
+            expect([memory, kept(memory)?.memory]).toEqual([memory, expected]);
+        }
+    });
+});
+
 describe("keepMemorySwitchOptOuts", () => {
     const config = (enabled: boolean, auto_promote: boolean, auto_capture: boolean) => ({
         enabled: true,
@@ -1181,7 +1212,7 @@ describe("keepMemorySwitchOptOuts", () => {
         expect(wrong).toEqual(config(false, false, true));
     });
 
-    // Rejects a guard that lets any no win there, and one that writes into the schema's own defaults.
+    // Rejects a guard that lets any no win there, and one that takes a recovery's false over the project's word.
     it("goes by the last tier that says anything of the search hint, since a project may turn it on again", () => {
         const search = (value: unknown) => ({ memory: { auto_search: value } });
         for (const [user, project, merged, expected] of [
@@ -1191,6 +1222,8 @@ describe("keepMemorySwitchOptOuts", () => {
             [{ enabled: true }, false, true, false],
             [{ enabled: false }, { score_threshold: 0.7 }, true, false],
             [{ enabled: true }, { enabled: false }, false, false],
+            [{ enabled: false }, { enabled: true }, false, true],
+            [undefined, undefined, false, false],
         ] as const) {
             const { auto_search, ...memory } = EidnaraConfigSchema.parse({}).memory;
             const loaded = {
@@ -1207,7 +1240,16 @@ describe("keepMemorySwitchOptOuts", () => {
                 expected,
             ]);
         }
-        // The defaults that the schema hands out stay as they were.
+    });
+
+    // Rejects a guard that writes into the one object that the schema gives to every load.
+    it("leaves the schema's own defaults as they are", () => {
+        const loaded = EidnaraConfigSchema.parse({});
+        expect(loaded.memory.auto_search).toBe(EidnaraConfigSchema.parse({}).memory.auto_search);
+        keepMemorySwitchOptOuts(loaded, [
+            { tier: "user", raw: { memory: { auto_search: { enabled: false } } } },
+        ]);
+        expect(loaded.memory.auto_search.enabled).toBe(false);
         expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
     });
 });

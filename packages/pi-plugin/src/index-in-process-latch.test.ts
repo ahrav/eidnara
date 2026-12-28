@@ -119,6 +119,7 @@ describe("Pi in-process re-init latch (#247)", () => {
         mkdirSync(join(root, "config", "eidnara"), { recursive: true });
         writeFileSync(userConfigPath(root), JSON.stringify({ enabled: false }));
         const project = join(root, "project");
+        mkdirSync(join(project, ".git"), { recursive: true });
         mkdirSync(join(project, ".eidnara"), { recursive: true });
         writeFileSync(
             join(project, ".eidnara", "eidnara.jsonc"),

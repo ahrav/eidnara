@@ -57,6 +57,8 @@ function writeUserConfig(config: Json): void {
 
 function unresolvedProject(): string {
     const project = join(root, "unresolved");
+    // A checkout of its own, so that no entry above the scratch directory makes another one the project.
+    mkdirSync(join(project, ".git"), { recursive: true });
     mkdirSync(join(project, ".eidnara"), { recursive: true });
     writeFileSync(join(project, ".eidnara", "eidnara.jsonc"), "{ not json");
     return project;
@@ -359,6 +361,7 @@ describe("Pi context handler in compaction-off mode", () => {
             }
         };
         const unresolved = unresolvedProject();
+        mkdirSync(join(root, ".git"));
 
         writeUserConfig(CHAIN);
         const foldingProject = await firstPass(root);
@@ -384,6 +387,10 @@ describe("Pi context handler in compaction-off mode", () => {
             ...shared(foldingProject),
             auto_search_enabled: false,
             memory_enabled: false,
+        });
+        expect(shared(foldingProject)).toMatchObject({
+            auto_search_enabled: true,
+            memory_enabled: true,
         });
         expect(shared(compactionOff)).toEqual(shared(foldingProject));
         const capabilities = (sent: Json) => [sent.tool_present, sent.todo_tool_present];

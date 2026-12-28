@@ -959,7 +959,7 @@ describe("loadPiConfig", () => {
         const recoveryKept = (warnings: readonly string[]) =>
             warnings.filter((warning) => warning.includes("Config recovery kept"));
         const ignoredProject =
-            "[merged config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+            "[merged config] Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
         const allDefaults = "Config recovery failed, using all defaults.";
         const ignoredCommand =
             "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
@@ -1559,9 +1559,9 @@ describe("what a file turns off stays off in both loaders", () => {
             // An array is an object to `typeof`.
             for (const [tier, value] of [
                 ["user", '"value-of-the-file"'],
-                ["user", "[]"],
+                ["user", '["value-of-the-file"]'],
                 ["project", '"value-of-the-file"'],
-                ["project", "[]"],
+                ["project", '["value-of-the-file"]'],
             ] as const) {
                 for (const [block, key, reads] of [
                     ['{"enabled": @}', "enabled", [false, true, true, true]],
@@ -1598,7 +1598,7 @@ describe("what a file turns off stays off in both loaders", () => {
                             ),
                         ],
                     });
-                    expect(told.join("")).not.toContain("value-of-the-file");
+                    expect(warnings.join("\n")).not.toContain("value-of-the-file");
                 }
             }
         }
@@ -1615,7 +1615,7 @@ describe("what a file turns off stays off in both loaders", () => {
             },
         });
         for (const [loader, load] of Object.entries(loaders)) {
-            for (const broken of [["user"], ["project"], ["user", "project"]]) {
+            for (const broken of [["project"], ["user", "project"]]) {
                 const cwd = makeTempRoot("eidnara-pi-cwd-");
                 const home = makeTempRoot("eidnara-pi-home-");
                 withHome(home);
@@ -1631,10 +1631,10 @@ describe("what a file turns off stays off in both loaders", () => {
                     broken,
                     memory: MEMORY_OFF,
                 });
-                expect(warnings.filter((warning) => warning.includes("so memory and"))).toEqual(
+                expect(warnings.filter((warning) => warning.includes("so memory is off"))).toEqual(
                     broken.map((tier) =>
                         expect.stringContaining(
-                            `] ${paths.get(tier)} gives no JSON object and may turn memory off, so memory and its search hints are off.`,
+                            `] ${paths.get(tier)} gives no JSON object and may turn memory off, so memory is off.`,
                         ),
                     ),
                 );
@@ -1645,8 +1645,11 @@ describe("what a file turns off stays off in both loaders", () => {
     // Rejects a loader that tells of the switch behind the rest: the doctors show the first four warnings alone. Rejects as
     // well one that tells of every repeated key of a project's file, or by a name that the schema does not hold.
     it("a switch of a wrong form ahead of the other warnings, however many keys the file repeats", () => {
-        const twice = Array.from({ length: 20 }, (_, key) => `"k${key}": 1, "k${key}": 1`);
-        const text = `{"command": {${twice.join(", ")}}, "memory": {"enabled": "false"}}`;
+        const twice = (keys: string[]) =>
+            keys.map((key) => `"${key}": {}, "${key}": {}`).join(", ");
+        const unknown = Array.from({ length: 20 }, (_, key) => `k${key}`);
+        const known = ["pasted_text", ...Object.keys(MEMORY_OFF)].filter((k) => k !== "enabled");
+        const text = `{"command": {${twice(unknown)}}, "memory": {"enabled": "false", ${twice(known)}}}`;
         for (const [loader, load] of Object.entries(loaders)) {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             withHome(makeTempRoot("eidnara-pi-home-"));
@@ -1655,11 +1658,14 @@ describe("what a file turns off stays off in both loaders", () => {
             const { warnings } = load(cwd);
 
             const repeats = warnings.filter((warning) => warning.includes("more than once"));
-            expect({ loader, first: warnings[0], repeats: repeats.length }).toEqual({
+            expect({ loader, first: warnings[0] }).toEqual({
                 loader,
                 first: expect.stringContaining("memory.enabled is no boolean"),
-                repeats: 8,
             });
+            expect(known.length).toBeGreaterThan(8);
+            expect(new Set(repeats).size).toBe(8);
+            expect(repeats).toHaveLength(8);
+            // A name that the schema does not hold is withheld, so the twenty are one line.
             expect(repeats[0]).toContain(": command.<key> stands more than once.");
         }
     });
@@ -1715,19 +1721,49 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
-    // Rejects a fallback to the user's tier that drops the project's no with the rest of its file.
-    it("a project's false, through a load that falls back to the user's tier", () => {
+    // Rejects a loader that takes such a user's file for a no to the search hint over the project's yes, or for no no at all.
+    it("a user's file that gives no object, but for the search hint that a project turns on", () => {
         for (const [loader, load] of Object.entries(loaders)) {
-            for (const [project, reads] of [
-                ['{"memory": {"enabled": false}}', [false, true]],
-                ['{"memory": {"enabled": "false"}}', [false, true]],
-                ['{"memory": {"auto_search": {"enabled": false}}}', [true, false]],
-                ["{}", [true, true]],
+            for (const [project, hint] of [
+                ['{"memory": {"enabled": true, "auto_search": {"enabled": true}}}', true],
+                ['{"memory": {"enabled": true}}', false],
+                ['{"memory": {"auto_search": {"enabled": "true"}}}', false],
             ] as const) {
                 const cwd = makeTempRoot("eidnara-pi-cwd-");
                 const home = makeTempRoot("eidnara-pi-home-");
                 withHome(home);
-                writeUserConfig(home, '{"command":{"review":{"template":7}}}');
+                const path = writeUserConfig(home, "[]");
+                writeProjectConfig(cwd, project);
+
+                const { config, warnings } = load(cwd);
+
+                const auto_search = { ...AUTO_SEARCH, enabled: hint };
+                expect({ loader, project, memory: config.memory }).toEqual({
+                    loader,
+                    project,
+                    memory: { ...MEMORY_OFF, auto_search },
+                });
+                expect(warnings.join("\n")).toContain(`${path} gives no JSON object`);
+            }
+        }
+    });
+
+    // Rejects a fallback to the user's tier that drops the project's word on a switch with the rest of its file.
+    it("a project's false, and its yes to the search hint, through a load that falls back to the user's tier", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [project, reads] of [
+                ['{"memory": {"enabled": false}}', [false, false]],
+                ['{"memory": {"enabled": "false"}}', [false, false]],
+                ['{"memory": {"auto_search": {"enabled": true}}}', [true, true]],
+                ["{}", [true, false]],
+            ] as const) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                writeUserConfig(
+                    home,
+                    '{"command":{"review":{"template":7}},"memory":{"auto_search":{"enabled":false}}}',
+                );
                 writeProjectConfig(cwd, project);
 
                 const { config, warnings } = load(cwd);
@@ -1854,10 +1890,6 @@ describe("what a file turns off stays off in both loaders", () => {
                     project:
                         '{"memory": {"auto_search": {"enabled": false}, "retrieval_count_promotion_threshold": 0}}',
                 },
-                ...["{}", '{"x": false}', "true"].map((other) => ({
-                    user: '{"memory": {"auto_search": {"enabled": false}}}',
-                    projectBeside: `{"memory": {"auto_search": {"enabled": ${other}}}}`,
-                })),
             ]) {
                 const { memory } = loadBeside(load, files);
                 expect({ loader, files, autoSearch: memory.auto_search.enabled }).toEqual({

@@ -10,6 +10,7 @@ import {
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
+    shownFilePath,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -636,9 +637,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 }
 
 const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote", "auto_capture"] as const;
+type MemorySwitch = (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] | "auto_search.enabled";
 
 export const PROJECT_TIER_IGNORED =
-    "Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+    "Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
 
 /**
  * When the user-tier value is `false`, `constrainProjectMemorySwitches` removes the matching
@@ -679,14 +681,18 @@ export interface MemoryOptOutTier {
     unread?: boolean;
 }
 
-/** The tier as its file was read, so it is taken ahead of the sanitizers, which delete from `config`. */
+/**
+ * The tier as its file was read, so it is taken ahead of the sanitizers, which delete from `config` and from its `memory`
+ * and no deeper.
+ */
 export function memoryOptOutTier(
     tier: MemoryOptOutTier["tier"],
     { path, config }: { path: string; config: Record<string, unknown> },
     outcome: LoadOutcome,
 ): MemoryOptOutTier {
     const unread = outcome === "project-file-parse-error" || outcome === "project-file-io-error";
-    return { tier, raw: structuredClone(config), path, unread };
+    const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
+    return { tier, raw: { enabled: config.enabled, memory }, path, unread };
 }
 
 /**
@@ -696,7 +702,7 @@ export function memoryOptOutTier(
  */
 export function memorySwitchIn(
     raw: Record<string, unknown>,
-    key: string,
+    key: MemorySwitch,
 ): boolean | "misread" | undefined {
     let value: unknown = raw;
     for (const name of ["memory", ...key.split(".")]) {
@@ -710,7 +716,8 @@ export function memorySwitchIn(
 /**
  * `config` takes each tier's no to a memory switch: its `false`, a form that `memorySwitchIn` cannot read, and a file
  * that gives no object, which is a no to all of them. A no to one of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` holds from
- * either tier; of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides.
+ * either tier; of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides,
+ * also over what a schema recovery made of it. So `tiers` stand in the order of the merge, the user's first.
  * One warning for each `false` that a schema recovery had replaced names the tiers it counts from, one for each wrong form
  * names the key and the file, and one for each file that gives no object names the file. The user tier's literal `false` of `enabled`, which no project may set, is kept as well.
  */
@@ -723,17 +730,20 @@ export function keepMemorySwitchOptOuts(
         config.enabled = false;
         warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
     }
-    const unread = tiers.filter((tier) => tier.unread);
-    const settle = (key: string, value = true, lastDecides = false): boolean => {
+    const settle = (key: MemorySwitch, value = true, { lastDecides = false } = {}): boolean => {
+        // What stands beside an unread file is not told of as its own.
         const said = tiers
-            .map((tier) => ({ ...tier, says: memorySwitchIn(tier.raw, key) }))
+            .map((tier) => ({
+                ...tier,
+                says: tier.unread ? ("unread" as const) : memorySwitchIn(tier.raw, key),
+            }))
             .filter(({ says }) => says !== undefined);
-        for (const { tier, raw, path, unread, says } of said) {
-            // A `memory` that is no object is told of once, and what stands beside an unread file is not told of as its own.
-            const isTold = !unread && (key === "enabled" || isPlainObject(raw.memory));
+        for (const { tier, raw, path, says } of said) {
+            // A `memory` that is no object is told of once.
+            const isTold = key === "enabled" || isPlainObject(raw.memory);
             if (says === "misread" && path !== undefined && isTold)
                 warnings.push(
-                    `${path}: memory.${key} is no boolean, so the ${tier} config counts as setting it to false.`,
+                    `${shownFilePath(path)}: memory.${key} is no boolean, so the ${tier} config counts as setting it to false.`,
                 );
         }
         const noes = (lastDecides ? said.slice(-1) : said).filter(({ says }) => says !== true);
@@ -747,17 +757,19 @@ export function keepMemorySwitchOptOuts(
                 `Config recovery kept memory.${key} false because ${holders} it to false.`,
             );
         }
-        return value && noes.length === 0 && unread.length === 0;
+        return (value || (lastDecides && said.length > 0)) && noes.length === 0;
     };
     const { memory } = config;
     for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)
         memory[leaf] = settle(leaf, memory[leaf]);
     // The schema gives one `auto_search` object to every load that names none, so it is replaced and not written to.
-    const enabled = settle("auto_search.enabled", memory.auto_search.enabled, true);
+    const enabled = settle("auto_search.enabled", memory.auto_search.enabled, {
+        lastDecides: true,
+    });
     memory.auto_search = { ...memory.auto_search, enabled };
-    for (const { path } of unread)
+    for (const { path } of tiers.filter(({ unread }) => unread))
         warnings.push(
-            `${path} gives no JSON object and may turn memory off, so memory and its search hints are off.`,
+            `${shownFilePath(path ?? "")} gives no JSON object and may turn memory off, so memory is off.`,
         );
     return warnings;
 }

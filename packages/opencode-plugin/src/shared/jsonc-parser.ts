@@ -129,10 +129,13 @@ const TOKEN_LAST_LITERAL = 11;
 const TOKEN_LINE_COMMENT = 12;
 const TOKEN_BLOCK_COMMENT = 13;
 const TOKEN_EOF = 17;
+/** The `ScanError` of a block comment that nothing closes. */
+const UNEXPECTED_END_OF_COMMENT = 1;
 
 /**
  * Removes JSONC comments with the package scanner, preserving comment markers inside strings.
- * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`.
+ * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`. One that nothing closes is no JSONC, as for
+ * the daemon, and what stands behind it can be a setting.
  */
 export function stripJsoncComments(content: string): string {
     const scanner = createScanner(content, false);
@@ -142,6 +145,8 @@ export function stripJsoncComments(content: string): string {
         if (kind === TOKEN_EOF) return result;
         if (kind === TOKEN_LINE_COMMENT) continue;
         if (kind === TOKEN_BLOCK_COMMENT) {
+            if (scanner.getTokenError() === UNEXPECTED_END_OF_COMMENT)
+                throw new SyntaxError("Invalid JSONC");
             result += " ";
             continue;
         }

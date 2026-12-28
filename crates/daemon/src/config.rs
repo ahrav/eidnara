@@ -1477,6 +1477,8 @@ impl ConfigCache {
             ("project", &self.project, &project_rejections, project_held),
         ] {
             let unread = !rejections.is_empty() && tier.may_hold_an_opt_out(held.as_deref());
+            // A project turns the user's search hint on again, whatever the user's file says or hides.
+            let searches = name == "user" && project_searches;
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-outs.
             if !rejections.is_empty() {
                 if let Some(held) = &held
@@ -1511,13 +1513,13 @@ impl ConfigCache {
                     ),
                     (
                         ConfigKey::AutoSearchEnabled,
-                        // A project turns the user's off on again.
-                        own.auto_search.enabled || name == "user" && project_searches,
+                        own.auto_search.enabled || searches,
                         &mut effective.auto_search.enabled,
                         "",
                     ),
                 ] {
-                    *switch &= is_on && !unread;
+                    let still_on = !unread || searches && key == ConfigKey::AutoSearchEnabled;
+                    *switch &= is_on && still_on;
                     if !is_on {
                         warnings.push(format!(
                             "{} in the rejected {name} tier reads as false and still holds{follows}",
@@ -3309,7 +3311,7 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
         let (mut items, mut repeated) = (Vec::new(), Vec::new());
         while let Some(TierDocument(item, keys)) = seq.next_element()? {
             let room = TOLD_REPEATS - repeated.len();
-            repeated.extend(below(items.len().to_string(), keys).take(room));
+            repeated.extend(below(items.len(), keys).take(room));
             items.push(item);
         }
         Ok(TierDocument(items.into(), repeated))
@@ -3341,10 +3343,12 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
 }
 
 /// The pointers `keys` into the value of `name`, as pointers into the block that holds `name`. A long name is cut, since
-/// each pointer below it holds it once more.
-fn below(name: String, keys: Vec<String>) -> impl Iterator<Item = String> {
-    let name = name.escape_debug().take(200).collect::<String>();
-    keys.into_iter().map(move |key| ["/", &name, &key].concat())
+/// each pointer below it holds it once more. Where `keys` holds none, nothing is rendered.
+fn below(name: impl ToString, keys: Vec<String>) -> impl Iterator<Item = String> {
+    keys.into_iter().map(move |key| {
+        let name: String = name.to_string().escape_debug().take(200).collect();
+        ["/", &name, &key].concat()
+    })
 }
 
 /// Budget range checks use the nearest binary64 value of each numeric budget literal, the value
@@ -7273,7 +7277,10 @@ mod memory_switch {
                     write_tier(dir.clone(), Some(text), mtime);
                     cache.effective_for_env(home.path().to_str(), None, project.path())
                 };
-                assert!(reads(&load("{}", 1_000).0));
+                let yes = member.replace("false", "true");
+                assert!(reads(
+                    &load(&format!(r#"{{ "memory": {{ {yes} }} }}"#), 1_000).0
+                ));
 
                 let refused =
                     format!(r#"{{ "memory": {{ {member} }}, "compaction": {{ "modle": 1 }} }}"#);
@@ -7290,22 +7297,31 @@ mod memory_switch {
         }
     }
 
-    /// A project may turn the user's search hint on again, also where the user's file is refused for another of its settings. A daemon that holds the refused file's no over the project's word fails here.
+    /// A project may turn the user's search hint on again, also where the user's file is refused for another of its settings; one that says nothing of it leaves the user's no. A daemon that holds the refused file's no over the project's word fails here, and so does one that takes a project's silence for a yes.
     #[test]
     fn a_projects_search_hint_stays_on_over_a_refused_users_no() {
-        let home = tempfile::tempdir().unwrap();
-        let project = tempfile::tempdir().unwrap();
-        let mut cache = ConfigCache::default();
-        let mut load = |text: &str, mtime| {
-            write_tier(home.path().join("eidnara"), Some(text), mtime);
-            let on = r#"{ "memory": { "auto_search": { "enabled": true } } }"#;
-            write_tier(project.path().join(".eidnara"), Some(on), mtime);
-            let load = cache.effective_for_env(home.path().to_str(), None, project.path());
-            load.0.auto_search.enabled
-        };
-        assert!(load("{}", 1_000));
-        let refused = r#"{ "memory": { "auto_search": { "enabled": false } }, "compaction": { "modle": 1 } }"#;
-        assert!(load(refused, 2_000));
+        for (own, on) in [
+            (
+                r#"{ "memory": { "auto_search": { "enabled": true } } }"#,
+                true,
+            ),
+            (r#"{ "memory": { "auto_search": {} } }"#, false),
+            ("{}", false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let mut cache = ConfigCache::default();
+            let mut load = |text: &str, mtime| {
+                write_tier(home.path().join("eidnara"), Some(text), mtime);
+                write_tier(project.path().join(".eidnara"), Some(own), mtime);
+                let load = cache.effective_for_env(home.path().to_str(), None, project.path());
+                let admitted = load.0.admission == ConfigAdmission::Admitted;
+                (admitted, load.0.auto_search.enabled)
+            };
+            assert_eq!(load("{}", 1_000), (true, true), "{own}");
+            let refused = r#"{ "memory": { "auto_search": { "enabled": false } }, "compaction": { "modle": 1 } }"#;
+            assert_eq!(load(refused, 2_000), (false, on), "{own}");
+        }
     }
 
     /// `memory.auto_capture` as one key at the top of a project's file, as our texts write the name, turns capture off with anything but a `true` and nothing on, in exactly these letters. A reader that takes a `false` alone fails here. In the user's file it stays a key that the schema does not hold, for the look at that file to tell the user of.

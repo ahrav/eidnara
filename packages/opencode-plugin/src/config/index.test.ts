@@ -1113,6 +1113,31 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
+    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            for (const [text, on] of [
+                ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
+                ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
+                ['{ "memory": { "enabled": true } } // "/*', true],
+            ] as const) {
+                writeFileSync(path, text);
+                for (const { config, admission } of [
+                    loadUserTierConfigText(path, text),
+                    loadUserTierConfigDetailed(path),
+                ]) {
+                    const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
+                    const switches = [enabled, auto_promote, auto_capture, auto_search.enabled];
+                    expect([text, switches]).toEqual([text, [on, on, on, on]]);
+                    expect(admission.status).toBe(on ? "admitted" : "unresolved");
+                    const told = `${path} gives no JSON object and may turn memory off, so memory is off.`;
+                    expect((config.configWarnings ?? []).includes(told)).toBe(!on);
+                }
+            }
+        });
+    });
+
     it("a text that gives no object is judged alone, whatever file stands beside its path", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
@@ -1125,7 +1150,7 @@ describe("tier readers name the refused file and key path", () => {
 
             expect(config.memory.enabled).toBe(false);
             expect(config.configWarnings).toContain(
-                `${path} gives no JSON object and may turn memory off, so memory and its search hints are off.`,
+                `${path} gives no JSON object and may turn memory off, so memory is off.`,
             );
             expect(admission).toEqual({
                 status: "unresolved",
@@ -1688,7 +1713,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const recoveryKept = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter((warning) => warning.includes("Config recovery kept"));
     const ignoredProject =
-        "[config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+        "[config] Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
     const allDefaults = "Config recovery failed, using all defaults.";
     const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
