@@ -784,6 +784,43 @@ async fn a_fold_that_moved_behind_the_pass_holds_the_archive_back() {
     assert!(!stored().contains(&(1, 3, false)), "{next}");
 }
 
+/// The archive drops the answer of the run that stalled, so that run is cancelled at the producer. Its end leaves the row
+/// as the archive wrote it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, messages) = stalled_firing_at_the_cap(&producer).await;
+    let archiving = pass(&handler, &messages).await;
+    assert_eq!(
+        archiving["history_summarizer"]["no_fire"], "archived",
+        "{archiving}"
+    );
+    let archived = store.load("ses").unwrap();
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    let after = store.load("ses").unwrap();
+    assert_eq!(after.row_version, archived.row_version);
+    assert_eq!(after.meta, archived.meta);
+}
+
+/// A cancelled firing writes no end of its run, also where its row still holds the run.
+#[tokio::test(flavor = "current_thread")]
+async fn a_cancelled_firing_leaves_the_row_that_holds_its_run() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir) = held_firing(&producer).await;
+    let held = store.load("ses").unwrap();
+    assert_eq!(
+        held.meta.history_summarizer.state,
+        HistorySummarizerPhase::AwaitingProducer
+    );
+    handler.cancel_history_summarizer_work("ses");
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    let after = store.load("ses").unwrap();
+    assert_eq!(after.row_version, held.row_version);
+    assert_eq!(after.meta, held.meta);
+}
+
 /// A fallback chain persists an idle state in backoff before it closes the rejected attempt and
 /// fires its next model. An archive in that gap ends the chain, so the first model's run is the
 /// only one.

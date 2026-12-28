@@ -853,6 +853,44 @@ async fn a_model_child_that_never_answers() {
     fixture.shutdown();
 }
 
+/// A delete of the session ends the run of its fold at the model runner ahead of its answer: the runner has cancelled
+/// the run, no run is live, and the model child is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delete_ends_the_run_of_a_held_fold() {
+    let (test, started) = ("deleted", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    root.mode("hold");
+    held_pass(test, started, &root, &mut seat, &session_rows(40), 70).await;
+    child_called(&root, 1).await;
+    let call = root.calls().pop().expect("a call");
+    let pid = call.rsplit(' ').next().expect("pid");
+    assert!(alive(pid), "the model child works: {call}");
+
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    let deleted = request_json(&seat.client, seat.route, delete).await;
+    let counters = fixture.counters(1);
+    let count = |name: &str| counters[name].as_u64().expect("a counter");
+    let live = count("started") - count("completed") - count("failed") - count("cancelled");
+    let cancelled = count("cancelled");
+    // The kill stands behind the counter; the process goes, and is reaped, a moment later.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while cancelled == 1 && alive(pid) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let child_alive = alive(pid);
+    record(
+        test,
+        started,
+        &format!("deleted={deleted} cancelled={cancelled} live={live} child_alive={child_alive}"),
+    );
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!((cancelled, live, child_alive), (1, 0, false), "{counters}");
+    seat.close().await;
+    fixture.shutdown();
+}
+
 /// The daemon is ended (SIGKILL) while the model child of a run works, and started again on the
 /// same data root.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

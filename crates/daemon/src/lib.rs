@@ -3510,8 +3510,8 @@ type LiveHistorySummarizerCompletionWait = Pin<Box<dyn Future<Output = ()> + Sen
 struct LiveHistorySummarizerSession {
     token: Arc<()>,
     completion: Arc<Notify>,
-    /// Cancelled by `session.delete` so the firing drops its producer instead of finishing a
-    /// model chain over a transcript that no longer exists.
+    /// Cancelled by `session.delete` and by an archive of the session's window, so the firing ends its run at the
+    /// producer instead of finishing a model chain whose summary can be stored nowhere.
     cancel: CancellationToken,
     /// The ready snapshot that the summary of a wrapup's run is stored under, so not once a later pass has
     /// begun. Any other run is stored under the store's own fences, also one of a wrapup that a restart has
@@ -6264,9 +6264,9 @@ impl HandlerCore {
     }
 
     /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
-    /// not yet polled returns at its first poll; a task parked at an await ends there, drops its
-    /// producer and releases its guard, so a later firing for a recreated session with the same
-    /// id is no longer `Busy`. A poll already in progress runs on to its next await.
+    /// not yet polled returns at its first poll; a task parked at an await ends there, cancels a run that
+    /// it has at the producer and releases its guard, so a later firing for a recreated session with the same
+    /// id is no longer `Busy`. A poll already in progress runs on to its next await. This waits for none of it.
     fn cancel_history_summarizer_work(&self, session_id: &str) {
         if let Some(live) = self
             .live_history_summarizer_sessions
@@ -6527,7 +6527,7 @@ impl HandlerCore {
                                 );
                             })?,
                         };
-                        let reattach = reattach_history_summarizer_producer(
+                        reattach_history_summarizer_producer(
                             &mut *producer,
                             history_summarizer::HistorySummarizerReattachRequest {
                                 store: &store,
@@ -6552,15 +6552,11 @@ impl HandlerCore {
                                 completion_now_ms: now_ms,
                                 publication_fence: None,
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
+                                cancelled: Some(&cancel),
                                 summarizer_run: Some(&summarizer_run),
                             },
-                        );
-                        tokio::select! { biased;
-                            () = cancel.cancelled() => {
-                                Err(history_summarizer::HistorySummarizerDriveError::Cancelled)
-                            }
-                            outcome = reattach => outcome,
-                        }
+                        )
+                        .await
                     }
                     .await;
                     if let Err(e) = result {
@@ -7549,13 +7545,11 @@ impl HandlerCore {
                 );
                 request.publication_fence = publication_fence.as_deref();
                 request.retired = Some(&retired);
+                request.cancelled = Some(&cancel);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
                 request.summarizer_run = Some(&summarizer_run);
-                tokio::select! { biased;
-                    () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
-                    outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
-                }
+                run_history_summarizer_firing(&mut *producer, request).await
             }
             Err(err) => {
                 let failure_backoff_at_ms = history_summarizer::completion_failure_backoff_at_ms(
@@ -8329,6 +8323,8 @@ impl HandlerCore {
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     ///
+    /// A summarizer run of the session is cancelled at the model runner, and the answer waits for the end of its firing, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. It does not wait for a run that this process follows again behind a restart.
+    ///
     /// The lineage check and the deletion are one task of the daemon's, with the binding as it stood when the request came: a request dropped ahead of the answer, as by a closed route, ends neither. Once shutdown has closed the admission of tasks, both run in the request. The store is taken ahead of the check, since one that opens behind it was not asked.
     async fn handle_session_delete_value(
         self: &Arc<Self>,
@@ -8364,6 +8360,7 @@ impl HandlerCore {
             None => return store_unavailable_error(),
         };
         let core = Arc::clone(self);
+        let deleted_session = session_id.clone();
         let project_root = binding.project_root.to_string_lossy().into_owned();
         // The whole deletion, durable rows and in-memory state, is one piece of
         // blocking work: a request future dropped mid-delete must not leave
@@ -8456,6 +8453,17 @@ impl HandlerCore {
             Ok(deleted)
         })
         .await;
+        // Only a firing that is cancelled is on its way to its end; one of a session made anew by now is not.
+        let ended = self
+            .live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex")
+            .get(&deleted_session)
+            .filter(|live| live.cancel.is_cancelled())
+            .map(|live| Arc::clone(&live.completion).notified_owned());
+        if let Some(ended) = ended {
+            let _ = tokio::time::timeout(history_summarizer::CANCELLED_RUN_BOUND, ended).await;
+        }
         match deleted {
             Ok(Ok(deleted_rows)) => respond(json!({ "ok": true, "deleted_rows": deleted_rows })),
             Ok(Err(outcome)) => outcome,
@@ -26876,6 +26884,8 @@ mod tests {
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
+        /// `cancel` waits on `notify` while `block_cancel` is set, after recording the cancel.
+        block_cancel: std::sync::atomic::AtomicBool,
         /// Scripted `cancel` failures, served before a success.
         cancel_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         /// Runs a confirmed `cancel` ended; a blocked `await_output` on one of them returns a
@@ -27211,6 +27221,9 @@ mod tests {
                 .lock()
                 .expect("cancels mutex")
                 .push(format!("{session}:{run_id}"));
+            while self.state.block_cancel.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             match self
                 .state
                 .cancel_errors
@@ -52305,6 +52318,11 @@ mod tests {
                 .await,
         );
         assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        assert_eq!(
+            *producer.cancels.lock().unwrap(),
+            [first_run(&producer)],
+            "the run is cancelled ahead of the answer"
+        );
 
         // The producer never unblocks, so the only way the live entry can clear is the
         // cancellation the delete requested.
@@ -52333,6 +52351,139 @@ mod tests {
             None,
             "a cancelled firing must not write state back for the deleted session"
         );
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The fake producer's first run as its record of cancels names it.
+    fn first_run(producer: &ProducerState) -> String {
+        format!("{}:run-1", producer.sessions.lock().unwrap()[0])
+    }
+
+    /// A firing of `ses` that waits for its model's answer.
+    async fn held_firing(
+        producer: &Arc<ProducerState>,
+    ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(producer), default_test_config());
+        let transformed = call_transform(&handler, big_messages()).await;
+        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+        wait_for_count(&producer.await_outputs, 1).await;
+        (handler, store, dir)
+    }
+
+    async fn deleted_ses(handler: &Handler) -> Value {
+        let core = &handler.core;
+        tool_body(
+            core.handle_session_delete_value(test_route(7), &delete_ses())
+                .await,
+        )
+    }
+
+    /// The runner takes the cancel and never answers it. The delete waits for the bound and answers, and the daemon's log
+    /// names the session and the run that may still be at work. A child process holds the delete, so its parent reads the log.
+    #[test]
+    fn a_session_delete_does_not_hang_on_a_runner_that_does_not_answer() {
+        const CHILD: &str = "EIDNARA_UNANSWERED_CANCEL_TEST_CHILD";
+        const END: &str = "end of the child's reports";
+        let bound = history_summarizer::CANCELLED_RUN_BOUND;
+        if std::env::var_os(CHILD).is_some() {
+            // The bound of the child: its parent reads until the last report below or the end of the child.
+            std::thread::spawn(move || {
+                std::thread::sleep(bound * 20);
+                std::process::exit(1);
+            });
+            tokio::runtime::Runtime::new().unwrap().block_on(async {
+                let producer = Arc::new(ProducerState::default());
+                let (handler, _store, _dir) = held_firing(&producer).await;
+                producer.block_cancel.store(true, Ordering::SeqCst);
+                let began = Instant::now();
+                let deleted = tokio::time::timeout(bound * 3, deleted_ses(&handler))
+                    .await
+                    .expect("the delete hangs on the runner");
+                assert_eq!(deleted["ok"], json!(true), "{deleted}");
+                assert!(began.elapsed() >= bound, "{:?}", began.elapsed());
+                assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+                let live = &handler.live_history_summarizer_sessions;
+                while live.lock().unwrap().contains_key("ses") {
+                    assert!(began.elapsed() < bound * 3, "the firing hangs");
+                    tokio::time::sleep(TEST_WAIT_POLL).await;
+                }
+            });
+            // The process stays until the parent has read this line: an exit drops what is still queued.
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name = stringify!(a_session_delete_does_not_hang_on_a_runner_that_does_not_answer);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let log: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{log:#?}"
+        );
+        let names_the_run =
+            |line: &&String| line.contains("cancel of run run-1") && line.contains("for ses:");
+        assert_eq!(log.iter().filter(names_the_run).count(), 1, "{log:#?}");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_route_that_closes_without_a_delete_ends_no_run() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        handler.unbind_route(test_route(7));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
+    /// answer is waited for.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_cancels_the_run_of_a_reattach() {
+        for waits_for_the_answer in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (held, reached) = if waits_for_the_answer {
+                (&producer.block_output, &producer.await_outputs)
+            } else {
+                (&producer.block_status, &producer.statuses)
+            };
+            held.store(true, Ordering::SeqCst);
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+            let pass = call_transform(&handler, big_messages()).await;
+            assert_eq!(pass["history_summarizer"]["no_fire"], "reattaching");
+            wait_for_count(reached, 1).await;
+
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            wait_for_reattach_to_finish(&handler).await;
+            assert_eq!(
+                *producer.cancels.lock().unwrap(),
+                ["producer-session:run-stale"],
+                "answer: {waits_for_the_answer}"
+            );
+            assert_eq!(session_rows(&store), []);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
