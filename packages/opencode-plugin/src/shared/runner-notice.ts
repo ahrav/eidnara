@@ -1,6 +1,7 @@
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { shownPlainText } from "../config/schema/eidnara";
 import type { HarnessId } from "./harness";
+import { anyRelease } from "./harness-closure-fit";
 import type { ConnectionOrigin } from "./host-lifecycle/ownership";
 import { START_NOTICE_REMEDY } from "./host-lifecycle/start-notice";
 
@@ -29,20 +30,26 @@ const PINNED_NODE =
     `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
     "(where it finds node on PATH, put that one first)";
 
+/** The way out where no order on PATH gives Pi the pinned Node.js. */
+const NODE_OF_THE_INSTALLER =
+    "Pi's own installer brought its Node.js, and its Pi runs on that one whatever your PATH says. " +
+    `Run \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\` with Node.js ` +
+    `${harness_runtimes.node} from nodejs.org, and put that Pi first on PATH`;
+
 /** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
 const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
 > = {
     opencode: {
         name: "OpenCode",
-        release: `OpenCode ${OPENCODE.join(" or ")}`,
+        release: `OpenCode ${anyRelease(OPENCODE)}`,
         install: `Install it with \`npm install -g opencode-ai@${OPENCODE.at(-1)}\``,
         // Setup has turned OpenCode's own compaction off. Doctor turns it on again where Eidnara's is off.
         byItself: `${COMPACTION_OFF} and run \`eidnara doctor --harness opencode --force\``,
     },
     pi: {
         name: "Pi",
-        release: `Pi ${PI.join(" or ")} under Node.js ${harness_runtimes.node}`,
+        release: `Pi ${anyRelease(PI)} under Node.js ${harness_runtimes.node}`,
         install:
             `Install it with \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\`, ` +
             `and let ${PINNED_NODE}`,
@@ -58,8 +65,11 @@ const MAX_SHOWN_REASON_CHARS = 200;
 /** Why an installation has no files of a pinned release to bring. */
 export interface Withheld {
     readonly reason: string;
-    /** Set where the release is a pinned one, and another Node.js than the pinned one runs it. */
-    readonly otherNode?: true;
+    /**
+     * Set where the release is a pinned one, and another Node.js than the pinned one runs it. Pi's own installer can
+     * have `brought` that one, and its launcher puts it ahead of PATH.
+     */
+    readonly otherNode?: true | "brought";
 }
 
 /** Why a start brought the daemon no runner though the installation has one, by the reason of its `artifact.harness_copy`. */
@@ -108,9 +118,10 @@ export function runnerNotice(
         withheld === undefined
             ? ""
             : ` (${shownPlainText(withheld.reason, MAX_SHOWN_REASON_CHARS)})`;
+    const node = withheld?.otherNode === "brought" ? NODE_OF_THE_INSTALLER : `Let ${PINNED_NODE}`;
     const { gets, step } = LEFT_OUT[leftOut ?? ""] ?? {
         gets: ` and gets none from this installation${why}`,
-        step: withheld?.otherNode ? `Let ${PINNED_NODE}` : install,
+        step: withheld?.otherNode ? node : install,
     };
     return {
         cause: `${alone}. It has no copy to run${gets}, ${lost}`,

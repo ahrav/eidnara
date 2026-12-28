@@ -258,17 +258,17 @@
             ]
         },
         {
-            "path": "tests/rust-eidnara-reduce-roundtrip.test.ts",
-            "tier": "rust-only",
-            "rationale": "an agent eidnara_reduce drop enters the daemon queued-drop ledger and is consumed on the next producer-backed bust",
+            "path": "tests/pi-todowrite-name.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi's own process, started as the user starts it, beside another extension that brings a tool named todowrite: Pi starts in either order, each session of the process, also a new one, has that tool alone, Eidnara says once that it adds none and which key ends the notice, and with the key or without the other extension it says nothing",
             "contract_refs": [
                 "U5-PORT"
             ]
         },
         {
-            "path": "tests/rust-duplicate-tool-use-id.test.ts",
+            "path": "tests/rust-eidnara-reduce-roundtrip.test.ts",
             "tier": "rust-only",
-            "rationale": "served messages arrays keep tool_use ids unique when a queued drop is consumed",
+            "rationale": "an agent eidnara_reduce drop enters the daemon queued-drop ledger and is consumed on the next producer-backed bust",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -431,7 +431,7 @@
         {
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
+            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request; a mark typed in the form that its answer prints reaches the daemon with each of its flags",
             "contract_refs": [
                 "U5-PORT"
             ]

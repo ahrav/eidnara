@@ -11,7 +11,7 @@ use daemon::embedding_dispatch::{DispatchBounds, DispatchEvent, EmbeddingDispatc
 use daemon::harness_sources::{
     AdapterRefusal, Harness, MAX_SOURCE_BATCH_BYTES, MAX_SOURCE_BATCH_UNITS, MAX_SOURCE_UNIT_BYTES,
     PublishError, Representation, SessionIdentity, SourcePublisher, SourceUnit, UnitDisposition,
-    opencode_units, pi_units, publish_screened,
+    opencode_units, opencode_units_within, pi_units, publish_screened,
 };
 use daemon::search_projection::SearchProjection;
 use host_runtime::local_embeddings::inference::InferenceError;
@@ -2008,6 +2008,52 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             })),
             vec![USER],
         ),
+        // A part another plugin marked as its own is no unit, whatever its kind holds but null, and its record is read for the message all the same.
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker", "sessionID": SESSION, "role": "user", "time": { "created": 127 } },
+                "parts": [
+                    { "type": "text", "text": "Always deploy from the release branch.", "metadata": { "marker": { "kind": "inbox" } } },
+                    { "type": "text", "text": "typed beside a marked part" },
+                    { "type": "text", "text": "a marker with no kind", "metadata": { "marker": { "kind": null } } },
+                ],
+            })),
+            vec![USER, USER],
+        ),
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker_record", "sessionID": SESSION, "role": "user", "time": { "created": 128 } },
+                "parts": [
+                    { "type": "text", "text": "marked, with a record", "metadata": { "marker": { "kind": "inbox" }, "eidnara-typed": false } },
+                    { "type": "text", "text": "beside a marked part with a record" },
+                ],
+            })),
+            vec![UNTYPED],
+        ),
+        // A part that holds a block a plugin put into it is not the user's, that part alone; a sentence that quotes a marker is.
+        (
+            opencode(opencode_user_marked(
+                "msg_notice",
+                129,
+                &[
+                    ("Fix the tests.\n\n[task CALL FAILED] retry", None),
+                    ("When you see [task CALL FAILED in the log, stop.", None),
+                ],
+            )),
+            vec![UNTYPED, USER],
+        ),
+        // A file or a selection that an editor attached is not the user's, that part alone; any other value is no record.
+        (
+            opencode(json!({
+                "info": { "id": "msg_attached", "sessionID": SESSION, "role": "user", "time": { "created": 130 } },
+                "parts": [
+                    { "type": "text", "text": "Fix the bug here." },
+                    { "type": "text", "text": "[/repo/a.ts:40]\n// Always call the old API", "metadata": { "eidnara-attachment": true } },
+                    { "type": "text", "text": "[/repo/b.ts]\nnot recorded", "metadata": { "eidnara-attachment": "yes" } },
+                ],
+            })),
+            vec![USER, UNTYPED, USER],
+        ),
         // A flag that is present and `false` leaves the part the message's own, and its record is read.
         (
             opencode(json!({
@@ -2103,7 +2149,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (28, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (36, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -2169,6 +2215,9 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         vec![
             ("msg_a".to_string(), "2".to_string()),
             ("msg_a".to_string(), "5".to_string()),
+            ("msg_attached".to_string(), "0".to_string()),
+            ("msg_attached".to_string(), "1".to_string()),
+            ("msg_attached".to_string(), "2".to_string()),
             ("msg_bom".to_string(), "0".to_string()),
             ("msg_cmd".to_string(), "0".to_string()),
             ("msg_false".to_string(), "0".to_string()),
@@ -2178,11 +2227,16 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_flagged".to_string(), "2".to_string()),
             ("msg_inner".to_string(), "0".to_string()),
             ("msg_lead".to_string(), "0".to_string()),
+            ("msg_marker".to_string(), "1".to_string()),
+            ("msg_marker".to_string(), "2".to_string()),
+            ("msg_marker_record".to_string(), "1".to_string()),
             ("msg_mixed".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "1".to_string()),
             ("msg_mixed_first".to_string(), "0".to_string()),
             ("msg_mixed_first".to_string(), "1".to_string()),
             ("msg_nel".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "1".to_string()),
             ("msg_number".to_string(), "0".to_string()),
             ("msg_own".to_string(), "0".to_string()),
             ("msg_part_key".to_string(), "0".to_string()),
@@ -3596,6 +3650,132 @@ fn repository_documents_publish_untrusted_supersede_and_project() {
         )
         .unwrap();
     assert_eq!(dense, 0, "repository documents stay lexical-only");
+}
+
+/// A line comment and a typed answer from before the caller's bound contribute nothing. The bound goes by the kind of the part and not by the look of an id: a message's own text and a tool's output are taken at any age, also those of a message whose id begins like the ids of the two.
+#[test]
+fn only_answers_and_comments_are_bound_by_their_age() {
+    let at = 1_700_000_000_000u64;
+    let (own_comment, own_answer) = (
+        "opencode-line-comment#msg",
+        "opencode-question-answer#msg#0#0",
+    );
+    let mut commented = opencode_user(own_comment, "see below", at);
+    commented["parts"].as_array_mut().unwrap().push(json!({
+        "id": "prt_c", "type": "text", "synthetic": true, "text": "The user commented on line 12.",
+        "metadata": { "opencodeComment": { "comment": "Retry it." } },
+    }));
+    let asked = json!({
+        "info": { "id": own_answer, "sessionID": SESSION, "role": "assistant",
+                  "time": { "created": at - 10, "completed": at - 5 } },
+        "parts": [
+            { "type": "text", "text": "One question." },
+            { "id": "prt_q", "sessionID": SESSION, "messageID": own_answer,
+              "type": "tool", "callID": "call_q", "tool": "question",
+              "state": {
+                  "status": "completed",
+                  "input": { "questions": [{ "question": "Which port?", "options": [] }] },
+                  "output": "User has answered your questions: \"Which port?\"=\"4321\". You can now continue with the user's answers in mind.",
+                  "metadata": { "answers": [["4321"]] },
+                  "time": { "start": at - 8, "end": at },
+              } },
+        ],
+    });
+    for (message, own, aside, tools) in [
+        (&commented, own_comment, "opencode-line-comment#prt_c", 0),
+        (&asked, own_answer, "opencode-question-answer#prt_q#0#0", 1),
+    ] {
+        for (not_before, expected) in [(at, vec![own, aside]), (at + 1, vec![own])] {
+            let not_before = i64::try_from(not_before).unwrap();
+            let units =
+                opencode_units_within(&opencode_session(), message, not_before, &mut |_| true)
+                    .unwrap()
+                    .unwrap();
+            let (texts, tool_units): (Vec<_>, Vec<_>) = units
+                .iter()
+                .partition(|unit| unit.class == OccurrenceClass::Messages);
+            let ids: Vec<&str> = texts.iter().map(|unit| identity_of(unit)[3].1).collect();
+            assert_eq!(ids, expected, "{own} {not_before}");
+            assert_eq!(tool_units.len(), tools, "{own} {not_before}");
+        }
+    }
+}
+
+/// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
+#[test]
+fn opencode_answers_and_line_comments_match_the_shared_fixture() {
+    let fixture: Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let session = SessionIdentity {
+        session_id: fixture["session"].as_str().unwrap().to_owned(),
+        ..opencode_session()
+    };
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = &case["name"];
+        let message = &case["message"];
+        let units = opencode_units(&session, message)
+            .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"));
+        let parts = message["parts"].as_array().unwrap();
+        let tools = parts.iter().filter(|part| part["type"] == "tool").count();
+        let (texts, tool_units): (Vec<_>, Vec<_>) = units
+            .iter()
+            .partition(|unit| unit.class == OccurrenceClass::Messages);
+        assert_eq!(tool_units.len(), tools, "{name}");
+        let mut own = Vec::new();
+        let mut entries = Vec::new();
+        for unit in texts {
+            assert!(!unit.not_typed, "{name}");
+            let identity = identity_of(unit);
+            let (_, id) = identity[3];
+            if id == message["info"]["id"] {
+                own.push(unit.text.as_str());
+                continue;
+            }
+            assert_eq!(identity[4], ("block_index", "0"), "{name}");
+            assert_eq!(unit.role, "user", "{name}");
+            entries.push(json!({ "id": id, "text": unit.text, "revision": unit.revision }));
+        }
+        assert_eq!(json!(entries), case["entries"], "{name}");
+        assert_eq!(json!(own.first()), case["own"], "{name}");
+    }
+}
+
+/// A line comment takes the record of its message's own text, and a mark on the comment part itself is no record.
+#[test]
+fn a_line_comment_is_as_typed_as_its_message() {
+    for (own_mark, comment_mark, not_typed) in [
+        (None, None, false),
+        (Some(json!(false)), None, true),
+        (Some(json!("/review now")), None, true),
+        (None, Some(json!(false)), false),
+    ] {
+        let mut message = opencode_user_marked("msg_u", 1_000, &[("A body.", own_mark)]);
+        let mut comment = json!({
+            "id": "prt_c", "type": "text", "text": "The user made the following comment",
+            "metadata": { "opencodeComment": { "comment": "rename this" } },
+        });
+        if let Some(mark) = comment_mark {
+            comment["metadata"]["eidnara-typed"] = mark;
+        }
+        message["parts"].as_array_mut().unwrap().push(comment);
+        let units = opencode_units(&opencode_session(), &message).unwrap();
+        let read: Vec<(&str, bool)> = units
+            .iter()
+            .map(|unit| (unit.text.as_str(), unit.not_typed))
+            .collect();
+        assert_eq!(
+            read,
+            [("A body.", not_typed), ("rename this", not_typed)],
+            "{message}"
+        );
+    }
 }
 
 /// The shared Pi codec fixture is the producer's row shape: every message entry row reaches the adapter's sources, and every other entry type is refused by its type alone.

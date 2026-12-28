@@ -434,6 +434,7 @@ export class PiRpcClient {
                 ...(this.options.bedrock
                     ? ["--model", `amazon-bedrock/${this.options.bedrock.model}`]
                     : ["--model", "anthropic/claude-haiku-4-5", "--api-key", "test-key-not-real"]),
+                ...(this.options.sessionFile ? ["--session", this.options.sessionFile] : []),
             ],
             {
                 cwd: this.env.workdir,

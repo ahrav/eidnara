@@ -1395,6 +1395,44 @@ describe("runSetup", () => {
         );
     });
 
+    it("says ahead of its last line that this shell has no key for the model that was chosen", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const before = process.env.ANTHROPIC_API_KEY;
+        const last = async (key: string | undefined) => {
+            if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = key;
+            const prompts = new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = "model";
+            expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            return prompts.messages.slice(-2);
+        };
+        try {
+            const [notice, closing] = await last(undefined);
+            expect(notice).toStartWith(
+                "warn:This shell has no ANTHROPIC_API_KEY. The daemon asks anthropic/claude-haiku-4-5 ",
+            );
+            expect(closing).toStartWith("outro:");
+            expect((await last("a-key")).join("\n")).not.toContain("This shell has no");
+        } finally {
+            if (before === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = before;
+        }
+    });
+
     it("says nothing of a missing model where one stands, also in a file that does not load", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1643,7 +1681,7 @@ describe("runSetup", () => {
         expect(await runSetup({ prompts, env })).toBe(0);
 
         expect(prompts.messages.join("\n")).toContain("ContextResearcher: disabled");
-        // The command answers "ContextResearcher is not configured" for a researcher that is off.
+        // The command answers "ContextResearcher is off, since …" for a researcher that is off.
         const closing = prompts.messages.filter((message) => message.startsWith("outro:"));
         expect(closing.join("\n")).not.toContain("/eidnara-aug");
     });

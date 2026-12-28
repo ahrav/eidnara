@@ -14,6 +14,8 @@ export const MIN_EXECUTE_THRESHOLD_PERCENTAGE = 20;
 export const MAX_EXECUTE_THRESHOLD_PERCENTAGE = 90;
 export const MIN_EXECUTE_THRESHOLD_TOKENS = 5_000;
 export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
+/** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
+export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
 export const EXECUTE_THRESHOLD_CAP_MESSAGE = `execute_threshold is capped at ${MAX_EXECUTE_THRESHOLD_PERCENTAGE}% for cache safety: output capacity is reserved from the usable context window, and the remaining ${100 - MAX_EXECUTE_THRESHOLD_PERCENTAGE}% absorbs mid-turn growth before the absolute 95% emergency wall. Use a value between ${MIN_EXECUTE_THRESHOLD_PERCENTAGE} and ${MAX_EXECUTE_THRESHOLD_PERCENTAGE}.`;
 export const DEFAULT_HISTORY_SUMMARIZER_TIMEOUT_MS = 300_000;
@@ -505,6 +507,7 @@ export const EidnaraConfigSchema = z
             ),
         protected_tags: z
             .number()
+            .int()
             .min(1)
             .max(100)
             .optional()
@@ -513,6 +516,7 @@ export const EidnaraConfigSchema = z
             ),
         clear_reasoning_age: z
             .number()
+            .int()
             .min(10)
             .default(50)
             .describe("Clear reasoning/thinking blocks older than N tags (default: 50)"),
@@ -774,15 +778,16 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%).",
+                        "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%). A project value may only turn it off: a project true is ignored with a warning unless the user config turns it on.",
                     ),
                 min_chars: z
                     .number()
+                    .int()
                     .min(100)
-                    .max(10000)
+                    .max(MAX_TEXT_COMPRESSION_MIN_CHARS)
                     .default(500)
                     .describe(
-                        "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500.",
+                        "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
                     ),
             })
             .default({ enabled: false, min_chars: 500 })
@@ -890,6 +895,7 @@ export const EidnaraConfigSchema = z
                             ),
                         min_prompt_chars: z
                             .number()
+                            .int()
                             .min(5)
                             .max(500)
                             .default(20)

@@ -522,6 +522,68 @@ async fn a_yes_older_than_the_no_counts_from_the_look_that_found_it() {
     assert_eq!(reply["jobs"].as_array().map(Vec::len), Some(1), "{reply}");
 }
 
+/// Capture that comes on again behind a no is told with each answer until a harness says that its user saw it. A harness
+/// that told of an earlier time settles nothing of a later one, a restart of the daemon keeps what is untold, and capture
+/// that was never off tells nothing.
+#[tokio::test]
+async fn capture_that_came_on_again_is_told_until_a_harness_says_that_the_user_saw_it() {
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+
+    let (handler, _store, _dir, _project) = capturing().await;
+    let came_on = async || {
+        let messages = json!({"messages": [said("m1", Some(now_ms()))]});
+        let reply = answer(&handler, "memory.capture", messages).await;
+        assert_eq!(reply["state"], "accepted", "{reply}");
+        reply.get("came_on_ms").map(|at| at.as_i64().unwrap())
+    };
+    let told = async |at: i64| {
+        let reply = answer(&handler, "memory.capture", json!({"told_ms": at})).await;
+        assert_eq!(reply, json!({"state": "accepted", "jobs": []}));
+    };
+    assert_eq!(came_on().await, None);
+
+    let mut last = None;
+    for _ in 0..2 {
+        handler.capture_yeses.store(0, SeqCst);
+        assert_eq!(offer(&handler, &[said("m1", None)]).await.0, "disabled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        handler.capture_yeses.store(usize::MAX, SeqCst);
+        let at = came_on().await;
+        assert!(at > last, "{at:?} {last:?}");
+        told(last.unwrap_or(1)).await;
+        assert_eq!(came_on().await, at);
+
+        let anew = CaptureSwitch::new(Arc::clone(&handler.store));
+        let word = anew.look(|| CaptureSetting::Yes {
+            in_jsonc: true,
+            changed: Changed::NEVER,
+            models: CaptureModels::Any,
+        });
+        let CaptureWord::Yes { read_from, .. } = word else {
+            panic!("{word:?}");
+        };
+        assert_eq!(read_from.untold_since(), at);
+
+        told(at.unwrap()).await;
+        assert_eq!(came_on().await, None);
+        last = at;
+    }
+    for wrong in [
+        json!({"told_ms": "1"}),
+        json!({"told_ms": 1, "messages": [said("m1", None)]}),
+    ] {
+        let mut request = json!({"method": "memory.capture", "session_id": "ses"});
+        let fields = wrong.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(fields);
+        let refused = handler.handle_memory_capture(test_route(7), &request).await;
+        assert!(
+            matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+            "{wrong}: {refused:?}"
+        );
+    }
+}
+
 /// Returns once every job that `handler` has started is over.
 pub(super) async fn settled(handler: &HandlerCore) {
     handler.tasks.close();

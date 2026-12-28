@@ -1,15 +1,16 @@
 //! The workspace's root, the internal session and the handle. The session and an unmapped root derive from Bind's
-//! request alone; a mapped root also reads the file system and the home directory, and the handle comes from the
-//! operating system's random source.
+//! request alone, or from an entry of a `reach` beside Bind's principal and host session; a mapped root
+//! also reads the file system and the home directory, and the handle comes from the operating system's random source.
 
 use std::path::{Component, Path, PathBuf};
 
-use portable_contract::{BindRequest, Malformed, Refusal, Request, decode_request};
+use portable_contract::{BindRequest, Malformed, ReachSource, Refusal, Request, decode_request};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
-/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind. It lies
+/// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind, or a `reach`
+/// with an unmapped entry. It lies
 /// under the process file system, which holds only the names the kernel gives it, so on Linux no one can make it.
 pub const RESERVED_PATH: &str = "/proc/eidnara-workspace";
 
@@ -62,9 +63,19 @@ pub(crate) fn new_handle() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// A Bind request the contract's decoder accepts, and what it states about its workspace's identity.
+/// Refuses a request that the contract's decoder would not read back from its own line, as one built in code can be,
+/// with the request id the decoder found valid.
+pub(crate) fn decodes(request: &Request) -> Result<(), Malformed> {
+    let line = serde_json::to_vec(request).map_err(|_| Malformed { request_id: None })?;
+    decode_request(&line).map(drop)
+}
+
+/// A workspace as a Bind or an entry of a `reach` names it, for the principal and the host session of the Bind, and
+/// what the request states about its identity.
 pub(crate) struct Identity<'a> {
-    request: &'a BindRequest,
+    workspace: &'a str,
+    principal: &'a str,
+    host_session: &'a str,
     statement: Statement<'a>,
 }
 
@@ -72,7 +83,17 @@ enum Statement<'a> {
     /// The workspace is the existing project at this directory.
     Mapped(&'a Path),
     /// The workspace has an identity of its own; a `directory` without the statement plays no part in it.
-    Unmapped(&'a str),
+    Unmapped,
+}
+
+impl<'a> Statement<'a> {
+    /// The decoder refuses a statement without a directory, so every request it accepts without both is unmapped.
+    fn of(directory: Option<&'a str>, existing_project: bool) -> Self {
+        match directory {
+            Some(directory) if existing_project => Self::Mapped(Path::new(directory)),
+            _ => Self::Unmapped,
+        }
+    }
 }
 
 impl<'a> Identity<'a> {
@@ -81,43 +102,46 @@ impl<'a> Identity<'a> {
     /// held to the decoder's rules and an identity no decoded Bind reaches is never derived: a relative directory
     /// never resolves against the process's working directory. A statement of `false` is none.
     pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Malformed> {
-        let line = serde_json::to_vec(&Request::Bind(request.clone()))
-            .map_err(|_| Malformed { request_id: None })?;
-        decode_request(&line)?;
-        // The decoder refuses a statement without a directory, so every other request is unmapped.
-        let statement = match (request.existing_project, request.directory.as_deref()) {
-            (true, Some(directory)) => Statement::Mapped(Path::new(directory)),
-            _ => Statement::Unmapped(&request.workspace),
-        };
-        Ok(Self { request, statement })
+        decodes(&Request::Bind(request.clone()))?;
+        Ok(Self {
+            workspace: &request.workspace,
+            principal: &request.principal,
+            host_session: &request.host_session,
+            statement: Statement::of(request.directory.as_deref(), request.existing_project),
+        })
     }
 
-    /// The internal session of the request's workspace, principal and host session.
-    pub(crate) fn session(&self) -> String {
-        internal_session(
-            &self.request.workspace,
-            &self.request.principal,
-            &self.request.host_session,
-        )
-    }
-
-    /// Refuses an unmapped identity while anything stands at the configured probe.
-    pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
-        match self.statement {
-            Statement::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
-                Err(Refusal::ReservedPathPresent)
-            }
-            _ => Ok(()),
+    /// The identity that `entry`, of a `reach` that [`decodes`], names under Bind's rules, for the `principal` and the
+    /// `host_session` of the Bind.
+    pub(crate) fn of_entry(
+        entry: &'a ReachSource,
+        principal: &'a str,
+        host_session: &'a str,
+    ) -> Self {
+        Self {
+            workspace: &entry.workspace,
+            principal,
+            host_session,
+            statement: Statement::of(entry.directory.as_deref(), entry.existing_project),
         }
     }
 
-    /// The root the daemon's route is opened with, or `directory_unresolved`.
-    pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
+    /// The internal session of the workspace, the principal and the host session.
+    pub(crate) fn session(&self) -> String {
+        internal_session(self.workspace, self.principal, self.host_session)
+    }
+
+    /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or
+    /// `directory_unresolved`.
+    pub(crate) fn resolved(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
         match self.statement {
             Statement::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
             }
-            Statement::Unmapped(workspace) => Ok(unmapped_root(workspace)),
+            Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
+                Err(Refusal::ReservedPathPresent)
+            }
+            Statement::Unmapped => Ok(unmapped_root(self.workspace)),
         }
     }
 }

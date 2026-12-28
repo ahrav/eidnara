@@ -251,6 +251,89 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         expect(performance.now() - started).toBeLessThan(deadlineMs + 150);
     }, 10_000);
 
+    test("a child that may run late is answered for at the deadline, goes on, and is killed at its own time", async () => {
+        const [pid, told, done] = ["pid", "told", "done"].map((name) =>
+            path.join(dir, `late.${name}`),
+        ) as [string, string, string];
+        const binary = scriptBinary(
+            dir,
+            `trap '' PIPE\ntrap 'touch ${told}' USR1\necho $$ > ${pid}\nsleep 0.5\necho late\ntouch ${done}\nexec sleep 30`,
+        );
+        const isAlive = () => {
+            try {
+                return process.kill(Number(readFileSync(pid, "utf8")), 0);
+            } catch {
+                return false;
+            }
+        };
+        const until = async (reached: () => boolean) => {
+            while (!reached()) await Bun.sleep(10);
+        };
+        const started = performance.now();
+        const answered = runNativeLifecycle(
+            { kind: "test-binary", path: binary },
+            { command: "start", dataRoot: dir, deadlineMs: 250, killAfterMs: 1_500 },
+        );
+        await expect(answered).rejects.toMatchObject({ code: "timeout", childMayHaveActed: true });
+        expect(performance.now() - started).toBeLessThan(450);
+        expect(existsSync(done)).toBe(false);
+        await until(() => existsSync(done));
+        expect(existsSync(told)).toBe(true);
+        expect(isAlive()).toBe(true);
+        await until(() => !isAlive());
+        expect(performance.now() - started).toBeGreaterThan(1_450);
+    }, 10_000);
+
+    test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
+        const sentinel = path.join(dir, "late-budget-ran");
+        const target = {
+            kind: "test-binary",
+            path: scriptBinary(dir, `touch ${sentinel}`),
+        } as const;
+        const asked = [
+            ...(["stop", "restart", "probe"] as const).map((command) => ({ command, late: 2_000 })),
+            ...[Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, 999, -1].map((late) => ({
+                command: "start" as const,
+                late,
+            })),
+        ];
+        for (const { command, late } of asked) {
+            const options = { command, dataRoot: dir, deadlineMs: 1_000, killAfterMs: late };
+            await expect(runNativeLifecycle(target, options)).rejects.toMatchObject({
+                code: "usage_error",
+            });
+        }
+        await Bun.sleep(300);
+        expect(existsSync(sentinel)).toBe(false);
+    }, 10_000);
+
+    test("a start hears a moment ahead of the deadline that it is answered for, and can still say that its daemon stands", async () => {
+        const start = (onTold: string) => {
+            const marker = path.join(dir, "told-ahead");
+            rmSync(marker, { force: true });
+            const binary = scriptBinary(
+                dir,
+                `${onTold}\ntouch ${marker}\nwhile :; do sleep 0.01; done`,
+            );
+            const answered = runNativeLifecycle(
+                { kind: "test-binary", path: binary },
+                { command: "start", dataRoot: dir, deadlineMs: 2_000, killAfterMs: 4_000 },
+            );
+            return { answered, ran: () => existsSync(marker) };
+        };
+        const stands = start(
+            `trap "echo '${successfulResultJson("start").replaceAll('"', '\\"')}'; exit 0" USR1`,
+        );
+        expect((await stands.answered).reason).toBe("started");
+        // One that has no ear for it yet ends by it, and that is no other failure than the deadline's.
+        const deaf = start("trap - USR1");
+        await expect(deaf.answered).rejects.toMatchObject({
+            code: "timeout",
+            childMayHaveActed: true,
+        });
+        expect(deaf.ran()).toBe(true);
+    }, 10_000);
+
     test("the deadline clock starts at entry, so slow pre-spawn work spawns no child", async () => {
         // `toJSON` consumes the deadline budget before child spawning.
         const sentinel = path.join(dir, "late-spawn-ran");

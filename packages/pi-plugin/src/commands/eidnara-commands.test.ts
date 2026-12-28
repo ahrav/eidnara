@@ -2,14 +2,12 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
@@ -120,17 +118,16 @@ describe("Pi /eidnara-flush", () => {
         const module = fakeModuleClient(() => ({}));
         registerCtxFlushCommand(pi, {
             moduleClient: module.client,
-            compactionOff: true,
+            compactionOff: "a cause",
         });
         const [entry] = await run("eidnara-flush");
-        expect(entry?.text).toBe(COMPACTION_OFF_COMMAND_UNAVAILABLE);
-        expect(entry?.text).toContain(`${COMPACTION_ENABLED_PATH}=false`);
+        expect(entry?.text).toBe("Unavailable: Eidnara compaction is disabled (a cause).");
         expect(module.calls).toHaveLength(0);
     });
 });
 
 describe("Pi /eidnara-status", () => {
-    const statusDeps = (moduleClient: RustModeModuleClient, compactionOff = false) => ({
+    const statusDeps = (moduleClient: RustModeModuleClient, compactionOff?: string) => ({
         moduleClient,
         compactionOff,
         kernelClient: fakeKernelResolver().kernelClient,
@@ -281,6 +278,25 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
         );
+    });
+
+    it("asks for the project's settings again at each refresh of the dialog", async () => {
+        const off = "Memory is off, by a file.";
+        let memoryOff: string | undefined = off;
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff }),
+        });
+        const said: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            said.push(dialog.render(100).join("\n").includes(off));
+            memoryOff = undefined;
+            await dialog.refresh();
+            said.push(dialog.render(100).join("\n").includes(off));
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        expect(said).toEqual([true, false]);
     });
 
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
@@ -452,11 +468,11 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client, true));
+        registerCtxStatusCommand(pi, statusDeps(module.client, "a cause"));
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
         expect(entry?.text).toContain(
-            `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false)`,
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns the context window.",
         );
         expect(entry?.text).not.toContain("### Module Cache");
     });
@@ -538,25 +554,29 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // The plugin knows from its own load that memory is off, so the text says it with no word of the daemon.
+        const storedMemoryOff = "Memory is off, by a file.";
+        const memoryOff = "Memory is off, by /home/u/a-file.";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff, storedMemoryOff }),
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
+        expect(entry?.text).toEndWith(`\n\n**Memory:** ${storedMemoryOff}`);
     });
 
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
-        registerCtxStatusCommand(pi, {
-            ...statusDeps(module.client, true),
-            compactionOffCause: "history_summarizer.disable is true",
-        });
+        registerCtxStatusCommand(pi, statusDeps(module.client, "a cause"));
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain(
-            "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns",
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns",
         );
         expect(entry?.text).toContain("### Module Cache");
     });

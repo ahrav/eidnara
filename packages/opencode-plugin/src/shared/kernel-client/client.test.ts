@@ -513,6 +513,31 @@ describe("KernelClient transport mapping", () => {
         expect(transport.bodies("kernel.commit")).toHaveLength(2);
     });
 
+    test("a refused start is daemon_unconfirmed for a write, and outcome_unknown behind one that was sent", async () => {
+        const refused = () =>
+            Object.assign(new Error("refused"), { code: "incompatible_daemon", state: "running" });
+        const write = (transport: FakeTransport) => client(transport).create(spec, intent);
+        const first = await write(new FakeTransport().queue(refused()));
+        expect(first.state).toEqual({ kind: "unavailable", reason: "daemon_unconfirmed" });
+        const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const second = await write(new FakeTransport().queue(sent, refused()));
+        expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("an error whose members cannot be read is invalid(internal)", async () => {
+        for (const name of ["behind", "state"]) {
+            const error = Object.defineProperty(new Error("odd"), name, {
+                get: () => {
+                    throw new Error("unreadable");
+                },
+            });
+            const result = await client(new FakeTransport().queue(error)).read({
+                surface: "auto_inject",
+            });
+            expect([name, result.state]).toEqual([name, { kind: "invalid", reason: "internal" }]);
+        }
+    });
+
     test("other terminal codes, foreign errors, and terminal connection-file faults are invalid(internal), not daemon_absent", async () => {
         // host-client treats every connection-file code but `deadline_expired` as terminal; a foreign-owned or insecure file is a misconfiguration, not a daemon that is not running.
         for (const error of [
@@ -592,6 +617,21 @@ describe("KernelClient transport mapping", () => {
         expect(commits[0]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 5 }]);
         expect(commits[1]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 2 }]);
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
+    });
+
+    test("a read whose row says that it is hidden or secret gives no token of any of its rows", async () => {
+        const hidden = { ...row("mem_b", 5), visibility: "hidden", labeled: false };
+        const { object, ...rest } = row("mem_b", 5);
+        const secret = { ...rest, object: { ...object, sensitivity: "secret" } };
+        for (const contradictory of [undefined, hidden, secret]) {
+            const reply = readReply(5, "mem_a");
+            if (contradictory) reply.rows.push(contradictory);
+            const kernel = client(new FakeTransport().queue(reply));
+            const { state } = await kernel.read({ surface: "explicit_search" });
+            expect(state.kind).toBe(contradictory ? "invalid" : "available");
+            const token = kernel.tokens.get(PROJECT, "mem_a");
+            expect(token?.known_as_of).toBe(contradictory ? undefined : 5);
+        }
     });
 
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
