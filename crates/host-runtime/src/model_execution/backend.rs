@@ -101,7 +101,7 @@ impl ErrorClass {
 #[derive(Clone, PartialEq, Eq)]
 pub struct BackendError {
     pub class: ErrorClass,
-    /// Always host-authored, except for the id of the model Pi would have used in place of a name it does not have (`refused_model` in `pi.rs`):
+    /// Always host-authored, except for the id of the model Pi would have used in place of a name it does not have (`refused_model` in `pi.rs`) and for the `type` of an error event behind `OPENCODE_STREAM_ERROR_OPENING`:
     /// `BackendError::message` rides the wire into module state and caller logs, where provider output can echo prompt, memory-pool, or credential content.
     pub message: String,
     pub retry_after_secs: Option<u64>,
@@ -131,6 +131,9 @@ pub(crate) const EXIT_STATUS_DETAIL: &str = " backend exited with status ";
 
 /// `BackendError::message` of an OpenCode run whose model provider rejected the request; a status code, when known, follows as ` (status N)`, and [`BEFORE_EXIT_1`] behind it.
 pub(crate) const OPENCODE_PROVIDER_ERROR_MESSAGE: &str = "opencode provider reported an error";
+/// The same for an error that the provider sent as an event of its answer's stream and that OpenCode gives as an `UnknownError`, without a status. The event's `type` follows, then `)`, and [`BEFORE_EXIT_1`] behind it.
+pub(crate) const OPENCODE_STREAM_ERROR_OPENING: &str =
+    "opencode provider reported an error inside its answer (";
 /// The end of the message where OpenCode wrote the error to its output and then exited with 1, which it does behind each error of a session.
 pub(crate) const BEFORE_EXIT_1: &str = " before it exited with status 1";
 /// `BackendError::message` of a Pi run whose model provider rejected the request.
@@ -192,6 +195,7 @@ pub fn is_provider_answer(message: &str) -> bool {
     .any(|rest| {
         let behind_the_status = rest
             .strip_prefix(" (status ")
+            .or_else(|| message.strip_prefix(OPENCODE_STREAM_ERROR_OPENING))
             .and_then(|rest| rest.split_once(')'))
             .map_or(rest, |(_, rest)| rest);
         ends_or_reports_cleanup(
@@ -207,6 +211,11 @@ pub fn is_provider_unavailable(message: &str) -> bool {
     is_provider_answer(message)
         || is_run_timeout(message)
         || behind_harness_name(message).any(|rest| rest.starts_with(EXIT_STATUS_DETAIL))
+}
+
+/// Whether a `BackendError::message` is of an error event of a provider's stream. The event has no status, so `ErrorClass::Permanent` says only that its text names no other class, and not that the provider refused the call for good.
+pub fn is_stream_error(message: &str) -> bool {
+    message.starts_with(OPENCODE_STREAM_ERROR_OPENING)
 }
 
 /// Whether a `BackendError::message` says that the run was ended by its time limit.

@@ -44,7 +44,7 @@ use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
     HARNESS_UNAVAILABLE_DETAIL, is_content_filter, is_provider_answer, is_provider_stop,
-    is_provider_unavailable,
+    is_provider_unavailable, is_stream_error,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
@@ -2161,7 +2161,7 @@ fn model_failure_cause(
                     ModelFailureCause::UnusableAnswer
                 }
                 HistorySummarizerProducerError::RunFailed { detail, .. }
-                    if is_provider_answer(detail) =>
+                    if is_provider_answer(detail) && !is_stream_error(detail) =>
                 {
                     ModelFailureCause::Refused
                 }
@@ -7806,7 +7806,8 @@ mod tests {
             let expected = ModelFailureCause::UnusableAnswer;
             assert_eq!(cause(&stopped, "openai/a"), expected, "{stopped:?}");
         }
-        // Permanent as well, but nobody refused anything: the host or the harness lost the run.
+        // Permanent as well, but nobody is known to have refused anything: the host or the harness lost the run, or an error
+        // event of a stream has a text that names no other class.
         for lost in [
             "pi backend was terminated by a signal",
             "pi backend exited with status 1",
@@ -7815,6 +7816,8 @@ mod tests {
             "opencode backend exceeded its bounded output limit",
             "pi connection to the provider failed or broke off",
             "pi reported an error without a reason",
+            "opencode provider reported an error inside its answer (api_error) before it exited with status 1",
+            "opencode provider reported an error inside its answer (response.failed)",
         ] {
             let lost = run(ErrorClass::Permanent, ErrorScope::Model, lost);
             assert_eq!(
@@ -7823,10 +7826,14 @@ mod tests {
                 "{lost:?}"
             );
         }
-        // A second run is worth a try behind each of these, and only the first three tell of the provider.
+        // A second run is worth a try behind each of these, and only the first four tell of the provider.
         for (detail, expected) in [
             (
                 "opencode provider reported an error (status 429) before it exited with status 1",
+                ModelFailureCause::Unavailable,
+            ),
+            (
+                "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1",
                 ModelFailureCause::Unavailable,
             ),
             (
