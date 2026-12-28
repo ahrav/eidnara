@@ -1955,6 +1955,56 @@ async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_sessio
     }
 }
 
+/// A project's directory is moved aside and a link to another project stands in its place, and that other project is removed. A route bound at the link behind that, as a restart or the plugin's delete binds one, reaches nothing of the other project's session: the delete, the status and a facade tool are refused, and the session keeps its rows, its captured sources and its use-outcome record. It rejects a bind that notes the name behind a link at the root's own entry as it does behind a link above the root.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_route_bound_at_a_link_in_its_roots_place_reaches_nothing_of_the_removed_project() {
+    let (handler, dir, theirs) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    seed_memories(&store, &theirs, &[("mem-a", "Rule a.")]);
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    handler.use_outcome_writes.settled().await;
+    let digest = kernel_routes::ProjectBinding::new(&theirs)
+        .digest()
+        .to_owned();
+    let memory = handler.store().unwrap();
+    let held = || {
+        let records = store.served_set(&digest, "opencode", SESSION).unwrap();
+        let deleted_at: Vec<_> = records
+            .unwrap_or_default()
+            .iter()
+            .map(|record| record.serve.deleted_at)
+            .collect();
+        let sources = live_for_session(&store, SESSION).len();
+        (rows_of(&memory, SESSION), sources, deleted_at)
+    };
+    let before = held();
+    assert_eq!(before.0.2, [canonical_root(&theirs).to_str().unwrap()]);
+    assert!(before.1 >= 4, "{before:?}");
+    assert_eq!(before.2, [None]);
+
+    handler.unbind_route(test_route(7));
+    let project = dir.path().join("replaced-project");
+    std::fs::create_dir(&project).unwrap();
+    replace_by_link(&project, &theirs);
+    std::fs::remove_dir_all(&theirs).unwrap();
+    rebind(&handler, &project, capture_config(true));
+    for request in [status_with_segments(), delete_ses()] {
+        let answer = answer_on(&handler, 7, request).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        assert_eq!(held(), before);
+    }
+    let note = call_facade_on_channel(&handler, 7, "eidnara_note", note_write()).await;
+    let (code, message) = error_frame(note);
+    assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+    assert_eq!(held(), before);
+}
+
 /// OQ12 (fail closed): a Kernel still starting answers a retryable `kernel_unavailable`, and the memory store keeps the session; once the Kernel is ready, the retry completes.
 #[tokio::test]
 async fn session_delete_with_the_kernel_starting_deletes_nothing() {

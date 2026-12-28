@@ -5676,7 +5676,7 @@ impl HandlerCore {
 
     /// What the store's lineage rows say of a session with cache state that this process does not
     /// hold proven on the root of `project`: `Some(true)` where a row is the root, or the name that its directory
-    /// had where the root was bound through a link behind the directory's removal, `Some(false)` where
+    /// had where the root was bound through a link above it behind the directory's removal, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
     /// the root and each row anew, with its connection released, and it is asked on the blocking
     /// pool, so a root whose file system does not answer holds the one thread of that pool its
@@ -8214,7 +8214,7 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link behind the removal of the project's directory it does both again under the directory's own name.
+    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both until one closes or a transform is accepted.
@@ -39467,16 +39467,11 @@ mod tests {
         assert_served_both_segments(&handler, 9).await;
     }
 
-    /// A session's root whose directory is gone is still its root by each spelling that a link gives it, the link standing above the root or being the root's own name, in the process that ran the session and behind a restart. Another root is refused by its plain spelling and through the link, with its directory standing and with it removed.
+    /// A session's root whose directory is gone is still its root by the spelling that a link above it gives, in the process that ran the session and behind a restart. Another root is refused by its plain spelling and through the link, with its directory standing and with it removed, and so is a root that is itself a link to the removed directory.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_roots_directory_is_gone_is_deleted_through_a_link_to_it() {
-        for (spelled, restart) in [
-            ("home/project", false),
-            ("home/project", true),
-            ("project-link", false),
-            ("project-link", true),
-        ] {
+        for restart in [false, true] {
             let (running, store, dir, roots) = session_routed_at_a_second_root().await;
             let at = |end: &str| dir.path().join(end);
             std::os::unix::fs::symlink(dir.path(), at("home")).unwrap();
@@ -39488,8 +39483,10 @@ mod tests {
             } else {
                 running
             };
-            bind_ses(&handler, 9, &at(spelled));
+            bind_ses(&handler, 9, &at("home/project"));
             bind_ses(&handler, 10, &at("home/other-project"));
+            bind_ses(&handler, 12, &at("project-link"));
+            bind_ses(&handler, 13, &at("home/project-link"));
             let assert_refused_on = async |routes: &[u16]| {
                 for route in routes {
                     let answer = answer_on(&handler, *route, delete_ses()).await;
@@ -39497,30 +39494,33 @@ mod tests {
                 }
                 assert!(store.has_cache_state("ses").unwrap());
             };
-            assert_refused_on(&[8, 10]).await;
+            assert_refused_on(&[8, 10, 12, 13]).await;
             std::fs::remove_dir_all(&roots[1]).unwrap();
             bind_ses(&handler, 11, &at("home/other-project"));
-            assert_refused_on(&[8, 10, 11]).await;
+            assert_refused_on(&[8, 10, 11, 12, 13]).await;
 
             let deleted = answer_on(&handler, 9, delete_ses()).await;
-            assert!(deleted.contains("\"ok\":true"), "{spelled}: {deleted}");
+            assert!(
+                deleted.contains("\"ok\":true"),
+                "restart {restart}: {deleted}"
+            );
             assert!(!store.has_cache_state("ses").unwrap());
             assert!(!store.has_history_segments("ses").unwrap());
         }
     }
 
-    /// What the store holds of `ses`: its cache row's version, how many history segments, and the roots of its lineage.
-    fn rows_of_ses(store: &MemoryStore) -> (Option<u64>, usize, Vec<String>) {
+    /// What the store holds of a session: its cache row's version, how many history segments, and the roots of its lineage.
+    fn rows_of(store: &MemoryStore, session: &str) -> (Option<u64>, usize, Vec<String>) {
         let roots = store.with_fenced_conn_for_test(|conn| {
             conn.prepare(
                 "SELECT project_root FROM transform_session_roots
-                 WHERE session_id = 'ses' ORDER BY project_root",
+                 WHERE session_id = ?1 ORDER BY project_root",
             )?
-            .query_map([], |row| row.get(0))?
+            .query_map([session], |row| row.get(0))?
             .collect()
         });
-        let segments = store.load_history_segments("ses").unwrap().len();
-        let version = store.load("ses").unwrap().row_version;
+        let segments = store.load_history_segments(session).unwrap().len();
+        let version = store.load(session).unwrap().row_version;
         (version, segments, roots.unwrap())
     }
 
@@ -39531,7 +39531,7 @@ mod tests {
         std::os::unix::fs::symlink(target, root).unwrap();
     }
 
-    /// A root that was bound while it was a directory of its own proves nothing by the link that has taken its place, with the other project's directory standing behind the link and with it removed: the delete, the status and a facade tool are refused, and the other project's session keeps its rows. A route bound once the root is that link names the other project from its bind on and is served, which proves nothing for the route beside it.
+    /// A root that was bound while it was a directory of its own proves nothing by the link that has taken its place, with the other project's directory standing behind the link and with it removed: the delete, the status and a facade tool are refused, and the other project's session keeps its rows. A route bound once the root is a link to the removed project proves nothing either, and is refused beside the first.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_bound_root_replaced_by_a_link_to_a_removed_project_deletes_nothing_of_it() {
@@ -39541,43 +39541,39 @@ mod tests {
         handler.unbind_route(test_route(8));
         bind_ses(&handler, 8, &bound);
         replace_by_link(&bound, &theirs);
-        let rows = rows_of_ses(&store);
+        let rows = rows_of(&store, "ses");
         assert_eq!(rows.1, 2);
         assert_eq!(rows.2, [canonical_root(&theirs).to_str().unwrap()]);
-        let assert_refused = async |state: &str| {
+        let assert_refused_on = async |route: u16, state: &str| {
             for request in [delete_ses(), status_with_segments()] {
-                let answer = answer_on(&handler, 8, request).await;
+                let answer = answer_on(&handler, route, request).await;
                 assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{state}");
             }
-            let note = call_facade_on_channel(&handler, 8, "eidnara_note", note_write()).await;
+            let note = call_facade_on_channel(&handler, route, "eidnara_note", note_write()).await;
             let (code, message) = error_frame(note);
             assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
-            assert_eq!(rows_of_ses(&store), rows, "{state}");
+            assert_eq!(rows_of(&store, "ses"), rows, "{state}");
         };
-        assert_refused("the link's target stands").await;
+        assert_refused_on(8, "the link's target stands").await;
         std::fs::remove_dir_all(&theirs).unwrap();
-        assert_refused("the link's target is gone").await;
-
+        assert_refused_on(8, "the link's target is gone").await;
         bind_ses(&handler, 9, &bound);
-        assert_served_both_segments(&handler, 9).await;
-        assert_refused("beside a route bound at the link").await;
-        let deleted = answer_on(&handler, 9, delete_ses()).await;
-        assert!(deleted.contains("\"ok\":true"), "{deleted}");
-        assert_eq!(rows_of_ses(&store), (None, 0, Vec::new()));
+        assert_refused_on(9, "bound at the link").await;
+        assert_refused_on(8, "beside a route bound at the link").await;
     }
 
-    /// The other way round: the session's own root is the one that a link has replaced. Once the directory behind the link is removed, a route bound at that directory deletes nothing of the session.
+    /// The other way round: the session's own root is the one that a link has replaced. Once the directory behind the link is removed, a route bound at that directory deletes nothing of the session. The session's own root still proves it by its own spelling, over a route bound ahead of the link and over one bound at it.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_sessions_root_replaced_by_a_link_to_a_removed_project_is_not_that_project() {
         let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
         let [own, other] = &roots;
         let handler = restarted(&store, &roots);
-        handler.unbind_route(test_route(7));
         replace_by_link(own, other);
         std::fs::remove_dir_all(other).unwrap();
         bind_ses(&handler, 9, other);
-        let rows = rows_of_ses(&store);
+        bind_ses(&handler, 10, own);
+        let rows = rows_of(&store, "ses");
         assert_eq!(rows.1, 2);
         for route in [8, 9] {
             for request in [delete_ses(), status_with_segments()] {
@@ -39585,7 +39581,12 @@ mod tests {
                 assert_eq!(answer, ANOTHER_ROOTS_SESSION, "route {route}");
             }
         }
-        assert_eq!(rows_of_ses(&store), rows);
+        assert_eq!(rows_of(&store, "ses"), rows);
+        assert_served_both_segments(&handler, 10).await;
+        assert_served_both_segments(&handler, 7).await;
+        let deleted = answer_on(&handler, 10, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
     }
 
     /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.

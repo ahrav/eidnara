@@ -25,7 +25,8 @@ pub struct ProjectBinding {
     /// fold together stay distinct.
     root: PathBuf,
     /// The project of the directory that `root` named at the bind, where that directory was gone by then and `root` is
-    /// a spelling through a link: a session's lineage and captured sources are under the directory's own name.
+    /// a spelling through a link above it: a session's lineage and captured sources are under the directory's own name.
+    /// `None` where `root` is itself a link, which can stand in the place of a directory of its own.
     pub(crate) named: Option<Box<ProjectBinding>>,
     /// `sha256(root)`: the scope term's exact value, and the handle the scope
     /// id and the per-project operation-key prefix are built from. A path can
