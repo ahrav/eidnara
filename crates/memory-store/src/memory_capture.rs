@@ -12,12 +12,12 @@ use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, PoisonError, TryLockError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, ToSql, params};
 use sha2::{Digest, Sha256};
-use storage::GuardedConn;
+use storage::{GuardedConn, StoreError};
 
 use crate::{
     DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition, WriteWait,
@@ -1403,13 +1403,30 @@ impl MemoryStore {
     /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
     /// stays for [`CAPTURE_REPLAY_RETENTION_MS`], and none counts as failed or as given up. Answers whether any waited.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Deadline`] where `stopped` or `deadline` ended the wait for the unread guard or for the write,
+    /// with nothing written.
     pub fn abandon_captures_of_project(
         &self,
         project: &str,
         now_ms: i64,
+        deadline: Instant,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        let _unread = self.hold_unread_captures();
-        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+        let _unread = loop {
+            if stopped() || Instant::now() >= deadline {
+                return Err(StoreError::Deadline.into());
+            }
+            match self.memory_capture_unread.try_lock() {
+                Ok(guard) => break guard,
+                Err(TryLockError::Poisoned(error)) => break error.into_inner(),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        let wait = WriteWait::Cancellable(deadline, stopped);
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_with_wait(&self.inner, wait, |tx| {
             let tx = tx.tx();
             let jobs: Vec<String> = tx
                 .prepare_cached(PENDING_OF_PROJECT_SQL)?
@@ -3722,7 +3739,8 @@ mod tests {
 
     /// A delete of a project takes what waits in it, of both harnesses, with a frozen plan and without, and nothing
     /// of another project. No row it ended counts as failed, where one that expired does; the message offered again
-    /// is a replay, and it waits for a claim that is about to hand a source out.
+    /// is a replay. It waits for a claim that is about to hand a source out, and a wait for that claim or for another
+    /// writer that its caller stops writes nothing.
     #[test]
     fn a_deleted_projects_sources_lose_text_and_plan_and_count_as_neither() {
         let dir = tempfile::tempdir().unwrap();
@@ -3764,10 +3782,25 @@ mod tests {
             [status("/project"), status("/other")],
             [[3, 1, 0, 0], [1, 1, 0, 0]]
         );
+        let abandon = |within_ms: u64, stopped: bool| {
+            let deadline = Instant::now() + Duration::from_millis(within_ms);
+            store.abandon_captures_of_project("/project", 5, deadline, &|| stopped)
+        };
+        let file = "SELECT file FROM pragma_database_list";
+        let file: String = store
+            .with_conn_for_test(|conn| conn.query_row(file, [], |row| row.get(0)))
+            .unwrap();
+        let writer = rusqlite::Connection::open(file).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let begun = Instant::now();
+        assert!(abandon(100, false).is_err());
+        assert!(begun.elapsed() < Duration::from_secs(3));
+        writer.execute_batch("ROLLBACK").unwrap();
         let held = store.hold_unread_captures();
+        assert!(abandon(20, false).is_err() && abandon(60_000, true).is_err());
         std::thread::scope(|scope| {
-            let leaving = scope.spawn(|| store.abandon_captures_of_project("/project", 5));
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            let leaving = scope.spawn(|| abandon(60_000, false));
+            std::thread::sleep(Duration::from_millis(200));
             assert!(!leaving.is_finished(), "a claim holds what waits");
             drop(held);
             assert!(leaving.join().unwrap().unwrap());

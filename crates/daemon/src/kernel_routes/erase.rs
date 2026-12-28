@@ -302,8 +302,11 @@ impl WaitingMessages {
                 }
             })
             .flatten()?;
+            let deadline = budget.deadline();
             store
-                .abandon_captures_of_project(project, crate::now_ms())
+                .abandon_captures_of_project(project, crate::now_ms(), deadline, &|| {
+                    budget.is_exhausted()
+                })
                 .ok()?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
@@ -428,7 +431,12 @@ fn clear_claims(
         if stopped() {
             return Err(KernelError::Deadline);
         }
-        digests.extend(retire_claims(store, decisions, commit_seq, deadline)?);
+        digests.extend(retire_claims(
+            store,
+            decisions,
+            commit_seq,
+            (deadline, stopped),
+        )?);
     }
     let mut held = BTreeSet::new();
     for digest in digests {
@@ -468,7 +476,7 @@ fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
-    deadline: Instant,
+    (deadline, stopped): Until,
 ) -> Result<BTreeSet<String>, KernelError> {
     let (descriptors, evidence) = published_ids(decisions.iter())?;
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
@@ -494,7 +502,8 @@ fn retire_claims(
             actor: "daemon".to_owned(),
             cause: "erased record retirement".to_owned(),
         };
-        store.commit_before(deadline, intent, |envelope| {
+        let budget = EvalBudget::new(Some(deadline), Arc::default());
+        store.commit_with_cancellable_wait(&budget, stopped, intent, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
             for id in &evidence {
                 // Evidence that another live row cites stays, and its artifact with it.

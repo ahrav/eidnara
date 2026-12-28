@@ -102,12 +102,12 @@ fn batch_keys(daemon: &KernelDaemon) -> (i64, i64) {
     (count(root, &of), count(root, &prefixed))
 }
 
-/// Takes the Kernel store's one write lock behind the first batch and ahead of the last, so that the daemon stands
-/// between two of them.
-fn hold_between_batches(root: &Path) -> Connection {
+/// Takes the Kernel store's one write lock as soon as `reached` holds, as behind the first batch and ahead of the last, so
+/// that the daemon stands between two of its commits.
+fn hold_behind(root: &Path, reached: impl Fn() -> bool) -> Connection {
     let deadline = Instant::now() + Duration::from_secs(20);
-    while batches(root).is_empty() {
-        assert!(Instant::now() < deadline, "no batch");
+    while !reached() {
+        assert!(Instant::now() < deadline, "not reached");
         std::thread::sleep(Duration::from_millis(1));
     }
     let writer = Connection::open(root.join(KERNEL_STORE)).unwrap();
@@ -352,7 +352,7 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     let holder = std::thread::spawn({
         let root = root.to_owned();
         move || {
-            let _held = hold_between_batches(&root);
+            let _held = hold_behind(&root, || !batches(&root).is_empty());
             std::thread::sleep(Duration::from_millis(4_500).saturating_sub(begun.elapsed()));
         }
     });
@@ -458,6 +458,37 @@ async fn a_cancel_ends_the_removal_of_artifacts_between_two() {
     );
     assert_eq!(unlinks(), 6);
     assert_gone(root, &texts);
+}
+
+/// A cancel that arrives while the claims wait for the writer between two of their commits ends the call there, with the
+/// writer still held: what the first commit retired stays retired, and the repeat retires the rest.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..420).await;
+    materialize(&store);
+    let evidence = live_evidence(root);
+    let cancel = CancellationToken::new();
+    let holder = std::thread::spawn({
+        let (root, cancel) = (root.to_owned(), cancel.clone());
+        move || {
+            let writer = hold_behind(&root, || live_evidence(&root) < evidence);
+            cancel.cancel();
+            (writer, live_evidence(&root), Instant::now())
+        }
+    });
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    daemon.outcome_cancellable(request, cancel).await;
+    let (writer, standing, cancelled) = holder.join().unwrap();
+    assert!(cancelled.elapsed() < Duration::from_secs(3));
+    assert!((1..evidence).contains(&standing), "{standing}");
+    assert_eq!((left(root), live_evidence(root)), (0, standing));
+    drop(writer);
+    write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(live_evidence(root), 0);
 }
 
 /// Offers one message of the user's to capture on the daemon's route and returns its job.
@@ -964,7 +995,7 @@ async fn a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_re
         let root = root.clone();
         move || delete_in(&root, &["--workspace", "workspace-a"])
     });
-    let writer = hold_between_batches(&root);
+    let writer = hold_behind(&root, || !batches(&root).is_empty());
     let (taken, rest) = (batches(&root), left(&root));
     assert!(
         !taken.is_empty() && rest > 0,
