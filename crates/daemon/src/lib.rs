@@ -6419,7 +6419,7 @@ impl HandlerCore {
                 let fingerprint_items: Vec<_> =
                     chunk.snapshot.iter().map(|item| item.as_item()).collect();
                 let observed = history_summarizer::compute_chunk_fingerprint(&fingerprint_items);
-                let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+                let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
                     let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = async {
@@ -7246,9 +7246,10 @@ impl HandlerCore {
         })
     }
 
-    /// [`Self::memory_reviewer_handoff_target`] for a run that starts. A fact set of a session whose route names its
-    /// person is handed to no review of the project. A run that a route resumes builds its target from that route,
-    /// as before the route could name a person.
+    /// [`Self::memory_reviewer_handoff_target`] for a run that starts, or that awaited its answer when a route takes it up
+    /// again. A fact set of a session whose route names its person is handed to no review of the project. A run stores no
+    /// name, so one that is taken up again goes by the route that does so. One that has reserved its review job keeps the
+    /// target whatever the route names: without it the run would store no summary until that job's deadline.
     fn starting_handoff_target(
         &self,
         store: &MemoryStore,

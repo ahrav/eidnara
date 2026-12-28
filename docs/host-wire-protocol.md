@@ -3412,7 +3412,7 @@ result, so it is written under the consent that already retains tool
 results: `source_capture.enabled`, which is user-only and defaults to false.
 A session writes these facts when `source_capture.enabled`,
 `memory.enabled`, `memory.auto_promote`, and `memory.auto_capture` all
-permit, the session is primary, and the request's serializer profile and its
+permit, the session is primary, its route names no principal, and the request's serializer profile and its
 binding's harness are both `pi`. With the default configuration no
 failed-command fact is written. The consents are read when a pass hands its
 results off, from the settings saved when the pass's route was bound: a

@@ -1462,25 +1462,95 @@ async fn a_capture_work_item_has_the_wire_documents_90_seconds() {
     assert_eq!(work["max_duration_ms"], 90_000, "{work}");
 }
 
-/// The History Summarizer hands the fact set of a session that names its person to no review of the project where its
-/// run starts. Under an authority that the root's owner recorded, it hands on that of a session that names nobody,
-/// and a run that a route resumes keeps its target whatever the route names.
+/// A session of a route that names `principal`, or nobody, in a project whose owner recorded the authority for reviews and
+/// whose gate is open.
+async fn reviewed_session(
+    producer: &Arc<ProducerState>,
+    principal: Option<&str>,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(producer), default_test_config()).await;
+    let root = project.to_str().unwrap();
+    let mut bound = binding(root, "ses");
+    bound.principal = principal.map(str::to_owned);
+    handler.bind_route(test_route(7), bound);
+    activate_module_authority(&store, "ctx", "git:p", root, "memories");
+    let open = crate::memory_reviewer::lifecycle::ActivationState::Open;
+    handler.memory_reviewer_status.set_activation(open);
+    (handler, store, dir)
+}
+
+/// The History Summarizer hands the fact set of a session whose route names its person to no review of the project,
+/// where a pass fires the run and where a wrap-up does. Under an authority that the root's owner recorded and an open
+/// gate, it stages that of a session that names nobody. A run that awaited its answer when the daemon stopped goes by the
+/// route that takes it up again.
 #[tokio::test]
 async fn a_named_sessions_fact_set_is_handed_to_no_review_of_the_project() {
-    let rig = Rig::new().await;
-    let root = rig.project.to_str().unwrap();
-    let store = &rig.store;
-    let begun = store.authority_begin_prepare("ctx", "p", "memories");
-    let generation = begun.unwrap().generation;
-    let done = store.authority_finish_prepare("ctx", "p", "memories", generation, "h", "h", true);
-    done.unwrap();
-    store.bind_authority_route("ctx", "p", root).unwrap();
-    for ((channel, _, principal), handed) in [(NOBODY, true), (ALICE, false)] {
-        let routes = rig.handler.bindings.lock().unwrap();
-        let binding = &routes.by_route[&test_route(channel)].binding;
-        let target = rig.handler.starting_handoff_target(store, binding);
-        assert_eq!(target.is_some(), handed, "{principal:?}");
-        let resumed = rig.handler.memory_reviewer_handoff_target(store, binding);
-        assert!(resumed.is_some(), "{principal:?}");
+    // Fails where one of the three places builds its target whatever the route names.
+    for (principal, staged) in [(None, 1), (Some("alice"), 0)] {
+        for starts in ["a pass", "a wrap-up", "a restart"] {
+            let case = format!("{starts}, {principal:?}");
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir) = reviewed_session(&producer, principal).await;
+            let fact = "[s1:0-7] A rule of the session.";
+            *producer.next_fact.lock().unwrap() = Some(fact.to_owned());
+            if starts == "a wrap-up" {
+                cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+                let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+                let answer = body(handler.dispatch_value(test_route(7), wrapup).await);
+                assert_eq!(answer["disposition"], "completed", "{case}: {answer}");
+            } else {
+                if starts == "a restart" {
+                    let output = history_summarizer_output_with_fact(1, 3, fact);
+                    producer.outputs.lock().unwrap().push_back(output);
+                    seed_awaiting(&store, &big_messages());
+                }
+                call_transform(&handler, big_messages()).await;
+            }
+            first_segment_title(&store).await;
+            wait_for_idle(&store).await;
+            let jobs = store.ready_memory_reviewer_jobs("git:p", 8, now_ms());
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let told = run.memory_reviewer_nonadmission.latest;
+            assert_eq!(jobs.unwrap().len(), staged, "{case}: {told:?}");
+        }
+    }
+}
+
+/// A run that has reserved its review job is settled on a route that names a person as on any other: it has the target by
+/// which its reservation is looked up. Here the job is gone, so the run ends.
+#[tokio::test]
+async fn a_run_that_reserved_its_review_is_settled_on_a_named_route() {
+    // Fails where the recovery of such a run goes by the route's name: the run then keeps its reservation for a day.
+    let (handler, store, _dir) = reviewed_session(&Arc::default(), Some("alice")).await;
+    seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+    seed_retained_reservation(&store);
+    let answer = call_transform(&handler, big_messages()).await;
+    assert_eq!(answer["history_summarizer"]["no_fire"], "recovering");
+    wait_for_reattach_to_finish(&handler).await;
+    let run = store.load("ses").unwrap().meta.history_summarizer;
+    assert_eq!(run.state, HistorySummarizerPhase::Idle, "{run:?}");
+}
+
+/// A failed command of a session whose route names its person is recorded for nobody: the record would stand under the
+/// project, where another person's session finds it, as it finds that of a session that names nobody.
+#[tokio::test]
+async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
+    // Fails where the recorder asks the session's switches alone.
+    for (writes, found) in [(NOBODY, true), (ALICE, false)] {
+        let rig = Rig::new().await;
+        rig.open_with(writes, failure_config());
+        let (channel, session, _) = writes;
+        let binding = (rig.handler.bindings.lock().unwrap()).by_route[&test_route(channel)]
+            .binding
+            .clone();
+        let window = command_window(session, &[failed_run("call-1", "cargo test -p api", 1_000)]);
+        if let Some(checkpoint) = rig.handler.failure_checkpoint(&binding, &window) {
+            checkpoint.run().await;
+        }
+        for reader in [BOB, writes] {
+            let page = rig.page(reader).await;
+            assert_eq!(!page.is_empty(), found, "{writes:?}, {reader:?}: {page:?}");
+        }
     }
 }
