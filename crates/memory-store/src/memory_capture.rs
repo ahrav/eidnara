@@ -1657,9 +1657,9 @@ impl MemoryStore {
     /// The queue of every project at `now_ms`, where the rows `leased` are under a lease of
     /// the caller. It returns no text and reads the pending sources, at most
     /// [`MAX_PENDING_CAPTURE_TOTAL`] of them, through the pending index, and the count of the
-    /// abandoned ones from the project index alone. A pause has ended by the rule of the
-    /// windows that offer the sources: once `now_ms` has reached it, and where it stands
-    /// further ahead than its writer stores it. A long text costs the walk of its pages
+    /// abandoned ones from the project index alone. A pause holds its source by the rule of the
+    /// windows that offer the sources: until `now_ms` has reached its end, however far ahead
+    /// that stands. A long text costs the walk of its pages
     /// where the dispatches or the pause behind it in the record are to be read.
     pub fn memory_capture_overview(
         &self,
@@ -1682,7 +1682,7 @@ impl MemoryStore {
                     &mut overview.leased
                 } else if prepared {
                     &mut overview.prepared
-                } else if (1..=CAPTURE_FAILURE_PAUSE_MS).contains(&pause) {
+                } else if pause > 0 {
                     let next = &mut overview.next_pause_end_in_ms;
                     *next = if overview.paused == 0 {
                         pause as u64
@@ -4875,9 +4875,9 @@ mod tests {
     /// Each source of two projects is brought into one state through the store's own writes at clock readings
     /// chosen by hand, and the overview is held to the counts and times worked out from those readings. An overview
     /// that took a finished source for pending, a source whose pause has ended for paused, every row of a deleted
-    /// session for ended, or the last pause's end for the next one fails here. So does one that let a pause of the
-    /// whole six hours hold nothing, counted a leased source by its pause, or left a leased or a planned source out
-    /// of the age.
+    /// session for ended, or the last pause's end for the next one fails here. So does one that let a pause
+    /// further ahead than six hours hold nothing, counted a leased source by its pause, or left a leased or a planned
+    /// source out of the age.
     #[test]
     fn the_overview_counts_each_pending_source_once_and_what_left_the_queue() {
         let dir = tempfile::tempdir().unwrap();
@@ -4980,17 +4980,17 @@ mod tests {
         assert_eq!((later.retrying, later.paused), (2, 1));
         assert_eq!(later.next_pause_end_in_ms, 2_000);
         // At the reading that wrote the first pause it stands its whole six hours ahead and holds its source. The other
-        // one, written two seconds later, stands further ahead than a writer stores one and holds nothing.
+        // one, which a later reading wrote two seconds further ahead, holds its source as well.
         let written = at(10_000);
-        assert_eq!((written.retrying, written.paused), (2, 1));
+        assert_eq!((written.retrying, written.paused), (1, 2));
         assert_eq!(written.next_pause_end_in_ms, six_hours);
-        // By a clock that went back behind each writing, a pause stands further ahead than its writer stores one and
-        // holds nothing, and no source has an age.
+        // By a clock that went back behind each writing, each pause stands further ahead than its writer stored it and
+        // still holds its source, and no source has an age.
         let back = at(500);
-        assert_eq!((back.retrying, back.paused, back.prepared), (3, 0, 1));
+        assert_eq!((back.retrying, back.paused, back.prepared), (1, 2, 1));
         assert_eq!(
             (back.oldest_pending_age_ms, back.next_pause_end_in_ms),
-            (0, 0)
+            (0, 10_000 + six_hours - 500)
         );
         // A lease goes ahead of a frozen plan, and a plan ahead of a pause, which then ends no wait of a paused source.
         store
@@ -5018,6 +5018,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(at(20_000).next_pause_end_in_ms, 12_000 + six_hours - 20_000);
+        // An end that a clock ahead stored eight hours off holds its source until a claim sets it nearer, and the
+        // overview tells that distance: 20,000 ms and eight hours are 28,820,000 ms.
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET paused_until_ms=28820000 WHERE prepared_json IS NULL AND paused_until_ms>0",
+            )
+            .unwrap();
+        let far = at(20_000);
+        assert_eq!(
+            (far.paused, far.next_pause_end_in_ms),
+            (2, 8 * 60 * 60 * 1000)
+        );
         // With no lease of the caller the dispatched source is one that is given back.
         let unleased = store
             .memory_capture_overview(20_000, &HashSet::new())
