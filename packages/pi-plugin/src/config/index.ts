@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
@@ -481,6 +482,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
@@ -503,6 +506,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const trustedBase = parsePiConfig(userRaw ?? {}, { source: userLoaded });
     const trustedBaseConfig = trustedBase.config;
     let merged: ParsePiConfigOptions["merged"];
+    let projectRaw: Record<string, unknown> = {};
 
     for (const loaded of mergeFiles) {
         const prefix = loaded.scope === "user" ? "[user config]" : "[project config]";
@@ -514,7 +518,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
 
         if (loaded.scope === "project") {
             assertKnownConfigKeys(loaded.config, loaded);
-            const projectRaw = { ...loaded.config };
+            projectRaw = { ...loaded.config };
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
@@ -559,6 +563,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
     const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
+    const tiers: MemoryOptOutTier[] = [
+        { tier: "user", raw: userRaw ?? {}, path: userLoaded?.path },
+        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
+    ];
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
@@ -576,7 +584,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(tiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

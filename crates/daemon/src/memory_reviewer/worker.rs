@@ -201,7 +201,7 @@ pub(crate) fn memory_by_root(
             let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
             let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
                 let (load, root) = (Arc::clone(&load), root.to_path_buf());
-                let asks = move |_: &mut (), _: Option<&str>, _: Option<&str>| {
+                let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
                     load(&root).memory_enabled && root.is_dir()
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
