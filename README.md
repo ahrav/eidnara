@@ -518,8 +518,10 @@ that under its own key. A notice says so once. A daemon that has no key for the 
 yourself without it, folds no history with it either. Where your list names a model of another provider, that one does
 not step in: put it first, and that provider then gets the text. It goes by the first key that a session of the harness
 shows it then: that session and each later one with the same key have their messages learned from as usual. Which
-providers count is what your configuration asks: the summarizer chain, and the models of the memory reviewer and of the
-statement reading where those are on. Until you name a summarizer model each provider counts, since messages wait for
+providers count is what your configuration asks: the summarizer chain, and the models of the memory reviewer, of which
+the review of single memories derives its first-stage model from a Claude review model's name where you name none, and
+of the statement reading where those are on.
+Until you name a summarizer model each provider counts, since messages wait for
 that model. AWS keys in the environment count too, and a renewed `AWS_SESSION_TOKEN` makes them other keys. So where
 your configuration asks a Bedrock model, a session opened behind the renewal folds no history with it and leaves no
 message to be learned from, until the daemon is started with the new ones. In place of keys that expire set
@@ -1390,6 +1392,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | Key | Default | Effect |
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
+| `memory_reviewer.enabled` | `false` | in your own file alone: a model reads each session that ended and changes the project's rules by what you said later, without asking. A project's file cannot turn it on |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
