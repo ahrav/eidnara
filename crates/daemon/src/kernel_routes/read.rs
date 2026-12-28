@@ -2800,7 +2800,8 @@ mod tests {
             (r#""author":7"#, true),
             (r#""applies_to":["a"]"#, true),
             (r#""author":"a","author":"a""#, true),
-            (r#""author":null,"applies_to":"a""#, false),
+            (r#""author":null,"applies_to":"a""#, true),
+            (r#""author":"a","applies_to":null"#, true),
         ] {
             let payload = format!(r#"{{"summary":"s","rationale":"r",{names}}}"#);
             for top in [None, Some(1)] {
