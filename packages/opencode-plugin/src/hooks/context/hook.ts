@@ -488,7 +488,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 isCaptureNotUp(moduleClient, sessionId, error)
                     ? "Not handed in for memory: Eidnara's daemon is still starting."
                     : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
-            holds,
+            // At its turn a terminal can have the notice of a refused start, which tells of this one.
+            () => holds() && !isToldByNotice(deps.liveSessionState, error),
         ).then((isShown) => {
             own.isTold = isShown;
             if (!isShown && holds()) captureWarned.delete(projectRoot);

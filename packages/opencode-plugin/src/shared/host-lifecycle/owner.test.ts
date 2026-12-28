@@ -18,12 +18,14 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { log } from "../logger";
 import { BootstrapError, checkPlatform } from "./bootstrap";
 import { createManagedLifecyclePolicy, payloadRefusal } from "./managed-policy";
 import * as nativeLauncher from "./native-launcher";
 import { prepareManagedLaunchTarget, resolveVerifiedPayload } from "./owner";
 import { type AdmissionIo, resolveLifecycleDataRoot } from "./paths";
+import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 const roots: string[] = [];
 
@@ -275,6 +277,44 @@ describe("managed lifecycle owner", () => {
             },
         );
     }
+
+    test.skipIf(!checkPlatform().ok).each([true, false])(
+        "a process keeps the digest of its first start, with its package updated: %s",
+        async (isUpdated) => {
+            const f = fixture();
+            mkdirSync(f.dataRoot, { mode: 0o700 });
+            const parent = JSON.stringify({ name: "@eidnara/opencode" });
+            writeFileSync(join(f.parentRoot, "package.json"), parent);
+            const saved = process.env.XDG_DATA_HOME;
+            process.env.XDG_DATA_HOME = f.dataRoot;
+            const launched = spyOn(nativeLauncher, "runNativeLifecycle");
+            launched.mockRejectedValueOnce(new Error("launch observed"));
+            try {
+                const start = createLazyManagedDemandStart({
+                    declaringModuleUrl: pathToFileURL(join(f.parentRoot, "main.js")).href,
+                    parentPackageName: "@eidnara/opencode",
+                });
+                const demand = { origin: "managed-default", capability: "context" } as const;
+                await start(demand);
+                const release = { id: "eidnara-host-release", version: "0.2.0" };
+                if (isUpdated) writeManifest(f, { ...f.manifest, release });
+                const refused = { ok: false, state: "stopped", reason: "native_payload_invalid" };
+                const answer = { ...refused, command: "start", effects: null, checks: [] };
+                launched.mockResolvedValue(answer as never);
+                expect(await start(demand)).toMatchObject(refused);
+                expect(launched).toHaveBeenCalledTimes(2);
+                const said = unconfirmedDaemon("stopped", "native_payload_invalid");
+                expect(said).toBe(isUpdated ? UPDATED_SENTENCE : undefined);
+            } finally {
+                setSessionOutdated(false);
+                const [target] = launched.mock.calls[0] ?? [];
+                launched.mockRestore();
+                if (target?.kind === "retained-fd") closeSync(target.fd);
+                if (saved === undefined) delete process.env.XDG_DATA_HOME;
+                else process.env.XDG_DATA_HOME = saved;
+            }
+        },
+    );
 
     describe.skipIf(!checkPlatform().ok)("the launcher's sync", () => {
         const eio = new Error("EIO: i/o error, fsync '/a/path'");

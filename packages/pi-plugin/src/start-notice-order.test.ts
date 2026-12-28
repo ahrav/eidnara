@@ -610,6 +610,7 @@ describe("Pi start notice delivery order", () => {
             obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
         try {
             const module = (await import("./index.ts?storage-notice")) as {
@@ -686,7 +687,18 @@ describe("Pi start notice delivery order", () => {
                 lines.filter((line) => line.includes("notice not shown: TypeError")),
             ).toHaveLength(1);
             expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
+
+            // A daemon serves again before the notice that there is none was shown.
+            const full = { ok: false, state: "stopped", reason: "insufficient_storage" };
+            outcome = { result: { ...full, remediation: "free_disk_space" }, storage: null };
+            await demandStart(demand);
+            expect(String(logSpy.mock.calls.at(-1)?.[0])).toContain("(insufficient_storage)");
+            const shown = notify.mock.calls.length;
+            clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+            module.showPendingStartNotices(ctx);
+            expect(notify).toHaveBeenCalledTimes(shown);
         } finally {
+            clientSpy.mockRestore();
             logSpy.mockRestore();
             configureSpy.mockRestore();
             policySpy.mockRestore();

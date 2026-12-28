@@ -69,7 +69,7 @@ import { networkNoticeTitle } from "./shared/network-report";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
-import { liveNotification } from "./shared/rpc-notifications";
+import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
@@ -79,10 +79,15 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
  * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
  */
 let isWithoutDaemon = false;
-/** A successful managed start makes any held refusal stale. */
-let managedStartsOk = 0;
-/** Whether a terminal has taken the newest notice that this process gets no daemon. A good start, or the answer to a route, takes it back. */
+/** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
+let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
+/** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
 let isRefusalShown = false;
+/** Behind a good start or the answer to a route, what was said of a start before it is over. */
+function endRefusal(): void {
+    isRefusalShown = false;
+    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+}
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -106,10 +111,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok && result.storage !== "unavailable") {
-        managedStartsOk += 1;
-        isRefusalShown = false;
-    }
+    if (result.ok && result.storage !== "unavailable") endRefusal();
     return result;
 };
 Object.assign(managedDemandStart, lazyDemandStart);
@@ -138,7 +140,7 @@ const CANNOT_MAKE_ROOM =
 
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
-    const known = [SESSION_OUTDATED, OTHER_INSTALL_REMEDY].find((text) => notice.includes(text));
+    const known = [SESSION_OUTDATED, OTHER_INSTALL_REMEDY].find((text) => notice.endsWith(text));
     const remedy = known ?? startNoticeRemedy("opencode");
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
@@ -216,8 +218,6 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    type Held = { toast: TuiToast; managedStartsOk: number | undefined; saysNoDaemon: boolean };
-    let heldRefusal: Held | undefined;
     /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */
     const atItsTurn: Turn = { isAhead: true, holds: () => true };
     const showLong = (toast: TuiToast): boolean =>
@@ -227,11 +227,13 @@ const server: Plugin = async (ctx) => {
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
-        const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
+        const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
-        heldRefusal = isShown ? undefined : { toast, managedStartsOk: refusedAt, saysNoDaemon };
         if (saysNoDaemon) isRefusalShown = isShown;
+        // A start that only ran out of its time says less than the refusal that waits.
+        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
@@ -303,7 +305,8 @@ const server: Plugin = async (ctx) => {
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
     let isUnfoldedByRoute = false;
-    liveSessionState.isRefusalShown = () => isRefusalShown;
+    // Where the last terminal has gone it took the notice along, so the next word is the toast's.
+    liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
     const named = namedForDaemon(pluginConfig, userFile);
@@ -329,7 +332,7 @@ const server: Plugin = async (ctx) => {
                 named,
             );
             isWithoutDaemon = false;
-            isRefusalShown = false;
+            endRefusal();
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             // The hook is made with this client, whose first answer cannot come ahead of it.
@@ -389,17 +392,15 @@ const server: Plugin = async (ctx) => {
         rpcServer.start().catch((err) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
+        rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
         rpcServer.setHelloHandoff((send) => {
             const show = (toast: TuiToast) =>
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.
-            const held = heldRefusal;
-            const at = held?.managedStartsOk;
-            const isServed = held?.saysNoDaemon === true && !isWithoutDaemon;
-            const isStale = isServed || (at !== undefined && at !== managedStartsOk);
-            const isShown = held !== undefined && !isStale && show(held.toast);
-            if (isShown && held.saysNoDaemon) isRefusalShown = true;
-            if (isStale || isShown) heldRefusal = undefined;
+            if (heldRefusal !== undefined && show(heldRefusal.toast)) {
+                isRefusalShown ||= heldRefusal.saysNoDaemon;
+                heldRefusal = undefined;
+            }
             const tellRoute = () => routeNotices.deliver((text) => show(routeToast(text)));
             void inTurn(ctx.client, atItsTurn, tellRoute);
         });
@@ -480,7 +481,6 @@ const server: Plugin = async (ctx) => {
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
             endTurns(ctx.client);
-            heldRefusal = undefined;
             endModelLimits(liveSessionState.modelLimits);
             try {
                 rpcServer?.stop();
@@ -505,6 +505,7 @@ const server: Plugin = async (ctx) => {
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
+                heldRefusal = undefined;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.

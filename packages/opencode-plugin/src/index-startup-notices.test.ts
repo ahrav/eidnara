@@ -413,7 +413,12 @@ describe("automatic startup notices", () => {
         const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const { client } = titledSessionClient();
         const shown: string[] = [];
-        const info = { id: "typed", role: "user", sessionID: SESSION_ID, time: { created: 1 } };
+        const info = {
+            id: "typed",
+            role: "user",
+            sessionID: SESSION_ID,
+            time: { created: Date.now() },
+        };
         const typed = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
         const time = { created: 1, updated: 1 };
         const named = { id: SESSION_ID, projectID: "project", directory, version: "1.19.6", time };
@@ -439,12 +444,19 @@ describe("automatic startup notices", () => {
             managedStartOk = false;
             refuseStart("harness_unavailable", "restart_with_supported_harness");
         };
+        const drains = spyOn(logger.sessionLog, "warn");
+        const facts = spyOn(logger, "logFact");
         const warnings = async (expected: number) => {
             shown.length = 0;
+            for (const spy of [drains, facts]) spy.mockClear();
+            const drained = () =>
+                drains.mock.calls.some(([, said]) => said === "memory capture drain failed:");
+            const offered = () => facts.mock.calls.some(([, fact]) => fact.event === "pending");
             const incomplete = () => shown.filter((said) => said.startsWith("Capture incomplete."));
             await event({ event: { type: "session.idle", properties: { sessionID: SESSION_ID } } });
-            if (expected > 0) await waitFor(() => incomplete().length > 0, "the capture toast");
-            else await Bun.sleep(50);
+            // Each of the two says that it failed right ahead of its look at the toast.
+            await waitFor(() => offered() && drained(), "both failures");
+            await Bun.sleep(0);
             expect(incomplete()).toHaveLength(expected);
         };
         const answersRoute = () => clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
@@ -453,7 +465,7 @@ describe("automatic startup notices", () => {
             await demandStart({ origin: "plugin" as never, capability: "context" });
         };
         const end = async () => {
-            clientSpy.mockRestore();
+            for (const spy of [clientSpy, drains, facts]) spy.mockRestore();
             await disposeInstance(hooks, directory);
         };
         return { refuse, warnings, answersRoute, startsWell, end };
@@ -464,6 +476,8 @@ describe("automatic startup notices", () => {
         ["a terminal comes and takes it, and behind a good start", "later", "start", false],
         ["a terminal takes the notice, and behind a daemon that serves", "at once", "route", false],
         ["the terminal that took an earlier notice has gone", "earlier", "start", true],
+        ["the terminal that took this notice has gone", "gone", "start", true],
+        ["another terminal comes behind the one that took it", "replaced", "start", true],
         ["no terminal is there", "never", "start", true],
     ] as const)("a capture behind a refused start, where %s", async (_name, comes, recovery, isTold) => {
         const { refuse, warnings, answersRoute, startsWell, end } = await capturingPlugin();
@@ -478,6 +492,15 @@ describe("automatic startup notices", () => {
             }
             const early = comes === "at once" ? await tui(directory, SESSION_ID) : undefined;
             refuse();
+            if (comes === "gone" || comes === "replaced") {
+                const gone = await tui(directory, SESSION_ID);
+                expect(toasts(gone.notifications)).toHaveLength(1);
+                await warnings(0);
+                gone.ws.close();
+                await waitFor(() => !isTuiConnected(SESSION_ID), "the end of the terminal");
+                if (comes === "replaced")
+                    expect(toasts((await tui(directory, "ses_B")).notifications)).toEqual([]);
+            }
             const terminal = comes === "later" ? await tui(directory, SESSION_ID) : early;
             if (terminal) await receivedEverySentFrame(terminal);
             expect(toasts(terminal?.notifications ?? [])).toHaveLength(isTold ? 0 : 1);
@@ -507,8 +530,7 @@ describe("automatic startup notices", () => {
         const { refuse, warnings, answersRoute, end } = await capturingPlugin();
         try {
             refuse();
-            answersRoute();
-            if (others > 0) tellNetwork("What the network settings are.");
+            if (others > 0) tellNetwork(certificatesNotice("file_missing"));
             answersRoute();
             const late = await tui(directory, SESSION_ID);
             expect(toasts(late.notifications)).toHaveLength(others);
@@ -516,6 +538,36 @@ describe("automatic startup notices", () => {
             await warnings(1);
         } finally {
             await end();
+        }
+    });
+
+    test("a refusal waits for a terminal of any directory, behind a start that ran out of its time too", async () => {
+        realRpcServer = true;
+        const other = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-other-"));
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const first = await server({ directory, client });
+        const second = await server({ directory: other, client });
+        try {
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            for (let start = 0; start < 3; start += 1)
+                refuseStart("startup_timeout", "wait_and_retry", {});
+            const seen = async (at: string, sessionId: string) =>
+                toasts((await tui(at, sessionId)).notifications).map(({ message }) => message);
+            expect(await seen(directory, "ses_A")).toEqual([
+                expect.stringContaining("(harness_unavailable)"),
+            ]);
+            expect(await seen(other, "ses_B")).toEqual([]);
+            // The instance that listened last ends, and what waits is still handed over.
+            for (const socket of sockets) socket.close();
+            await waitFor(() => !isTuiConnected(), "the end of the terminals");
+            refuseStart("wedged", "inspect_daemon");
+            await disposeInstance(second, other);
+            expect(await seen(directory, "ses_C")).toEqual([expect.stringContaining("(wedged)")]);
+        } finally {
+            await disposeInstance(second, other);
+            await disposeInstance(first, directory);
+            rmSync(other, { recursive: true, force: true });
         }
     });
 
@@ -545,6 +597,11 @@ describe("automatic startup notices", () => {
         const last = toasts(sent).at(-1)?.message;
         expect(last).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
         expect(last).toEndWith(` Suggested fix: inspect daemon. ${odd}`);
+        const named = `What it knew of '/srv/${UPDATED_SENTENCE}'.`;
+        refuseStart("insufficient_storage", "free_disk_space", {}, "stopped", named);
+        const third = toasts(sent).at(-1)?.message;
+        expect(third).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
+        expect(third).toEndWith(named);
         await disposeInstance(hooks, directory);
     });
 
@@ -617,12 +674,16 @@ describe("automatic startup notices", () => {
         }
     });
 
-    test("a managed start that succeeds after a held refusal leaves it out of the next hello", async () => {
+    test.each([
+        ["a held refusal", "harness_unavailable", 1],
+        ["a held word on starts that ran out of their time", "startup_timeout", 3],
+    ])("a managed start that succeeds after %s leaves it out of the next hello", async (_name, reason, starts) => {
         realRpcServer = true;
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
         try {
-            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            for (let start = 0; start < starts; start += 1) refuseStart(reason, null, {});
+            expect(logLines(logErrorSpy, `(${reason})`)).toHaveLength(1);
             const demandStart = configuredDemandStart();
             managedStartOk = true;
             expect(

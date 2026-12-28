@@ -83,17 +83,17 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, directory, () => response);
         initRpcClient(directory);
 
-        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(250);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 250 });
         response = { error: "database busy" };
-        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(250);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 250 });
 
         response = snapshot(sessionId, 0) as unknown as Record<string, unknown>;
-        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(0);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 0 });
         response = { error: "database busy again" };
-        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(0);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 0 });
     });
 
-    test("that Eidnara was updated goes ahead of a remembered snapshot, and no other error passes", async () => {
+    test("that Eidnara was updated is remembered as the counts are, until a snapshot comes, and no other text passes", async () => {
         const dataHome = makeDataHome();
         const directory = "/repo-updated";
         const sessionId = "ses_updated";
@@ -107,8 +107,16 @@ describe("TUI context RPC data", () => {
         expect(await read()).toBe(UPDATED_SENTENCE);
         expect(await loadStatusDetail(sessionId, directory)).toBe(UPDATED_SENTENCE);
         response = { error: "database busy" };
-        expect(await read()).toMatchObject({ inputTokens: 250 });
+        expect(await read()).toBe(UPDATED_SENTENCE);
         expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
+        response = { ...counted, inputTokens: 251 };
+        expect(await read()).toMatchObject({ inputTokens: 251 });
+        // A peer of another build can answer what is no object. It says nothing, and nothing of it is shown.
+        for (const odd of [null, "a text", UPDATED_SENTENCE, 7]) {
+            response = odd as never;
+            expect(await read()).toMatchObject({ inputTokens: 251 });
+            expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
+        }
     });
 
     test("a remembered answer keeps its counts and leaves open whether a summary runs", async () => {
@@ -154,14 +162,14 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, directory, () => response);
         initRpcClient(directory);
 
-        expect((await loadSidebarSnapshot(sessionId, directory))?.memoryCount).toBe(7);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ memoryCount: 7 });
         response = { error: "database busy" };
-        const replayed = await loadSidebarSnapshot(sessionId, directory);
-
-        expect(replayed?.inputTokens).toBe(0);
-        expect(replayed?.memoryCount).toBe(7);
-        expect(replayed?.memoryState).toBe("available");
-        expect(replayed?.projectIdentity).toBe("git:proj");
+        expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({
+            inputTokens: 0,
+            memoryCount: 7,
+            memoryState: "available",
+            projectIdentity: "git:proj",
+        });
     });
 
     test("sticky snapshots are scoped by directory as well as session", async () => {
@@ -178,7 +186,9 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, rootB, () => responseB);
 
         initRpcClient(rootA);
-        expect((await loadSidebarSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
+        expect(await loadSidebarSnapshot(sessionId, rootA)).toMatchObject({
+            projectIdentity: "git:a",
+        });
 
         // An error under the second root must not replay the first root's snapshot.
         closeRpc();
@@ -191,10 +201,14 @@ describe("TUI context RPC data", () => {
             string,
             unknown
         >;
-        expect((await loadSidebarSnapshot(sessionId, rootB))?.projectIdentity).toBe("git:b");
+        expect(await loadSidebarSnapshot(sessionId, rootB)).toMatchObject({
+            projectIdentity: "git:b",
+        });
         closeRpc();
         initRpcClient(rootA);
         responseA = { error: "database busy" };
-        expect((await loadSidebarSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
+        expect(await loadSidebarSnapshot(sessionId, rootA)).toMatchObject({
+            projectIdentity: "git:a",
+        });
     });
 });

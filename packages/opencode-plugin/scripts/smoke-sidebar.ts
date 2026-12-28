@@ -96,6 +96,7 @@ let noSummary = false;
 let undrawable = false;
 let compacts = true;
 let countRoot = ROOT;
+let memories = 12;
 const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
 server.handle("sidebar-snapshot", async () => {
     reads += 1;
@@ -108,7 +109,7 @@ server.handle("sidebar-snapshot", async () => {
               pendingOpsCount: 0,
               history_segmentCount: 3,
               history_summarizerRunning: running,
-              memoryCount: 12,
+              memoryCount: memories,
               memoryState: "available",
               memoryRoot: countRoot,
               blockRoot: BLOCK_ROOT,
@@ -142,10 +143,30 @@ check("a failed read leaves the summary open", await shows(/izer +unknown/, 10_0
 check("and keeps the counts", /Memories +12/.test(shown), shown);
 failure = UPDATED_SENTENCE;
 const OFF_ROW = /⚠ +Eidnara is off: close and open\s+this harness again/;
-check("an update takes the counts' place by one row", await shows(OFF_ROW, 10_000), shown);
+const offRows = () => shown.split(OFF_ROW).length - 1;
+check(
+    "an update takes the counts' place by one row",
+    (await shows(OFF_ROW, 10_000)) && offRows() === 1,
+    shown,
+);
 check("and leaves no value", !/Memor|History|unknown/.test(shown), shown);
 failure = "sidebar snapshot unavailable";
-check("and the counts come back without it", await shows(/Memories +12/, 10_000), shown);
+const failed = reads;
+await Bun.sleep(ONE_MORE_LOOK_MS);
+check(
+    "and a failed read behind it keeps that row",
+    reads > failed && (await shows(OFF_ROW, 500)) && offRows() === 1,
+    shown,
+);
+failing = false;
+memories = 13;
+check(
+    "and the counts come back without it",
+    (await shows(/Memories +13/, 10_000)) && offRows() === 0,
+    shown,
+);
+memories = 12;
+failing = true;
 // With the clock ahead the client takes the server for a stranger, and its look ends after ten tries.
 const now = Date.now;
 Date.now = () => now() + 5 * 60_000;
@@ -188,7 +209,11 @@ failing = true;
 failure = UPDATED_SENTENCE;
 const narrow = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
 const off = await draw(narrow);
-check("collapsed, an update leaves the one row", await shows(OFF_ROW, 5_000, off), shown);
+check(
+    "collapsed, an update leaves the one row",
+    (await shows(OFF_ROW, 5_000, off)) && offRows() === 1,
+    shown,
+);
 check("and no value either", !/Memor|History|Status|unknown/.test(shown), shown);
 narrow.dispose();
 off.renderer.destroy();

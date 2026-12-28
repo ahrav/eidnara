@@ -352,10 +352,10 @@ repository.
   own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning
   toast. Where the user configuration turns Eidnara off the TUI shows none (2026-12-25), as Pi does: they concern
   nothing that runs, and the log and doctor give them. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
-  hello backlog replays. When none is registered, the instance holds the latest refusal and its RPC server hands it
-  to the next authenticated TUI hello once; a managed start that succeeds first, or the instance's disposal, drops
-  it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts
-  get the log lines alone.
+  hello backlog replays. When none is registered, the process holds the latest refusal and the RPC server of any of its
+  instances hands it to the next authenticated TUI hello once; a managed start that succeeds first, the answer to a
+  route, or the disposal of the last instance drops it. A sent toast is a delivery attempt, and the TUI shows it when it
+  arrives. OpenCode Desktop and headless hosts get the log lines alone.
 - Reason: the D22 reason. An automatic `noReply` prompt can commit an undo the user has pending, and a global entry
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has

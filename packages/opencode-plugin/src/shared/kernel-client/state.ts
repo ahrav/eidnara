@@ -2,14 +2,14 @@
  * The daemon-produced members mirror `crates/daemon/src/kernel_routes/state.rs`
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
- * sees: the feature is off, the caller cancelled, a running daemon refused
- * the start, or no daemon could be
+ * sees: the feature is off, the caller cancelled, a start was refused for the
+ * build beside a running daemon or behind an update, or no daemon could be
  * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { UNCONFIRMED_DAEMON, unconfirmedDaemon } from "../host-lifecycle/unconfirmed-daemon";
+import { buildRefusalAdvice } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -152,7 +152,7 @@ export const MEMORY_STATE_GUIDANCE = {
     "unavailable:daemon_unconfirmed": {
         // Read at each use, since an update can come behind this process.
         get tool() {
-            return unconfirmedDaemon("running", "incompatible_daemon") ?? UNCONFIRMED_DAEMON;
+            return buildRefusalAdvice();
         },
     },
     "unavailable:outcome_unknown": {

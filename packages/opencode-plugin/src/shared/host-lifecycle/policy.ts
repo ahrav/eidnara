@@ -783,7 +783,10 @@ export class HostLifecyclePolicy {
         // An envelope with no JSON form has no trustworthy identity, so its start is never shared.
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
-            shared = this.start(startupEnvelope);
+            shared = this.start(startupEnvelope).then((settled) => {
+                this.lookForUpdate(settled.reason);
+                return settled;
+            });
             void shared.then(
                 (settled) => {
                     if (!settled.ok)
@@ -828,7 +831,7 @@ export class HostLifecyclePolicy {
             result = await this.raceDetached(shared, request.signal, callerDeadlineAt);
         }
         if (!result.ok) {
-            return this.refused(result, shared);
+            return { result, storage: null, attempt: shared };
         }
         if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
             throw new WaiterDetachedError("deadline");
@@ -864,7 +867,7 @@ export class HostLifecyclePolicy {
         }
         const applied = this.applyCompatibility(result, snapshot);
         const compatibleResult = applied.result;
-        if (!applied.verdict.ok) return this.refused(compatibleResult, probe);
+        if (!applied.verdict.ok) return { result: compatibleResult, storage: null, attempt: probe };
         const authenticatedDaemonId = Uint8Array.from(snapshot.authenticatedPeer.daemonId);
         if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
             throw new WaiterDetachedError("deadline");
@@ -902,16 +905,15 @@ export class HostLifecyclePolicy {
     }
 
     /**
-     * The outcome of a start that was refused. One refused for the build has this look whether the package is still the
-     * one that this process holds the digest of.
+     * Behind a start refused for the build, reads the manifest anew and sets for the whole process whether an update left it
+     * behind: another digest than the one that this policy holds says so, that one takes it back, and a manifest that cannot
+     * be read leaves it as it was. The work that waiters share does this, so it runs once an attempt and in their time.
      */
-    private refused(result: DaemonResultV1, attempt: object): DemandStartOutcome {
+    private lookForUpdate(reason: DaemonReason): void {
         const { payloadDir, payloadManifestDigest: held } = this;
-        if (isBuildRefusal(result.reason) && payloadDir !== undefined && held !== undefined) {
-            const found = currentManifestDigest(payloadDir);
-            if (found !== undefined) setSessionOutdated(found !== held);
-        }
-        return { result, storage: null, attempt };
+        if (!isBuildRefusal(reason) || payloadDir === undefined || held === undefined) return;
+        const found = currentManifestDigest(payloadDir);
+        if (found !== undefined) setSessionOutdated(found !== held);
     }
 
     /**
@@ -953,6 +955,9 @@ export class HostLifecyclePolicy {
             if (this.lifecycleGeneration !== generation) {
                 throw new Error("daemon incarnation changed during the compatibility probe");
             }
+            const verdict = evaluateCompatibility(observed);
+            if (verdict.ok) setSessionOutdated(false);
+            else this.lookForUpdate(verdict.reason);
             return observed;
         });
         const entry = { generation, snapshot };

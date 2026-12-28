@@ -182,15 +182,15 @@ const PREFIX = "[eidnara][pi]";
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "pi");
 const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
-const pendingStartNotices: string[] = [];
+let pendingStartNotices: { notice: string; saysNoDaemon: boolean }[] = [];
 let startNoticeContext: ExtensionContext | undefined;
 function showCurrentStartNotices(): void {
     if (startNoticeContext) showPendingStartNotices(startNoticeContext);
 }
 
-startRefusals.listen((notice, logged) => {
+startRefusals.listen((notice, logged, saysNoDaemon) => {
     log(`[eidnara] ${logged}`);
-    pendingStartNotices.push(notice);
+    pendingStartNotices.push({ notice, saysNoDaemon });
 });
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -222,8 +222,8 @@ const managedDemandStart = createLazyManagedDemandStart({
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     try {
         if (!ctx.hasUI) return;
-        while (pendingStartNotices.length > 0) {
-            ctx.ui.notify(pendingStartNotices[0] as string, "warning");
+        for (let next = pendingStartNotices[0]; next; next = pendingStartNotices[0]) {
+            ctx.ui.notify(next.notice, "warning");
             pendingStartNotices.shift();
         }
         routeNotices.deliver((notice) => {
@@ -707,6 +707,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unserved = unservedByAnswer(config, answer, moved, named);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
+            // A daemon serves this process, so what waits and says that it gets none is over.
+            pendingStartNotices = pendingStartNotices.filter(({ saysNoDaemon }) => !saysNoDaemon);
             showCurrentStartNotices();
         },
         addresses,

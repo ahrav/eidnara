@@ -46,19 +46,20 @@ export function closeRpc(): void {
     rpcClient = null;
 }
 
-function isRpcError(value: unknown): boolean {
-    return value !== null && typeof value === "object" && "error" in value;
+/** Whether `value` is an error envelope, or no object at all, as a peer of another build can answer. */
+function isRpcError(value: unknown): value is { error: unknown } {
+    return value === null || typeof value !== "object" || "error" in value;
 }
 
 /**
- * The client caches usable snapshots by session when RPC cannot return one.
- * - RPC call fails before a usable snapshot is received (timeout, abort, parse error)
- *   - Server returns an error envelope
+ * The client caches the newest answer by session for a call that brings none.
+ * - RPC call fails before an answer is received (timeout, abort, parse error)
+ *   - Server returns any other error envelope
  *
  * The 5-minute staleness ceiling prevents old data after long disconnects.
  */
 interface CachedSnapshot {
-    snapshot: SidebarSnapshot;
+    snapshot: SidebarSnapshot | typeof SESSION_OUTDATED;
     cachedAt: number;
 }
 const STICKY_TTL_MS = 5 * 60 * 1000;
@@ -70,9 +71,7 @@ function stickyKey(sessionId: string, directory: string): string {
     return `${sessionId}\u001f${directory}`;
 }
 
-function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): void {
-    if (!snapshot.sessionId) return;
-    const key = stickyKey(snapshot.sessionId, directory);
+function rememberSidebarSnapshot(snapshot: CachedSnapshot["snapshot"], key: string): void {
     // The entry cap prevents unbounded growth across session switches.
     if (stickySidebarCache.size >= STICKY_MAX_ENTRIES && !stickySidebarCache.has(key)) {
         const firstKey = stickySidebarCache.keys().next().value;
@@ -85,7 +84,10 @@ function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): 
 }
 
 /** The counts of a remembered answer hold for a while. Whether a summary runs is known from an answer of now alone. */
-function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSnapshot | undefined {
+function recallSidebarSnapshot(
+    sessionId: string,
+    directory: string,
+): SidebarSnapshot | string | undefined {
     const key = stickyKey(sessionId, directory);
     const cached = stickySidebarCache.get(key);
     if (!cached) return undefined;
@@ -93,12 +95,13 @@ function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSna
         stickySidebarCache.delete(key);
         return undefined;
     }
+    if (cached.snapshot === SESSION_OUTDATED) return SESSION_OUTDATED;
     return { ...cached.snapshot, history_summarizerRunning: undefined };
 }
 
 /**
  * Answers `undefined` where no server answers and no answer of the last five minutes is held. Where Eidnara was updated
- * while the session was open it answers the advice on that, ahead of a held answer.
+ * while the session was open it answers the advice on that, and holds it as it holds the counts, until a snapshot comes.
  */
 export async function loadSidebarSnapshot(
     sessionId: string,
@@ -106,16 +109,17 @@ export async function loadSidebarSnapshot(
 ): Promise<SidebarSnapshot | string | undefined> {
     if (!rpcClient) return recallSidebarSnapshot(sessionId, directory);
     try {
-        const result = await rpcClient.call<SidebarSnapshot & { error?: string }>(
-            "sidebar-snapshot",
-            { sessionId, directory },
-        );
+        const result = await rpcClient.call<SidebarSnapshot>("sidebar-snapshot", {
+            sessionId,
+            directory,
+        });
         if (isRpcError(result)) {
-            if (result.error === SESSION_OUTDATED) return SESSION_OUTDATED;
+            if (result?.error === SESSION_OUTDATED)
+                rememberSidebarSnapshot(SESSION_OUTDATED, stickyKey(sessionId, directory));
             return recallSidebarSnapshot(sessionId, directory);
         }
         // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.
-        rememberSidebarSnapshot(result, directory);
+        if (result.sessionId) rememberSidebarSnapshot(result, stickyKey(sessionId, directory));
         return result;
     } catch {
         return recallSidebarSnapshot(sessionId, directory);
@@ -139,7 +143,7 @@ export async function loadStatusDetail(
             modelKey,
         });
         if (isRpcError(result)) {
-            return [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result.error);
+            return [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result?.error);
         }
         return result;
     } catch {

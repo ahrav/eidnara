@@ -37,8 +37,9 @@ source, and package contents are equal across the three #859 slices.
   `:197-204`; tests `conflict-detector.test.ts:578-623`).
 - Consumers: server boot branches on the disposition and clears
   `pluginConfig.enabled` only on `disable`
-  (`packages/opencode-plugin/src/index.ts:292-297`);
-  the Desktop warning uses it (`index.ts:420-427`;
+  (`packages/opencode-plugin/src/index.ts:294-299` in the current tree);
+  the Desktop warning uses it
+  (`packages/opencode-plugin/src/index.ts:421-428` in the current tree;
   `plugin/conflict-warning-hook.ts:290`);
   TUI startup shows the dialog for any non-`none` result and returns only on
   `disable` (`tui/index.tsx:1110-1120`, dialog wording `:81`); setup

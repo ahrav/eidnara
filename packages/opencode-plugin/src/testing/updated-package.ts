@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonReason, remediationForReason } from "../shared/host-lifecycle/contract";
 import { HostLifecyclePolicy, type LifecyclePolicyOptions } from "../shared/host-lifecycle/policy";
+import { shellQuote } from "../shared/shell-quote";
 
 /** Written by hand, so that no test takes it from the module that says it. */
 export const UPDATED_SENTENCE =
@@ -20,7 +21,7 @@ export function refusingInstall(root: string) {
     const launcher = join(root, "launcher.sh");
     mkdirSync(packageDir);
     writeFileSync(manifest, `${MANIFEST}\n`);
-    writeFileSync(launcher, `#!/bin/sh\ncat '${answer}'\nexit 1\n`);
+    writeFileSync(launcher, `#!/bin/sh\ncat ${shellQuote(answer)}\nexit 1\n`);
     chmodSync(launcher, 0o700);
     return {
         manifest,

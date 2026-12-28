@@ -24,6 +24,7 @@ import {
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
@@ -85,6 +86,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
+import { isBehindUpdate } from "./not-up";
 import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
@@ -10085,46 +10087,74 @@ describe("rust-mode guidance fetch", () => {
     });
 });
 
-function withNotice(client: FakeModuleClient["client"], isShown = true) {
-    const liveSessionState = { ...createLiveSessionState(), isRefusalShown: () => isShown };
+function withNotice(client: FakeModuleClient["client"], isRefusalShown = () => true) {
+    const liveSessionState = { ...createLiveSessionState(), isRefusalShown };
     return { rustModeModuleClient: client, liveSessionState };
 }
 
 describe("a capture that met a start refused for good", () => {
     const SESSION = "ses_refused";
-    const refused = Object.assign(new Error("demand"), { code: "native_payload_missing" });
+    const refusal = { code: "native_payload_invalid", state: "stopped" };
+    const refused = Object.assign(new Error("demand"), refusal);
     const pause = { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: refused };
     const paused = Object.assign(new Error("pause"), pause);
 
+    // The warning asks as the capture fails and again at its turn. A terminal has the notice from that ask on.
     it.each([
         [
             "is left to the start notice, also in the pause behind it",
-            true,
+            0,
             () => Promise.reject(paused),
             0,
         ],
-        ["leaves the warning to a store that fails", true, () => ({ state: "store_failed" }), 1],
-        ["is told where no terminal has the notice", false, () => Promise.reject(paused), 1],
-    ] as const)("%s", async (_name, isShown, drained, toasts) => {
-        useTempDataHome("capture-start-refused-");
-        const fake = createFakeModuleClient(({ method }) =>
-            method === "memory.capture" ? Promise.reject(refused) : drained(),
-        );
-        const client = createClientMock(undefined, "/project");
-        const info = {
-            id: "typed",
-            role: "user",
-            sessionID: SESSION,
-            time: { created: Date.now() },
-        };
-        const said = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
-        client.session.messages = mock(async () => ({ data: [said] })) as never;
-        const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
-        const hook = requireHook(createEidnaraHook(deps));
-        await hook.event({ event: { type: "session.idle", properties: { sessionID: SESSION } } });
-        await hook.memoryCaptureDrain.settle();
-        const asked = fake.calls.map(({ method }) => method);
-        expect(asked).toEqual(expect.arrayContaining(["memory.capture", "memory.capture.next"]));
-        expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+        [
+            "is left to a notice that a terminal takes ahead of the warning's turn",
+            1,
+            () => ({ state: "ready" }),
+            0,
+        ],
+        ["leaves the warning to a store that fails", 0, () => ({ state: "store_failed" }), 1],
+        [
+            "is told where no terminal has the notice",
+            Number.POSITIVE_INFINITY,
+            () => Promise.reject(paused),
+            1,
+        ],
+    ] as const)("%s, updated or not", async (_name, shownFrom, drained, toasts) => {
+        for (const isUpdated of [false, true]) {
+            setSessionOutdated(isUpdated);
+            try {
+                expect(isBehindUpdate(paused)).toBe(isUpdated);
+                useTempDataHome("capture-start-refused-");
+                let answer: () => unknown = drained;
+                const fake = createFakeModuleClient(({ method }) =>
+                    method === "memory.capture" ? Promise.reject(refused) : answer(),
+                );
+                const client = createClientMock(undefined, "/project");
+                const time = { created: Date.now() };
+                const info = { id: "typed", role: "user", sessionID: SESSION, time };
+                const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+                client.session.messages = mock(async () => ({ data: [{ info, parts }] })) as never;
+                let asks = 0;
+                const isShown = () => asks++ >= shownFrom;
+                const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
+                const hook = requireHook(createEidnaraHook(deps));
+                const properties = { sessionID: SESSION };
+                await hook.event({ event: { type: "session.idle", properties } });
+                await hook.memoryCaptureDrain.settle();
+                const asked = fake.calls.map(({ method }) => method);
+                const both = ["memory.capture", "memory.capture.next"];
+                expect(asked).toEqual(expect.arrayContaining(both));
+                expect(asks).toBeGreaterThan(0);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+                // A warning that was left to the notice is not used up.
+                answer = () => ({ state: "store_failed" });
+                await hook.event({ event: { type: "session.idle", properties } });
+                await hook.memoryCaptureDrain.settle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                setSessionOutdated(false);
+            }
+        }
     });
 });

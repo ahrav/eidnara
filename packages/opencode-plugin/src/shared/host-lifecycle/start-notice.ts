@@ -222,7 +222,8 @@ export function managedStartNotice(
 }
 
 /**
- * Each announcer delivers each persistent refusal reason once, and each retried timeout reason once it
+ * Each announcer delivers each persistent refusal once, by its advice where `unconfirmedDaemon` has one and by its
+ * reason elsewhere, and each retried timeout reason once it
  * has recurred `REPEATED_TIMEOUT_ANNOUNCE_COUNT` times. Refusals received before listener registration
  * are queued for the first listener. A listener takes the notice to show, the one to log, which names no path, and whether
  * it says that this process gets no daemon, as one about a start that only ran out of its time does not.

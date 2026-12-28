@@ -28,7 +28,8 @@ describe("the sidebar's values", () => {
 
     test("give way to one row where the session has to be opened again, and there alone", () => {
         expect(offRow(UPDATED_SENTENCE)).toBe("Eidnara is off: close and open this harness again");
-        for (const answer of [null, snapshot({})]) expect(offRow(answer)).toBeUndefined();
+        for (const answer of [null, snapshot({}), "another text"])
+            expect(offRow(answer)).toBeUndefined();
     });
 
     test("count the memories only where a read did", () => {

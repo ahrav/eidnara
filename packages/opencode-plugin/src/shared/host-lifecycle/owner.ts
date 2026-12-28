@@ -289,10 +289,6 @@ function retainedTarget(
     };
 }
 
-function readManifest(packageDir: string): Buffer {
-    return readNoFollowBytes(join(packageDir, "payload-manifest.json"), "payload manifest");
-}
-
 /**
  * The manifest digest is over the file's bytes with one trailing newline
  * stripped, the same bytes `eidnara-host` digests before it trusts a payload,
@@ -306,7 +302,8 @@ function manifestDigest(bytes: Buffer): string {
 /** The digest of the manifest that lies in `packageDir` now, of whatever release, or `undefined` where it cannot be read. */
 export function currentManifestDigest(packageDir: string): string | undefined {
     try {
-        return manifestDigest(readManifest(packageDir));
+        const file = join(packageDir, "payload-manifest.json");
+        return manifestDigest(readNoFollowBytes(file, "payload manifest"));
     } catch {
         return undefined;
     }
@@ -330,7 +327,10 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     ) {
         fail("payload package identity does not match the release contract");
     }
-    const manifestBytes = readManifest(packageDir);
+    const manifestBytes = readNoFollowBytes(
+        join(packageDir, "payload-manifest.json"),
+        "payload manifest",
+    );
     const manifest = exactRecord(
         parseJson(manifestBytes, "payload manifest"),
         MANIFEST_KEYS,

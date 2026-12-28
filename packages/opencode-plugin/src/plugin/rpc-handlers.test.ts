@@ -17,7 +17,10 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
-import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
+import {
+    setSessionOutdated,
+    UNCONFIRMED_DAEMON,
+} from "../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
@@ -33,6 +36,7 @@ import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -752,8 +756,6 @@ describe("registerRpcHandlers", () => {
         expect(await behindAnUpdate.get("sidebar-snapshot")?.({ sessionId })).toEqual({
             error: "sidebar snapshot unavailable",
         });
-        const { setSessionOutdated } = await import("../shared/host-lifecycle/unconfirmed-daemon");
-        const { UPDATED_SENTENCE } = await import("../testing/updated-package");
         setSessionOutdated(true);
         try {
             for (const method of ["status-detail", "sidebar-snapshot"])

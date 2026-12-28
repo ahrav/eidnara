@@ -639,14 +639,14 @@ describe("managed start notice", () => {
     it("says once that Eidnara was updated while the session was open, with and without a daemon that runs", () => {
         setSessionOutdated(true);
         try {
-            for (const [first, second] of [
-                ["native_payload_invalid", "incompatible_daemon"],
-                ["incompatible_daemon", "native_payload_invalid"],
+            for (const [states, first, second] of [
+                [["stopped", "running"], "native_payload_invalid", "incompatible_daemon"],
+                [["running", "stopped"], "incompatible_daemon", "native_payload_invalid"],
             ] as const) {
                 const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
                 const seen: string[] = [];
                 announcer.listen((notice, logged) => seen.push(notice, logged));
-                for (const state of ["stopped", "running"])
+                for (const state of states)
                     for (const reason of [first, second])
                         announcer.refused(reason, "reinstall_eidnara", undefined, state, "a path");
                 const said = `Eidnara is off in this process (${first}). ${UPDATED_SENTENCE}`;

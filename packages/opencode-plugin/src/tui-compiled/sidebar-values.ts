@@ -1,3 +1,4 @@
+import { SESSION_OUTDATED } from "../shared/host-lifecycle/unconfirmed-daemon";
 import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
 
 /** What the summarizer does, and whether that is a warning. A remembered answer leaves it open, whatever it says of the last try. */
@@ -23,9 +24,9 @@ export function sidebarValues(snapshot: SidebarSnapshot | null) {
     };
 }
 
-/** The one row that takes the place of the values where the server answered a text: the session has to be opened again. */
+/** The one row that takes the place of the values where Eidnara was updated while the session was open. */
 export function offRow(answer: SidebarSnapshot | string | null): string | undefined {
-    return typeof answer === "string"
+    return answer === SESSION_OUTDATED
         ? "Eidnara is off: close and open this harness again"
         : undefined;
 }

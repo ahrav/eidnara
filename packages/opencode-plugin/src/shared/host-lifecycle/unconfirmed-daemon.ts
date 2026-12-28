@@ -1,6 +1,8 @@
 /**
- * What is said of a running daemon that is not confirmed as this install's. The memory client reads it, so this module
- * imports nothing that reaches the configuration schema or the release file; `start-notice.ts` reaches both.
+ * What is said of a start that was refused for the build: of a running daemon that is not confirmed as this install's,
+ * and of a process that an update of its package left behind, with a daemon that runs or none. The second is a fact of the
+ * process and stands in this module. The memory client reads it, so this module imports nothing that reaches the
+ * configuration schema or the release file; `start-notice.ts` reaches both.
  */
 
 import { caughtField } from "../guarded-read";
@@ -15,18 +17,26 @@ export const OTHER_INSTALL_REMEDY =
     "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
     "If this comes back and you use two harnesses, install the same release for both.";
 
-/** The advice of `unconfirmedDaemon`, as the start notice, the statuses and a memory read show it. */
+/** The advice on a running daemon, as the start notice, the statuses and a memory read show it. */
 export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`;
 
-/** What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text. */
+/**
+ * What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text, and
+ * a terminal of a later build can ask a server of this one, so a build that words it anew still has to know these words.
+ */
 export const SESSION_OUTDATED =
     "Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else is needed, no reinstall and no restart of the daemon.";
 
 let isSessionOutdated = false;
 
-/** Behind a refused start, whether the lifecycle policy found another package than the one that this process loaded. An update that is taken back leaves the process at its own package again. */
+/** Whether the lifecycle policy found another package behind a refused start than the one that this process loaded. An update that is taken back, or a start that a compatible daemon comes of, ends that. */
 export function setSessionOutdated(isUpdated: boolean): void {
     isSessionOutdated = isUpdated;
+}
+
+/** What holds now for a caller that knows of the refusal alone. */
+export function buildRefusalAdvice(): string {
+    return isSessionOutdated ? SESSION_OUTDATED : UNCONFIRMED_DAEMON;
 }
 
 /** Whether a start was refused for the build: of the package, or of the daemon that runs. */
@@ -38,7 +48,8 @@ export function isBuildRefusal(reason: unknown): boolean {
  * The advice for a start, a status or a doctor that found a running daemon which is not confirmed as this
  * install's, as after an upgrade with neither `eidnara daemon restart` nor `eidnara daemon stop`. In a process that an
  * update left behind it is {@link SESSION_OUTDATED}, also where no daemon runs. Returns `undefined` for every other
- * result.
+ * result, and without a `state`: a daemon that `host.connection_file` names has none, and an open harness is not what
+ * keeps that one from being replaced.
  * A damaged package and a damaged generation of the running daemon give the same state and reason, so the
  * text does not say which of the three it is. The CLI puts this advice ahead of the result's remediation, and a
  * notice shows it alone, because a reinstall alone leaves the same daemon running.
@@ -46,9 +57,8 @@ export function isBuildRefusal(reason: unknown): boolean {
  * running daemon in service.
  */
 export function unconfirmedDaemon(state: unknown, reason: unknown): string | undefined {
-    if (!isBuildRefusal(reason)) return undefined;
-    if (isSessionOutdated) return SESSION_OUTDATED;
-    return state === "running" ? UNCONFIRMED_DAEMON : undefined;
+    if (state === undefined || !isBuildRefusal(reason)) return undefined;
+    return isSessionOutdated || state === "running" ? buildRefusalAdvice() : undefined;
 }
 
 /**
