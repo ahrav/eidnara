@@ -2481,7 +2481,7 @@ where
 pub(crate) const CANCELLED_RUN_BOUND: Duration = Duration::from_secs(2);
 
 /// Ends `live_run` at the producer, where there is one, for a firing whose session is deleted or archived. It writes no
-/// row. The log names a run whose cancel failed, or was sent and not answered in time.
+/// row. The log names a run whose cancel failed, or was not answered in time.
 async fn end_cancelled_run<P: HistorySummarizerProducerDriver + ?Sized>(
     producer: &mut P,
     session_id: &str,
@@ -2489,10 +2489,11 @@ async fn end_cancelled_run<P: HistorySummarizerProducerDriver + ?Sized>(
 ) -> HistorySummarizerDriveError {
     if let Some(run_id) = live_run {
         let operation = format!("cancel of run {run_id}");
-        let sent = tokio::time::timeout(CANCELLED_RUN_BOUND, producer.cancel(&run_id)).await;
-        match sent {
+        match tokio::time::timeout(CANCELLED_RUN_BOUND, producer.cancel(&run_id)).await {
             Ok(cancelled) => log_cleanup_failure(session_id, &operation, &cancelled),
-            Err(_) => reportln!("daemon: {operation} sent and unanswered for {session_id}"),
+            Err(_) => {
+                reportln!("daemon: history_summarizer {operation} unanswered for {session_id}")
+            }
         }
         close_and_log(producer, session_id).await;
     }
@@ -2527,7 +2528,7 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
 
 /// Drives one firing to its end, or to the cancellation of `request.cancelled`: the firing is then dropped where it
 /// waits, and a run that it has at the producer is cancelled there. A start under way is waited for first, for at most
-/// [`CANCELLED_RUN_BOUND`], since its answer names the run.
+/// `CANCELLED_RUN_BOUND`, since its answer names the run.
 pub async fn run_history_summarizer_firing<P>(
     producer: &mut P,
     request: HistorySummarizerFireRequest<'_>,
@@ -2550,8 +2551,9 @@ where
     }
 }
 
-/// The firing of [`run_history_summarizer_firing`]. `live_run` names the run that is at the
-/// producer, and is held while a start is under way: that run has no name yet.
+/// The firing of [`run_history_summarizer_firing`]. `live_run` names the run that is at the producer, and is held while a
+/// start is under way: that run has no name yet. A run that is over loses its name. One whose cancel failed keeps it until
+/// that failure is in the log, so a deletion that comes first tries once more and the log names it.
 async fn drive_firing<P>(
     producer: &mut P,
     request: HistorySummarizerFireRequest<'_>,
@@ -2661,8 +2663,18 @@ where
             fired.firing_seq,
         );
         let mut starting = live_run.lock().await;
+        let is_ended = || {
+            let cancelled = request.cancelled;
+            cancelled.is_some_and(CancellationToken::is_cancelled)
+        };
+        // Nothing of a deleted session is sent for the first time. A start whose first send is out can have begun a run,
+        // and its second send is what names that run for the cancel.
+        let is_out = AtomicBool::new(false);
+        let gate = || is_out.swap(true, Ordering::Relaxed) || !is_ended();
+        let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
+        let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
         let started = match producer
-            .start(&producer_session_id, request.system, request.prompt, model)
+            .start_with_generation_gated(session, system, prompt, model, max_tokens, &gate)
             .await
         {
             Ok(handle)
@@ -2680,8 +2692,10 @@ where
         };
         *starting = started.as_ref().ok().map(|run| run.run_id.clone());
         drop(starting);
-        // A cancel that came during the start ends the firing here, ahead of the write.
-        tokio::task::yield_now().await;
+        // The arm of the cancel is polled first, so a firing that is cancelled by now ends here, ahead of any write.
+        if is_ended() {
+            tokio::task::yield_now().await;
+        }
         let handle = match started {
             Ok(handle) => {
                 if let Some(started) = request.producer_started {
@@ -2796,7 +2810,7 @@ where
                     Ok(output) => output,
                     Err(recovery_err) => {
                         let cancel_result = producer.cancel(&handle.run_id).await;
-                        *live_run.lock().await = None;
+                        live_run.lock().await.take_if(|_| cancel_result.is_ok());
                         let detail = format!(
                             "producer output ({model}): timed out; recovery re-drain also failed: {recovery_err}"
                         );
@@ -2856,7 +2870,7 @@ where
             }
             Err(err) => {
                 let cancel_result = producer.cancel(&handle.run_id).await;
-                *live_run.lock().await = None;
+                live_run.lock().await.take_if(|_| cancel_result.is_ok());
                 let completed_at_ms = (request.completion_now_ms)();
                 let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                     request.now_ms,
@@ -3109,7 +3123,7 @@ where
         Ok(output) => output,
         Err(err) => {
             let cancel_result = producer.cancel(&producer_run_id).await;
-            *live_run = None;
+            live_run.take_if(|_| cancel_result.is_ok());
             let detail_prefix = match err
                 .classification()
                 .map(|classification| classification.class)
@@ -5069,8 +5083,8 @@ mod tests {
         TICK_MS.fetch_add(10, std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// The connection is lost behind the start, which the producer sends again over a new one. The cancel comes before
-    /// that is answered, and ends the one run that the second start began, once.
+    /// The connection is lost behind the start's first send, and the cancel comes before the second one goes out over a new
+    /// connection. The first can have begun a run, so the second is sent all the same, and its run is cancelled once.
     #[tokio::test]
     async fn a_start_that_is_sent_again_is_cancelled_once() {
         let dir = tempfile::tempdir().unwrap();

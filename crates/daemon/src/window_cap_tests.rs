@@ -853,6 +853,34 @@ async fn a_firing_cancelled_between_two_models_cancels_no_run_that_is_over() {
     }
 }
 
+/// The run fails, and so does the cancel that its firing sends for that, so it may still be at work. A cancel of the firing
+/// that comes while the producer closes tries once more.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_behind_a_cancel_that_failed_tries_once_more() {
+    let producer = Arc::new(ProducerState::default());
+    let failed = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+    producer
+        .await_results
+        .lock()
+        .unwrap()
+        .push_back(Err(failed()));
+    producer.cancel_errors.lock().unwrap().push_back(failed());
+    producer.block_close.store(true, Ordering::SeqCst);
+    let (handler, _store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    call_transform(&handler, big_messages()).await;
+    wait_for_count(&producer.closes, 1).await;
+    assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+
+    handler.cancel_history_summarizer_work("ses");
+    wait_for_count(&producer.closes, 2).await;
+    producer.block_close.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+    let run = first_run(&producer);
+    assert_eq!(*producer.cancels.lock().unwrap(), [run.clone(), run]);
+}
+
 /// A cancelled firing writes no end of its run, also where its row still holds the run.
 #[tokio::test(flavor = "current_thread")]
 async fn a_cancelled_firing_leaves_the_row_that_holds_its_run() {

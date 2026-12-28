@@ -6266,7 +6266,9 @@ impl HandlerCore {
     /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
     /// not yet polled returns at its first poll; a task parked at an await ends there, cancels a run that
     /// it has at the producer and releases its guard, so a later firing for a recreated session with the same
-    /// id is no longer `Busy`. A poll already in progress runs on to its next await. This waits for none of it.
+    /// id is no longer `Busy`. A firing parked in a start waits for its answer first, for at most
+    /// [`history_summarizer::CANCELLED_RUN_BOUND`]. A poll already in progress runs on to its next await. This waits for
+    /// none of it.
     fn cancel_history_summarizer_work(&self, session_id: &str) {
         if let Some(live) = self
             .live_history_summarizer_sessions
@@ -8323,7 +8325,7 @@ impl HandlerCore {
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     ///
-    /// The summarizer run that a firing of this process has at the model runner is cancelled there, and the answer waits for the firing's end, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. A run of an earlier process that this one follows again is cancelled too, once its producer has connected, and the answer does not wait for it. One that no route has taken up again is not cancelled.
+    /// The summarizer run that a firing of this process has at the model runner is cancelled there, and the answer waits for the firing's end, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. A run of an earlier process that this one follows again is cancelled too, if its producer has connected by then, and the answer does not wait for it. One that no route has taken up again is not cancelled.
     ///
     /// The lineage check and the deletion are one task of the daemon's, with the binding as it stood when the request came: a request dropped ahead of the answer, as by a closed route, ends neither. Once shutdown has closed the admission of tasks, both run in the request. The store is taken ahead of the check, since one that opens behind it was not asked.
     async fn handle_session_delete_value(
@@ -26881,6 +26883,8 @@ mod tests {
         block_start: std::sync::atomic::AtomicBool,
         /// A gated start waits on `notify` ahead of its gate while `block_route` is set, as the real producer does until its route is open.
         block_route: std::sync::atomic::AtomicBool,
+        /// Gated starts that have come to the opening of their route.
+        routes: AtomicUsize,
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
         closes: AtomicUsize,
@@ -26991,6 +26995,7 @@ mod tests {
             max_output_tokens: u32,
             gate: &(dyn Fn() -> bool + Sync),
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            self.state.routes.fetch_add(1, Ordering::SeqCst);
             while self.state.block_route.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
             }
@@ -52434,12 +52439,10 @@ mod tests {
             child.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{log:#?}"
         );
-        let of_a_run = [
-            "cancel of run",
-            "history_summarizer start",
-            "history_summarizer firing",
-        ];
-        let reports = log.iter().filter_map(|line| line.split_once(" daemon: "));
+        let of_a_run = ["cancel", "start", "firing", "close"];
+        let reports = log
+            .iter()
+            .filter_map(|line| line.split_once(" daemon: history_summarizer "));
         let reports = reports.map(|(_, report)| report.to_string());
         Some(
             reports
@@ -52472,7 +52475,7 @@ mod tests {
             wait_for_count(&producer.closes, 1).await;
         });
         let Some(reports) = reports else { return };
-        assert_eq!(reports, ["cancel of run run-1 sent and unanswered for ses"]);
+        assert_eq!(reports, ["cancel of run run-1 unanswered for ses"]);
     }
 
     /// The runner has the run, and its answer to the start is not read yet, so the run has no name in the daemon. A
@@ -52509,8 +52512,90 @@ mod tests {
         let Some(reports) = reports else { return };
         assert_eq!(
             reports,
-            ["history_summarizer firing failed for ses: cancelled: session deleted"]
+            ["firing failed for ses: cancelled: session deleted"]
         );
+    }
+
+    /// The delete comes while the start opens its route, so nothing of the session is out. Its text is not sent then.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_ahead_of_the_first_send_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let live = handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .get("ses")
+            .cloned()
+            .expect("a live firing");
+        let route_opens = async {
+            live.cancel.cancelled().await;
+            producer.block_route.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+        };
+        let (deleted, ()) = tokio::join!(deleted_ses(&handler), route_opens);
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        let live = &handler.live_history_summarizer_sessions;
+        assert!(!live.lock().unwrap().contains_key("ses"));
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The runner never answers the start. The delete and the firing each wait for the bound alone, and the log says that a
+    /// start was left.
+    #[test]
+    fn a_session_delete_leaves_a_start_that_does_not_answer() {
+        let name = stringify!(a_session_delete_leaves_a_start_that_does_not_answer);
+        let reports = run_reports_of_a_child(name, || async {
+            let bound = history_summarizer::CANCELLED_RUN_BOUND;
+            let producer = Arc::new(ProducerState::default());
+            producer.block_start.store(true, Ordering::SeqCst);
+            let (handler, _store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            call_transform(&handler, big_messages()).await;
+            wait_for_count(&producer.starts, 1).await;
+            let began = Instant::now();
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            let live = &handler.live_history_summarizer_sessions;
+            while live.lock().unwrap().contains_key("ses") {
+                assert!(began.elapsed() < bound * 3, "the firing hangs on its start");
+                tokio::time::sleep(TEST_WAIT_POLL).await;
+            }
+            assert!(producer.cancels.lock().unwrap().is_empty());
+        });
+        let Some(reports) = reports else { return };
+        let left = "start left unanswered for ses";
+        let ended = "firing failed for ses: cancelled: session deleted";
+        assert_eq!(reports, [left, ended]);
+    }
+
+    #[test]
+    fn a_cancel_that_fails_behind_a_session_delete_is_reported() {
+        let name = stringify!(a_cancel_that_fails_behind_a_session_delete_is_reported);
+        let reports = run_reports_of_a_child(name, || async {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir) = held_firing(&producer).await;
+            let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+            producer.cancel_errors.lock().unwrap().push_back(refused);
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        });
+        let Some(reports) = reports else { return };
+        let [failed, ended] = &reports[..] else {
+            panic!("{reports:?}")
+        };
+        assert!(
+            failed.starts_with("cancel of run run-1") && failed.contains("for ses: "),
+            "{failed}"
+        );
+        assert_eq!(ended, "firing failed for ses: cancelled: session deleted");
     }
 
     /// A run whose answer was waited for too long is looked at once more, and a delete ends it there as well.
