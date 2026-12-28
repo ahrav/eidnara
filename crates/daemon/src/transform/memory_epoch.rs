@@ -1587,6 +1587,113 @@ fn a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0() {
 }
 
 #[test]
+fn a_folding_session_that_moves_to_another_project_serves_its_documents_where_no_revision_moved() {
+    let roots = tempfile::tempdir().unwrap();
+    let [a, b] = ["A", "B"].map(|name| -> &'static str {
+        let root = roots.path().join(name);
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("ARCHITECTURE.md"), format!("Layout of {name}.")).unwrap();
+        String::leak(root.to_str().unwrap().to_owned())
+    });
+    for profile in [NATIVE[0], NATIVE[1], "owned-llmrunner"] {
+        for (read, oversized) in [
+            (withheld(), false),
+            (canonical_read(5, &[FIRST]), false),
+            (canonical_read(5, &[FIRST]), true),
+        ] {
+            let case = format!("{profile}, {read:?}, oversized {oversized}");
+            let mut ctx = pctx("git:proj", a, 1);
+            ctx.folding_epoch_hold = true;
+            ctx.project_memory = read;
+            let mut s = Session::with_context(profile, ctx);
+            assert!(served(&s.first).contains("Layout of A."), "{case}");
+            if oversized {
+                let form = MemoryInventory::oversized(s.ctx.memory_project.to_owned());
+                s.set_inventory_payload(&serde_json::to_string(&form).unwrap());
+            }
+            assert_steady(&s, &s.first);
+
+            s.ctx.project_directory = b;
+            s.ctx.memory_project = "another-project";
+            let moved = s.pass(1_000);
+            assert_eq!(outcome(&moved), HARD_EPOCH, "{case}");
+            let bytes = served(&moved);
+            assert!(bytes.contains("Layout of B."), "{case}");
+            assert!(!bytes.contains("Layout of A."), "{case}");
+            assert_steady(&s, &moved);
+        }
+    }
+}
+
+#[test]
+fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none_of_it() {
+    let documents = tempfile::tempdir().unwrap();
+    std::fs::write(documents.path().join("ARCHITECTURE.md"), "Layout of B.").unwrap();
+    let root: &'static str = String::leak(documents.path().to_str().unwrap().to_owned());
+    for (profile, cause) in NATIVE.into_iter().flat_map(|profile| {
+        ["a failed anchor", "a revert", "a held edit"].map(|cause| (profile, cause))
+    }) {
+        let case = format!("{profile}, {cause}");
+        let mut s = Session::folded(profile);
+        s.rewrite_core(|core| core.frozen_units.push(m0_inventory_unit(&s.ctx, false)));
+        let old_project = s.ctx.memory_project;
+        s.ctx.project_directory = root;
+        s.ctx.note_project_path = "git:other";
+        s.ctx.memory_project = "another-project";
+        s.ctx.project_memory = canonical_read(5, &[SECOND]);
+        let window = match cause {
+            "a revert" => &["system", "u9"][..],
+            _ => &WINDOW[..],
+        };
+        let mut deferred = s.request_over(window, 1_000, false);
+        match cause {
+            "a failed anchor" => s.rewrite_meta(|meta| meta.descent_completed = true),
+            "a revert" => deferred = switched(deferred),
+            _ => {
+                let unrendered = comp(4, 4, 4, WINDOW[3], UNRENDERED);
+                (s.store.append_history_segments("epoch", &[unrendered])).unwrap();
+                deferred.messages[3] = item(WINDOW[3], 4, "edited prompt").into();
+                deferred = switched(deferred);
+            }
+        }
+        let (units, facts) = (s.stored_units(), s.hard_facts());
+
+        s.ctx.folding_epoch_hold = false;
+        let switched_off = transform(&s.store, &deferred, &s.ctx).unwrap();
+        assert_eq!(m0_bytes(&switched_off), units[0], "{case}");
+        assert_eq!(switched_off.project_memory, facts.3, "{case}");
+
+        s.ctx.folding_epoch_hold = true;
+        let mut first = None;
+        for pass in 1..=2 {
+            let answer = transform(&s.store, &deferred, &s.ctx).unwrap();
+            assert_eq!(answer.action, "SOFT+", "{case} {pass}");
+            let own = s.ctx.project_memory_composition();
+            assert_eq!(answer.project_memory, own, "{case} {pass}");
+            let bytes = served(&answer);
+            for text in [FIRST.2, DOCUMENT, NOTE] {
+                assert!(!bytes.contains(text), "{case} {pass}: {text}");
+            }
+            let kept = [SECOND.2, "Layout of B.", PROFILE, NEWER_PROFILE];
+            for text in SUMMARIES.iter().chain(&kept) {
+                assert_eq!(bytes.matches(text).count(), 1, "{case} {pass}: {text}");
+            }
+            assert_eq!(first.get_or_insert_with(|| bytes.clone()), &bytes, "{case}");
+            assert_eq!(s.stored_units(), units, "{case} {pass}");
+            assert_eq!(s.hard_facts(), facts, "{case} {pass}");
+            assert_eq!(s.inventory().unwrap().project, old_project, "{case}");
+        }
+
+        s.rewrite_meta(|meta| meta.descent_completed = false);
+        let rebuilt = s.pass_over(window, 1_000, false);
+        assert_eq!(rebuilt.action, "HARD", "{case}");
+        assert_eq!(s.inventory().unwrap().project, "another-project", "{case}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{case}");
+        assert!(!served(&rebuilt).contains(FIRST.2), "{case}");
+    }
+}
+
+#[test]
 fn a_held_folding_epoch_keeps_the_frozen_digest_through_a_soft_and_a_hard_of_another_cause() {
     for profile in NATIVE {
         let s = holding_behind_a_fold(profile);

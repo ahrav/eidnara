@@ -4906,7 +4906,11 @@ fn apply_once(
         && loaded.meta.initialized
         && revisions.is_some_and(|(frozen, read)| frozen != read);
     let external_revision_changed = (external_revision_changed || unapplied_memory) && !epoch_held;
-    let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
+    // m0 belongs to the project it was composed for.
+    let project_moved = loaded.meta.initialized
+        && (inventory.as_ref()).is_some_and(|inventory| inventory.project != ctx.memory_project);
+    let project_memory_epoch_hard_due = project_moved
+        || memory_disable_due(&loaded.meta, ctx)
         || (epoch_pending && !epoch_held)
         || inventory_check_failed;
     let emergency_no_head_escape =
@@ -6314,7 +6318,8 @@ fn apply_once(
     // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
     // notes that are not left out above. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
+    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
+    if serves_own_m0 {
         let compose_started_at = Instant::now();
         // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
         let first_live = req.projection.live_messages().next();
@@ -6754,7 +6759,11 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone(),
+            project_memory: if serves_own_m0 {
+                ctx.project_memory_composition()
+            } else {
+                meta.project_memory.clone()
+            },
             project_memory_epoch: (epoch_held
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
