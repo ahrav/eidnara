@@ -368,10 +368,7 @@ impl KernelOpenCoordinator {
                     if open_failure_may_pass(error) && started.elapsed() < policy.wait_window =>
                 {
                     if error != KernelError::Held && attempt == 0 {
-                        reportln!(
-                            "daemon: kernel store open attempt failed: {error}; trying again for up to {}s",
-                            policy.wait_window.as_secs()
-                        );
+                        reportln!("{}", open_attempt_line(&root, policy.wait_window, error));
                     }
                     if error == KernelError::Held && !waiting {
                         waiting = true;
@@ -439,9 +436,49 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
     }
 }
 
+/// The log's line for the first failed attempt to open the kernel store under `root`, which is tried again for `window`.
+fn open_attempt_line(root: &Path, window: Duration, error: KernelError) -> String {
+    format!(
+        "daemon: kernel store open attempt failed: {error}; trying again for up to {}s{}",
+        window.as_secs(),
+        unwritable_files(root, error)
+    )
+}
+
+/// What a line says behind an open of the store under `root` that answered [`KernelError::Io`]: each file of the
+/// store that stands and that this process's user may not write, its path escaped, with its mode. Empty where there is
+/// none, and for every other error. It opens no file.
+fn unwritable_files(root: &Path, error: KernelError) -> String {
+    use rustix::{fs::Access, io::Errno};
+    use std::os::unix::fs::PermissionsExt as _;
+    if error != KernelError::Io {
+        return String::new();
+    }
+    let files = ["kernel.sqlite", "kernel.sqlite-wal", "kernel.sqlite-shm"]
+        .iter()
+        .filter_map(|name| {
+            let path = root.join(name);
+            let found = std::fs::symlink_metadata(&path).ok()?;
+            if !found.is_file() {
+                return None;
+            }
+            let refused = matches!(
+                rustix::fs::access(&path, Access::WRITE_OK),
+                Err(Errno::ACCESS | Errno::PERM | Errno::ROFS)
+            );
+            let mode = found.permissions().mode() & 0o7777;
+            refused.then(|| format!("{path:?} (mode {mode:04o})"))
+        })
+        .collect::<Vec<_>>();
+    if files.is_empty() {
+        return String::new();
+    }
+    format!("; the daemon's user may not write {}", files.join(", "))
+}
+
 /// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error, the
-/// store's file with its path escaped, and what the operator can do where this build cannot use the store and an empty
-/// one would open. For a store that its record of acknowledged commits refuses,
+/// store's file with its path escaped, what the operator can do where this build cannot use the store and an empty
+/// one would open, and [`unwritable_files`]. For a store that its record of acknowledged commits refuses,
 /// `by` holds the paths of the store's file and of the record, and the line names both and both ways on, escaped
 /// alike and in that remedy's place.
 fn open_failure_line(
@@ -469,7 +506,7 @@ fn open_failure_line(
              damaged; restore the kernel directory from a backup, or remove {record:?} to accept the store as it \
              stands, which gives up the commits behind it"
         ),
-        None => format!("{line}: {store:?}{remedy}"),
+        None => format!("{line}: {store:?}{remedy}{}", unwritable_files(root, error)),
     }
 }
 
@@ -845,6 +882,85 @@ mod tests {
         );
     }
 
+    /// A root whose store's file has mode 0400, beside a log that can be written and a link in the wal-index's place.
+    /// Its path holds a line break. The third value is the store's file as a line of the log names it, up to the closing
+    /// quote, so that a sidecar's suffix can follow.
+    fn read_only_root() -> (tempfile::TempDir, PathBuf, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data\nroot");
+        std::fs::create_dir(&root).unwrap();
+        let store = root.join("kernel.sqlite");
+        std::fs::write(&store, b"").unwrap();
+        std::fs::write(root.join("kernel.sqlite-wal"), b"").unwrap();
+        std::os::unix::fs::symlink(&store, root.join("kernel.sqlite-shm")).unwrap();
+        set_mode(&store, 0o400);
+        let named = format!("\"{}/data\\nroot/kernel.sqlite", dir.path().display());
+        (dir, root, named)
+    }
+
+    /// Behind an I/O failure the line ends with the files of the store that the daemon's user may not write, each with
+    /// its mode, and with nothing where there is none. The line of another error does not change.
+    #[test]
+    fn the_line_of_a_refused_open_names_the_file_its_user_may_not_write() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root may write a file of any mode.
+        }
+        let (_dir, root, named) = read_only_root();
+        let line = |error| open_failure_line(&root, Duration::from_millis(1_250), error, None);
+        let failed = format!(
+            "daemon: kernel store open failed after 1.25s: kernel store I/O failed: {named}\""
+        );
+        let refused = format!("{failed}; the daemon's user may not write {named}\" (mode 0400)");
+        assert_eq!(line(KernelError::Io), refused);
+        let others = || {
+            (KernelError::ALL.iter().copied())
+                .filter(|error| *error != KernelError::Io)
+                .map(line)
+                .collect::<Vec<_>>()
+        };
+        let beside_a_read_only_file = others();
+        let (log, index) = (
+            root.join("kernel.sqlite-wal"),
+            root.join("kernel.sqlite-shm"),
+        );
+        std::fs::remove_file(&index).unwrap();
+        std::fs::write(&index, b"").unwrap();
+        set_mode(&log, 0o440);
+        set_mode(&index, 0o460);
+        assert_eq!(
+            line(KernelError::Io),
+            format!("{refused}, {named}-wal\" (mode 0440), {named}-shm\" (mode 0460)")
+        );
+        for file in [root.join("kernel.sqlite"), log, index] {
+            set_mode(&file, 0o600);
+        }
+        assert_eq!(line(KernelError::Io), failed);
+        assert_eq!(others(), beside_a_read_only_file);
+    }
+
+    /// The line of the first failed attempt, a minute ahead of the last one's, names the same files.
+    #[test]
+    fn the_line_of_a_failed_attempt_names_the_file_its_user_may_not_write() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root may write a file of any mode.
+        }
+        let (_dir, root, named) = read_only_root();
+        let line = |error| open_attempt_line(&root, Duration::from_secs(60), error);
+        let attempted = |error| {
+            format!("daemon: kernel store open attempt failed: {error}; trying again for up to 60s")
+        };
+        assert_eq!(
+            line(KernelError::Io),
+            format!(
+                "{}; the daemon's user may not write {named}\" (mode 0400)",
+                attempted(KernelError::Io)
+            )
+        );
+        assert_eq!(line(KernelError::Busy), attempted(KernelError::Busy));
+        set_mode(&root.join("kernel.sqlite"), 0o600);
+        assert_eq!(line(KernelError::Io), attempted(KernelError::Io));
+    }
+
     /// Opens a kernel store in a fresh directory and returns both, so the
     /// returned store holds the directory's lease until dropped.
     fn held_root() -> (tempfile::TempDir, KernelStore) {
@@ -992,9 +1108,9 @@ mod tests {
         (dir, parent, root)
     }
 
-    fn set_mode(directory: &Path, mode: u32) {
+    fn set_mode(path: &Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     }
 
     #[tokio::test(start_paused = true)]
