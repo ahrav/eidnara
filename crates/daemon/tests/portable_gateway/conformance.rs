@@ -30,6 +30,7 @@ use portable_gateway::{
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
@@ -614,7 +615,11 @@ impl Provider for Library {
             }
         };
         let (_, store) = self.parts()?;
-        Ok(store.gateway(gateway).write(&request))
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        Ok(gateway.write(&request))
     }
 
     fn find(
@@ -873,5 +878,10 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         source: None,
     };
     let refused = library.end("g", &sent(request)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
+    let [Request::Write(put), ..] = writes(&handle, "memory", "k") else {
+        panic!("a `put` decodes as a `write`");
+    };
+    let refused = library.write("g", &sent(put)).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
 }

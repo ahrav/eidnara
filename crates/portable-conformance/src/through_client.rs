@@ -1219,6 +1219,7 @@ mod tests {
     fn the_far_end_refuses_a_reach_and_an_end_by_itself_and_serves_the_next_line() {
         let lines = br#"{"reach":{"request_id":"h-1","handle":"h","sources":[{"source":"team","workspace":"w"}]}}
 {"end":{"request_id":"h-2","handle":"h"}}
+{"write":{"request_id":"h-3","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}
 {"read":{"request_id":"r-2"}}
 "#;
         let (inner, seen) = (Mutex::new(ScriptedProvider::new()), Seen::default());
@@ -1239,6 +1240,7 @@ mod tests {
             String::from_utf8(answers).expect("text"),
             "{\"refusal\":\"malformed_request\",\"request_id\":\"h-1\"}\n\
              {\"refusal\":\"malformed_request\",\"request_id\":\"h-2\"}\n\
+             {\"refusal\":\"malformed_request\",\"request_id\":\"h-3\"}\n\
              {\"refusal\":\"malformed_request\",\"request_id\":\"r-2\"}\n"
         );
         assert!(!seen.called.load(Ordering::SeqCst));

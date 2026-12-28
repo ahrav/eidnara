@@ -1375,6 +1375,7 @@ mod tests {
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             // The same list with an empty key: the range is weighed ahead of the form.
             (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
+            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
             (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),

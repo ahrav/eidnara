@@ -609,7 +609,6 @@ pub enum Refusal {
     /// On a `write` alone: an earlier write under its `write_id` took effect, and this one is another, or the text of the
     /// record that the earlier one wrote has been erased. This one takes no effect.
     WriteIdReused,
-    /// On a `write` alone: the provider protects the record from this change, or its revision has no next one.
     RecordProtected,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
     /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write`; on
@@ -640,7 +639,10 @@ pub enum BindBody {
     /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
     /// meanings in every version, so a host of any version learns from them which versions a build serves.
     Refused {
-        #[serde(deserialize_with = "bind_refusal")]
+        #[serde(
+            deserialize_with = "bind_refusal",
+            serialize_with = "known_bind_refusal"
+        )]
         refusal: Refusal,
         /// With `unsupported_version`, the versions the build serves.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -725,7 +727,10 @@ pub struct FindAnswer {
 #[serde(untagged)]
 pub enum FindBody {
     Refused {
-        #[serde(deserialize_with = "request_refusal")]
+        #[serde(
+            deserialize_with = "request_refusal",
+            serialize_with = "known_request_refusal"
+        )]
         refusal: Refusal,
     },
     /// Results in rank order, and one report for each requested source.
@@ -841,7 +846,10 @@ pub struct ReadAnswer {
 #[serde(untagged)]
 pub enum ReadBody {
     Refused {
-        #[serde(deserialize_with = "request_refusal")]
+        #[serde(
+            deserialize_with = "request_refusal",
+            serialize_with = "known_request_refusal"
+        )]
         refusal: Refusal,
     },
     Answered(ReadOutcome),
@@ -989,9 +997,11 @@ pub enum WriteOutcome {
     Changed { key: String, revision: u64 },
     /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
     Missing,
-    /// The binding does not allow this `write`, or was made while memory was off.
+    /// The binding forbids the `write` or was created while memory was off. An earlier `write` with the same `write_id` may
+    /// have taken effect.
     Denied,
-    /// Whether the write took effect is open. Decoded also from an outcome word this crate does not know.
+    /// The write may have taken effect or may still take effect. A caller sends the same `write` again to settle the write, in
+    /// the same store and under the same workspace identity, principal and `write_id`.
     #[serde(other)]
     Unavailable,
 }
@@ -1107,7 +1117,11 @@ fn known_reach_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Resul
     of_reach(*refusal).serialize(serializer)
 }
 
-/// Encodes the one refusal word that an `end` answers, and fails for every other as [`known_reach_refusal`] does.
+/// The serializer returns an error for refusal words outside Bind's refusal set.
+fn known_bind_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Result<S::Ok, S::Error> {
+    of_bind(*refusal).serialize(serializer)
+}
+
 fn known_request_refusal<S: Serializer>(
     refusal: &Refusal,
     serializer: S,
@@ -1232,6 +1246,32 @@ mod tests {
             let answer = ReadAnswer {
                 request_id: Some("r-1".to_owned()),
                 body: ReadBody::Answered(outcome),
+            };
+            let line = serde_json::to_string(&answer).unwrap();
+            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+        }
+        let (key, revision) = (text(), 1);
+        let outcomes = [
+            WriteOutcome::Written {
+                key: key.clone(),
+                revision,
+            },
+            WriteOutcome::Changed { key, revision },
+            WriteOutcome::Missing,
+            WriteOutcome::Denied,
+            WriteOutcome::Unavailable,
+        ];
+        for outcome in outcomes {
+            match outcome {
+                WriteOutcome::Written { .. }
+                | WriteOutcome::Changed { .. }
+                | WriteOutcome::Missing
+                | WriteOutcome::Denied
+                | WriteOutcome::Unavailable => {}
+            }
+            let answer = WriteAnswer {
+                request_id: Some("w-1".to_owned()),
+                body: WriteBody::Answered(outcome),
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");

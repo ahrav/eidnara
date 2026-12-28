@@ -68,6 +68,7 @@ pub(super) struct Store {
     pub(super) open: Vec<Opened>,
     /// The connections a gateway took: one for each route that no other stood beside.
     pub(super) connects: usize,
+    pub(super) seam_calls: usize,
     /// What happens at a further route's open once as many as the count have opened.
     pub(super) at_open: Option<(usize, AtOpen)>,
     pub(super) at_close: Option<AtClose>,
@@ -118,6 +119,7 @@ impl Workspaces {
             store.open.contains(route),
             "a call on a closed route: {route:?}"
         );
+        store.seam_calls += 1;
         store.calls.push((route.root.clone(), kind));
         let takes = store.takes.get(&route.root).copied().unwrap_or_default();
         store.elapsed += takes.min(limit);
@@ -185,6 +187,7 @@ impl Seam for Workspaces {
 
     async fn open(&self, root: &Path, _session: &str) -> Result<Opened, Unreachable> {
         let mut store = self.store();
+        store.seam_calls += 1;
         store.connects += 1;
         Ok(store.take(root))
     }
@@ -195,6 +198,7 @@ impl Seam for Workspaces {
         root: &Path,
         _session: &str,
     ) -> Result<Opened, Unreachable> {
+        self.store().seam_calls += 1;
         let pends = |at_open: &mut (usize, AtOpen)| matches!(at_open, (0, AtOpen::Pend));
         if self.store().at_open.take_if(pends).is_some() {
             return std::future::pending().await;
@@ -213,6 +217,7 @@ impl Seam for Workspaces {
     async fn close_beside(&self, route: &Opened) -> bool {
         let at_close = {
             let mut store = self.store();
+            store.seam_calls += 1;
             // As the client does it: the route goes ahead of the wait, and a second close of it sends nothing.
             match store.open.iter().position(|open| open == route) {
                 Some(position) => {

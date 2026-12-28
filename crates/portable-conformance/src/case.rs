@@ -356,8 +356,6 @@ pub enum EndExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
-/// A `write` on a gateway, with the handle of the gateway's binding, or one that names no binding. Behind the loss of the
-/// store it is the gateway's first call, as an `end` is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteCall {
@@ -365,7 +363,7 @@ pub struct WriteCall {
     pub source: String,
     pub write_id: String,
     pub deadline_ms: u32,
-    pub form: WriteStatement,
+    pub form: WriteCallForm,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
@@ -375,14 +373,18 @@ pub struct WriteCall {
 /// The form a `write` sends, with a key reference in the place of the pair it names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum WriteStatement {
+pub enum WriteCallForm {
     Put(PutForm),
-    Correct { key: KeyRef, content: MemoryContent },
-    Retire { key: KeyRef },
+    Correct {
+        key: KeyRef,
+        #[serde(deserialize_with = "closed")]
+        content: MemoryContent,
+    },
+    Retire {
+        key: KeyRef,
+    },
 }
 
-/// What a `write` answers: an outcome word or a refusal. The suite holds the word alone, and a memory of the case stays
-/// what its statements made it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WriteExpect {
@@ -818,11 +820,15 @@ struct Declared {
     needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
+    spent: HashSet<WriteIdentity>,
+    moved: HashSet<String>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, Find on `CAUTIONED_SOURCE` for a caution or a hide and `write` on `memory` for a `write` that
     /// its binding allows, then those of its Finds and Reads.
     needed: Vec<Needed>,
 }
+
+type WriteIdentity = (bool, [String; 3]);
 
 impl Declared {
     /// A memory that was put and neither retired nor hidden.
@@ -939,7 +945,7 @@ impl Declared {
 
     /// The memory whose key the Read sends on the source by which the binding reaches it.
     fn keyed<'a>(&self, grant: Option<&Grant>, read: &'a ReadCall) -> Option<&'a String> {
-        (read.keyed()).filter(|memory| self.source(grant, memory) == Ok(&read.source))
+        (read.key.memory()).filter(|memory| self.source(grant, memory) == Ok(&read.source))
     }
 
     /// Whether a capability the case needs, once a Bind has classed the case, is this one.
@@ -1598,10 +1604,13 @@ impl Declared {
 #[derive(Clone)]
 pub(crate) struct Grant {
     workspace: String,
+    principal: String,
     sources: Vec<String>,
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
     pub(crate) version: Option<u32>,
+    /// Whether `version` is `None` and version 2 is among the versions left.
+    may_be_version_2: bool,
     /// The workspace each alias reaches that no `end` named, by its name in the case or by the id a request held: `None` until a `reach` maps the binding.
     aliases: Option<BTreeMap<String, String>>,
 }
@@ -1610,9 +1619,11 @@ impl Grant {
     pub(crate) fn new(bind: &BindCall, version: Option<u32>) -> Self {
         Self {
             workspace: bind.workspace.clone(),
+            principal: bind.principal.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version,
+            may_be_version_2: false,
             aliases: None,
         }
     }
@@ -1621,9 +1632,11 @@ impl Grant {
     pub(crate) fn of(bind: &BindRequest, version: u32) -> Self {
         Self {
             workspace: bind.workspace.clone(),
+            principal: bind.principal.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version: Some(version),
+            may_be_version_2: false,
             aliases: None,
         }
     }
@@ -1682,15 +1695,21 @@ impl Grant {
     /// `host_records` is an alias, which a `reach` has to map first. A `write` is allowed under version 2 alone, and of
     /// `memory` alone.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
-        let of_write = self.version == Some(CONTRACT_VERSION_2) && source == MEMORY_SOURCE;
-        if operation == Operation::Write && !of_write {
-            return false;
+        if operation == Operation::Write {
+            return self.version == Some(CONTRACT_VERSION_2) && self.lists_a_write_of(source);
         }
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
             && (self.version != Some(CONTRACT_VERSION_2)
                 || of_contract(source)
                 || self.of_records(source))
+    }
+
+    /// Whether the binding's `operations` and `sources` admit a `write` of the source under version 2.
+    fn lists_a_write_of(&self, source: &str) -> bool {
+        source == MEMORY_SOURCE
+            && self.lists(Operation::Write.word())
+            && self.sources.iter().any(|listed| listed == source)
     }
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
@@ -2119,7 +2138,7 @@ impl Case {
                         let earlier = seen(member.then(), member.grant.as_ref(), &member.call);
                         reading
                             && member.of_records(&member.call.source)
-                            && member.call.keyed() == Some(memory)
+                            && member.call.key.memory() == Some(memory)
                             && moved(member.step)
                             && (earlier || seen(declared, grant, read))
                     })
@@ -2177,11 +2196,6 @@ impl FindCall {
 }
 
 impl ReadCall {
-    /// The memory whose key the Read sends.
-    pub(crate) fn keyed(&self) -> Option<&String> {
-        self.key.memory()
-    }
-
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
         let request = ReadRequest {
@@ -2297,7 +2311,11 @@ impl BindCall {
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
-            (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
+            let grant = Grant {
+                may_be_version_2: open,
+                ..Grant::new(self, decided)
+            };
+            (declared.bound).insert(self.gateway.clone(), grant);
             // An `end` of a binding gives its connection back.
             let standing = declared.bound.values().filter(|grant| !grant.is_over());
             if standing.count() > MAX_BOUND_GATEWAYS {
@@ -2439,7 +2457,7 @@ impl EndCall {
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
         let allowed = grant.is_some_and(Grant::takes_end);
-        let is_open = |grant: &Grant| grant.version.is_none() && grant.lists(END_WORD);
+        let is_open = |grant: &Grant| grant.may_be_version_2 && grant.lists(END_WORD);
         if !malformed && grant.is_some_and(is_open) {
             return Err("the answer to this `end` turns on the version of its binding, so the Bind states it, or the case shows it".into());
         }
@@ -2468,15 +2486,14 @@ impl EndCall {
 }
 
 impl WriteCall {
-    /// Refuses a `write` whose expectation no answer meets, and adds the need of one that its binding allows. Which words
-    /// the pair of a memory can meet as the memory stands is left to the run.
     fn check(&self, declared: &mut Declared) -> Result<(), String> {
         if let Some(memory) = self.form.key().and_then(KeyRef::memory) {
             known(&declared.memories, memory)?;
         }
         declared.known_bound(self.handle_of.as_ref())?;
         declared.stands(&self.gateway)?;
-        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
+        let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
+        (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
         let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), |_| ("k".into(), 0));
         let extra = Map::new();
         if decode_request(&Sent { request, extra }.line()).is_err() {
@@ -2487,27 +2504,43 @@ impl WriteCall {
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
         let allows = |grant: &Grant| grant.allows(&self.source, Operation::Write);
-        let is_open = |grant: &Grant| {
-            let mut decided = grant.clone();
-            decided.version.replace(CONTRACT_VERSION_2).is_none() && allows(&decided)
-        };
+        let is_open =
+            |grant: &Grant| grant.may_be_version_2 && grant.lists_a_write_of(&self.source);
         if grant.is_some_and(is_open) {
             return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
         }
         let needed = (grant.filter(|grant| allows(grant)))
             .map(|grant| grant.needs(&self.source, Operation::Write));
         let allowed = needed.is_some();
+        let identity = grant.map(|grant| {
+            let (is_project, home) = declared.workspaces[&grant.workspace].memory();
+            let names = [home, grant.principal.as_str(), self.write_id.as_str()];
+            (is_project, names.map(str::to_owned))
+        });
+        let is_spent = (identity.as_ref()).is_some_and(|spent| declared.spent.contains(spent));
         let key = self.form.key();
-        let is_stored = key.is_some_and(|key| *key != KeyRef::Unwritten);
+        let memory = key.and_then(KeyRef::memory);
+        let is_served = memory.is_some_and(|memory| {
+            declared.served(memory).is_ok() && declared.reaches(grant, &self.source, memory)
+        });
+        let is_current = match key {
+            Some(KeyRef::First(memory)) => is_served && !declared.corrected.contains_key(memory),
+            Some(KeyRef::Latest(_)) => is_served,
+            _ => false,
+        };
+        let may_have_moved = memory.is_some_and(|memory| declared.moved.contains(memory));
         let met = match self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
             WriteExpect::Unavailable => true,
             _ if declared.unavailable => false,
-            WriteExpect::Refused(Refusal::WriteIdReused) => true,
-            WriteExpect::Written => key.is_none() || is_stored,
-            WriteExpect::Missing => key.is_some(),
-            WriteExpect::Changed | WriteExpect::Refused(Refusal::RecordProtected) => is_stored,
+            WriteExpect::Refused(Refusal::WriteIdReused) => is_spent,
+            WriteExpect::Written if key.is_none() || is_spent => true,
+            WriteExpect::Written | WriteExpect::Refused(Refusal::RecordProtected) => {
+                is_current || may_have_moved
+            }
+            WriteExpect::Changed => (is_served && !is_current) || may_have_moved,
+            WriteExpect::Missing => (key.is_some() && !is_served) || may_have_moved,
             WriteExpect::Refused(_) => false,
         };
         if !met {
@@ -2516,6 +2549,10 @@ impl WriteCall {
                 "no answer to this `write`, which the binding {allows}, is {:?}",
                 self.expect
             ));
+        }
+        if matches!(self.expect, WriteExpect::Written | WriteExpect::Unavailable) {
+            declared.spent.extend(identity);
+            declared.moved.extend(memory.cloned());
         }
         union(&mut declared.needed, needed.as_slice());
         Ok(())
@@ -2529,8 +2566,8 @@ impl WriteCall {
         pair: impl Fn(&KeyRef) -> (String, u64),
     ) -> WriteRequest {
         let form = match &self.form {
-            WriteStatement::Put(put) => WriteForm::Put(put.clone()),
-            WriteStatement::Correct { key, content } => {
+            WriteCallForm::Put(put) => WriteForm::Put(put.clone()),
+            WriteCallForm::Correct { key, content } => {
                 let ((key, revision), content) = (pair(key), content.clone());
                 WriteForm::Correct(CorrectForm {
                     key,
@@ -2538,7 +2575,7 @@ impl WriteCall {
                     content,
                 })
             }
-            WriteStatement::Retire { key } => {
+            WriteCallForm::Retire { key } => {
                 let (key, revision) = pair(key);
                 WriteForm::Retire(RetireForm { key, revision })
             }
@@ -2554,7 +2591,7 @@ impl WriteCall {
     }
 }
 
-impl WriteStatement {
+impl WriteCallForm {
     /// The key reference of the form, `None` for a `put`, which names no pair.
     fn key(&self) -> Option<&KeyRef> {
         match self {
@@ -2566,7 +2603,7 @@ impl WriteStatement {
 
 impl KeyRef {
     /// The memory whose key the call sends.
-    fn memory(&self) -> Option<&String> {
+    pub(crate) fn memory(&self) -> Option<&String> {
         match self {
             Self::First(memory) | Self::Latest(memory) | Self::Ahead(memory) => Some(memory),
             Self::Unwritten => None,
@@ -2912,7 +2949,7 @@ impl ReadExpect {
         if self.refused.is_some() && self.outcome.is_some() {
             return Err("a refused Read holds no outcome".into());
         }
-        if let Some(memory) = read.keyed() {
+        if let Some(memory) = read.key.memory() {
             known(&declared.memories, memory)?;
         }
         match (self.outcome, &self.memory) {

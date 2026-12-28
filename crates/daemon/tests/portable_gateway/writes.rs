@@ -9,7 +9,7 @@ use super::reach::{Bound, Workspaces, bind_of};
 use super::scripted::read_request;
 
 /// The three forms of a `write` of the source, those with a pair for the key.
-fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
+pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
     let pair = format!(r#""key":"{key}","revision":1"#);
     let content = r#""content":{"category":"DECISION","summary":"a velvet harbor","rationale":"a copper lantern"}"#;
     [
@@ -45,21 +45,27 @@ async fn every_write_is_denied_with_no_call_and_its_text_reaches_no_log() {
     ]
     .concat();
     let count = requests.len();
-    double.store().calls.clear();
-    let (served, answers, log) = bound.serve(&requests).await;
+    let before = double.store().seam_calls;
+    let (served, answers, mut log) = bound.serve(&requests).await;
     assert_eq!(served, Served::Ended);
     let denied = json!({"request_id": "w-1", "outcome": "denied"});
     assert_eq!(answers, vec![denied; count]);
-    assert_eq!(double.store().calls, []);
-    for line in &log[..count] {
-        assert_eq!(line["outcome"], "denied", "{line}");
+    assert_eq!(double.store().seam_calls, before);
+    for line in &mut log[..count] {
+        assert!(line["duration_us"].take().is_u64(), "{line}");
     }
-    let log = json!(log).to_string();
-    for held in ["a-lamp", "own", "in-a", "velvet", "copper", handle.as_str()] {
-        assert!(!log.contains(held), "{held}: {log}");
-    }
+    let noted = json!({"event": "answered", "request_id": "w-1", "outcome": "denied", "duration_us": null, "wait_us": 0});
+    let ended = json!({"event": "input_ended"});
+    assert_eq!(log, [vec![noted; count], vec![ended]].concat());
+    let [Request::Write(mut put), ..] = writes(&handle, "memory", "own") else {
+        panic!("a `put` decodes as a `write`");
+    };
+    put.request_id.clone_from(&put.write_id);
+    let (_, _, log) = bound.serve(&[Request::Write(put)]).await;
+    assert_eq!(log[0]["request_id"], "a-lamp");
+    assert_eq!(json!(log).to_string().matches("a-lamp").count(), 1);
     let read = Request::Read(read_request(&handle, "own", 1, 1000));
     let (_, answers, _) = bound.serve(&[read]).await;
     assert_eq!(answers[0]["outcome"], "content");
-    assert!(!double.store().calls.is_empty());
+    assert!(double.store().seam_calls > before);
 }

@@ -403,8 +403,7 @@ fn a_write_holds_no_member_that_names_an_authority() {
     }
 }
 
-/// Each bound of a `write` at its last value inside and its first outside, counted in bytes of the decoded text. The
-/// texts share one bound, which each of them reaches and passes alone.
+/// The tests check each `write` limit at the largest allowed byte length and one byte beyond, using the decoded text.
 #[test]
 fn each_value_of_a_write_is_held_to_its_bound() {
     let [put, correct, retire] = write_forms();
@@ -412,7 +411,14 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         assert_eq!(decode_request(line.as_bytes()).is_ok(), is_inside);
     };
     let text = |bytes: usize| "\u{e9}".repeat(bytes / 2) + &"x".repeat(bytes % 2);
-    for (bytes, is_inside) in [(0, false), (1, true), (128, true), (129, false)] {
+    let write_ids = [
+        (0, false),
+        (1, true),
+        (127, true),
+        (128, true),
+        (129, false),
+    ];
+    for (bytes, is_inside) in write_ids {
         let write_id = format!(r#""write_id":"{}""#, text(bytes));
         let line = write(&put).replace(r#""write_id":"w""#, &write_id);
         holds(line, is_inside);
@@ -443,8 +449,12 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         for (category, summary, rationale, is_inside) in [
             (0, 1, 0, false),
             (1, 1, 0, true),
+            (255, 1, 0, true),
             (256, 1, 0, true),
             (257, 1, 0, false),
+            (256, 65_408, 65_407, true),
+            (256, 65_408, 65_408, true),
+            (256, 65_408, 65_409, false),
             (1, 0, 1, false),
             (1, 131_071, 0, true),
             (1, 131_072, 0, false),
@@ -1464,11 +1474,14 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         faults(&reach(entry), what, member);
     }
     let list = r#""correct":{"key":"k","revision":4,"content":["c","s",""]}"#;
+    let [put, correct, _] = write_forms().map(|form| form.replace("DECISION", ""));
     let twice = r#""retire":{"key":"k","key":"k","revision":4}"#;
     for (form, what, member) in [
         (r#""put":{"content":7}"#, "wrong_type", Some("put")),
         (r#""retire":["k",4]"#, "wrong_type", Some("retire")),
         (list, "wrong_type", Some("correct")),
+        (&*put, "out_of_range", Some("put")),
+        (&*correct, "out_of_range", Some("correct")),
         (r#""retire":{"key":"k"}"#, "missing_member", None),
         (twice, "repeated_member", None),
     ] {

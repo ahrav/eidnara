@@ -79,7 +79,7 @@ pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, EndCall, EndExpect, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
     Needed, PutStatement, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Step, WorkspaceStatement, WriteCall, WriteExpect, WriteStatement, load_cases,
+    RetireStatement, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,

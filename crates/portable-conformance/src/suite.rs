@@ -15,7 +15,7 @@ use portable_contract::{
     HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Scope, WriteBody, WriteOutcome, choose_version, decode_request,
+    Refusal, Scope, WriteBody, WriteForm, WriteOutcome, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -814,7 +814,8 @@ impl Run<'_> {
                 WriteOutcome::Changed { .. } => WriteExpect::Changed,
                 WriteOutcome::Missing => WriteExpect::Missing,
                 WriteOutcome::Denied => WriteExpect::Denied,
-                _ => WriteExpect::Unavailable,
+                WriteOutcome::Unavailable => WriteExpect::Unavailable,
+                _ => return Err("the `write` answers a word this suite does not know".into()),
             },
         };
         if answered != write.expect {
@@ -822,6 +823,9 @@ impl Run<'_> {
                 "expected the `write` to answer {:?}, it answers {answered:?}",
                 write.expect
             ));
+        }
+        if let WriteBody::Answered(outcome) = &answer.body {
+            names_its_pair(&sent.request.form, outcome)?;
         }
         if malformed {
             return Ok(());
@@ -836,6 +840,24 @@ impl Run<'_> {
         }
         state.shows_version(CONTRACT_VERSION_2, true)
     }
+}
+
+fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
+    let (key, revision, is_written) = match outcome {
+        WriteOutcome::Written { key, revision } => (key, *revision, true),
+        WriteOutcome::Changed { key, revision } => (key, *revision, false),
+        _ => return Ok(()),
+    };
+    pair_bounds(key, revision).map_err(|bound| format!("the `write`'s answer names {bound}"))?;
+    let is_its_own = match form {
+        WriteForm::Put(_) => is_written,
+        WriteForm::Correct(sent) if is_written => *key == sent.key && revision != sent.revision,
+        WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
+        WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+    };
+    is_its_own
+        .then_some(())
+        .ok_or_else(|| "the `write`'s answer names a pair that its form rules out".into())
 }
 
 /// Each source and operation a Bind answer's capabilities list.
@@ -1017,9 +1039,6 @@ impl Run<'_> {
                 && candidates.iter().all(|entry| takes.contains(&entry.source))
         });
         match &answer.body {
-            FindBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
-                return Err(format!("the Find is refused with {refusal:?}"));
-            }
             FindBody::Refused { .. } if !malformed && request.candidates.is_none() => {
                 return Err("a well-formed Find with no candidates is refused".into());
             }
@@ -1342,9 +1361,6 @@ impl Run<'_> {
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         match &answer.body {
-            ReadBody::Refused { refusal } if *refusal != Refusal::MalformedRequest => {
-                return Err(format!("the Read is refused with {refusal:?}"));
-            }
             ReadBody::Refused { .. } if !malformed => {
                 return Err("a well-formed Read is refused".into());
             }
@@ -1415,7 +1431,7 @@ fn read_met(
     let source = request.source.as_str();
     let of_records = state.of_records(&read.gateway, source);
     // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
-    let own = (read.keyed().filter(|_| of_records)).map(|memory| &state.memories[memory]);
+    let own = (read.key.memory().filter(|_| of_records)).map(|memory| &state.memories[memory]);
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
             if memory.gone

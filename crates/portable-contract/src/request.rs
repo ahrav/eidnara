@@ -33,8 +33,8 @@ use crate::{
 /// shape and ranges. The derived `Deserialize` of
 /// these types checks field names, JSON types, that no list the contract bounds holds more entries than its
 /// bound and that a `write` holds one form, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
-/// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
-/// workspace id, the fields and the text it holds, so a provider keeps it out of its log.
+/// through `decode_request`. Providers must omit derived `Debug` output for requests and
+/// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` values and text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -219,7 +219,7 @@ pub struct WriteRequest {
     pub handle: String,
     /// A source name. Every one but `memory` is denied.
     pub source: String,
-    /// The caller's name for this write, by which a write sent again is told. The request id is no such name.
+    /// `write_id` identifies the write across requests.
     pub write_id: String,
     pub deadline_ms: u32,
     #[serde(flatten)]

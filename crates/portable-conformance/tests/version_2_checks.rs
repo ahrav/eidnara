@@ -5,7 +5,9 @@
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
 };
-use portable_contract::{Client, EndRequest, Operation, ReachRequest, ReachSource};
+use portable_contract::{
+    Client, EndRequest, Operation, ReachRequest, ReachSource, Request, decode_request,
+};
 use serde_json::{Map, Value, json};
 
 /// Every word a `reach` step can expect.
@@ -92,6 +94,21 @@ fn ahead(of: &str) -> Vec<Value> {
         "writes" => return on(&[2], "find read reach write"),
         "writes, mapped" => return [on(&[2], "find read reach write"), vec![map]].concat(),
         "writes, lost" => return [on(&[2], "find read reach write"), vec![lost]].concat(),
+        "writes, lost, sent" => {
+            return [ahead("writes, lost"), vec![write("unavailable")]].concat();
+        }
+        "writes, retired" => {
+            let retired = json!({"retire": {"memory": "in-a"}});
+            return [ahead("writes"), vec![retired]].concat();
+        }
+        "writes, sent" => return [ahead("writes"), vec![write("unavailable")]].concat(),
+        "writes, moved" => {
+            let mut moved = write("unavailable");
+            moved["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
+            return [ahead("writes"), vec![moved]].concat();
+        }
+        "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
+        "1 or 3" => return on(&[1, 3], "find end write"),
         "writes, version 1" => return on(&[1], "find read write"),
         "writes, shown" => return on(&[1, 2], "find write"),
         "writes, undecided" => return on(&[2, 3], "find write"),
@@ -541,6 +558,7 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
         ("mapped", "north", "denied"),
         ("nothing", "", either),
         ("ends, version 1", "north", either),
+        ("1 or 3", "north", either),
     ];
     for (of, source, words) in rows {
         let words: Vec<&str> = words.split(' ').collect();
@@ -686,11 +704,14 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
     let retire = json!({"retire": {"key": {"latest": "in-a"}}});
     let unwritten = json!({"retire": {"key": "unwritten"}});
-    let of_put = "written unavailable write_id_reused";
-    let of_nobody = "missing unavailable write_id_reused";
-    let of_pair = "written changed missing unavailable write_id_reused record_protected";
-    let words = "denied malformed_request already_bound daemon_busy written changed missing unavailable \
-                 write_id_reused record_protected";
+    let of_moved = "changed unavailable";
+    let of_spent = "written unavailable write_id_reused";
+    let later = json!({"retire": {"key": {"ahead": "in-a"}}});
+    let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
+    let of_put = "written unavailable";
+    let of_nobody = "missing unavailable";
+    let of_pair = "written unavailable record_protected";
+    let own = "written changed missing unavailable write_id_reused record_protected";
     let step = |source: &str, form: &Value, deadline: u32, word: &str| {
         let expect = match word {
             "written" | "changed" | "missing" | "denied" | "unavailable" => json!(word),
@@ -705,6 +726,23 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes", "memory", &retire, 1000, of_pair),
         // A Read of a key that nobody wrote answers `missing`, and so does the `write`.
         ("writes", "memory", &unwritten, 1000, of_nobody),
+        ("writes", "memory", &foreign, 1000, of_nobody),
+        ("writes, mapped", "memory", &foreign, 1000, of_nobody),
+        ("writes, retired", "memory", &correct, 1000, of_nobody),
+        ("writes", "memory", &later, 1000, of_moved),
+        ("writes, sent", "memory", &put, 1000, of_spent),
+        (
+            "writes, sent",
+            "memory",
+            &later,
+            1000,
+            "written changed unavailable write_id_reused",
+        ),
+        ("writes, moved", "memory", &correct, 1000, own),
+        ("writes, sent in vain", "memory", &put, 1000, of_put),
+        ("writes, sent in vain", "memory", &retire, 1000, of_pair),
+        ("writes, lost, sent", "memory", &put, 1000, ""),
+        ("1 or 3", "memory", &put, 1000, "denied"),
         ("writes", "memory", &put, 0, "malformed_request"),
         ("writes, mapped", "north", &correct, 1000, "denied"),
         ("bound", "memory", &put, 1000, "denied"),
@@ -718,7 +756,7 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, undecided", "memory", &put, 1000, ""),
     ];
     for (number, (of, source, form, deadline, answers)) in rows.into_iter().enumerate() {
-        for word in words.split(' ') {
+        for word in own.split(' ').chain(WORDS[1..].iter().copied()) {
             let mut steps = ahead(of);
             if ["writes, shown", "writes, undecided"].contains(&of) {
                 steps[0]["bind"]["sources"] = json!(["memory"]);
@@ -882,6 +920,45 @@ fn an_end_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
+#[test]
+fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
+    let content = json!({"category": "c", "summary": "s", "rationale": ""});
+    let forms = [
+        json!({"put": {"content": content}}),
+        json!({"correct": {"key": "unwritten", "content": content}}),
+        json!({"retire": {"key": "unwritten"}}),
+    ];
+    for form in &forms {
+        let mut step = write("denied");
+        step["write"]["form"] = form.clone();
+        let is_step = |step: &Value| serde_json::from_value::<Step>(step.clone()).is_ok();
+        assert!(is_step(&step), "{step}");
+        let word = form.as_object().unwrap().keys().next().unwrap();
+        let own = format!("/write/form/{word}");
+        for place in ["/write", "/write/form", &own, &format!("{own}/content")] {
+            let mut open = step.clone();
+            if let Some(object) = open.pointer_mut(place) {
+                object["free"] = json!({});
+                assert!(!is_step(&open), "{open}");
+            }
+        }
+    }
+    let line = |member: &str| {
+        let line = br#"{"write":{"request_id":"r","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}"#;
+        let Ok(Request::Write(request)) = decode_request(line) else {
+            panic!("a `write` decodes");
+        };
+        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
+        std::panic::catch_unwind(|| Sent { request, extra }.line())
+    };
+    let held: Value = serde_json::from_slice(&line("free").expect("a free member")).unwrap();
+    assert_eq!(held["write"]["free"], 1);
+    let members = "request_id handle source write_id deadline_ms put correct retire";
+    for member in members.split(' ') {
+        assert!(line(member).is_err(), "{member}");
+    }
+}
+
 /// `host_records` is the contract's own source under version 2 too: a build lists it there, a Find asks it beside an
 /// alias and carries its candidates, and a case may need it of a Bind of version 2.
 #[test]
@@ -926,6 +1003,9 @@ fn a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound() {
 fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
     let bound = || bind("g", &[2], "find", json!({"refused": "already_bound"}));
     let lost = || json!({"store": "unavailable"});
+    let mut malformed = write("denied");
+    malformed["write"]["deadline_ms"] = json!(0);
+    malformed["write"]["expect"] = json!({"refused": "malformed_request"});
     let shut = r#"{"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}"#;
     let rows = [
         (vec![lost(), end("north", "ended")], true),
@@ -945,7 +1025,9 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
         (vec![lost(), end("north", "ended"), bound()], false),
         (vec![lost(), bound()], true),
         (vec![lost(), write("denied")], true),
-        (vec![lost(), write("denied"), write("denied")], false),
+        (vec![lost(), write("denied"), write("denied")], true),
+        (vec![lost(), malformed.clone(), write("denied")], true),
+        (vec![lost(), end("north", "ended"), write("denied")], false),
         // A close gives the name to another gateway, which is unbound.
         (
             vec![

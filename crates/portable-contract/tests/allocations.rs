@@ -237,6 +237,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!((reach, bytes), (true, 3), "nor does a `reach`'s");
             let (end, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()).is_some());
             assert_eq!((end, bytes), (true, 3), "nor does an `end`'s");
+            let (write, bytes) = asked(|| decode_answer::<WriteAnswer>(line.as_bytes()).is_some());
+            assert_eq!((write, bytes), (true, 3), "nor does a `write`'s");
             let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
             let refused = BindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -263,6 +265,30 @@ fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
         let line = line(outcome);
         let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+}
+
+#[test]
+fn an_answer_to_a_write_costs_its_request_id_and_the_key_of_the_pair_it_carries() {
+    let pair = r#","key":"a k\u0065y","revision":7"#;
+    for (outcome, members, kept) in [
+        ("written", pair, Some(8)),
+        ("changed", pair, Some(8)),
+        ("missing", pair, Some(3)),
+        ("denied", pair, Some(3)),
+        ("unavailable", pair, Some(3)),
+        ("stored", pair, Some(3)),
+        ("written", r#","key":"a key""#, None),
+        ("changed", r#","key":"a key""#, None),
+        ("written", r#","revision":7"#, None),
+    ] {
+        let line = format!(r#"{{"request_id":"r-1","outcome":"{outcome}"{members}}}"#);
+        let (answer, bytes) = asked(|| decode_answer::<WriteAnswer>(line.as_bytes()));
+        assert_eq!(
+            (answer.is_some(), bytes),
+            (kept.is_some(), kept.unwrap_or(0)),
+            "{line}"
+        );
     }
 }
 

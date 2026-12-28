@@ -640,7 +640,9 @@ impl BuildProvider {
             self.store.gateways.remove(name);
         }
         // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
-        if let (Ok(None), (id, true)) = (&answer, judged(line)) {
+        if matches!(answer, Ok(None))
+            && let (id, true) = judged(line)
+        {
             let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }

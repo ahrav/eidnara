@@ -265,7 +265,7 @@ impl ScriptedProvider {
         Ok(aliases)
     }
 
-    fn write(&mut self) -> u64 {
+    fn next_write(&mut self) -> u64 {
         self.store.writes += 1;
         self.store.writes
     }
@@ -473,7 +473,7 @@ impl Provider for ScriptedProvider {
                 if self.store.rows.iter().any(|row| row.key == key) {
                     return Err(ProviderError("the random source repeated a key".into()));
                 }
-                let written = self.write();
+                let written = self.next_write();
                 self.store.rows.push(Row {
                     owner,
                     key: key.clone(),
@@ -498,7 +498,7 @@ impl Provider for ScriptedProvider {
                     .checked_add(REVISION_STEP)
                     .filter(|corrected| *corrected <= MAX_REVISION)
                     .ok_or_else(|| ProviderError(format!("{key:?} has no revision left")))?;
-                let written = self.write();
+                let written = self.next_write();
                 let row = self.row(key, *revision)?;
                 row.revision = corrected;
                 row.written = written;

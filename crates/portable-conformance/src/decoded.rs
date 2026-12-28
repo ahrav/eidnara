@@ -338,6 +338,10 @@ mod tests {
         assert_eq!(said::<ReachAnswer>(reached), at("outcome"));
         assert_eq!(said::<EndAnswer>(refused), at("refusal"));
         assert_eq!(said::<EndAnswer>(reached), at("outcome"));
+        assert_eq!(said::<WriteAnswer>(refused), at("refusal"));
+        let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
+        assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
+        assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

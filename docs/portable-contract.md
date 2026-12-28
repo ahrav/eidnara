@@ -48,7 +48,8 @@ Framing:
   where the host leaves standard error unread, the gateway drops log lines, counts them in the log and goes on
   answering, so a host that wants every line reads the stream. It exits at the end of its input. A provider writes no
   daemon key, handle, query, memory text or workspace id to its diagnostics. Under version 2 it writes no `write_id` and
-  no key of a `write` there either. A program other than a host, such as a
+  no key of a `write` there either. It may write a request's `request_id` there as the request sent it, so a client of
+  version 2 builds no `request_id` from a value that these two sentences name. A program other than a host, such as a
   client's test driver, may stand at a gateway's pipes in the host's place, where it starts the gateway and keeps the
   host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
@@ -893,12 +894,14 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 `record_protected`. `written` names a `key` and a `revision`: for a `put` a new key and its first revision, for a
 `correct` the same key and the new revision, for a `retire` the pair it retired. For a `correct` and a `retire`,
 `changed`, with the `key` and the `revision` that Read's names, and `missing` are the answers that a Read of the pair
-would give, and the write wrote nothing; a `put` names no pair and answers neither. The provider, and no field of the
+would give, or would give had Bind's `operations` listed `read`, and the write wrote nothing; a `put` names no pair and
+answers neither. The provider, and no field of the
 write, chooses the source kind and the lineage of the record that a `put` starts, and a `correct` keeps the source kind
 and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement. A provider
 may protect records from a `write`: a `correct` or a `retire` of a protected record is refused with `record_protected`
-and takes no effect. So is a `correct` of a pair at revision 2^53-1, which has no next revision. Only a pair that a Read
-of the binding answers `content` is so refused; for every other pair the write answers as the Read does.
+and takes no effect. So is a `correct` of a pair at revision 2^53-1, which has no next revision. Only a pair that such a
+Read answers `content` is so refused; for every other pair the write answers as that Read does, unless an earlier write
+under its `write_id` took effect, as the next section gives.
 
 ### A write sent again
 
@@ -908,11 +911,17 @@ after a restart of the host, the gateway or the daemon, and from any host sessio
 if the provider can answer for that earlier effect, it answers `written` with the first write's key and revision where
 the form, pair and content, as applicable, are unchanged, except after an erase as below. That answer says what the
 first write did and nothing of the record's present state, so it may name a pair whose record has since been corrected
-or retired. After an erase of a record's text, an otherwise allowed `write` under the same workspace identity, principal
+or retired. The `written` of a write sent again, and `write_id_reused` as below, come ahead of `changed`, `missing` and
+`record_protected`: the provider answers one of those three only of a state of the store in which no write has taken
+effect under that identity. A provider that cannot tell whether a write took effect under that identity, or cannot
+answer for one that did, answers `unavailable`. After an erase of a record's text, an otherwise allowed `write` under
+the same workspace identity, principal
 and `write_id` as a `put` or a `correct` that wrote any revision of that record is refused with `write_id_reused`,
-whatever form, pair or content it sends; the write takes no effect and the refusal tells no text. A caller that knows of
-no other write under the `write_id` reads from it that its write took effect and that the record's text has since been
-erased. It does not send that text again, under this `write_id` or a new one: a new one would store the text anew. A
+whatever form, pair or content it sends; the write takes no effect and the refusal tells no text. A caller that knows
+that no other write was sent under the `write_id` reads from it that its write took effect and that the record's text
+has since been erased. It does not send that text again, under this `write_id` or a new one: a new one would store the
+text anew. Any other caller reads from it only that an earlier write under the `write_id` took effect and that this send
+took none. A
 `retire` sent again with the same members is not refused on account of that erase. An otherwise allowed `write` under
 the same workspace identity, principal and `write_id` as an earlier write that took effect, but with a different form,
 pair or content, is refused with `write_id_reused` and takes no further effect. A write that took no effect does not
@@ -930,7 +939,8 @@ project or the store holds.
 
 The deadline ends the provider's work ahead of the write and its wait for the write, and it takes back no write that has
 begun. So an `unavailable`, the provider's or the client's own, leaves open whether the write took effect or still will.
-The same `write_id` settles it.
+The same write, sent again in the same store and under the same workspace identity, principal and `write_id`, settles it
+with any answer but `unavailable` and `denied`.
 
 ## Keys and revisions
 
@@ -998,7 +1008,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
 | `denied` | Find, Read, `reach`, `end`, `write` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. |
-| `unavailable` | Find, Read, `write` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable. A caller that stops at `unavailable` may leave a write that stands. |
+| `unavailable` | Find, Read, `write` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
@@ -1081,9 +1091,11 @@ A client keeps these rules whatever the provider does:
   process and, unless the rule on `version` above says to stop or the host has sent an `end` for the whole binding or
   has begun to end the gateway in order to end the binding, starts a new gateway and sends a new Bind. The old handle
   is gone with the old process.
-- A `written` answer fits where it names a key and a revision within their bounds, and a `changed` answer fits only for
-  a `correct` or a `retire` and only where it names another key or another revision than the request. Every other answer
-  of a `write` that decodes fits. At a `write`'s deadline plus the same grace, measured as for a Read, the client
+- A `written` answer fits where it names a key and a revision within their bounds and, for a `correct`, the request's
+  key and another revision than the request's or, for a `retire`, the request's pair. A `changed` answer fits only for a
+  `correct` or a `retire` and only where it names another key or another revision than the request. `missing` and
+  `record_protected` fit only for a `correct` or a `retire`. Every other answer of a `write` that decodes fits. At a
+  `write`'s deadline plus the same grace, measured as for a Read, the client
   answers a still pending `write` that holds no answer `unavailable` itself and drops a later answer. When the gateway's
   output has ended, it answers `unavailable` for every pending `write` that no line delivered under the output-end rule
   answers, and for every later `write` to that gateway. The client's own `unavailable` leaves open whether a write it

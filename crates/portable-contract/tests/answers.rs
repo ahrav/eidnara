@@ -746,6 +746,10 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
     }
     for (word, refusal) in [
         ("already_bound", Refusal::AlreadyBound),
+        ("unsupported_version", Refusal::UnsupportedVersion),
+        ("directory_unresolved", Refusal::DirectoryUnresolved),
+        ("reserved_path_present", Refusal::ReservedPathPresent),
+        ("daemon_unreachable", Refusal::DaemonUnreachable),
         ("daemon_busy", Refusal::DaemonBusy),
         ("quota", Refusal::Unrecognized),
     ] {
@@ -773,6 +777,14 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
 #[test]
 fn a_refusal_word_of_a_write_reads_as_unknown_on_every_other_answer() {
     let unknown = Refusal::Unrecognized;
+    for refusal in [Refusal::WriteIdReused, Refusal::RecordProtected] {
+        let versions = None;
+        assert!(serde_json::to_string(&BindBody::Refused { refusal, versions }).is_err());
+        assert!(serde_json::to_string(&FindBody::Refused { refusal }).is_err());
+        assert!(serde_json::to_string(&ReadBody::Refused { refusal }).is_err());
+        assert!(serde_json::to_string(&ReachBody::Refused { refusal }).is_err());
+        assert!(serde_json::to_string(&EndBody::Refused { refusal }).is_err());
+    }
     for word in ["write_id_reused", "record_protected"] {
         let line = format!(r#"{{"request_id":"r-1","refusal":"{word}"}}"#);
         let bind = BindBody::Refused {
@@ -899,6 +911,10 @@ fn unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_t
             extra,
         );
         reads_as_without::<EndAnswer>(r#"{"request_id":"h-2","outcome":"ended"<M>}"#, extra);
+        reads_as_without::<WriteAnswer>(
+            r#"{"request_id":"w-1","outcome":"written","key":"k","revision":1<M>}"#,
+            extra,
+        );
     }
 }
 
@@ -1927,6 +1943,10 @@ const CONTENT: &str = r#"{"request_id":"r-1","outcome":"content","revision":1,"c
 const CHANGED: &str = r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":1}"#;
 const MISSING: &str = r#"{"request_id":"r-1","outcome":"missing"}"#;
 const REACHED: &str = r#"{"request_id":"h-1","outcome":"reached"}"#;
+const WRITTEN: &str = r#"{"request_id":"w-1","outcome":"written","key":"k","revision":1}"#;
+const MOVED: &str = r#"{"request_id":"w-1","outcome":"changed","key":"k","revision":1}"#;
+const DENIED: &str = r#"{"request_id":"w-1","outcome":"denied"}"#;
+const GONE: &str = r#"{"request_id":"w-1","outcome":"missing"}"#;
 
 fn reading<T: Serialize + Answer>(line: &str) -> Option<Value> {
     let answer: T = decode_answer(line.as_bytes())?;
@@ -1942,6 +1962,7 @@ fn reads(base: &str, member: &str, written: &str, verdict: Option<&str>) {
         BOUND | REFUSED => reading::<BindAnswer>(&line),
         FOUND => reading::<FindAnswer>(&line),
         REACHED => reading::<ReachAnswer>(&line),
+        WRITTEN | MOVED | DENIED | GONE => reading::<WriteAnswer>(&line),
         _ => reading::<ReadAnswer>(&line),
     };
     let expected = verdict.map(|text| {
@@ -1977,6 +1998,8 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         (BOUND, "principal", "p", 1, 256),
         (FOUND, "key", "k", 1, 512),
         (CHANGED, "key", "k", 1, 512),
+        (WRITTEN, "key", "k", 1, 512),
+        (MOVED, "key", "k", 1, 512),
         (CONTENT, "category", "c", 0, 524_288),
         (CONTENT, "summary", "s", 0, 524_288),
         (CONTENT, "rationale", "r", 0, 524_288),
@@ -1995,7 +2018,7 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     let escaped = |count| format!(r#""key":"{}""#, r"\u00e9".repeat(count));
     inside(CHANGED, r#""key":"k""#, &escaped(256));
     outside(CHANGED, r#""key":"k""#, &escaped(257));
-    for base in [FOUND, CONTENT, CHANGED] {
+    for base in [FOUND, CONTENT, CHANGED, WRITTEN, MOVED] {
         for revision in ["0", "9007199254740991"] {
             let written = format!(r#""revision":{revision}"#);
             inside(base, r#""revision":1"#, &written);
@@ -2064,6 +2087,11 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         let verdict = passed_over.then_some(missing);
         reads(MISSING, missing, &written, verdict);
     }
+    for (base, outcome) in [(DENIED, r#""outcome":"denied""#), (GONE, missing)] {
+        for beside in [r#""key":"""#, r#""revision":9007199254740992"#] {
+            reads(base, outcome, &format!("{outcome},{beside}"), Some(outcome));
+        }
+    }
     // Ahead of a whole capability: a dropped entry leaves the line as it reads without it.
     let whole = r#"[{"source":"memory""#;
     for (entry, dropped) in [
@@ -2088,6 +2116,7 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         (FOUND, "r-1"),
         (MISSING, "r-1"),
         (REACHED, "h-1"),
+        (WRITTEN, "w-1"),
     ] {
         for bytes in [0, 129] {
             let written = format!(r#""request_id":"{}""#, text(bytes));
