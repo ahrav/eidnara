@@ -1,0 +1,17 @@
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+README.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-09-27T19:48Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_01d4d91f0efe3c9e30d793348b0b6cd8: User stated: Round each kelp depth to half a metre. [2026-12-28T20:23Z]
+mem_25f14875c9fffbd4f781187d7171eff8: User stated: Archive the kelp surveys every spring. [2026-12-28T20:23Z]
+mem_27f2ae7795cb6f91e6e6f30fa2824a5c: User stated: Name each kelp plot after its buoy. [2026-12-28T20:23Z]
+mem_3bbb76fccd94c63f88cf572e5417e755: User stated: Until Friday, skip the slow kelp count. [2026-12-28T20:23Z]
+mem_475c2bdc55ad380547824407ed022b66: User stated: Send the kelp report on Mondays. [2026-12-28T20:23Z]
+mem_92cdebbad848fac90220a86a6bfcfbdc: User stated: Tag each kelp survey with its tide. [2026-09-27T19:49Z]
+mem_be6402b083d4f40fb0768cb0bcef4d31: User stated: Store each kelp photo as a PNG file. [2026-12-28T20:23Z]
+mem_cf6cecf9f23d9c10695fa2d818514ca3: User stated: Keep the kelp beds on the eastern map. [2026-09-27T19:49Z]
+mem_de213698ef723199cda447bb8f1bca4c: User stated: Count the kelp fronds in tens. [2026-12-28T20:23Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

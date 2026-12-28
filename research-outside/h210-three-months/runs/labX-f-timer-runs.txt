@@ -1,0 +1,12 @@
+# X, lab 2 copy f: as copy e, then the daemon is stopped (a restart of the machine) before the person opens kelp.
+$ pi -p --model … 'Say what this folder holds.'    # first run, 20:17:44 by the seat's clock
+Understood. (scripted answer 45)
+exit status 0
+
+$ pi -p --model … 'Say what changed in this folder.'    # second run, 21:18:50 by the seat's clock
+Understood. (scripted answer 46)
+[eidnara] Eidnara gave up on 12 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 12 of 12 waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. Capture saved no memory from them.
+exit status 0
+
+$ eidnara daemon stop
+Daemon stop: stopped (stopped)

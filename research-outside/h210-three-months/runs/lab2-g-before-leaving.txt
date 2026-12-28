@@ -1,0 +1,23 @@
+# lab 2 copy g, the seat's clock at 27 September 2026: before leaving, the person drops what waits and states one rule with a time limit
+$ pi -p --model … '/eidnara-memory-mark drop-waiting --yes'
+## Eidnara Memory: Dropped
+
+12 messages of this project in Pi ("/data/tsw/tmp/h210.VqGLvf/work2/kelp") dropped. A long one counts as several. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.
+
+$ pi -p --model … 'Until Friday, skip the slow kelp count.'
+Understood. (scripted answer 48)
+$ pi -p --model … '/eidnara-memory-mark list'
+## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h210.VqGLvf/work2/kelp, page 1 of 1.
+
+- mem_92cdebbad848fac90220a86a6bfcfbdc
+  block: User stated: Tag each kelp survey with its tide.
+- mem_cf6cecf9f23d9c10695fa2d818514ca3
+  block: User stated: Keep the kelp beds on the eastern map.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+$ eidnara daemon stop
+Daemon stop: stopped (stopped)

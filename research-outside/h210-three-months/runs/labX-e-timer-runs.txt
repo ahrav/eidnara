@@ -1,0 +1,9 @@
+# X, lab 2 copy e: a timer's run of Pi in ANOTHER project of the same data root; kelp holds 12 messages that wait since Sep 27. Every process under the seat's clock, which reads the real time for the first run.
+$ cd …/work2/other && pi -p --model … 'Say what this folder holds.'    # first run, 20:16:02 UTC
+Understood. (scripted answer 43)
+exit status 0
+
+$ pi -p --model … 'Say what changed in this folder.'    # second run, the seat's clock 61 minutes on (21:17:38 by it)
+Understood. (scripted answer 44)
+[eidnara] Eidnara gave up on 12 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 12 of 12 waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. Capture saved no memory from them.
+exit status 0

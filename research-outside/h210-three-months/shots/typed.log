@@ -338,3 +338,26 @@
 20:09:11 [0] lab2:d3 f3 lab3-return-new-first typed: What should I know before I draw the reef chart?
 20:09:16 [0] lab2:d3 f3 lab3-return-new-first seq=517
 20:09:16 [0] lab2:d3 f3 lab3-return-new-list typed: /eidnara-memory-mark list
+20:16:02 [0] lab2:d2e X copy e: a timer's run in another project, first run (seat's clock at +0)
+20:16:38 [3660] lab2:d2e X copy e: second timer run, the seat's clock 61 minutes on
+20:17:00 [3660] lab2:d2e X copy e: the person opens kelp, the daemon still up: pi -c
+20:17:12 [3660] lab2:d2e xe labX-e-kelp-status typed: /eidnara-status
+20:17:17 [3660] lab2:d2e xe labX-e-kelp-list typed: /eidnara-memory-mark list
+20:17:44 [0] lab2:d2f X copy f: two timer runs in another project, 61 minutes of the seat's clock apart, then eidnara daemon stop, then the person opens kelp
+20:18:07 [3660] lab2:d2f X copy f: the person opens kelp behind the daemon's stop: pi -c
+20:18:19 [3660] lab2:d2f xf labX-f-kelp-status typed: /eidnara-status
+20:18:24 [3660] lab2:d2f xf labX-f-kelp-first typed: Where were we with the kelp surveys?
+20:18:30 [3660] lab2:d2f xf labX-f-kelp-first seq=523
+20:18:30 [3660] lab2:d2f xf labX-f-kelp-list typed: /eidnara-memory-mark list
+20:18:34 [3660] lab2:d2f xf labX-f-kelp-drop typed: /eidnara-memory-mark drop-waiting
+20:21:33 [-7948800] lab2:d2g copy g, day -92: the person drops what waits before leaving (print mode), then states a rule with a time limit
+20:22:09 [0] lab2:d2g copy g, return on the real clock: pi --session 01a0e469 (the session whose messages were dropped)
+20:22:22 [0] lab2:d2g g1 lab2-g-return-list typed: /eidnara-memory-mark list
+20:22:55 [-7948800] lab2:d2h copy h, day -92 (a Sunday): one more typed line that waits: Until Friday, skip the slow kelp count.
+20:23:04 [-7948800] lab2:d2h h1 lab2-h-d92-until typed: Until Friday, skip the slow kelp count.
+20:23:07 [-7948800] lab2:d2h h1 lab2-h-d92-until seq=535
+20:23:29 [0] lab2:d2h copy h, return on the real clock: pi -c; then name a file; then a new session
+20:23:39 [0] lab2:d2h h2 lab2-h-return-file typed: Open the file README.md and tell me what it says.
+20:23:44 [0] lab2:d2h h2 lab2-h-return-file seq=547
+20:23:58 [0] lab2:d2h h3 lab2-h-return-new typed: What holds for the kelp count this week?
+20:24:02 [0] lab2:d2h h3 lab2-h-return-new seq=550

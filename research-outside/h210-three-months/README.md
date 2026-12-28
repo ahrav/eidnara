@@ -28,12 +28,12 @@ files alone.
 - `rig/env.sh`, `rig/drv.sh`: one user (`env -i` with a `HOME`, data home, configuration home and temp dir of its own,
   the repository's fixture key for Bedrock, the proxy variables, a tmux server on its own socket) and the driver that
   types into a harness's terminal and reads the proxy's log (`block N`, `held N`). `rig/env2.sh`: the same for the
-  second, small project and its four copies; `rig/env3.sh`: the same with an install directory of its own, for the
+  second, small project and its copies; `rig/env3.sh`: the same with an install directory of its own, for the
   third project, which was laid with the release `eidnara-2026.12.27` (`9bf1e8da9`, built by the same steps in a
   second clone) and opened again behind the README's update steps to the tip.
 - `shots/typed.log`: every line typed into a harness, with its second and, in square brackets, the seconds the
   seat's clock stood back at that moment (0 on the real clock). `shots/*.txt`: what each terminal showed.
-- `runs/`: what each surface said, by task (`t0` before any session, `t1` to `t8`, `lab2-*` the second project,
+- `runs/`: what each surface said, by task (`t0` before any session, `t1` to `t8`, `lab2-*` and `labX-*` the second project,
   `lab3-*` the third), the
   `<project-memory>` block of the requests the findings cite, the two snapshots of the stores' row counts
   (`snap-d92-before-leaving.txt`, `snap-d0-after-first-sessions.txt`), and the read-only queries behind the counts
@@ -49,7 +49,8 @@ files alone.
 delete `docs/STYLE.md`, replace `tools/check.sh` by `make verify`). 60 rules, ten corrections, five rejected
 approaches, notes, two to-do lists and 37 waiting typed lines were laid on six days of the seat's clock (150, 148,
 146, 120, 100 and 92 days back). `kelp`: one commit, two rules, six waiting typed lines, laid 92 days back; its data
-root's `context` directory was copied four times while stopped. `reef`: two commits, six rules, one rejected
+root's `context` directory was copied eight times while stopped (copies a to h; `labX-*` are the timer runs on
+copies e and f, with a second made-up project `other`). `reef`: two commits, six rules, one rejected
 approach, one note, a to-do list and four waiting typed lines, laid 92 days back with the older release.
 
 ## Limits
