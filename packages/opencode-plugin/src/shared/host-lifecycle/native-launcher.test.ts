@@ -284,6 +284,29 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         expect(performance.now() - started).toBeGreaterThan(1_450);
     }, 10_000);
 
+    test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
+        const sentinel = path.join(dir, "late-budget-ran");
+        const target = {
+            kind: "test-binary",
+            path: scriptBinary(dir, `touch ${sentinel}`),
+        } as const;
+        const asked = [
+            ...(["stop", "restart", "probe"] as const).map((command) => ({ command, late: 2_000 })),
+            ...[Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, 999, -1].map((late) => ({
+                command: "start" as const,
+                late,
+            })),
+        ];
+        for (const { command, late } of asked) {
+            const options = { command, dataRoot: dir, deadlineMs: 1_000, killAfterMs: late };
+            await expect(runNativeLifecycle(target, options)).rejects.toMatchObject({
+                code: "usage_error",
+            });
+        }
+        await Bun.sleep(300);
+        expect(existsSync(sentinel)).toBe(false);
+    }, 10_000);
+
     test("a start hears a moment ahead of the deadline that it is answered for, and can still say that its daemon stands", async () => {
         const start = (onTold: string) => {
             const marker = path.join(dir, "told-ahead");

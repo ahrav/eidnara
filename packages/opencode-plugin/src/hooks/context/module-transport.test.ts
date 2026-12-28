@@ -18,6 +18,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import { anyRelease } from "../../shared/harness-closure-fit";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -5117,6 +5118,48 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
+            // Pi's own installer brings a Node.js where the user has none. Its launcher takes that one and names its
+            // directory, which each child inherits, and the link `current` can lead to a directory of any name.
+            const managed = "/home/user/.pi/agent/install";
+            const release = `${managed}/releases/1.2.3`;
+            const broughtNode = "/opt/node-v22.19.0/bin/node";
+            const resolve = (path: string) => {
+                if (path.startsWith("/gone/")) throw new Error("ENOENT");
+                const links: Record<string, string> = {
+                    "/home/user/.local/share/pi-node/current/bin/node": broughtNode,
+                    "/data/pi-node/current/bin/node": "/data/pi-node/v22/bin/node",
+                };
+                return links[path] ?? path;
+            };
+            const home = { HOME: "/home/user", PI_MANAGED_INSTALL_ROOT: managed };
+            for (const [node, pi, env, otherNode] of [
+                [broughtNode, release, home, "brought"],
+                [
+                    "/data/pi-node/v22/bin/node",
+                    release,
+                    { ...home, XDG_DATA_HOME: "/data" },
+                    "brought",
+                ],
+                // Another Node.js that PATH found, a Pi of npm below such a shell, and one without the launcher's word.
+                ["/usr/bin/node", release, home, true],
+                [broughtNode, "/usr/local/lib", home, true],
+                [broughtNode, release, { HOME: "/home/user" }, true],
+                ["/home/user/.local/share/pi-node/v22/bin/node", "/usr/local/lib", {}, true],
+                [broughtNode, release, { ...home, PI_MANAGED_INSTALL_ROOT: "/gone/install" }, true],
+            ] as const) {
+                const offer = __moduleTransportTest.runnerOffer(
+                    piClosures.map((of) => ({
+                        ...of,
+                        source_roots: ["runtime"],
+                    })),
+                    node,
+                    `${pi}/${install.source_path}`,
+                    resolve,
+                    "22.19.0",
+                    env,
+                );
+                expect([node, pi, offer.withheld?.otherNode]).toEqual([node, pi, otherNode]);
+            }
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",
@@ -5134,7 +5177,7 @@ describe("managed startup envelope harness closures", () => {
                     : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
             );
             fit.writePackage(piPackage, "1.0.0");
-            const releases = piClosures.map(({ version }) => version).join(" or ");
+            const releases = anyRelease(piClosures.map(({ version }) => version));
             // Of an install of another release the newest pinned one is named, wherever it stands in the list.
             const newest = piClosures.reduce((a, b) =>
                 Bun.semver.order(a.version, b.version) > 0 ? a : b,
@@ -5153,8 +5196,29 @@ describe("managed startup envelope harness closures", () => {
             const hoisted = fitting();
             roots.push(hoisted.root);
             rmSync(join(hoisted.root, jiti), { recursive: true });
-            hoisted.writePackage("node_modules/jiti", jitiVersion);
             withheld(hoisted.root, `${jiti} is missing or linked`);
+            hoisted.writePackage("node_modules/jiti", "2.6.0");
+            withheld(hoisted.root, "node_modules/jiti holds another version");
+            // Pi's own installer runs `npm ci` in a project, which lays Pi's packages beside Pi.
+            for (const [directory, version] of Object.entries(packages)) {
+                if (directory === piPackage) continue;
+                rmSync(join(hoisted.root, directory), { recursive: true, force: true });
+                const name = directory.slice(`${piPackage}/`.length);
+                hoisted.writePackage(name, version);
+            }
+            expect(envelope(hoisted.root)).toEqual({
+                built: {
+                    schema: 2,
+                    pi: {
+                        manifest_sha256: closure.manifest_sha256,
+                        source_roots: { "pi-install": hoisted.root, runtime: "/opt/node/bin" },
+                    },
+                },
+                reasons: [],
+            });
+            // Node.js takes the one under Pi first, whatever lies beside it.
+            hoisted.writePackage(jiti, "2.6.0");
+            withheld(hoisted.root, `${jiti} holds another version`);
 
             const otherExternal = fitting();
             roots.push(otherExternal.root);
@@ -5175,16 +5239,24 @@ describe("managed startup envelope harness closures", () => {
             renameSync(join(linkedDirectory.root, jiti), elsewhere);
             symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
             withheld(linkedDirectory.root, `${jiti} is missing or linked`);
+            linkedDirectory.writePackage("node_modules/jiti", jitiVersion);
+            withheld(linkedDirectory.root, `${jiti} is missing or linked`);
 
             const linkedParent = fitting();
             roots.push(linkedParent.root);
             const scope = join(linkedParent.root, `${piPackage}/node_modules`);
             renameSync(scope, join(linkedParent.root, "node_modules-real"));
             symlinkSync(join(linkedParent.root, "node_modules-real"), scope);
-            withheld(
-                linkedParent.root,
-                `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`,
-            );
+            const underTheLink = `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`;
+            withheld(linkedParent.root, underTheLink);
+            // The daemon follows no link on the way, so it takes nothing from beside Pi there either.
+            for (const [pinnedAt, version] of Object.entries(packages)) {
+                if (pinnedAt === piPackage) continue;
+                linkedParent.writePackage(pinnedAt.slice(`${piPackage}/`.length), version);
+            }
+            withheld(linkedParent.root, underTheLink);
+            rmSync(join(linkedParent.root, "node_modules-real"), { recursive: true });
+            withheld(linkedParent.root, underTheLink);
 
             const linkedManifest = fitting();
             roots.push(linkedManifest.root);

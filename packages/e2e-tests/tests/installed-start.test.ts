@@ -53,7 +53,7 @@ interface Terminal {
 const LOG_CHARACTERS = 8_192;
 
 let install: InstalledPackages;
-/** The `pi` of an install by npm. The daemon can run no other layout, so the plugin offers it no other. */
+/** The `pi` of an install by npm. Bun lays the one of the workspace with links, and the plugin offers the daemon no such install. */
 let piCommand: string;
 
 /** A data root and a repository that every harness of one block shares, and the daemon one of them starts there. */

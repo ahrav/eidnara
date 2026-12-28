@@ -19,7 +19,10 @@ import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import { getDataDir } from "@eidnara/opencode/shared/data-path";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { parse as parseJsonc } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
@@ -217,6 +220,23 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.confirmDefaults).toEqual([["Continue with setup anyway?", false]]);
         expect(prompts.transcript()).toContain(
             `warn:OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins`,
+        );
+    });
+
+    it("asks nothing about another OpenCode where the daemon has its copy of the pinned one from before", async () => {
+        reportVersion("99.0.0");
+        const { sha256 } = productionInputs.harnesses.opencode.closure;
+        const copy = join(managedSubtreePath(getDataDir()), "harness-closures", sha256);
+        mkdirSync(copy, { recursive: true });
+        writeFileSync(join(copy, "manifest.json"), "{}");
+        const prompts = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(true, { io: prompts })).toBe(0);
+
+        expect(prompts.confirmDefaults.map(([message]) => message)).not.toContain(
+            "Continue with setup anyway?",
+        );
+        expect(prompts.transcript()).toContain(
+            `info:This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${QUALIFIED_OPENCODE_VERSION} from before.`,
         );
     });
 
