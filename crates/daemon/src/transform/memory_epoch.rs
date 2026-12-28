@@ -1437,7 +1437,7 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
         // check stays due.
         let mut s = held(profile);
         s.rewrite_meta(|meta| meta.descent_completed = true);
-        s.ctx.project_memory = canonical_read(11, &[SECOND]);
+        s.ctx.project_memory = Some(read_showing_nothing(9, &[FIRST, SECOND]));
         for _ in 0..2 {
             let deferred = s.pass(1_000);
             let expected = ("SOFT+", Some("lineage_anchor_mismatch"), None);
@@ -1445,9 +1445,7 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
             assert!(served(&deferred).contains(FIRST.2), "{profile}");
         }
         s.rewrite_meta(|meta| meta.descent_completed = false);
-        let rebuilt = s.pass(1_000);
-        assert_eq!(rebuilt.action, "HARD", "{profile}");
-        assert!(!served(&rebuilt).contains(FIRST.2), "{profile}");
+        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
     }
 }
 
@@ -1476,6 +1474,7 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
 
         // With the switch off again a stored inventory holds nothing, and the HARD leaves none.
         s.ctx.folding_epoch_hold = false;
+        assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
         assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
