@@ -27,7 +27,7 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:106-117`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:110-120`),
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section
@@ -585,7 +585,7 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(in the current tree `command-handler.ts:527`,
+(in the current tree `command-handler.ts:550`,
 `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
 Status: active
 Exercised: yes - `memory-mark-command.test.ts:340` files a dispute by id
