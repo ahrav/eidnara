@@ -1569,8 +1569,13 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
 ///
 /// A replacement is dropped, with the further targets that depend on it, when
 /// its target is unprovided, protected, already claimed by an earlier memory
-/// of this source, of another category, or shares no content word with the
-/// quotation. A user's replacement of a target an earlier source of the
+/// of this source, of another category, shares no content word with the
+/// quotation, or shares fewer of them than another provided memory of its
+/// category that could be replaced and is no restatement of it, unless the
+/// target is work in progress. The
+/// quotation then corrects that other memory, if any: the extractor named
+/// the wrong one, so the target is retired by no one and contested by no
+/// one, and the statement is stored beside both. A user's replacement of a target an earlier source of the
 /// batch claimed in `replaced` is kept for validation to refuse. A further target is dropped when it is
 /// unprovided, protected, claimed, or no restatement of the replaced memory.
 /// A further target an earlier source's claim in `replaced` holds is pushed
@@ -1605,6 +1610,29 @@ fn release_unsupported_targets(
             .intersection(&content_words(&previous.content))
             .next()
             .is_some()
+    };
+    // Whether another provided memory holds the fact `quote` corrects, as
+    // the words tell it: one of `target`'s category that a replacement may
+    // retire and that shares more content words with the quotation than
+    // `target` does. A memory that restates `target` holds the same fact
+    // and outdoes nothing. Work in progress is ended by a report that need
+    // share none of its plan's words, so nothing outdoes such a target.
+    let outdone = |quote: &str, target: &ExistingCaptureMemory| {
+        let quoted = quoted_words(quote);
+        let shared = |previous: &ExistingCaptureMemory| {
+            quoted
+                .intersection(&content_words(&previous.content))
+                .count()
+        };
+        let held = shared(target);
+        !target.current_work
+            && existing.iter().any(|other| {
+                other.id != target.id
+                    && other.can_replace
+                    && other.category == target.category
+                    && shared(other) > held
+                    && !restates(target, other)
+            })
     };
     let links = |memory: &CapturedMemory| {
         usize::from(memory.replaces.is_some())
@@ -1659,6 +1687,7 @@ fn release_unsupported_targets(
                     previous.can_replace
                         && previous.category == memory.category
                         && same_fact(&memory.quote, previous)
+                        && !outdone(&memory.quote, previous)
                         && replaced.contains(&previous.id)
                 })
         {
@@ -1672,6 +1701,7 @@ fn release_unsupported_targets(
                 previous.can_replace
                     && previous.category == memory.category
                     && same_fact(&memory.quote, previous)
+                    && !outdone(&memory.quote, previous)
                     && claimed.insert(previous.id.clone())
             });
         match primary {
@@ -1687,7 +1717,12 @@ fn release_unsupported_targets(
                 memory.duplicate_of = None;
             }
             None => {
-                if let Some(target) = memory.replaces.take().filter(approved) {
+                // The quotation corrects the memory that outdoes its target,
+                // so it contradicts the target no more than it replaces it.
+                let named = memory.replaces.take().filter(|target| {
+                    !provided(target).is_some_and(|previous| outdone(&memory.quote, previous))
+                });
+                if let Some(target) = named.filter(approved) {
                     memory.contests.push(target);
                 }
                 memory.also_replaces.clear();
@@ -19608,6 +19643,88 @@ mod tests {
             claims,
             [Some("mem_old".to_string()), None],
             "the first claimant keeps its replacement; the second keeps its fact and no target"
+        );
+    }
+
+    /// The extractor names, as the memory a correction replaces, a rule that shares one word with it, while the rule
+    /// it corrects stands beside that one. A rule that retires any target sharing a content word would retire the
+    /// unit-test rule here. The counts are worked by hand: the correction's content words are prefix, kv42, every,
+    /// temporary, file, now, longer and zq17; the unit-test rule holds one of them (every), the prefix rule five.
+    #[test]
+    fn a_replacement_retires_no_memory_that_another_one_outdoes_in_shared_words() {
+        let rule = |id: &str, content: &str, automatic: bool| ExistingCaptureMemory {
+            id: id.into(),
+            category: "PROJECT_RULES".into(),
+            content: content.into(),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic,
+            contested: false,
+            current_work: false,
+            lead: None,
+        };
+        let links = |text: &str, target: &str, existing: &[ExistingCaptureMemory]| {
+            let message = CaptureMessage {
+                id: "native-1".into(),
+                role: CaptureRole::User,
+                text: text.into(),
+                own_id: true,
+            };
+            let response = json!({"version":1,"decisions":[{"message_id":"native-1","memories":[
+                {"category":"PROJECT_RULES","content":text,"quote":text,"speaker":"user",
+                 "lifetime":"lasting","replaces":target}
+            ]}]})
+            .to_string();
+            let parsed = parse_capture_output_with_existing(&response, &[message], existing)
+                .expect("the statement is kept whatever becomes of its target");
+            let memory = parsed[0].memories[0].clone();
+            (memory.quote, memory.replaces, memory.contests)
+        };
+        let correction =
+            "Use the prefix kv42 for every temporary file from now on, no longer zq17.";
+        let rules = [
+            rule(
+                "mem_prefix",
+                "User stated: Name every temporary file with the prefix zq17.",
+                true,
+            ),
+            rule(
+                "mem_tests",
+                "User stated: Run the unit tests before every commit.",
+                true,
+            ),
+        ];
+        assert_eq!(
+            links(correction, "mem_tests", &rules),
+            (correction.to_string(), None, Vec::new()),
+            "the rule that shares one word is neither retired nor contested, and the correction is kept"
+        );
+        assert_eq!(
+            links(correction, "mem_prefix", &rules).1.as_deref(),
+            Some("mem_prefix"),
+            "the positive control: the rule the correction restates is replaced"
+        );
+        assert_eq!(
+            links(correction, "mem_tests", &rules[1..]).1.as_deref(),
+            Some("mem_tests"),
+            "with no other rule provided, one shared word still carries the replacement"
+        );
+        // A longer restatement of the target shares more words with the correction and holds the same fact: the
+        // target's content words are prefix and zq17, and the report holds both.
+        let terse = "Use the prefix kv42 for temporary files, no longer zq17.";
+        let restated = [
+            rule("mem_terse", "User stated: Use the prefix zq17.", true),
+            rule(
+                "mem_report",
+                "Assistant reported: Temporary files use the prefix zq17.",
+                false,
+            ),
+        ];
+        assert_eq!(
+            links(terse, "mem_terse", &restated).1.as_deref(),
+            Some("mem_terse"),
+            "a restatement of the target outdoes nothing"
         );
     }
 
