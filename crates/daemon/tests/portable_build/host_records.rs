@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 
 use super::Build;
-use super::data_files::{rows_holding, scan};
+use super::data_files::scan;
 use super::data_root::contents;
 use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 
@@ -19,9 +19,9 @@ use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 const MARKER: &str = "heliotrope";
 const KEPT: &str = "saxifrage";
 
-/// States `workspace` and seeds a memory with `summary` there, and waits for the daemon's row of the artifact that
-/// it publishes with the text. The result is four of the places where a scan for a part of the summary finds what the store keeps: the
-/// memory's row, the artifact's bytes, and its digest in its row and its name.
+/// States `workspace` and seeds a memory with `summary` there, and waits for the daemon's row of the artifact that it
+/// publishes with the text. The result is four of the places where a scan for a part of the summary finds what the store
+/// keeps: the memory's row, the artifact's bytes, and its digest in its row and its name.
 fn seeded(
     root: &Path,
     provider: &mut BuildProvider,
@@ -52,13 +52,12 @@ fn seeded(
     let kernel = "eidnara/context/kernel";
     let artifact = format!("{kernel}/artifacts/objects/{directory}/{name}");
     let deadline = Instant::now() + Duration::from_secs(60);
-    let published = || {
-        let store = root.join(kernel).join("kernel.sqlite");
-        let store = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY);
-        let tables = rows_holding(&store.expect("the kernel's store"), &digest);
-        tables.iter().any(|(table, _)| table == "evidence_meta")
-    };
-    while !published() {
+    let store = root.join(kernel).join("kernel.sqlite");
+    let store = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY);
+    let store = store.expect("the kernel's store opens");
+    let row = "SELECT artifact_digest FROM evidence_meta WHERE artifact_digest = ?1";
+    let mut row = store.prepare(row).expect("a query of the artifact's row");
+    while !row.exists([&digest]).expect("the kernel's store reads") {
         assert!(Instant::now() < deadline, "no artifact holds the memory");
         std::thread::sleep(Duration::from_millis(50));
     }
