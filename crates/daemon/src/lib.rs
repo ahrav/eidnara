@@ -40096,22 +40096,24 @@ mod tests {
         (answer, after.into_iter().map(|(name, _)| name).collect())
     }
 
-    /// Binds route 14 at the root of route 8 under the session's id and a harness that no plugin has. The harness is a client's claim, and the rule reads none.
-    fn bind_another_harness_at_the_second_root(handler: &Handler) {
-        let mut binding = handler.facade_binding(test_route(8)).unwrap();
-        binding.harness = "another-harness".into();
-        handler.bind_route(test_route(14), binding);
+    /// Binds two more routes at the root of route 8 under the session's id: route 14 under a harness that no plugin has, and route 15 under Pi's. The harness is a client's claim, and the rule reads none.
+    fn bind_other_harnesses_at_the_second_root(handler: &Handler) {
+        for (route, harness) in [(14, "another-harness"), (15, PI_HARNESS)] {
+            let mut binding = handler.facade_binding(test_route(8)).unwrap();
+            binding.harness = harness.into();
+            handler.bind_route(test_route(route), binding);
+        }
     }
 
-    /// The request is refused at the second root, under either harness, and changes nothing. The control: at the session's own root it is served and changes each of `members`, so the look would have found what a call served at the second root leaves. Behind it the request is still refused at the second root, so no answer stored for a command is replayed there.
+    /// The request is refused at the second root, under each harness, and changes nothing. The control: at the session's own root it is served and changes each of `members`, so the look would have found what a call served at the second root leaves. Behind it the request is still refused at the second root, so no answer stored for a command is replayed there.
     async fn assert_refused_with_nothing_changed(
         handler: &Handler,
         store: &MemoryStore,
         request: Value,
         members: &[&str],
     ) {
-        bind_another_harness_at_the_second_root(handler);
-        for route in [8, 14] {
+        bind_other_harnesses_at_the_second_root(handler);
+        for route in [8, 14, 15] {
             let refused = answer_and_changes(handler, store, route, &request).await;
             assert_eq!(refused, (ANOTHER_ROOTS_SESSION.to_string(), Vec::new()));
         }
@@ -40403,7 +40405,7 @@ mod tests {
             let other = binding_with_harness(root, OPENCODE_HARNESS, "other-ses");
             handler.bind_route(test_route(channel), other);
         }
-        bind_another_harness_at_the_second_root(&handler);
+        bind_other_harnesses_at_the_second_root(&handler);
         for name in STATUS_NAMES {
             let unbound = format!("route_unbound: {name} on a channel with no session binding");
             let mismatch =
@@ -40414,9 +40416,14 @@ mod tests {
                 (10, unbound.as_str()),
                 (8, ANOTHER_ROOTS_SESSION),
                 (14, ANOTHER_ROOTS_SESSION),
+                (15, ANOTHER_ROOTS_SESSION),
             ] {
-                let answer = answer_on(&handler, route, status_of(name, json!("ses"))).await;
-                assert_eq!(answer, refusal, "{name} on route {route}");
+                // The dispatch reads a request's method from `method` or, without one, from `kind`.
+                for member in ["method", "kind"] {
+                    let request = json!({ member: name, "session_id": "ses" });
+                    let answer = answer_on(&handler, route, request).await;
+                    assert_eq!(answer, refusal, "{member}: {name} on route {route}");
+                }
             }
             let own = status_of(name, json!("ses"));
             let own = call_dispatch_request_on_channel(&handler, 7, own).await;
@@ -40470,9 +40477,24 @@ mod tests {
         }
         let manifest = answer_on(&handler, 7, light_surface_of_ses("manifest.get")).await;
         assert!(manifest.contains("\"preset\":\"light\""), "{manifest}");
-        let bare = json!({ "method": "todo_state.set", "session_id": "ses" });
-        let bare = answer_on(&handler, 7, bare).await;
-        assert!(bare.starts_with("invalid_params: "), "{bare}");
+        // Each method answers for its request ahead of the store, as it did before it took the store ahead of the question.
+        let bare = |method: &str| json!({ "method": method, "session_id": "ses" });
+        let mut blank = wrapup_ses();
+        blank["command_id"] = json!("");
+        let mut undecoded = state_sync_of_ses();
+        undecoded["shadow_generation"] = json!("no number");
+        let mut mismatched = state_sync_of_ses();
+        mismatched["session_id"] = json!("other-ses");
+        for (request, code) in [
+            (bare("todo_state.set"), "invalid_params: "),
+            (bare("session.recomp"), "invalid_params: "),
+            (blank, "bad_request: "),
+            (undecoded, "invalid_params: "),
+            (mismatched, "session_mismatch: "),
+        ] {
+            let answer = answer_on(&handler, 7, request.clone()).await;
+            assert!(answer.starts_with(code), "{request}: {answer}");
+        }
         // A route's own session is answered for the store, and a route of no session for its binding.
         let status = json!({ "method": "status", "session_id": "ses" });
         for (route, code) in [(7, "store_unavailable: "), (9, "route_unbound: ")] {
