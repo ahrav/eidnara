@@ -1264,41 +1264,10 @@ async fn a_fact_a_held_block_displaced_still_rebuilds_native_pi_m0_when_it_is_re
 async fn a_withdrawn_contest_rebuilds_the_native_pi_m0_that_quotes_it() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
     let scope = s.bound.kernel_project.scope_id();
-    let report = "Assistant reported: the limit is 500.";
+    let report = REPORT;
     s.change("contest", |envelope| {
-        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-        // The report is labeled: quotable on explicit search and not in the block of its own.
-        let spec = kernel_route_fixtures::memory_decision_spec(
-            "mem-report",
-            &scope,
-            "PROJECT_RULES",
-            report,
-        );
-        envelope.insert_decision(spec)?;
-        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
-        let classes = (
-            kernel::SourceClass::TrustedLocalCode,
-            kernel::TaintClass::CurrentCode,
-        );
-        let stale = kernel_route_fixtures::admission(
-            "mem-report",
-            kernel::EventKind::MarkStale,
-            None,
-            classes,
-        );
-        envelope.record_admission(stale)?;
-        let mut spec = kernel_route_fixtures::memory_decision_spec(
-            "mem-stated",
-            &scope,
-            "PROJECT_RULES",
-            "User stated: The limit is 300.",
-        );
-        spec.source_id = crate::memory_capture::CAPTURE_SOURCE_ID.to_string();
-        spec.source_kind = "assistant".to_string();
-        spec.payload.rationale =
-            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
-        envelope.insert_decision(spec)?;
-        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+        insert_statement_and_report(envelope, &scope, report, true)?;
+        label_report(envelope)
     });
     let (first, m0) = s.m0().await;
     assert!(
@@ -1464,31 +1433,61 @@ async fn a_correction_of_a_cited_fact_rebuilds_native_pi_m0_and_a_later_tighteni
     );
 }
 
-/// Writes `mem-stated`, a capture statement, and `mem-report`, a verified report, in one commit;
-/// `contested` records a contest of the statement by the report.
+/// Writes a verified capture statement and a report whose admission is chosen by the caller.
+fn insert_statement_and_report(
+    envelope: &mut kernel::Envelope<'_>,
+    scope: &str,
+    report: &str,
+    contested: bool,
+) -> Result<(), kernel::KernelError> {
+    kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+    envelope.insert_decision(kernel_route_fixtures::memory_decision_spec(
+        "mem-report",
+        scope,
+        "PROJECT_RULES",
+        report,
+    ))?;
+    let mut spec = statement(scope, "mem-stated", 1);
+    if contested {
+        spec.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+    }
+    envelope.insert_decision(spec)?;
+    verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+}
+
 fn write_statement_and_report(s: &NativeMemory, contested: bool) {
     let scope = s.bound.kernel_project.scope_id();
     s.change("statement-and-report", |envelope| {
-        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-        let spec = kernel_route_fixtures::memory_decision_spec(
-            "mem-report",
-            &scope,
-            "PROJECT_RULES",
-            REPORT,
-        );
-        envelope.insert_decision(spec)?;
-        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
-        let mut spec = statement(&scope, "mem-stated", 1);
-        if contested {
-            spec.payload.rationale =
-                json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
-        }
-        envelope.insert_decision(spec)?;
-        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+        insert_statement_and_report(envelope, &scope, REPORT, contested)?;
+        kernel_route_fixtures::verify_decision(envelope, "mem-report")
     });
 }
 
 const REPORT: &str = "Assistant reported: the limit is 500.";
+
+fn report_event(
+    envelope: &mut kernel::Envelope<'_>,
+    kind: kernel::EventKind,
+) -> Result<kernel::AdmissionDecision, kernel::KernelError> {
+    envelope.record_admission(kernel_route_fixtures::admission(
+        "mem-report",
+        kind,
+        None,
+        (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        ),
+    ))
+}
+
+/// The report is active and quotable, with no promotion to a row of its own in the block.
+fn label_report(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError> {
+    let admission = report_event(envelope, kernel::EventKind::Other)?;
+    assert_eq!(admission.disposition, kernel::Disposition::Active);
+    assert_eq!(admission.visibility, kernel::VisibilityRow::ExplicitLabeled);
+    Ok(())
+}
 
 /// A capture statement `id` at revision `revision` of the capture lineage.
 fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
@@ -1504,47 +1503,71 @@ fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
     spec
 }
 
+/// Admitting a labeled report and then marking it stale each changes only the line that
+/// quotes it. Each change rebuilds the frozen native Pi block once.
 #[tokio::test(flavor = "current_thread")]
-async fn a_fact_withdrawn_from_its_row_and_still_quoted_rebuilds_native_pi_m0_once() {
+async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-    write_statement_and_report(&s, true);
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("statement-and-unadmitted-report", |envelope| {
+        insert_statement_and_report(envelope, &scope, REPORT, true)
+    });
     let (first, m0) = s.m0().await;
-    assert!(m0.contains(&format!("mem-report: {REPORT}")), "{first}");
+    let plain = s.read();
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    assert_eq!(plain[0].object_id, "mem-stated");
     assert!(
-        m0.contains(&format!("by mem-report: \"{REPORT}\"")),
+        m0.contains("mem-stated: User stated: The limit is 300."),
         "{first}"
     );
-    // The report leaves the block as a row and stays quotable as a labeled report.
-    s.change("stale-report", |envelope| {
-        let classes = (
-            kernel::SourceClass::TrustedLocalCode,
-            kernel::TaintClass::CurrentCode,
+    assert!(!m0.contains(REPORT), "{first}");
+
+    let quote = format!("by mem-report: \"{REPORT}\"");
+    for (step, quoted) in [("label-report", true), ("stale-report", false)] {
+        s.change(step, |envelope| {
+            if quoted {
+                return label_report(envelope);
+            }
+            let admission = report_event(envelope, kernel::EventKind::MarkStale)?;
+            assert_eq!(admission.disposition, kernel::Disposition::Stale);
+            Ok(())
+        });
+        let rows = s.read();
+        assert_eq!(rows.len(), 1, "{step}: {rows:?}");
+        assert_eq!(rows[0].object_id, plain[0].object_id);
+        assert_eq!(rows[0].category, plain[0].category);
+        if quoted {
+            assert!(rows[0].content.contains(&quote), "{rows:?}");
+        } else {
+            assert_eq!(rows, plain, "the same statement without its quote");
+        }
+        let (rebuilt, m0) = s.m0().await;
+        assert_eq!(rebuilt["action"], "HARD", "{step}: {rebuilt}");
+        assert_eq!(
+            rebuilt["materialize_reason"], "project_memory_epoch",
+            "{rebuilt}"
         );
-        let stale = kernel_route_fixtures::admission(
-            "mem-report",
-            kernel::EventKind::MarkStale,
-            None,
-            classes,
+        assert!(
+            m0.contains("mem-stated: User stated: The limit is 300."),
+            "{m0}"
         );
-        envelope.record_admission(stale).map(drop)
-    });
-    let (rebuilt, m0) = s.m0().await;
-    assert_eq!(
-        rebuilt["materialize_reason"], "project_memory_epoch",
-        "{rebuilt}"
-    );
-    assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
-    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
-    let inventory: Value = serde_json::from_str(&s.inventory_payload()).unwrap();
-    // The statement's line, which quotes the report, is the one line of the block.
-    let lines = inventory["lines"].as_array().map(Vec::len);
-    assert_eq!(lines, Some(1), "{inventory}");
-    let steady = s.pass().await;
-    assert_eq!(
-        (steady["action"].clone(), steady["committed"].clone()),
-        (json!("SOFT+"), json!(false)),
-        "{steady}"
-    );
+        assert_eq!(m0.contains(&quote), quoted, "{step}: {m0}");
+        assert_eq!(m0.contains(REPORT), quoted, "{step}: {m0}");
+        assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
+        let inventory: Value = serde_json::from_str(&s.inventory_payload()).unwrap();
+        assert_eq!(
+            inventory["lines"].as_array().map(Vec::len),
+            Some(1),
+            "{inventory}"
+        );
+        let steady = s.pass().await;
+        assert_eq!(steady["action"], "SOFT+", "{step}: {steady}");
+        assert_eq!(steady["committed"], false, "{step}: {steady}");
+        assert_eq!(
+            steady["native_messages"], rebuilt["native_messages"],
+            "{steady}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -2033,28 +2056,9 @@ async fn a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_a
 /// and the capture statement `mem-stated` that it contests.
 fn write_quoted_report(kernel: &kernel::KernelStore, scope: &str, report: &str) {
     let commit = kernel.commit(kernel_route_fixtures::intent("quoted-report"), |envelope| {
-        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
-        let spec = kernel_route_fixtures::memory_decision_spec(
-            "mem-report",
-            scope,
-            "PROJECT_RULES",
-            report,
-        );
-        envelope.insert_decision(spec)?;
-        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
-        let classes = (
-            kernel::SourceClass::TrustedLocalCode,
-            kernel::TaintClass::CurrentCode,
-        );
-        let stale = kernel::EventKind::MarkStale;
-        let stale = kernel_route_fixtures::admission("mem-report", stale, None, classes);
-        envelope.record_admission(stale)?;
-        let mut spec = statement(scope, "mem-stated", 1);
-        spec.payload.rationale =
-            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
-        envelope.insert_decision(spec)?;
-        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
-            .map(|()| String::new())
+        insert_statement_and_report(envelope, scope, report, true)?;
+        label_report(envelope)?;
+        Ok(String::new())
     });
     commit.unwrap();
 }
