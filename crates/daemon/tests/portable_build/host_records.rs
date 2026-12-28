@@ -1,25 +1,75 @@
 //! What a Find of the host's own records leaves behind on real processes: this crate's `eidnara-host` as the daemon and
 //! as the gateway, over a data root of the test's own.
 
-use portable_conformance::{Memory, Provider as _, Statement};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use portable_conformance::{BuildProvider, Memory, Provider as _, Statement};
 use portable_contract::{MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MemoryContent};
 use serde_json::{Value, json};
+use sha2::Digest as _;
 
 use super::Build;
-use super::data_root::{contents, files, holding};
+use super::data_files::scan;
+use super::data_root::contents;
 use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 
 /// The text in the candidate's key and field, and the text in a memory, which the store keeps.
 const MARKER: &str = "heliotrope";
 const KEPT: &str = "saxifrage";
 
+/// States `workspace` and seeds a memory with `summary` there, and waits for the daemon to publish its text as an
+/// artifact. The result is four of the places where a scan for a part of the summary finds what the store keeps: the
+/// memory's row, the artifact's bytes, and its digest in its row and its name.
+fn seeded(
+    root: &Path,
+    provider: &mut BuildProvider,
+    workspace: &str,
+    summary: &str,
+) -> [String; 4] {
+    let workspace = workspace.to_owned();
+    let stated = Statement::Workspace {
+        workspace: workspace.clone(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&stated).expect("the workspace is stated");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: summary.to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+    };
+    let put = Statement::Put { workspace, memory };
+    provider.seed(&put).expect("the memory is seeded");
+    let digest = format!("{:x}", sha2::Sha256::digest(summary));
+    let (directory, name) = digest.split_at(2);
+    let kernel = "eidnara/context/kernel";
+    let artifact = format!("{kernel}/artifacts/objects/{directory}/{name}");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !root.join(&artifact).exists() {
+        assert!(Instant::now() < deadline, "no artifact holds the memory");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    [
+        format!("{kernel}/kernel.sqlite: cell decisions.decision_payload: value"),
+        format!("{kernel}/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest"),
+        format!("{artifact}: bytes: value"),
+        format!("{artifact}: name: hex digest"),
+    ]
+}
+
 /// A marker in a candidate's key and field comes back in the answer of a Find of the candidates alone and of one of both
-/// sources, and once the gateway and the daemon are stopped it stands in no line of the gateway's standard error and in
-/// no file or file name under the data root, nor does it from a second candidate that is no result, nor from the
-/// candidates of a Find whose budget ended before they were ranked. A marker in a seeded memory is the control that the
-/// search of the files finds what is kept.
+/// sources, and once the gateway and the daemon are stopped it stands in no line of the gateway's standard error, and
+/// the scan finds neither it nor a digest of it or of a key or field that held it under the data root, nor does it from a
+/// second candidate that is no result, nor from the candidates of a Find whose budget ended before they were ranked. The
+/// control is the same scan for a marker in a seeded memory, which finds the memory's words and its artifact's digest.
 ///
-/// The search finds a candidate's text as it was sent, and a copy in another form passes it. So the last two Finds are
+/// The scan does not see a truncated or keyed digest, the terms of an index, a vector or base64. So the last two Finds are
 /// sent behind the daemon's stop, where the gateway is the one process left that can write under the data root, and no
 /// byte of a file there differs behind them; the stop itself changes a file, which is the control that the comparison
 /// sees a write. A gateway that logs a candidate, keeps it or an index of it in a file, hands it to the daemon to store,
@@ -29,27 +79,9 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let workspace = "ws-hosted";
-    let stated = Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
-    provider.seed(&stated).expect("the workspace is stated");
-    let put = Statement::Put {
-        workspace: workspace.to_owned(),
-        memory: Memory {
-            content: MemoryContent {
-                category: "FACT".to_owned(),
-                summary: format!("harbor {KEPT}"),
-                rationale: String::new(),
-            },
-            writer: "assistant".to_owned(),
-            lineage: "test".to_owned(),
-        },
-    };
-    provider.seed(&put).expect("the memory is seeded");
+    let root = build.data_root();
+    let (workspace, summary) = ("ws-hosted", format!("harbor {KEPT}"));
+    let stored = seeded(&root, &mut provider, workspace, &summary);
 
     let mut gateway = GatewayProcess::start(&build.data_root(), &[]);
     let mut request = bind("b-1", workspace);
@@ -77,7 +109,6 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
             "{found}"
         );
     }
-    let root = build.data_root();
     let running = contents(&root);
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
@@ -124,13 +155,50 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
         ]
     );
     assert!(!log.contains(MARKER), "{log}");
-    let [kept, marked] = holding(&root, &[KEPT, MARKER])
-        .try_into()
-        .expect("two lists");
-    assert_ne!(kept, Vec::<String>::new());
-    assert_eq!(marked, Vec::<String>::new());
-    for file in files(&root) {
-        let below = file.strip_prefix(&root).expect("below the root");
-        assert!(!below.to_string_lossy().contains(MARKER), "{below:?}");
+    let kept = scan(&root, KEPT, &[&summary]);
+    assert!(stored.iter().all(|place| kept.contains(place)), "{kept:?}");
+    let sent = [asks("", json!([])), spent].map(|request| request["find"]["candidates"].clone());
+    let sent = sent
+        .iter()
+        .flat_map(|sent| sent.as_array().expect("candidates"));
+    let texts = sent.flat_map(|sent| [&sent["key"], &sent["fields"][0]]);
+    let texts: Vec<&str> = texts.map(|text| text.as_str().expect("a text")).collect();
+    assert_eq!(scan(&root, MARKER, &texts), Vec::<String>::new());
+}
+
+/// One made-up text is a candidate's field in a first run of a build's daemon and a seeded memory in a second one, each
+/// time answered by a Find. Behind the first run's stop the scan finds nothing of it under the data root, and behind the
+/// second's the memory, its artifact and the artifact's digest. A scan that finds nothing anywhere fails.
+#[test]
+fn a_durable_value_is_found_where_a_transient_one_is_absent() {
+    let (workspace, text) = ("ws-control", "a made up saffron heron waits by the lock");
+    let build = Build::new();
+    let root = build.data_root();
+    let mut provider = build.provider();
+    for source in ["host_records", "memory"] {
+        provider.open(None).expect("the build starts");
+        let mut request = find("f-1", "", "heron");
+        request["find"]["sources"] = json!([source]);
+        let mut stored = Vec::new();
+        if source == "memory" {
+            stored.extend(seeded(&root, &mut provider, workspace, text));
+        } else {
+            let own = json!({"source": source, "key": "k", "revision": 1, "fields": [text]});
+            request["find"]["candidates"] = json!([own]);
+        }
+        let mut gateway = GatewayProcess::start(&root, &[]);
+        let mut binding = bind("b-1", workspace);
+        binding["bind"]["sources"] = json!([source]);
+        request["find"]["handle"] = json!(handle_of(&gateway.exchange(&binding), "b-1"));
+        let answer = gateway.exchange(&request);
+        assert_eq!(answer["results"][0]["source"], source, "{answer}");
+        assert_eq!(gateway.finish().0, 0);
+        provider.stop().expect("the daemon stops");
+        let found = scan(&root, "saffron heron", &[text]);
+        assert_eq!(found.is_empty(), stored.is_empty(), "{source}: {found:?}");
+        assert!(
+            stored.iter().all(|place| found.contains(place)),
+            "{found:?}"
+        );
     }
 }
