@@ -1,6 +1,6 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
-//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` as well.
+//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` and its records of one principal as well.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -370,7 +370,7 @@ impl Row {
         let content = &self.memory.content;
         self.live
             && self.owner == *owner
-            && (!self.memory.own || reader == self.memory.author.as_ref())
+            && (!self.memory.own || reader.is_some() && reader == self.memory.author.as_ref())
             && [&content.category, &content.summary, &content.rationale]
                 .iter()
                 .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
@@ -576,10 +576,15 @@ impl Provider for ScriptedProvider {
                 body,
             })
         };
+        let version = choose_version(&request.versions, self.versions);
+        // No route names a principal with a NUL, which a binding of version 2 asks for.
+        if version == Some(CONTRACT_VERSION_2) && request.principal.contains('\0') {
+            return refused(Refusal::MalformedRequest, None);
+        }
         if self.store.gateways.contains_key(gateway) {
             return refused(Refusal::AlreadyBound, None);
         }
-        let Some(version) = choose_version(&request.versions, self.versions) else {
+        let Some(version) = version else {
             return refused(Refusal::UnsupportedVersion, Some(self.versions.to_vec()));
         };
         let directory = request.directory.as_ref();
