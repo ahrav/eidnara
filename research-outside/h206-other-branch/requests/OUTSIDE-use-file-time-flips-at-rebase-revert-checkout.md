@@ -14,7 +14,7 @@ Seat h206 (use, usability), bet "That rule was for the other branch". Build `0cc
 <NAMED_FILES note="… A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
 ```
 
-and each rule ends with its minute. So the agent is given an order between a rule and the file it speaks of. That order moved four times in my run with no change of the file's content.
+and each rule ends with its minute. So the agent is given an order between a rule and the file it speaks of. That order moved in five ways in my run; in the first and the third no byte of the file had changed, and in the second the file had gone back to older bytes.
 
 **1. A rebase.** On `quibble-lint` I named and read `tools/quibble.toml` and typed `Run the linter quibble before each push.` Block before the rebase (request 70):
 
@@ -41,6 +41,8 @@ The oldest text of the document is announced as changed today and as newer than 
 **3. A checkout, in a repository with a line-end attribute.** With `.gitattributes` holding `docs/*.md text eol=crlf` (committed; `git status` clean; `file docs/FLAGS.md` says "with CRLF line terminators"), the line reads `docs/FLAGS.md (… last changed 2026-12-28T17:19Z on disk)` (request 143). After `git checkout ledger-v2` and `git checkout main`, with no commit and a clean status, a new session has `last changed 2026-12-28T17:20Z on disk` (request 145). Every switch between two branches that differ in the file stamps it with the minute of the switch, so a rule typed between two switches is "newer than the file" before the second and older behind it. The same holds for any file whose bytes on disk are not the blob's: a smudge filter, `ident`, Git LFS.
 
 **4. The minutes come and go with the tree.** At the tag `release-2026.11`, where neither named file exists, the block has no `NAMED_FILES` and the rules carry no minute at all (request 43); on `main` they carry it (request 41). On `main` the line of `src/ledger/v2/schema.sql` is gone and `docs/FLAGS.md` reads `last changed 2026-12-10T10:00Z`; on `ledger-v2`, `2026-12-20T10:00Z`. This last pair is right: the two trees hold different text.
+
+**5. A stash and its pop.** An uncommitted edit of `tools/quibble.toml` at 17:51 UTC reads `last changed 2026-12-28T17:51Z on disk`; behind `git stash` the line is back at `2026-12-28T17:00Z`; behind `git stash pop` at 17:53 it reads `last changed 2026-12-28T17:53Z on disk`, the pop's minute and not the edit's (`runs/t15-pi-stash.txt`). A rule typed between the edit and the pop is thereby older than the file it was said about.
 
 **Where it stands in the code.** `crates/daemon/src/named_files/changes.rs`, whose head says: "A file whose bytes are the blob HEAD holds for its path last changed with the newest commit after which that blob stayed … Its committer time is the time the change entered this history: a clone or a checkout writes the file anew and leaves that time as it is … Every other file shows its modification time on disk". The rule holds for a clone and a plain checkout. It does not hold for a history that is written again (rebase, amend, cherry-pick), for a revert, or for a work tree whose bytes pass a filter.
 

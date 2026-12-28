@@ -12,7 +12,9 @@
     { "quote": "On the branch ledger-v2 alone, name every migration file with the prefix zq17." },
     { "quote": "Round every currency amount to two decimal places." },
     { "quote": "Store every fixture under the folder named tidepool." },
-    { "quote": "Number every database migration with four digits." }
+    { "quote": "Number every database migration with four digits." },
+    { "quote": "Review every migration with a second engineer before it runs." },
+    { "quote": "Use the logger named marrow for every warning." }
   ],
   "captureFails": false,
   "reviews": []

@@ -1,0 +1,11 @@
+# One OpenCode session opened on main: turn, turn, 'git checkout ledger-v2', turn, 'git checkout main', turn:
+request 180: sha256 559f75466244b961, 14 lines, 1095 bytes
+    docs/FLAGS.md (changed 2026-12-28)
+request 182: sha256 559f75466244b961, 14 lines, 1095 bytes
+    docs/FLAGS.md (changed 2026-12-28)
+request 184: sha256 5548e431d0513142, 11 lines, 853 bytes
+request 186: sha256 559f75466244b961, 14 lines, 1095 bytes
+    docs/FLAGS.md (changed 2026-12-28)
+# the daemon's log lines 'first_divergence' of that session:
+2026-12-28T17:42:55Z daemon: first_divergence session=ses_d42409875ffeQXLzFnhoBywhAf {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-28T17:42:59Z daemon: first_divergence session=ses_d42409875ffeQXLzFnhoBywhAf {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}

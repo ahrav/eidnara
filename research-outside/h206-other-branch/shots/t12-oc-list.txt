@@ -1,0 +1,44 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do I do next
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 21)                                                                         0% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.2s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.3% / 65%                3K / 872K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               1 of 10 memories of /data/tsw/tmp/h206.cRSP/p/                  conversation, not measured apart.
+                                               tidewater-oc with "engineer".                                   Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 5 tok
+                                               - mem_4a509c755e0791308b844b1ba2f3d12f
+                                                 block: User stated: Review every migration with a             HistorySummarizer              idle
+                                               second engineer before it runs.                                 HistorySegments                   0
+
+                                               This checkout was made today. Memory is kept by path:           Memory
+                                               anything that was stated at this path before then is            Memories       9, 2 by search alone
+                                               listed by /eidnara-memory-mark list and can be given            Count of  …h206.cRSP/p/tidewater-oc
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes
+                                               one out of the block.                                           Stats
+                                               "block": the agent can be given it when your next               Total tokens                     3K
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:                    LSP
+                                               /eidnara-memory-mark list WORDS                                LSPs are disabled
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

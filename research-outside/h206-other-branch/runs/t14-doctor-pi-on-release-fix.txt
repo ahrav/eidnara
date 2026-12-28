@@ -1,0 +1,3 @@
+●  INFO Memory switches: /data/tsw/tmp/h206.cRSP/p/tidewater-pi/.eidnara/eidnara.jsonc holds memory.enabled: false.
+●  INFO Project: /data/tsw/tmp/h206.cRSP/p/tidewater-pi. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.

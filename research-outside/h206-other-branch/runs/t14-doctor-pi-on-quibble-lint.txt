@@ -1,0 +1,2 @@
+●  INFO Project: /data/tsw/tmp/h206.cRSP/p/tidewater-pi. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.

@@ -1,0 +1,30 @@
+# One Pi session opened on quibble-lint; 'git checkout ledger-v2' between its 2nd and 3rd turn, 'git checkout quibble-lint' between its 4th and 5th. The block of each turn's request, by its sha256, its line count and its file lines:
+request 161: sha256 db55f1d587473d4e, 17 lines, 2233 bytes
+    tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+    docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:34Z on disk)
+request 163: sha256 db55f1d587473d4e, 17 lines, 2233 bytes
+    tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+    docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:34Z on disk)
+request 165: sha256 575cbeef77f804d4, 17 lines, 2231 bytes
+    docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+    src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+request 167: sha256 575cbeef77f804d4, 17 lines, 2231 bytes
+    docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+    src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+request 169: sha256 9c81c80aaed75d97, 20 lines, 2467 bytes
+    docs/FLAGS.md (changed 2026-12-28)
+    tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+    docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+# the daemon's log lines 'first_divergence' of that session:
+2026-12-28T17:41:07Z daemon: first_divergence session=01a2bdbd-a4f1-7270-8a67-7a4c10599f77 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-28T17:41:14Z daemon: first_divergence session=01a2bdbd-a4f1-7270-8a67-7a4c10599f77 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+# A second Pi session, opened on quibble-lint with a clean tree: turn, 'git checkout ledger-v2', turn, 'git checkout quibble-lint', turn, turn:
+request 171: sha256 9c81c80aaed75d97, 20 lines, 2467 bytes; the request's system text: 3371 bytes, its messages: 2573 bytes
+request 173: sha256 575cbeef77f804d4, 17 lines, 2231 bytes; the request's system text: 3371 bytes, its messages: 2401 bytes
+request 175: sha256 9c81c80aaed75d97, 20 lines, 2467 bytes; the request's system text: 3371 bytes, its messages: 2700 bytes
+request 177: sha256 9c81c80aaed75d97, 20 lines, 2467 bytes; the request's system text: 3371 bytes, its messages: 2765 bytes
+# the daemon's log lines 'first_divergence' of that session:
+2026-12-28T17:42:04Z daemon: first_divergence session=01a2bdbe-92f2-7763-b4ac-ec0089461fb5 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-28T17:42:08Z daemon: first_divergence session=01a2bdbe-92f2-7763-b4ac-ec0089461fb5 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+# where the block stands in request 177: byte offset of '<project-memory>' in the system text and in the messages
+37:<project-memory>

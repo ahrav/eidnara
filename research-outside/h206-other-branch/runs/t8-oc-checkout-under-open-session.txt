@@ -1,0 +1,38 @@
+# OpenCode, a session opened on main (memory on), then 'git checkout release-fix' in a shell (the tree now holds .eidnara/eidnara.jsonc with memory.enabled false)
+## request 189 before the checkout:
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+## request 193, two turns behind the checkout:
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+## /eidnara-memory-mark list marrow in that session:
+1s
+warning.
+    Eidnara Memory                                       
+ms                                                       
+    1 of 9 memories of /data/tsw/tmp/h206.cRSP/p/tidewate
+    oc with "marrow".                                    
+    - mem_0e73e105def30b6a8702525624ec4d0a
+      block: User stated: Use the logger named marrow for
+    every warning.                                       
+ms  This checkout was made today. Memory is kept by path:
+    anything that was stated at this path before then is 
+    listed by /eidnara-memory-mark list and can be given 
+    to the agent. /eidnara-memory-mark mark_stale ID take
+    one out of the block.                                
+## main again, a new OpenCode (request 196):
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_0e73e105def30b6a8702525624ec4d0a: User stated: Use the logger named marrow for every warning.

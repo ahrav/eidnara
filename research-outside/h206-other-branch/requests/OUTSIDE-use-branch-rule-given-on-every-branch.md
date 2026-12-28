@@ -35,7 +35,7 @@ The lines above are a partial record of this project's sessions: they hold what 
 
 "On this branch" now reads as `main`, where `scripts/test.sh` takes no such flag. The same five reach a session at the tag `release-2026.11` (`git checkout release-2026.11`, Pi request 43, OpenCode request 48), on a branch rebased since (requests 72 and 78), and on an orphan branch `pages` whose tree is one `index.html` (Pi request 137: nine rules by then).
 
-**Counts (rules in the first request that are not true of the tree checked out / rules given).** `main`: 2 of 5 in Pi and 2 of 5 in OpenCode. The tag of a month ago: 3 of 5 and 3 of 5 (rule 3 names a file that the tag's tree does not have). `main` after the merge was reverted: 3 of 6 and 3 of 6. The rebased branch `quibble-lint`: 3 of 7 and 3 of 7. In no cell did a rule that should have come fail to come, while the session stayed in the first folder.
+**Counts (rules in the first request that are not true of the tree checked out / rules given).** `main`: 2 of 5 in Pi and 2 of 5 in OpenCode. The tag of a month ago: 3 of 5 and 3 of 5 (rule 3 names a file that the tag's tree does not have). `main` after the merge was reverted: 3 of 6 and 3 of 6. The rebased branch `quibble-lint`: 3 of 7 and 3 of 7. In these cells no rule that should have come failed to come.
 
 **What tells the agent or the person where a rule came from.** Nothing names a branch or a commit on any surface I found:
 

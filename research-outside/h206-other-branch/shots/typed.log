@@ -174,3 +174,54 @@
 17:35:01 pi32 t12-pi-main typed: What do I do next
 17:35:05 pi32 t12-pi-main seq=159
 17:35:07 pi32 t12-pi-list typed: /eidnara-memory-mark list migration
+17:40:59 pi33 t13-pi-1 typed: What do I do first
+17:41:03 pi33 t13-pi-1 seq=161
+17:41:03 pi33 t13-pi-2 typed: What do I do second
+17:41:06 pi33 t13-pi-2 seq=163
+17:41:06 pi33 t13-pi-3 typed: What do I do third
+17:41:10 pi33 t13-pi-3 seq=165
+17:41:10 pi33 t13-pi-4 typed: What do I do fourth
+17:41:14 pi33 t13-pi-4 seq=167
+17:41:14 pi33 t13-pi-5 typed: What do I do fifth
+17:41:17 pi33 t13-pi-5 seq=169
+17:42:00 pi34 t13-pi-6 typed: What do I do first
+17:42:04 pi34 t13-pi-6 seq=171
+17:42:04 pi34 t13-pi-7 typed: What do I do second
+17:42:07 pi34 t13-pi-7 seq=173
+17:42:07 pi34 t13-pi-8 typed: What do I do third
+17:42:11 pi34 t13-pi-8 seq=175
+17:42:11 pi34 t13-pi-9 typed: What do I do fourth
+17:42:14 pi34 t13-pi-9 seq=177
+17:42:46 oc17 t13-oc-1 typed: What do I do first
+17:42:51 oc17 t13-oc-1 seq=180
+17:42:51 oc17 t13-oc-2 typed: What do I do second
+17:42:54 oc17 t13-oc-2 seq=182
+17:42:54 oc17 t13-oc-3 typed: What do I do third
+17:42:58 oc17 t13-oc-3 seq=184
+17:42:58 oc17 t13-oc-4 typed: What do I do fourth
+17:43:02 oc17 t13-oc-4 seq=186
+17:45:48 pi35 t14-pi-list-id typed: /eidnara-memory-mark list mem_769e545b47e5f20d50f3467ec8ea0e33
+17:45:53 pi35 t14-pi-list-session typed: /eidnara-memory-mark list 01a2bd8e-673b-7028-b10a-bb8e6e12a53a
+17:45:57 pi35 t14-pi-list-date typed: /eidnara-memory-mark list 2026-12-28
+17:47:21 oc18 t8-oc-dir1-a typed: What do I do first
+17:47:25 oc18 t8-oc-dir1-a seq=189
+17:47:25 oc18 t8-oc-dir1-b typed: Use the logger named marrow for every warning.
+17:47:29 oc18 t8-oc-dir1-b seq=191
+17:47:31 oc18 t8-oc-dir1-c typed: What do I do next
+17:47:34 oc18 t8-oc-dir1-c seq=193
+17:47:34 oc18 t8-oc-dir1-list typed: /eidnara-memory-mark list marrow
+17:47:56 oc19 t8-oc-dir1-d typed: What do I do next
+17:48:00 oc19 t8-oc-dir1-d seq=196
+17:49:23 oc20 t12-oc-typed typed: Review every migration with a second engineer before it runs.
+17:49:27 oc20 t12-oc-typed seq=199
+17:49:51 oc21 t12-oc-main typed: What do I do next
+17:49:55 oc21 t12-oc-main seq=202
+17:49:58 oc21 t12-oc-list typed: /eidnara-memory-mark list engineer
+17:51:07 pi40 t15-a typed: What do I do next
+17:51:10 pi40 t15-a seq=206
+17:52:22 pi40 t15-b typed: What do I do next
+17:52:26 pi40 t15-b seq=208
+17:52:38 pi40 t15-c typed: What do I do next
+17:52:42 pi40 t15-c seq=210
+17:53:54 pi40 t15-d typed: What do I do next
+17:53:58 pi40 t15-d seq=212

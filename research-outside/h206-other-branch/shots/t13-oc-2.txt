@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do I do first
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 12)                                                                         0% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.2s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  What do I do second
+  ┃                                                                                                            0.3% / 65%                3K / 872K
+
+     Understood. (scripted answer 13)                                                                          HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     ▣  Build · Claude Sonnet 4.6 (US) · 71ms                                                                  * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 19 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories       8, 2 by search alone
+                                                                                                               Count of  …h206.cRSP/p/tidewater-oc
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock                                                            oc:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc                               3.0K (0%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

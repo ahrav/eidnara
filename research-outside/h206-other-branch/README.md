@@ -20,13 +20,13 @@ x86_64 Linux. This branch is cut from that commit for the seat's files alone.
 - `rig/drv.sh`: the driver that types into a harness's terminal, waits for the request in the proxy's log, and
   prints the `<project-memory>` block of a request (`block N`) and which of the seat's rules it holds (`held N`).
 - `runs/`: what each surface said, by task (`t1` to `t8`, `t7b`) and by the further runs (`t9` an orphan branch,
-  `t10` a line-end attribute, `t11` a dispute with `--path`, `t12` a capture that waited across a checkout), with
+  `t10` a line-end attribute, `t11` a dispute with `--path`, `t12` a capture that waited across a checkout, `t13` a checkout under an open session, `t14` the list by id, session and day and the doctor, `t15` a stash), with
   the kernel store's anchors (`anchors-*.txt`) and the blob checks (`t5-blob-checks.txt`).
 - `shots/`: what each terminal showed (tmux captures), and `typed.log`, every typed line with its time.
 - `proxy/connects.jsonl`: every CONNECT with its verdict. `proxy/model-requests.digest.jsonl`: every request, cut.
   `proxy/blocks-of-every-conversation-request.txt`: the `<project-memory>` block of each turn's request, whole.
   `proxy/tool-results.jsonl`: each tool result that a harness sent back.
-- `requests/`: the seat's requests to the lead as filed: the bet, nine findings, the table and the result.
+- `requests/`: the seat's requests to the lead as filed: the bet, ten findings, the table and the result.
 
 ## The made-up repository
 
