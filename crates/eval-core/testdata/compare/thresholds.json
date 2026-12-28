@@ -1,0 +1,48 @@
+{
+  "invented": true,
+  "quality": {
+    "answers": {
+      "score": "correctness",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_least",
+      "value": {
+        "numerator": 733,
+        "denominator": 7919
+      }
+    },
+    "stale_when_aged": {
+      "score": "stale_answers",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 8831,
+        "denominator": 9011
+      }
+    }
+  },
+  "cost": {
+    "calls_beside_none": {
+      "score": "calls",
+      "means": "eidnara",
+      "age": "fresh",
+      "against": "none",
+      "direction": "at_most",
+      "value": {
+        "numerator": 5519,
+        "denominator": 8837
+      }
+    },
+    "tokens": {
+      "score": "tokens",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 60013,
+        "denominator": 7907
+      }
+    }
+  }
+}

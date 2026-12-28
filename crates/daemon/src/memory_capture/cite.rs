@@ -296,8 +296,8 @@ fn read_blocks(
 impl Citation {
     /// Reads the live descriptors of the job's message inside `envelope`, so
     /// the read, the anchor, the decisions, and their citation events share
-    /// one view. `settlement` is what the session's source publish reached
-    /// before the submit; `Off` means consent is off and nothing is read.
+    /// one view. `settlement` is what the session's source publish reached before the
+    /// submit; `Off` means consent is off or the route names a principal: nothing is read.
     pub(super) fn lookup(
         envelope: &Envelope<'_>,
         job: &CaptureJob,

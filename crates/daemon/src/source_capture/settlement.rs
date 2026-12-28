@@ -53,7 +53,7 @@ impl Settlement {
 /// What a submit's citation lookup may conclude from an empty read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettlementOutcome {
-    /// Source or memory consent is off: no lookup runs.
+    /// Source or memory consent is off, or the route names a principal: no lookup runs.
     Off,
     /// The session's publish ended or none ran: an empty read means the
     /// descriptor does not exist.

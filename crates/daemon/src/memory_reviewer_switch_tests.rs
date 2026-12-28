@@ -849,6 +849,29 @@ async fn the_small_chat_model_keeps_a_memory_and_flags_on_any_other_answer() {
     }
 }
 
+/// Both models of a review read a later message with a space for the control character that it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn both_stages_of_a_review_read_a_control_character_as_a_space() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    let [printed, read] =
+        ["\u{8}", " "].map(|mark| TUESDAY.replace(" now", &format!("{mark} now")));
+    rig.user_says_later("later-1", 1_700_000_000_000, &printed)
+        .await;
+    rig.decides(&[UNSURE]);
+    rig.answers(&[RETAIN]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["later"][0]["text"], read);
+    assert!(attempts[1].prompt.contains(&read), "{}", attempts[1].prompt);
+}
+
 /// A later message that holds a credential is no evidence for a review: source capture stores no message it finds a credential in, so the reviewer has nothing to read and sends no request. The same statement without the credential is stored and reviewed, and neither request it causes holds the credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_with_a_credential_reaches_neither_model() {
@@ -2197,6 +2220,15 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        let earlier = [memory_id(&rig, &stated(THURSDAY)).await];
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let stored = || {
+            kernel
+                .decisions_for_objects_as_of(&earlier, kernel.tip().unwrap())
+                .unwrap()
+        };
+        let before = stored();
+        assert_eq!(before.len(), 1);
         rig.flagged(&[if revise {
             REVISE_CITING_LATER
         } else {
@@ -2227,6 +2259,11 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         rig.state.notify.notify_one();
         assert_eq!(drain.await.unwrap(), 1, "{fall}");
         assert_eq!(rig.attempts().len(), 2, "both models answered: {fall}");
+        assert_eq!(
+            stored(),
+            before,
+            "the review changed the stored statement: {fall}, revise: {revise}"
+        );
         let block = rig.block().await;
         let line = block.lines().find(|line| line.contains(THURSDAY));
         if !line.is_some_and(|line| !line.contains("; contested ")) {
@@ -7026,6 +7063,75 @@ async fn the_loop_reads_a_session_once_it_is_quiet_and_a_drain_at_once() {
         "a drain reads the newest session"
     );
     assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A pass of a route that names its person offers nothing to source capture, so her message is no source of the project
+/// and no session review, which runs on the newest route of the root, whoever it names, reads it. The same pass of a
+/// route that names nobody leaves the message, and the review is sent it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_named_persons_message_becomes_no_source_and_reaches_no_session_review() {
+    use super::source_capture_tests::{live, pass_on, pi_request};
+    let later = "Branches are cut on Tuesdays from now on.";
+    let row = json!({
+        "type": "message", "id": "later-1", "parentId": null,
+        "message": { "role": "user", "content": later, "timestamp": 1_700_000_000_000_u64 },
+    });
+    for (principal, is_source) in [(None, true), (Some("alice"), false)] {
+        let rig = thursday_stated().await;
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s2")
+        };
+        rig.handler.bind_route(test_route(SECOND), binding);
+        // The newest route of the root is another person's.
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: Some("bob".to_owned()),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s3")
+        };
+        rig.handler.bind_route(test_route(THIRD), binding);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let sources = || live(&kernel, kernel::source_identity::OccurrenceClass::Messages).len();
+        let (stood, asked) = (sources(), detection_attempts(&rig).len());
+
+        let mut request = pi_request(std::slice::from_ref(&row), "base-1");
+        request["session_id"] = json!("s2");
+        pass_on(&rig.handler, test_route(SECOND), request).await;
+        rig.settle_capture().await;
+        assert_eq!(sources() - stood, usize::from(is_source), "{principal:?}");
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        let sent = attempts[asked..].iter();
+        let sent = sent
+            .filter(|attempt| attempt.prompt.contains(later))
+            .count();
+        assert_eq!(sent, usize::from(is_source), "{principal:?}");
+
+        // Her statement cites no message, and says that no source was to be had.
+        let messages = [("later-1", "user", later)];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let tip = kernel.tip().unwrap();
+        let ids: Vec<String> = (kernel.known_as_of(tip).unwrap().objects.into_iter())
+            .filter(|object| object.domain_id == "memory")
+            .map(|object| object.object_id)
+            .collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let row = (rows.iter())
+            .find(|row| row.payload.summary == stated(later))
+            .expect("the statement is stored");
+        let rationale: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+        let reason = if is_source {
+            "cited"
+        } else {
+            "source_capture_off"
+        };
+        assert_eq!(rationale["citation"], reason, "{principal:?}");
+    }
 }
 
 /// A newer session ends the one before it: while the newer one is still going, the loop reads the earlier session's messages that no pass covered, once.

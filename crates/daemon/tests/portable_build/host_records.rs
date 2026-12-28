@@ -44,6 +44,8 @@ fn seeded(
         },
         writer: "assistant".to_owned(),
         lineage: "test".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put { workspace, memory };
     provider.seed(&put).expect("the memory is seeded");
