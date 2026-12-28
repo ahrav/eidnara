@@ -733,9 +733,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
-  it searched none), and the refusal word or the outcome word for a Read. The two times are in microseconds:
-  `duration_us` from the gateway's take-up of the line to the end of the answer's write, `wait_us` from the gateway's
-  read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
+  it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
+  also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
+  `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
   pinned build waits up to 100 ms for a reader of the lines that still wait, and one built from this checkout's source

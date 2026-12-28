@@ -578,3 +578,29 @@ async fn a_close_of_the_gateway_ends_the_routes_that_an_end_left() {
     assert_eq!(tasks(), idle);
     host.await_ended(2).await;
 }
+
+/// The process's log names each `reach` and each `end` by its outcome or by its refusal word, as the README says.
+#[tokio::test]
+async fn the_process_logs_the_word_of_each_reach_and_end() {
+    let daemon = Daemon::start().await;
+    let mut process = started(&daemon, &[]).await;
+    let bound = process.exchange(&json!({ "bind": bind_with_end(&["a"]) }));
+    let handle = gateway_process::handle_of(&bound, "b-1");
+    let reach = |alias: &str| Request::Reach(reach_of(&handle, &[(alias, "ws-a")]));
+    let requests = [
+        (reach("memory"), "malformed_request"),
+        (reach("a"), "reached"),
+        (reach("a"), "denied"),
+        (end(&handle, Some("memory")), "malformed_request"),
+        (end(&handle, Some("a")), "ended"),
+        (end("another-handle", None), "denied"),
+    ];
+    for (request, _) in &requests {
+        process.exchange(&json!(request));
+    }
+    let (status, _, stderr) = process.finish();
+    assert_eq!(status, 0, "{stderr}");
+    let log = json_lines(stderr.into_bytes());
+    let words: Vec<&Value> = log[1..=6].iter().map(|line| &line["outcome"]).collect();
+    assert_eq!(words, requests.map(|(_, word)| word));
+}
