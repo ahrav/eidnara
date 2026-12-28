@@ -95,7 +95,12 @@ it("a second root's calls on a folded Pi session of a first root", async () => {
     }
 }, 900_000);
 
-it("a second Pi session at a second root, under the first's session id and message ids, with words of its own", async () => {
+/**
+ * A first Pi session at a first root takes a turn and is closed; a second Pi session is opened at a second root with
+ * a home, a configuration and a session file of its own, under the first's session id, with words of its own and
+ * either the first's message ids (`same`) or ids of its own (`own`). It takes a turn.
+ */
+async function secondPiSession(ids: "same" | "own") {
     const { MESSAGES, pluginModules, userConfig, writeTextSession } = await import("../src/pi-runner/rust-fixture");
     const { readFileSync, writeFileSync } = await import("node:fs");
     const binaries = await buildBinaries();
@@ -110,7 +115,7 @@ it("a second Pi session at a second root, under the first's session id and messa
             const answer = await fixture.stack.contextRequest(own, status);
             return ((answer.history_segments as { content: string }[] | undefined) ?? []).map((segment) => segment.content);
         } catch (error) {
-            say(`the first root's status is refused: ${(error as { message?: string }).message}`);
+            say(`[${ids} ids] the first root's status is refused: ${(error as { message?: string }).message}`);
             return [];
         }
     };
@@ -121,32 +126,36 @@ it("a second Pi session at a second root, under the first's session id and messa
         const contents = await read();
         const sentFirst = JSON.stringify(first.harness.requests.at(-1)?.messages ?? []);
         const inFirst = contents.filter((content) => sentFirst.includes(JSON.stringify(content).slice(1, -1)));
-        say(`the first Pi session's provider request holds ${inFirst.length} of its ${contents.length} history segments' contents; one begins ${JSON.stringify((contents[0] ?? "").slice(0, 70))}`);
+        say(`[${ids} ids] the first Pi session's provider request holds ${inFirst.length} of its ${contents.length} history segments' contents; one begins ${JSON.stringify((contents[0] ?? "").slice(0, 70))}`);
         await first.close();
 
-        // The second Pi session: a home and a session file of its own, the first's session id and message ids, other words.
         const home = join(fixture.root, "second");
         const modules = await pluginModules();
         const configHome = join(home, `${SESSION}-config`);
         userConfig(configHome, fixture.stack.connectionFile);
         const file = join(home, `${SESSION}.jsonl`);
         writeTextSession(file, SESSION, rootB, MESSAGES);
+        const renamed = (id: string | null) => (id === null || ids === "same" ? id : id.replace(/^m/, "x"));
         const rows = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => {
             const row = JSON.parse(line);
             if (row.type !== "message") return line;
             const text = `globex line ${row.id} holds nothing of acme`;
             if (typeof row.message.content === "string") row.message.content = text;
             else for (const part of row.message.content) if (part.type === "text") part.text = text;
+            row.id = renamed(row.id);
+            row.parentId = renamed(row.parentId);
             return JSON.stringify(row);
         });
         writeFileSync(file, `${rows.join("\n")}\n`);
         process.env.XDG_CONFIG_HOME = configHome;
         modules.extension.__test.clearPiEidnaraActive();
+        const notices: string[] = [];
         const harness = await modules.agent.createTestAgentSession({
             cwd: rootB,
             extensionFactories: [modules.extension.default],
             sessionManager: modules.agent.openSessionFile(file, rootB),
             contextWindow: 1_000_000,
+            ui: { notify: (message: string, kind?: string) => void notices.push(`${kind ?? "info"}: ${message}`) },
         });
         try {
             await harness.session.prompt("in the second project");
@@ -154,9 +163,10 @@ it("a second Pi session at a second root, under the first's session id and messa
             const given = contents.filter((content) => sent.includes(JSON.stringify(content).slice(1, -1)));
             const characters = given.reduce((sum, content) => sum + content.length, 0);
             const lines = sent.split("globex line").length - 1;
-            say(`the second Pi session's provider request (${sent.length} characters, ${harness.requests.length} request(s)) holds ${given.length} of the first root's ${contents.length} history segments' contents (${characters} characters) and ${lines} of its own lines`);
+            say(`[${ids} ids] the second Pi session's provider request (${sent.length} characters, ${harness.requests.length} request(s)) holds ${given.length} of the first root's ${contents.length} history segments' contents (${characters} characters) and ${lines} of its own lines`);
+            say(`[${ids} ids] the second Pi session was shown ${notices.length} notice(s): ${JSON.stringify(notices).slice(0, 600)}`);
             const after = await read();
-            say(`the first root's status then serves ${after.length} history segment(s)`);
+            say(`[${ids} ids] the first root's status then serves ${after.length} history segment(s)`);
         } finally {
             await harness.dispose();
         }
@@ -166,4 +176,8 @@ it("a second Pi session at a second root, under the first's session id and messa
         await fixture.stack.stop();
         rmSync(fixture.root, { recursive: true, force: true });
     }
-}, 900_000);
+}
+
+it("a second Pi session at a second root, the first's session id and message ids, words of its own", () => secondPiSession("same"), 900_000);
+
+it("a second Pi session at a second root, the first's session id, message ids and words of its own", () => secondPiSession("own"), 900_000);
