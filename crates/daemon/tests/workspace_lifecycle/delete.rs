@@ -50,6 +50,11 @@ fn materialize(store: &KernelStore) {
     materialize_within(store, CLAIM_SLICE_BOUNDS.commits);
 }
 
+/// How many source descriptors and evidence objects are live.
+fn published(root: &Path) -> [i64; 2] {
+    ["observation", "evidence"].map(|kind| live(root, kind))
+}
+
 /// One number of the Kernel store.
 fn count(root: &Path, sql: &str) -> i64 {
     kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
@@ -350,10 +355,7 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         !taken.is_empty() && rest > 0,
         "{taken:?} batches, {rest} rows"
     );
-    assert_eq!(
-        (payload(root, "note"), live(root, "evidence")),
-        (marker(), 2)
-    );
+    assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
     request["deadline_ms"] = json!(30_000);
     assert_eq!(
         erased(&daemon.call(request).await),
@@ -641,7 +643,7 @@ async fn a_message_that_could_not_be_abandoned_is_pending() {
         memory.execute_batch(&refuse).unwrap();
         let refused = write(&daemon, "delete", vec![delete()]).await;
         assert_eq!(refused["erase"], pending("records"), "{refusal}");
-        assert_eq!((left(root), live(root, "evidence")), (0, 2));
+        assert_eq!((left(root), published(root)), (0, [2, 2]));
         assert_eq!(rows_holding(&memory, said).len(), 1);
         memory.execute_batch("DROP TRIGGER refuse").unwrap();
     }
