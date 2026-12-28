@@ -3612,20 +3612,23 @@ fn harness_remediation(subreason: &str) -> Option<&'static str> {
     }
 }
 
-/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries; a read the command could not complete is `internal_error`.
+/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries. A `start` whose envelope did not come in time was cut, as where the machine stood still, so it is `startup_timeout`, which the next demand retries. Any other read the command could not complete is `internal_error`, and so is that one where the data root is refused by then: the contract has no `startup_timeout` with the state `unavailable`.
 fn envelope_failure_result(
     command: &'static str,
     error: &serve::LauncherEnvelopeError,
 ) -> DaemonResult {
+    let state = unchanged_state();
     match error {
         serve::LauncherEnvelopeError::Invalid { subreason, .. } => {
-            let mut result =
-                DaemonResult::new(command, false, unchanged_state(), "harness_unavailable");
+            let mut result = DaemonResult::new(command, false, state, "harness_unavailable");
             result.remediation = harness_remediation(subreason);
             result
         }
-        serve::LauncherEnvelopeError::Unreadable(_) => {
-            DaemonResult::new(command, false, unchanged_state(), "internal_error")
+        serve::LauncherEnvelopeError::TimedOut if command == "start" && state != "unavailable" => {
+            DaemonResult::new(command, false, state, "startup_timeout")
+        }
+        serve::LauncherEnvelopeError::TimedOut | serve::LauncherEnvelopeError::Unreadable(_) => {
+            DaemonResult::new(command, false, state, "internal_error")
         }
     }
 }

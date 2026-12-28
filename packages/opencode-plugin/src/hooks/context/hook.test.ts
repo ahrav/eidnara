@@ -17,9 +17,13 @@ import {
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
+import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
+import { closeProcessHostClients } from "../../shared/host-client/owner";
+import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
+    createStartRefusalAnnouncer,
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
@@ -84,7 +88,11 @@ import {
     MAX_LIVE_USAGE_SESSIONS,
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
-import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
+import {
+    createLazyManagedDemandStart,
+    HostModuleTransport,
+    isModuleCallBodyValid,
+} from "./module-transport";
 import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
@@ -5536,6 +5544,74 @@ describe("eidnara hook", () => {
                     expect(asked()).toEqual([OF_SESSION]);
                     expect(fire).not.toHaveBeenCalled();
                 });
+            });
+
+            it.each([
+                ["startup_timeout", { starts: 2, handedIn: [[RULES[0], RULES[1]]], notices: 0 }],
+                ["internal_error", { starts: 1, handedIn: [], notices: 1 }],
+            ])("behind a first start that answered %s a session asks again ahead of its next turn or not, and hands in what was typed once", async (reason, ahead) => {
+                useTempDataHome("capture-cut-start-");
+                const daemonId = Uint8Array.of(1);
+                const seen = { starts: 0, handedIn: [] as (string | undefined)[][], notices: 0 };
+                spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+                    hasLaunchTarget: true,
+                    obstacle: () => undefined,
+                    demandStart: async () => {
+                        seen.starts += 1;
+                        if (seen.starts === 1)
+                            return { result: { ok: false, reason, state: "stopped" }, attempt: {} };
+                        const result = { ok: true, reason: "started", checks: [] };
+                        return { result, storage: "ready", authenticatedDaemonId: daemonId };
+                    },
+                } as never);
+                spyOn(HostClient, "connect").mockResolvedValue({
+                    isClosed: false,
+                    authenticated: { daemonId },
+                    closeAsync: async () => {},
+                    closeRoute: async () => {},
+                    routeOpen: async () => new RouteHandle(7, 1),
+                    request: async (_route: unknown, body: Record<string, unknown>) => {
+                        if (body.method !== "memory.capture") return { state: "ready" };
+                        const messages = body.messages as CaptureMessage[];
+                        seen.handedIn.push(messages.map(({ text }) => text));
+                        return { state: "accepted" };
+                    },
+                } as never);
+                const refusals = createStartRefusalAnnouncer(() => ({}));
+                refusals.listen(() => {
+                    seen.notices += 1;
+                });
+                const transport = new HostModuleTransport({
+                    demandStart: createLazyManagedDemandStart({
+                        declaringModuleUrl: import.meta.url,
+                        parentPackageName: "@eidnara/opencode",
+                        onRefusal: refusals.refused,
+                    }),
+                });
+                const client = transport as unknown as RustModeModuleClient;
+                const transcript = [typed(0)];
+                const { hook } = createCaptureHook({ client } as FakeModuleClient, transcript);
+                try {
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    expect([seen.starts, seen.handedIn]).toEqual([1, []]);
+                    transcript.push(typed(1));
+                    transport.endBackoff();
+                    await hook.checkpointWaitingSessions();
+                    await hook.memoryCaptureDrain.settle();
+                    expect(seen).toEqual(ahead as typeof seen);
+                    // The end of the next turn asks for a daemon behind either answer.
+                    transport.endBackoff();
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    expect(seen).toEqual({
+                        starts: 2,
+                        handedIn: [[RULES[0], RULES[1]]],
+                        notices: ahead.notices,
+                    });
+                } finally {
+                    closeProcessHostClients();
+                }
             });
 
             it.each([

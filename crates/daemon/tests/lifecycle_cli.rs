@@ -4702,7 +4702,7 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers `internal_error` after the five seconds it waits for one. A directory above the root that does
+/// the envelope answers another reason after the five seconds it waits for one. A directory above the root that does
 /// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
@@ -5002,38 +5002,62 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
     );
 }
 
+/// The wait of a start that got no envelope ends by itself, as a start that ran out of its time, which a harness asks
+/// for again. A restart that got none answers as for any envelope that it could not read.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely() {
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
-    let mut child = Command::new(BIN)
-        .arg("start")
-        .env_clear()
-        .env("XDG_DATA_HOME", &data)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("eidnara-host spawns");
-    // The parent keeps its end of stdin open and writes nothing, like a supervisor that supplies no envelope.
-    let held_stdin = child.stdin.take().expect("launcher stdin");
     let started = Instant::now();
-    let output = child.wait_with_output().expect("start exits");
-    drop(held_stdin);
-    assert!(
-        started.elapsed() < Duration::from_secs(30),
-        "start must give up on the envelope read, took {:?}",
-        started.elapsed()
-    );
+    // Side by side, so that the two waits of five seconds are one.
+    let waiting =
+        [("start", "startup_timeout"), ("restart", "internal_error")].map(|(command, reason)| {
+            let mut child = Command::new(BIN)
+                .arg(command)
+                .env_clear()
+                .env("XDG_DATA_HOME", &data)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("eidnara-host spawns");
+            // The parent keeps its end of stdin open and writes nothing, like a supervisor that supplies no envelope.
+            let held_stdin = child.stdin.take().expect("launcher stdin");
+            (command, reason, child, held_stdin)
+        });
+    for (command, reason, child, held_stdin) in waiting {
+        let output = child.wait_with_output().expect("the command exits");
+        drop(held_stdin);
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "{command} must give up on the envelope read, took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(output.status.code(), Some(1));
+        let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
+        assert_result(&value, command, false, "stopped", reason);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("launcher envelope read timed out"),
+            "stderr must name the cause: {stderr:?}"
+        );
+    }
+}
+
+/// A start whose standard input no read can read got no time to run out of: it is no start that was cut.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_whose_envelope_read_fails_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let directory = std::fs::File::open(root.path()).expect("a directory");
+    let output = host_command(&root.path().join("data"), &["start"])
+        .stdin(directory)
+        .output()
+        .expect("eidnara-host runs");
     assert_eq!(output.status.code(), Some(1));
     let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
     assert_result(&value, "start", false, "stopped", "internal_error");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("launcher envelope read timed out"),
-        "stderr must name the cause: {stderr:?}"
-    );
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

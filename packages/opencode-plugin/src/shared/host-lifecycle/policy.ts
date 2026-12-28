@@ -1491,6 +1491,9 @@ export class HostLifecyclePolicy {
         if (error instanceof NativeLaunchError) {
             // If the native child ran, its effects are unknown; otherwise it committed nothing.
             const effectsKnown = !nativeChildRan(error);
+            // A signal other than the launcher's own ended the start ahead of its answer, so the next demand asks for it again.
+            if (command === "start" && error.code === "signal_exit")
+                return timeoutResult(command, root, effectsKnown);
             switch (error.code) {
                 case "timeout":
                     return timeoutResult(command, root, effectsKnown);

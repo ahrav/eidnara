@@ -3406,6 +3406,39 @@ describe("native result labeling and indeterminate effects", () => {
         }
     }, 20_000);
 
+    test("a start that another signal ended ahead of its deadline has run out of its time, and no other command has", async () => {
+        const root = tempDir("eidnara-policy-cut-by-a-signal-");
+        try {
+            const binary = path.join(root, "cut-host.sh");
+            writeFileSync(binary, "#!/bin/sh\nkill -KILL $$\n");
+            chmodSync(binary, 0o700);
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+            });
+            const reasons = {
+                start: "startup_timeout",
+                restart: "internal_error",
+                stop: "internal_error",
+                status: "internal_error",
+                doctor: "internal_error",
+            } as const;
+            for (const op of ["start", "restart", "stop", "status", "doctor"] as const) {
+                const result = await policy[op]();
+                expect([op, result.command, result.ok, result.state, result.reason]).toEqual([
+                    op,
+                    op,
+                    false,
+                    "stopped",
+                    reasons[op],
+                ]);
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
     test("a child killed at the deadline reports the reason its command earned", async () => {
         const root = tempDir("eidnara-policy-timeout-reasons-");
         try {

@@ -1718,13 +1718,15 @@ fn read_envelope() -> Result<StartupEnvelope, &'static str> {
     Ok(envelope)
 }
 
-/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that is still open after this long has no writer that intends to finish.
+/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that has brought nothing after this long has a writer that does not finish, or a process that stood still.
 const LAUNCHER_ENVELOPE_READ: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Separates an envelope the launcher wrote incorrectly from one the command could not read, because the lifecycle result reports the first as `harness_unavailable` and the second as `internal_error`.
+/// Separates an envelope the launcher wrote incorrectly from one the command could not read and from one that did not come in time, because the result of a `start` has a reason for each.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LauncherEnvelopeError {
-    /// The bytes never arrived, exceeded the size bound, were not JSON, or carry an unknown schema.
+    /// The read had not brought its bytes when `LAUNCHER_ENVELOPE_READ` was over.
+    TimedOut,
+    /// The read failed, or its bytes exceeded the size bound, were not JSON, or carry an unknown schema.
     Unreadable(&'static str),
     /// The envelope decoded as schema 1 but a harness descriptor or credential failed validation; `subreason` is the contract's closed `harness_unavailable` id for it.
     Invalid {
@@ -1736,6 +1738,7 @@ pub enum LauncherEnvelopeError {
 impl LauncherEnvelopeError {
     pub fn message(&self) -> &'static str {
         match self {
+            Self::TimedOut => "launcher envelope read timed out",
             Self::Unreadable(message) | Self::Invalid { message, .. } => message,
         }
     }
@@ -1761,13 +1764,14 @@ fn envelope_subreason(message: &'static str) -> &'static str {
 /// Reads one size-capped launcher envelope from standard input.
 ///
 /// A terminal, empty input yields [`LauncherEnvelope::empty`]. `Unreadable` covers
-/// I/O failure, input above `MAX_ENVELOPE_BYTES`, malformed JSON, an unknown schema,
-/// or a pipe that reaches neither end of file nor the size bound within
+/// I/O failure, input above `MAX_ENVELOPE_BYTES`, malformed JSON, or an unknown schema;
+/// `TimedOut` covers a read that has not brought its bytes within
 /// `LAUNCHER_ENVELOPE_READ`; `Invalid` covers a schema-1 envelope whose harness
 /// descriptors or credentials fail validation. The read runs on a helper thread so a
 /// writer that never closes its end cannot hold the command before it emits a result.
 pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeError> {
-    use LauncherEnvelopeError::Unreadable;
+    use LauncherEnvelopeError::{TimedOut, Unreadable};
+    use std::sync::mpsc::RecvTimeoutError;
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         return Ok(LauncherEnvelope::empty());
     }
@@ -1791,8 +1795,10 @@ pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeErro
         .map_err(|_| Unreadable("launcher envelope reader thread failed"))?;
     let bytes = match receiver.recv_timeout(LAUNCHER_ENVELOPE_READ) {
         Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => return Err(Unreadable("launcher envelope read failed")),
-        Err(_) => return Err(Unreadable("launcher envelope read timed out")),
+        Ok(Err(_)) | Err(RecvTimeoutError::Disconnected) => {
+            return Err(Unreadable("launcher envelope read failed"));
+        }
+        Err(RecvTimeoutError::Timeout) => return Err(TimedOut),
     };
     if bytes.is_empty() {
         return Ok(LauncherEnvelope::empty());
