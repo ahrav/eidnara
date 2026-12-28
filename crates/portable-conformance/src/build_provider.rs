@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    MAX_LINE_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
+    MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::of_contract;
+use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
@@ -811,8 +811,16 @@ impl Provider for BuildProvider {
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
             // The child that answered, which `call` may have started in place of one that ended.
             let answering = self.store.gateways.get_mut(gateway).expect("called");
-            let held = answering.bound;
-            answering.bound |= echoed && matches!(answer.body, BindBody::Bound { .. });
+            let held = answering.grant.is_some();
+            if let BindBody::Bound {
+                handle, version, ..
+            } = &answer.body
+                && echoed
+                && !held
+            {
+                let grant = Grant::of(&request.request, *version);
+                answering.grant = Some((handle.clone(), grant));
+            }
             answering.may_end = false;
             let refused = echoed
                 && valid
@@ -837,26 +845,31 @@ impl Provider for BuildProvider {
         let refusal = Refusal::DaemonUnreachable;
         let unreachable = ReachBody::Refused { refusal };
         let request_id = Some(request.request.request_id.clone());
+        let entry = |entry: &ReachSource| ReachEntry {
+            source: entry.source.clone(),
+            workspace: entry.workspace.clone(),
+        };
+        let entries: Vec<ReachEntry> = request.request.sources.iter().map(entry).collect();
         if let Some(answer) = answer {
             let echoed = answer.request_id == request_id;
             answering.may_end = !is_ready && echoed && answer.body == unreachable;
             let outcome = ReachOutcome::Reached;
-            if echoed && answer.body == (ReachBody::Answered { outcome }) {
-                let aliases = request.request.sources.iter().map(|entry| &entry.source);
-                answering.reached = aliases.cloned().collect();
+            if let Some((_, grant)) = &mut answering.grant
+                && echoed
+                && answer.body == (ReachBody::Answered { outcome })
+            {
+                grant.set_aliases(&entries);
             }
             return Ok(answer);
         }
-        // The gateway ended with its daemon: a binding that a `reach` has mapped, or that an `end` has ended, takes no
-        // other, one that an `end` took an alias from takes none that names it, and any other finds no daemon.
-        let is_ended = |entry: &ReachSource| answering.ended.contains(&entry.source);
-        let spent = !answering.reached.is_empty() || answering.over;
-        let denied = spent || request.request.sources.iter().any(is_ended);
+        // The gateway ended with its daemon: a `reach` that its binding does not allow is denied as it was, and any other is
+        // taken to find no daemon, also one whose directory does not resolve.
+        let grant = answering.grant(&request.request.handle);
         let outcome = ReachOutcome::Denied;
-        let body = if denied {
-            ReachBody::Answered { outcome }
-        } else {
+        let body = if grant.is_some_and(|grant| grant.takes(&entries)) {
             unreachable
+        } else {
+            ReachBody::Answered { outcome }
         };
         Ok(ReachAnswer { request_id, body })
     }
@@ -874,11 +887,11 @@ impl Provider for BuildProvider {
         let outcome = EndOutcome::Ended;
         if answer.request_id.as_ref() == Some(&request.request_id)
             && answer.body == (EndBody::Answered { outcome })
+            && let Some((_, grant)) = &mut answering.grant
         {
             // Behind the answer the gateway closes a route, which can find the daemon lost.
             answering.may_end = !self.ready;
-            answering.ended.extend(request.source.clone());
-            answering.over |= request.source.is_none();
+            grant.end(request.source.as_ref());
         }
         Ok(answer)
     }
@@ -912,10 +925,13 @@ impl Provider for BuildProvider {
             return Ok(answer);
         }
         // A source that the binding of the ended gateway did not reach is `denied` as it was.
-        let ended = &self.store.gateways[gateway];
+        let grant = self.store.gateways[gateway].grant(&request.request.handle);
         let report = |source: &String| {
-            let reached = ended.reaches(source).then_some(Coverage::Unavailable);
-            let (source, coverage) = (source.clone(), reached.unwrap_or(Coverage::Denied));
+            let reached = grant.is_some_and(|grant| {
+                grant.allows(source, Operation::Find) && (of_contract(source) || grant.maps(source))
+            });
+            let coverage = reached.then_some(Coverage::Unavailable);
+            let (source, coverage) = (source.clone(), coverage.unwrap_or(Coverage::Denied));
             SourceReport { source, coverage }
         };
         let sources = request.request.sources.iter().map(report).collect();
@@ -945,7 +961,10 @@ impl Provider for BuildProvider {
                 .may_end = lost;
             return Ok(answer);
         }
-        let reached = self.store.gateways[gateway].reaches(&request.request.source);
+        let source = &request.request.source;
+        let grant = self.store.gateways[gateway].grant(&request.request.handle);
+        let reached = grant
+            .is_some_and(|grant| grant.allows(source, Operation::Read) && grant.of_records(source));
         let outcome = reached.then_some(ReadOutcome::Unavailable);
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
@@ -975,20 +994,16 @@ struct Gateway {
     /// denied, a Read answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended`, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
-    /// wire from one that found the daemon lost. `bound` that its Bind was accepted. `reached` the aliases its `reach` mapped,
-    /// `ended` each source that an `end` named, and `over` that one ended its binding.
+    /// wire from one that found the daemon lost.
     may_end: bool,
-    bound: bool,
-    reached: Vec<String>,
-    ended: Vec<String>,
-    over: bool,
+    /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
+    grant: Option<(String, Grant)>,
 }
 
 impl Gateway {
-    /// Whether the binding reaches `source`, where its Bind listed it.
-    fn reaches(&self, source: &str) -> bool {
-        let named = |names: &[String]| names.iter().any(|name| name == source);
-        !self.over && !named(&self.ended) && (of_contract(source) || named(&self.reached))
+    /// What the binding under `handle` allows, where the gateway holds one.
+    fn grant(&self, handle: &str) -> Option<&Grant> {
+        (self.grant.as_ref()).and_then(|(held, grant)| (held == handle).then_some(grant))
     }
 
     fn start(command: &mut Command) -> Result<Self, ProviderError> {
@@ -1010,10 +1025,7 @@ impl Gateway {
             reports,
             unreported: 0,
             may_end: false,
-            bound: false,
-            reached: Vec::new(),
-            ended: Vec::new(),
-            over: false,
+            grant: None,
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.

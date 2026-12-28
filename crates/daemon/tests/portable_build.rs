@@ -44,8 +44,9 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, SourceReport,
+    FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1012,6 +1013,69 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         ),
         "{answer:?}"
     );
+}
+
+/// What a gateway answered behind its exit is judged by what its binding allowed: with the store down, one that ended
+/// behind its answer has no word left, and the provider gives `unavailable` for what the binding reached alone. A source
+/// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
+/// `denied`.
+#[test]
+fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "gone1")]);
+    provider.open(None).expect("the launcher starts");
+    provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let down = provider.set_store(&StoreState::Unavailable);
+    down.expect("the store goes down");
+    let find = |handle: &str| {
+        let sources = ["memory", "north", "host_records"];
+        sent(FindRequest {
+            request_id: "f".to_owned(),
+            handle: handle.to_owned(),
+            query: "kilo".to_owned(),
+            sources: sources.map(str::to_owned).to_vec(),
+            limit: 1,
+            deadline_ms: 1000,
+            candidates: None,
+        })
+    };
+    let read = sent(ReadRequest {
+        request_id: "r".to_owned(),
+        handle: "h-1".to_owned(),
+        source: "memory".to_owned(),
+        key: "a-key".to_owned(),
+        revision: 1,
+        deadline_ms: 1000,
+    });
+    let entry = ReachSource {
+        source: "north".to_owned(),
+        workspace: "ws-b".to_owned(),
+        directory: None,
+        existing_project: false,
+    };
+    let reach = sent(ReachRequest {
+        request_id: "m".to_owned(),
+        handle: "h-1".to_owned(),
+        sources: vec![entry],
+    });
+    provider
+        .find("g", &find("h-1"))
+        .expect("the gateway answers");
+    let mut coverages = |handle: &str| {
+        let answer = provider.find("g", &find(handle)).expect("a Find");
+        let FindBody::Found { sources, .. } = answer.body else {
+            panic!("the Find is refused");
+        };
+        sources.into_iter().map(|report| report.coverage)
+    };
+    let denied = [Coverage::Denied, Coverage::Denied];
+    assert!(coverages("h-1").eq([Coverage::Unavailable].into_iter().chain(denied)));
+    assert!(coverages("h-2").eq([Coverage::Denied].into_iter().chain(denied)));
+    let answer = provider.read("g", &read).expect("a Read").body;
+    assert_eq!(answer, ReadBody::Answered(ReadOutcome::Denied));
+    let answer = provider.reach("g", &reach).expect("a `reach`").body;
+    let outcome = ReachOutcome::Denied;
+    assert_eq!(answer, ReachBody::Answered { outcome });
 }
 
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.

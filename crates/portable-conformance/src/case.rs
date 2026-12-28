@@ -1536,7 +1536,8 @@ impl Declared {
     }
 }
 
-/// What a binding allows, as the loader reads it from the case and the suite from the answers of the run.
+/// What a binding allows, as the loader reads it from the case, and the suite and the real-build provider from the answers
+/// of the run.
 #[derive(Clone)]
 pub(crate) struct Grant {
     workspace: String,
@@ -1544,7 +1545,7 @@ pub(crate) struct Grant {
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
     pub(crate) version: Option<u32>,
-    /// The case's name of the workspace each alias reaches that no `end` named: `None` until a `reach` maps the binding.
+    /// The workspace each alias reaches that no `end` named, by its name in the case or by the id a request held: `None` until a `reach` maps the binding.
     aliases: Option<BTreeMap<String, String>>,
 }
 
@@ -1559,13 +1560,24 @@ impl Grant {
         }
     }
 
+    /// What the binding of the version allows that answered the request.
+    pub(crate) fn of(bind: &BindRequest, version: u32) -> Self {
+        Self {
+            workspace: bind.workspace.clone(),
+            sources: bind.sources.clone(),
+            operations: bind.operations.clone(),
+            version: Some(version),
+            aliases: None,
+        }
+    }
+
     pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
         let entries = entries.iter().cloned();
         self.aliases = Some(entries.map(|e| (e.source, e.workspace)).collect());
     }
 
     /// Whether a `reach` of the binding mapped the alias and no `end` named it.
-    fn maps(&self, source: &str) -> bool {
+    pub(crate) fn maps(&self, source: &str) -> bool {
         (self.aliases.as_ref()).is_some_and(|aliases| aliases.contains_key(source))
     }
 
