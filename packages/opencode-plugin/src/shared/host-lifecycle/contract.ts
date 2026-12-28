@@ -8,6 +8,7 @@ import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { type CaptureQueue, parseCaptureQueue } from "../capture-queue";
 import { type NetworkReport, parseNetworkReport } from "../network-report";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { isHeldStrictly } from "../safe-ancestor";
@@ -218,6 +219,8 @@ export interface DaemonResultV1 {
     network?: NetworkReport;
     /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
     open_files?: OpenFilesShortage;
+    /** The memory capture queue as `host.status` counts it; absent where the daemon did not tell. */
+    memory_capture?: CaptureQueue;
     checks: DaemonCheck[];
     versions: DaemonVersions;
 }
@@ -393,6 +396,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("aws_credentials" in record) resultKeys.push("aws_credentials");
     if ("summarizer_failures" in record) resultKeys.push("summarizer_failures");
     if ("open_files" in record) resultKeys.push("open_files");
+    if ("memory_capture" in record) resultKeys.push("memory_capture");
     if ("bedrock_endpoint" in record) resultKeys.push("bedrock_endpoint");
     if ("network" in record) resultKeys.push("network");
     requireExactKeys(record, resultKeys, "result");
@@ -419,6 +423,11 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         record.open_files === undefined
             ? undefined
             : (parseOpenFiles(record.open_files) ?? fail("open_files is outside its closed shape"));
+    const memoryCapture =
+        record.memory_capture === undefined
+            ? undefined
+            : (parseCaptureQueue(record.memory_capture) ??
+              fail("memory_capture lacks one of its twelve counts"));
     if (record.schema !== DAEMON_RESULT_SCHEMA) fail("schema is not eidnara.daemon/v1");
     if (record.shared_memory !== undefined && record.shared_memory !== null) {
         fail("shared_memory diagnostics are not supported by this release");
@@ -620,6 +629,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
         ...(network === undefined ? {} : { network }),
         ...(openFiles === undefined ? {} : { open_files: openFiles }),
+        ...(memoryCapture === undefined ? {} : { memory_capture: memoryCapture }),
         checks,
         versions,
     };

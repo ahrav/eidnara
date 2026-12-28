@@ -411,6 +411,7 @@ pub(crate) mod tests {
             config: crate::config::DaemonConfig::default(),
             history_budget_tokens: crate::memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
             context_capabilities: crate::context_capabilities::LatchedCapabilities::Unreadable(
                 "no_declaration",
             ),

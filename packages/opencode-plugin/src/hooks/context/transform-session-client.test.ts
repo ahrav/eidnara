@@ -3809,6 +3809,7 @@ const CLIENT_MODULES = [
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
     "shared/bounded-session-map.ts",
+    "shared/capture-queue.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
@@ -3868,6 +3869,7 @@ const CLIENT_MODULES = [
     "shared/source-health.ts",
     "shared/stable-json.ts",
     "shared/summarizer-failure.ts",
+    "shared/with-timeout.ts",
     "shared/write-all.ts",
 ];
 

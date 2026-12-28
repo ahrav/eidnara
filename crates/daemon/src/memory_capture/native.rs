@@ -148,6 +148,22 @@ impl NativeCaptureState {
             }
         }
     }
+
+    /// The rows of the sources under a lease that holds issued work and has not run out, for the health report. A lease
+    /// that a claim displaced while it looks for work is one of them, since it stands again where the claim gets none.
+    pub(crate) fn leased_rows(&self) -> std::collections::HashSet<i64> {
+        let now = Instant::now();
+        self.leases
+            .values()
+            .flat_map(|lease| {
+                let displaced = lease.displaced.as_ref().map(|displaced| &*displaced.lease);
+                std::iter::once(lease).chain(displaced)
+            })
+            .filter(|lease| lease.expires > now)
+            .filter_map(|lease| lease.plan.as_ref())
+            .flat_map(|plan| plan.jobs.iter().map(|job| job.rowid))
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -1426,6 +1442,7 @@ impl CaptureWork {
                     // Every dispatch backs off, cancellation included, so a
                     // claim/cancel loop cannot spin the store.
                     now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                    // Both stand in `GIVEN_UP_ERRORS`, as each code here does that can end a source.
                     matches!(error, "model_failed" | "output_limit"),
                     now,
                 );

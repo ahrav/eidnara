@@ -17,6 +17,7 @@ import {
     local_embeddingsReadiness,
     type ManagedCompatibilityClient,
     managedProbes,
+    memoryCaptureObservation,
     openFilesObservation,
     probeManagedStorage,
     readCompatibilitySnapshot,
@@ -1151,6 +1152,33 @@ describe("managed summarizer observation", () => {
             expect(summarizerFailuresObservation(metrics(value))).toBeUndefined();
         }
         expect(summarizerFailuresObservation({})).toBeUndefined();
+    });
+});
+
+describe("managed capture queue observation", () => {
+    test("the daemon's queue passes through from the context component, and a part of it is omitted", () => {
+        const metrics = (memory_capture: unknown) => ({
+            components: { context: { status: "ok", metrics: { memory_capture } } },
+        });
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        expect(memoryCaptureObservation(metrics(queue))).toEqual(queue);
+        for (const value of [undefined, null, {}, [queue], { ...queue, stored: undefined }]) {
+            expect(memoryCaptureObservation(metrics(value))).toBeUndefined();
+        }
+        expect(memoryCaptureObservation({})).toBeUndefined();
     });
 });
 

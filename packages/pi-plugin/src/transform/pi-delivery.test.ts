@@ -38,6 +38,7 @@ const saved = {
 };
 let root: string;
 let harness: TestAgentSession | undefined;
+let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
@@ -65,6 +66,7 @@ function unresolvedProject(): string {
 }
 
 beforeEach(() => {
+    serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
@@ -75,6 +77,7 @@ beforeEach(() => {
 afterEach(async () => {
     await harness?.dispose();
     harness = undefined;
+    serves.mockRestore();
     __test.clearPiEidnaraActive();
     __setProjectIdentityTestHooks({});
     for (const [key, value] of Object.entries(saved)) {
