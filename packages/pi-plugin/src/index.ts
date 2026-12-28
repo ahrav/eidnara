@@ -425,6 +425,9 @@ function notifyUnusedCompactInstructions(
     }
 }
 
+const COMPACT_CANCELLED_NOTICE =
+    "Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost.";
+
 /** How an answer ends by itself, and the one end that is the user's own. */
 const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
 
@@ -2411,15 +2414,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (sessionId) unusedInstructions.delete(sessionId);
             // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
             // can change. A compaction Pi starts itself has no instructions.
-            const given: unknown = event.customInstructions;
+            const given: unknown = event.customInstructions ?? "";
             const interrupted = event.signal?.aborted === true;
-            if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
-                if ("cancel" in answer) notifyUnusedCompactInstructions(sessionId, ctx);
+            if (answer && !interrupted && typeof given === "string") {
+                const cancelled = "cancel" in answer;
+                if (given.trim() === "") {
+                    // Pi gives the plugin's own eviction the reason of a typed /compact.
+                    if (cancelled && reason === "manual" && !ownEviction && ctx.hasUI)
+                        ctx.ui.notify(COMPACT_CANCELLED_NOTICE, "info");
+                } else if (cancelled) notifyUnusedCompactInstructions(sessionId, ctx);
                 else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
             }
         } catch (error) {
             // Pi drops the answer of a hook that throws and compacts by itself.
-            warnFailed(sessionId, "the instructions given to /compact could not be read:", error);
+            warnFailed(sessionId, "no notice about /compact:", error);
         }
         return answer;
     });
