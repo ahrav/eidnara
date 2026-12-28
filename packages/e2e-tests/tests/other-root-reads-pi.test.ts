@@ -1,11 +1,16 @@
 /**
- * What a route bound at one project root is answered of a session whose transform lineage is on another root of the
- * same daemon.
+ * What a route bound at one project root is given of what another root on the same daemon holds: of a session whose
+ * transform lineage is there, and of a note.
  *
  * A Pi session with folded history runs at a first root and writes a note there. A route bound at a second root under
  * the same session id is refused by the facade tools (Section 7.2 of `docs/host-wire-protocol.md`). `session.status`
  * and `session.delete` answer the same refusal there: the page of the session's history segments is not served, and its
- * rows stay. A daemon that asks only whether the route names its own session id fails both tests.
+ * rows stay. A daemon that asks only whether the route names its own session id fails both of these tests.
+ *
+ * In the third test a route bound at the second root, under a session id of its own, sends `mirror.pull`. An answer
+ * that holds the note's text fails the test, as that of a daemon which answers the name with a page of the notes
+ * changefeed does; a call that is refused or that fails passes it. That the daemon answers the name as an unknown
+ * method is the check of its unit test `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
@@ -125,6 +130,24 @@ describe.skipIf(!active)("a route of one project root and what another root hold
             ).rejects.toMatchObject(REFUSAL);
             expect(await segments()).toBe(before);
             expect(await note()).toContain(NOTE);
+        } finally {
+            await close();
+        }
+    }, 300_000);
+
+    it("is given no note of the other root through mirror.pull", async () => {
+        const { stack, rootB, close } = await firstRootWithNote();
+        try {
+            const second = { project_root: rootB, harness: "pi", session: "pi-second-root" };
+            const pulled = await stack
+                .contextRequest(second, {
+                    method: "mirror.pull",
+                    domain: "notes",
+                    session_id: second.session,
+                })
+                // A refusal gives the route nothing, which is what the test asks for.
+                .catch(() => ({}));
+            expect(JSON.stringify(pulled)).not.toContain(NOTE);
         } finally {
             await close();
         }

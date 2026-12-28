@@ -4213,13 +4213,10 @@ joined by ` […] ` where both do, as `said` in
 masks in a decision's kind and its two texts what the secret scanner of the
 running build finds, each by itself: an earlier build stored what its own
 scanner did not know. So do the page
-of history segments of `session.status`, the row snapshots of `mirror.pull`,
-whose `content_hash` stays that of the stored row, the content and the condition
+of history segments of `session.status`, the content and the condition
 of the note that `note.evaluation.next` hands out, and the notes that
 `eidnara_note` reads; a text whose scan fails is one placeholder there. A hash
-agrees with the texts beside it. In a row of `mirror.pull` where a note's
-`surface_condition`, `compiled_check`, `manifest_json` or `check_cron` is masked,
-the last three and the `check_hash` that was made from all four are null. The
+agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. An `update` of `eidnara_note` compares a content or
@@ -4523,11 +4520,11 @@ Transport never parses routed application bodies. Handler `Response(Vec<u8>)` be
 
 Client sends pure-header `Cancel` with target route and correlation. If request is pending, host requests task cancellation and emits exactly one terminal `Error{code:"cancelled"}` when cancellation wins. If work already terminated, Cancel is a no-op. Cancellation is best effort: without an observed terminal, caller outcome remains `outcome_unknown`.
 
-For the Context component's `kernel.commit` write (not preview), `memory.capture`, and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, source, or staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist, and earlier sources in a capture batch stay enqueued. So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself. Capture stops before starting another source transaction. Its look at the user's own file (Section 7.9) stands ahead of the gate and is not ended: a cancelled capture waits for it, up to two seconds, and for the store where the look has a mark to keep.
+For the Context component's `kernel.commit` write (not preview) and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, or no staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist. So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself.
 
-For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, the look of a capture at the user's file, and settlement after a failed COMMIT. After a `kernel.commit` COMMIT failure, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
+For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, and settlement after a failed COMMIT. After a `kernel.commit` COMMIT failure, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
 
-For `session.delete`, `kernel.artifact.ingest.finish`, `review.accept`, the memory classifier's `run_task`, and `search.lifecycle.rebuild`, `.recover`, and `.abandon`, cancellation stops waiting for the answer, not the submitted store work. Its effects can appear after `cancelled`. Reconcile through the operation's own receipt or status rules; neither class permits generic replay. Cancellation behavior for reads is unchanged.
+For `memory.capture`, `session.delete`, `kernel.artifact.ingest.finish`, `review.accept`, the memory classifier's `run_task`, and `search.lifecycle.rebuild`, `.recover`, and `.abandon`, cancellation stops waiting for the answer, not the submitted store work. Its effects can appear after `cancelled`. Reconcile through the operation's own receipt or status rules; neither class permits generic replay. A capture goes on because a harness that ends cancels what it has just handed in, and no other one hands that in for it; behind the deletion of its session it stores nothing. Cancellation behavior for reads is unchanged.
 
 ### 9.3 Liveness and health
 

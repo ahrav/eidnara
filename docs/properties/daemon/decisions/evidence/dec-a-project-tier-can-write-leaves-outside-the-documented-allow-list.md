@@ -21,7 +21,7 @@ of both keys in `packages/opencode-plugin/src/config/schema/eidnara.ts` state.
 Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
 current tree" names a definition, a reference to a `packages/`
-or `docs/` path names its line at the merge of #1308 (`17207f324`), and every
+or `docs/` path names its line in the current tree, and every
 other line reference names the snapshot. The historical discovery notes keep
 the sources of their time.
 
@@ -80,14 +80,14 @@ The loaders keep a literal `false` through schema recovery with
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:309`, Pi
-`packages/pi-plugin/src/config/index.ts:274`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts:442`, Pi
+`packages/pi-plugin/src/config/index.ts:411`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:438`,
-`packages/pi-plugin/src/config/index.ts:406`). After the merged parse, each
+config for that load (`packages/opencode-plugin/src/config/index.ts:436`,
+`packages/pi-plugin/src/config/index.ts:408`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:652`,
-`packages/pi-plugin/src/config/index.ts:560`); in Pi this also restores a
+tier (`packages/opencode-plugin/src/config/index.ts:658`,
+`packages/pi-plugin/src/config/index.ts:551`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -110,7 +110,7 @@ switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`packages/opencode-plugin/src/config/project-security.ts:392-397`) and
+`cache_ttl` (`packages/opencode-plugin/src/config/project-security.ts:402-407`) and
 `memory.injection_budget_tokens`
 (`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);

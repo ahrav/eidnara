@@ -27,7 +27,9 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
@@ -57,6 +59,7 @@ export type { LoadOutcome } from "./load-outcome";
 
 export interface EidnaraPluginConfig extends EidnaraConfig {
     disabled_hooks?: string[];
+    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -531,21 +534,28 @@ export function sessionConfigRoot(directory: string): string {
 }
 
 /**
+ * The file of `directory` that is not the one at the checkout's `root`. The files are compared by the physical path of
+ * their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its own directory, so
+ * one that leads nowhere below a root that holds none is still the session's own.
+ */
+export function sessionOwnFile(directory: string, root: string): string | undefined {
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
+    return own === roots ? undefined : findTierFile(eidnaraProjectConfigBasePath(directory));
+}
+
+/**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
- * physical path of their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its
- * own directory, so one that leads nowhere below a root that holds none is still the session's own.
+ * where it is refused the plugin withdraws its fold authority, as the daemon does.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
-    const left = findTierFile(eidnaraProjectConfigBasePath(directory));
-    const [own, roots] = [directory, root].map(
-        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
-    );
-    if (left !== undefined && own !== roots) {
+    const left = sessionOwnFile(directory, root);
+    if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
@@ -648,12 +658,14 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    for (const warning of keepMemorySwitchOptOuts(config, [
-        { tier: "user", raw: userLoaded?.config ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
+    const tiers: MemoryOptOutTier[] = [
+        { tier: "user", raw: userLoaded?.config ?? {}, path: userLoaded?.path },
+        { tier: "project", raw: projectRaw, path: projectLoaded?.path },
+    ];
+    for (const warning of keepMemorySwitchOptOuts(config, tiers)) {
         allWarnings.push(`[config] ${warning}`);
     }
+    config.memoryOffSources = memoryOffSources(tiers);
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.

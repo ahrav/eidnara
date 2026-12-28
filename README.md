@@ -431,8 +431,10 @@ one, so an upgrade of OpenCode does not stop the folding by itself. Without a co
 no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
 the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
 opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
-the configuration, and asks for the summarizer model, of which Enter alone names none. Setup keeps an existing local
-entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
+the configuration, and asks for the summarizer model, of which Enter alone names none. With `OPENCODE_CONFIG_DIR` set,
+Eidnara reads OpenCode's configuration from your own configuration directory and from the directory the variable names,
+as OpenCode does; `eidnara setup` writes its own entries to the directory the variable names. Setup keeps an existing
+local entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
 from every OpenCode config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the
 `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described
 above, rerun setup after the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes
