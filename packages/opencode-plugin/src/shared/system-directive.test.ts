@@ -171,4 +171,11 @@ describe("removeInjectedBlocks", () => {
         expect(removeInjectedBlocks(text)).toBe(text);
         expect(performance.now() - started).toBeLessThan(500);
     });
+
+    it("reads a long run of blank lines behind a directive once", () => {
+        const text = `[SYSTEM DIRECTIVE: X]${"\n".repeat(200_000)}- one\n\nUse tabs.`;
+        const started = performance.now();
+        expect(removeInjectedBlocks(text)).toBe("Use tabs.");
+        expect(performance.now() - started).toBeLessThan(500);
+    });
 });

@@ -20,10 +20,13 @@ eidnara --version
 eidnara --help
 ```
 
-`doctor` targets every installed harness by default. `setup` configures one
-harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself.
+`doctor` checks the only installed harness, or asks which ones when several are
+installed. Where it has to ask and has no terminal, it checks nothing and fails.
+`doctor --issue` asks for the title of its report, so without a terminal it
+writes none and fails, also with `--harness`.
+`setup` configures one harness per run: it uses the only installed harness, or
+asks which one when several are installed. Add `--harness opencode` or
+`--harness pi` to either command to name the harness yourself.
 
 ## Setup
 
@@ -46,7 +49,9 @@ writes:
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
   existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
-  are. With `enabled: false`, setup leaves both fields as they are;
+  are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
+  Enter means no, and Eidnara stays off in OpenCode until that conflict is
+  gone. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
@@ -399,10 +404,14 @@ set of decisions, so a session served the decision in two different sets
 counts twice. The daemon writes it whether or not the plugin then publishes
 the block or sends a model request, so the count shows compositions the daemon
 recorded and gives no evidence that the model received or used the rule. A pass
-that finds the Kernel not ready or every write slot taken records nothing. Each
-count is exact through 2^53. An unready Kernel, a count outside that range, or
-any other answer prints `unavailable`, never zero, and exits `1`. On a route
-whose memory is off both counts are 0.
+that finds the Kernel not ready or every write slot taken records nothing. A
+decision that the daemon keeps for one principal alone (the
+`identity.principal` of `route.open` in the wire document) prints `0` for both
+numbers, since the command opens its route without a principal; that `0` does
+not say that no session was served the decision. Each count is exact through
+2^53. An unready Kernel, a count outside that range, or any other answer
+prints `unavailable`, never zero, and exits `1`. On a route whose memory is off
+both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.

@@ -12,7 +12,6 @@ use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, PoisonError, TryLockError};
-use std::time::Instant;
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, ToSql, params};
@@ -20,7 +19,7 @@ use sha2::{Digest, Sha256};
 use storage::GuardedConn;
 
 use crate::{
-    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition, WriteWait,
+    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
     retire_active_scan_domain_owner,
 };
 
@@ -839,34 +838,6 @@ impl MemoryStore {
         beside: BesideFragment<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_capture_with_wait(source, beside, now_ms, WriteWait::Unbounded)
-    }
-
-    /// Enqueues a fragment, refusing to start the transaction if its admission wait is stopped.
-    /// A transaction that has been admitted still settles atomically.
-    pub fn enqueue_memory_capture_fragment_until(
-        &self,
-        source: CaptureSource<'_>,
-        beside: BesideFragment<'_>,
-        now_ms: i64,
-        deadline: Instant,
-        stopped: impl Fn() -> bool,
-    ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_capture_with_wait(
-            source,
-            beside,
-            now_ms,
-            WriteWait::Cancellable(deadline, &stopped),
-        )
-    }
-
-    fn enqueue_capture_with_wait(
-        &self,
-        source: CaptureSource<'_>,
-        beside: BesideFragment<'_>,
-        now_ms: i64,
-        wait: WriteWait<'_>,
-    ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !CAPTURE_HARNESSES.contains(&source.harness)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
@@ -897,7 +868,7 @@ impl MemoryStore {
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         let mut pruned = None;
-        let enqueued = write.execute_with_wait(&self.inner, wait, |tx| {
+        let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
             pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
             // The earlier ids first: an edit that this build queued beside such a job can leave the

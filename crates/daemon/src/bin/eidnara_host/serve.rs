@@ -3001,11 +3001,40 @@ mod tests {
         let closure_root = root.path().join("closures");
         plant_stale_selection(&closure_root);
         let store = HarnessClosureStore::open(&closure_root).expect("closure store");
-        assert!(matches!(
-            read_selection(&closure_root, &mut ClosureValidator::new(Some(&store)))
-                .expect("stale selection reads"),
-            SelectionState::Stale
-        ));
+        let is_stale = || {
+            let mut validator = ClosureValidator::new(Some(&store));
+            let state = read_selection(&closure_root, &mut validator).expect("the selection reads");
+            matches!(state, SelectionState::Stale)
+        };
+        assert!(is_stale(), "no copy of it");
+
+        // Behind an update that names a release no more, its copy is still there and whole.
+        for harness in ["opencode", "pi"] {
+            let mut candidate = executable_closure_candidate(&root.path().join(harness));
+            candidate.manifest.harness = harness.to_owned();
+            candidate.manifest.argument_variant = "run_prompt".to_owned();
+            let digest = store
+                .materialize(&candidate, &BTreeSet::new())
+                .expect("closure materializes")
+                .digest()
+                .to_owned();
+            assert!(
+                store.validate(&digest).is_ok(),
+                "the {harness} copy is whole"
+            );
+            let is_pi = harness == "pi";
+            let selection = HarnessSelection {
+                opencode: (!is_pi).then(|| digest.clone()),
+                pi: is_pi.then(|| digest.clone()),
+                credential_identities: BTreeMap::new(),
+                aws_source: None,
+            };
+            write_selection(&closure_root, &selection).expect("write the selection");
+            assert!(
+                is_stale(),
+                "a whole {harness} copy that this build does not name"
+            );
+        }
     }
 
     fn profile(name: &str, config_file: &str) -> AwsProfileSource {
@@ -3958,6 +3987,7 @@ mod tests {
                 project_root: root.path().to_path_buf(),
                 harness: "pi".to_owned(),
                 session: "moved".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
