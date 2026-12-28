@@ -95,3 +95,6 @@ seat's host.
   refusal states and reads it as the cap of a model whose row has no window: `opencode-nowin` and
   `opencode-static-nowin` have one refused request each in place of twelve in a row and 37; the other five cells
   are the first prototype's. Request `OUTSIDE-explore-prototype-refusal-limit`.
+- `proto2-all`: the seventeen cells of OpenCode with a switch on the bundles of both prototypes, a control: the
+  turns done, the requests refused and the first refused turn are those of `proto` in sixteen, and
+  `opencode-nowin` has one refused request and its 120 turns.

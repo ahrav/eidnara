@@ -1,0 +1,12 @@
+[opencode-200-32-behind43] 2026-12-28T23:51:23.447Z scripted models at http://127.0.0.1:39941; plan 0:A/m200,43:A/m32; 120 turns of about 1000 tokens; 300 rules
+[opencode-200-32-behind43] 2026-12-28T23:51:23.618Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7xl2rbko2n/data (58 bytes)
+[opencode-200-32-behind43] 2026-12-28T23:51:33.547Z seeded 300 rules in 7100 ms
+[opencode-200-32-behind43] 2026-12-28T23:51:33.552Z session ses_d40eefa52ffekoB7t3gd1jQYkE
+[opencode-200-32-behind43] 2026-12-28T23:51:34.996Z turn 20 done
+[opencode-200-32-behind43] 2026-12-28T23:51:36.535Z turn 40 done
+[opencode-200-32-behind43] 2026-12-28T23:51:36.736Z turn 43: the model changes to A/m32 (takes 32000, states 32000, factor 1): the next prompt names pa/m32
+[opencode-200-32-behind43] 2026-12-28T23:51:38.227Z turn 60 done
+[opencode-200-32-behind43] 2026-12-28T23:51:39.662Z turn 80 done
+[opencode-200-32-behind43] 2026-12-28T23:51:41.169Z turn 100 done
+[opencode-200-32-behind43] 2026-12-28T23:51:42.756Z turn 120 done
+[opencode-200-32-behind43] 2026-12-28T23:51:45.378Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

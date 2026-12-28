@@ -1,0 +1,9 @@
+[opencode-32-16-12] 2026-12-28T23:51:23.440Z scripted models at http://127.0.0.1:38975; plan 0:A/m32,40:A/m16,80:A/m12; 120 turns of about 1000 tokens; 300 rules
+[opencode-32-16-12] 2026-12-28T23:51:23.609Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7xl2r4196e/data (58 bytes)
+[opencode-32-16-12] 2026-12-28T23:51:33.590Z seeded 300 rules in 7149 ms
+[opencode-32-16-12] 2026-12-28T23:51:33.594Z session ses_d40eefa28ffevaq76leErgYcFz
+[opencode-32-16-12] 2026-12-28T23:51:35.092Z turn 20 done
+[opencode-32-16-12] 2026-12-28T23:51:36.405Z turn 40: the model changes to A/m16 (takes 16000, states 16000, factor 1): the next prompt names pa/m16
+[opencode-32-16-12] 2026-12-28T23:51:36.489Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 56058 tokens > 16000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 56058 tokens > 16000 maximum\"}}"}}
+[opencode-32-16-12] 2026-12-28T23:51:36.489Z turn 40 done
+[opencode-32-16-12] 2026-12-28T23:51:39.923Z done 51 of 120 turns; first refused 40; first unanswered 40; 12 refused of 55
