@@ -17,3 +17,33 @@
 {"at":"2026-12-28T18:38:59.872Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
 {"at":"2026-12-28T18:39:08.625Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
 {"at":"2026-12-28T18:39:08.648Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:01:18.924Z","line":"proxy listening on 127.0.0.1:18283","verdict":"start","tlsPort":33167,"pid":33546}
+{"at":"2026-12-28T19:01:23.672Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:01:23.677Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:01:23.679Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:01:23.680Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:01:35.128Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:01:35.218Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:01:35.258Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:03:18.007Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:03:18.058Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:03:18.082Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:03:59.096Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:03:59.899Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:04:59.450Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:04:59.673Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:00.067Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:01.453Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:01.959Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:02.819Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:03.034Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:04.149Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:13.734Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T19:05:15.633Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:54.485Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:54.667Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:55.406Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:56.027Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:56.028Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:56.349Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T19:05:57.260Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}

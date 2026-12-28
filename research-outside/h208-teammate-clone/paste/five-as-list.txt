@@ -1,0 +1,6 @@
+Ada sent me five rules of this project:
+- Print every timestamp in UTC.
+- Run the linter named quibble before each push.
+- Use the logger named marrow for every warning.
+- Round every currency amount to two decimal places.
+- Give each background job a timeout of thirty seconds.

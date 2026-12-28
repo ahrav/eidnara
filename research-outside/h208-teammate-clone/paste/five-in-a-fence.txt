@@ -1,0 +1,9 @@
+Here is what Ada wrote down for this project, for reference.
+
+```
+Tag every release with its build number.
+Use tabs for indentation in every Makefile.
+Prefix every environment variable with HBL_.
+Keep the test database named gullwing.
+Compress every log archive with zstd.
+```

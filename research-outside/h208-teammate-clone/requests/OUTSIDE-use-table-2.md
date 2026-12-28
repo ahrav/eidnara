@@ -52,7 +52,7 @@ Ada's present state: 29 live rules and 3 rejected approaches. Her history: 5 ear
 ### What the lead's list asked to look for
 
 - A documented way to another machine that brings sessions, typed text or paths along: yes, `OUTSIDE-use-copy-brings-every-project-and-typed-message`.
-- A copied store that the second daemon refuses, or serves under the first person's path alone: it takes it without a word and serves it at her path alone, `OUTSIDE-use-copy-serves-first-persons-path-alone`.
+- A copied store that the second daemon refuses, or serves under the first person's path alone: it takes it without a word and serves it at her path alone, also where the copy was unpacked over the second person's own store (his own memories gone, no word), `OUTSIDE-use-copy-serves-first-persons-path-alone`.
 - A rule that arrives without who stated it or when: every rule, by every way, `OUTSIDE-use-rule-shows-no-author-and-no-date`.
 - A pasted list stored as the receiver's own statements, or as quotations that never reach the block: both, by the form of the paste, `OUTSIDE-use-pasted-rules-become-the-receivers-own`.
 - A rule file that both agents read and that memory then contradicts: `OUTSIDE-use-rule-file-is-the-hand-over-and-memory-doubles-it`.
@@ -63,4 +63,4 @@ Ada's present state: 29 live rules and 3 rejected approaches. Her history: 5 ear
 
 ### Limits
 
-One host, one run a cell, Pi alone. The model is a script: capture's answers follow the extractor's prompt by rule, so where a cell rests on the extractor's choice (a pasted line read as a correction) the table says so. Ada's home was taken off the disk for the part that needed her paths absent; all three people are one operating-system user. No time was simulated. The gateway's tool mode was read, not run; the seeding mode was run for two puts and one retire.
+One host, one run a cell, Pi for every cell; OpenCode 1.19.6 was opened on Cyd's machine for three checks alone (19:05 UTC: a session at the same directory is given the rules that Pi stored; the list's dialog shows three rows a page, "11 memories ..., page 1 of 4"; the empty list has the same words as in Pi). The model is a script: capture's answers follow the extractor's prompt by rule, so where a cell rests on the extractor's choice (a pasted line read as a correction) the table says so. Ada's home was taken off the disk for the part that needed her paths absent; all three people are one operating-system user. No time was simulated. The gateway's tool mode was read, not run; the seeding mode was run for two puts and one retire.

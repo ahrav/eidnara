@@ -35,12 +35,21 @@ Each is labelled as Ben's statement ("User stated:") though the message says the
 
 Cyd's own rule is in no list; only its old id, which he had no cause to keep, leads to the fact that Ada's rule took its place, and no surface shows his wording again.
 
-**Counts.** Run 1: 5 of 5 stored as the receiver's statements, 0 of 5 in the block, 0 notices, 0 lines of the list that say why. Run 2: 30 of 30 stored as the receiver's statements and served; 5 rules stored twice; 1 pair that disagrees served with nothing to tell them apart. Run 3: 1 rule of the receiver's replaced, 0 notices.
+**Run 4, five rules inside a code fence (Cyd, 19:01 UTC).** This is the form the README gives for other people's words (line 548: "Paste other people's prose inside a code fence"). One message: a sentence, an empty line, a fence with five rules, one a line. `/eidnara-memory-mark list` then showed five new rows of this form (`runs/17-cyd-pasted-five-in-a-fence-list.txt`):
+
+```
+- mem_...
+  not in block: Relayed text: Tag every release with its build number.
+```
+
+Here the label is right ("Relayed text:", not "User stated:"), though my script had answered `"speaker":"user"` for these lines as for the others, and the rows are again "not in block" with no line that says why. So of the three forms a paste can take, the one that is served labels a colleague's rules as the receiver's own, and the two that are not served differ in a label that the list does not explain. No form is both marked as someone else's words and given to the agent.
+
+**Counts.** Run 1: 5 of 5 stored as the receiver's statements, 0 of 5 in the block, 0 notices, 0 lines of the list that say why. Run 2: 30 of 30 stored as the receiver's statements and served; 5 rules stored twice; 1 pair that disagrees served with nothing to tell them apart. Run 3: 1 rule of the receiver's replaced, 0 notices. Run 4: 5 of 5 stored as "Relayed text:", 0 of 5 in the block.
 
 **Where it stands.** The reading of a message's parts and the label: `crates/daemon/src/memory_capture.rs` (`CAPTURE_SYSTEM_PROMPT` near line 733; the `User stated: ` label near line 5946). The list's row labels: `packages/opencode-plugin/src/shared/memory-list.ts` lines 160 to 170 and its closing lines near 358.
 
-**What I would change.** (1) Give a plain "not in block" row a reason in the list, as the tool-written rows have one ("stated in a list; state it as a plain sentence to have it in the block"). (2) When a capture replaces a stored rule of the user's, say so once in the session, with both wordings and the command that takes it back; today a correction and an overwrite by pasted text look the same, which is nothing. (3) Name in the README, beside "Paste other people's prose inside a code fence", what to do when the point is to take a colleague's rules in: there is no form for it today, and each form a person tries ends in one of the three outcomes above.
+**What I would change.** (1) Give a plain "not in block" row a reason in the list, as the tool-written rows have one ("stated in a list; state it as a plain sentence to have it in the block"). (2) When a capture replaces a stored rule of the user's, say so once in the session, with both wordings and the command that takes it back; today a correction and an overwrite by pasted text look the same, which is nothing. (3) Name in the README, beside "Paste other people's prose inside a code fence", what to do when the point is to take a colleague's rules in: there is no form for it today, and each form a person tries ends in one of the four outcomes above. A form that is served and still says "Relayed text:" (or names the colleague) would be the honest one.
 
 Limits: one run each; the extractor is a script, so run 3 shows what the product does when a model answers so, not how often a model does.
 
-Evidence on this host: `~/research/outside/runs/07-*`, `08-*`, `09-*`, `12-*`; `~/research/outside/proxy-ben/model-requests.jsonl`, `proxy-cyd/model-requests.jsonl`.
+Evidence on this host: `~/research/outside/runs/07-*`, `08-*`, `09-*`, `12-*`, `17-*`; `~/research/outside/proxy-ben/model-requests.jsonl`, `proxy-cyd/model-requests.jsonl`.

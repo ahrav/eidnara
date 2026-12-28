@@ -1,6 +1,6 @@
 # Seat h208's rig and evidence: "My teammate cloned the repository. How do they get what my agent learned?"
 
-Outside seat `outside-use-ergonomics` h208 of campaign eid-1, 28 December 2026, 18:02 to about 19:00 UTC. These files
+Outside seat `outside-use-ergonomics` h208 of campaign eid-1, 28 December 2026, 18:02 to about 19:10 UTC. These files
 drove and recorded the runs behind the seat's requests `OUTSIDE-use-*`. They are a measurement's tools and its
 evidence: no ticket lands them, and they change no code of the product. The product was a build of the default branch
 at `61d414d03`, made and packed by the README's Install steps, with Pi 1.10.0, Node.js 24.24.0 and Bun 1.3.14 on
@@ -24,7 +24,7 @@ x86_64 Linux. This branch is cut from the seat's checkout (`ec3143933`) for the 
   `04` Ada's list, seven pages; `05` Ben behind the whole copy, in his clone; `06` the same at Ada's path; `07`, `08`,
   `09` Ben's pastes and his block behind them; `10` Cyd's first request with the rule file; `11` two seeded rules;
   `12` Cyd's paste that replaced his own rule; `13` the agent's search for "every"; `14` Ben's request with the file
-  and his memory; `15` Ben's home on Ada's data root; `16` the store opened by hand for a rule's time.
+  and his memory; `15` Ben's home on Ada's data root; `16` the store opened by hand for a rule's time; `17`, `18` Cyd's paste in a code fence and the search behind it; `19`, `20` OpenCode's list at the same directory and in an empty project; `21` Ben's list after the copy was unpacked over his own store.
 - `shots/`: what each terminal showed (tmux captures), and `typed.log`, every typed or pasted line with its time.
 - `proxy-ada/`, `proxy-ben/`, `proxy-cyd/`: `connects.jsonl` (every CONNECT with its verdict),
   `model-requests.digest.jsonl` (every request, cut), `tool-results.jsonl` (each tool result a harness sent back).
@@ -39,6 +39,7 @@ copy of her store, by pastes, and by the file. Cyd: a fresh install, the file, t
 
 ## Limits
 
-One run on one host, each cell once, Pi alone. The model is a script: the files show what reached a request, what was
+One run on one host, each cell once; Pi for every cell, OpenCode 1.19.6 for three checks (`runs/19`, `runs/20`). The model is a script: the files show what reached a request, what was
 stored and what each surface said, not what an agent did with it. All three people are one operating-system user.
 The paths in these files are the seat's scratch paths.
+

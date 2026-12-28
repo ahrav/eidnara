@@ -1,0 +1,45 @@
+    not in block: Relayed text: Compress every log archive with zstd.
+  - mem_5eb86a9a3d1c2f0294f1c1fe6ff935f6
+    not in block: Relayed text: Keep the test database named gullwing.
+  - mem_9cf13c6eb4906216314ecaab2e9ba900
+    not in block: Relayed text: Prefix every environment variable with HBL_.
+  - mem_f171be4c59176a96543e1b3b0b70a9af
+    not in block: Relayed text: Tag every release with its build number.
+  - mem_f397bc8aec2251e17e5afcdc8e98185b
+    not in block: Relayed text: Use tabs for indentation in every Makefile.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 3
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ Search your memory for: gullwing database
+
+ eidnara_search query="gullwing database"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 2 results for "gullwing database":
+
+ [1] [memory] score=1.00 id=mem_5eb86a9a3d1c2f0294f1c1fe6ff935f6 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of
+ its own in <project-memory>)
+ Relayed text: Keep the test database named gullwing.
+ {"anchor":"anchored","citation":"source_capture_off","message":"387ceac1","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quot
+ e":"Keep the test database named gullwing.","session":"01a2be07-5d2a-77c1-98b6-febfe1500160","source":"memory_capture"}
+
+ [2] [memory] score=0.50 id=mem_dd487a4b5b5beb0327a0cb13b4adb95e category=PROJECT_RULES match=lexical
+ User stated: Close every database cursor in a finally block.
+ ... (1 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 3)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harborlight (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

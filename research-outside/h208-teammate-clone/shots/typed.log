@@ -174,3 +174,16 @@
 18:45:49 ben b7 b-file-q typed: Which tense do I write a commit message in
 18:45:52 ben b7 b-file-q seq=21
 18:47:34 cyd c2 c-seed-retire-list typed: /eidnara-memory-mark list timestamp
+19:01:34 cyd c3 c-paste5-fence pasted: paste/five-in-a-fence.txt (9 lines, 277 bytes)
+19:01:37 cyd c3 c-paste5-fence seq=10
+19:01:39 cyd c3 c-paste5-fence-list1 typed: /eidnara-memory-mark list 1
+19:01:42 cyd c3 c-paste5-fence-list2 typed: /eidnara-memory-mark list 2
+19:03:17 cyd c3 c-search-relayed typed: Search your memory for: gullwing database
+19:03:20 cyd c3 c-search-relayed seq=12
+19:05:13 cyd o1 c-oc-q1 typed: Which rules hold for this project
+19:05:18 cyd o1 c-oc-q1 seq=16
+19:05:18 cyd o1 c-oc-list typed: /eidnara-memory-mark list
+19:06:04 cyd o2 c-oc-empty-list typed: /eidnara-memory-mark list
+19:08:04 ben b8 b-over-q1 typed: Which rules hold for this project
+19:08:08 ben b8 b-over-q1 seq=25
+19:08:08 ben b8 b-over-list typed: /eidnara-memory-mark list

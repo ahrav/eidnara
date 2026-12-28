@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Which rules hold for this project
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 4)                                                                          0% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 2.0s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.3% / 65%                3K / 872K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               11 memories of /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/         conversation, not measured apart.
+                                               harborlight, page 1 of 4.                                       Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 6 tok
+                                               - mem_15f4cc7cc66fa0a7477a7b88bccb2e47
+                                                 block: User stated: Keep every public function under          HistorySummarizer              idle
+                                               forty lines.                                                    HistorySegments                   0
+                                               - mem_262a76848d91b0e74328625c391071e5
+                                                 block: User stated: Wrap every network call in the            Memory
+                                               helper named kelpnet.                                           Memories      11, 6 by search alone
+                                               - mem_2da75d07e6b8b124ebe93d15959a93a4                          Count of  …ome/cyd/work/harborlight
+                                                 block: User stated: Deploy the service only from the
+                                               branch named main.                                              Stats
+                                                                                                               Total tokens                     3K
+                                               This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+                                               listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+                                               one out of the block.
+                                               Next page:
+                                               /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 ~/work/harborlight:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/ha  ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

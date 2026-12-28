@@ -1,0 +1,37 @@
+
+                                                                                                              New session - 2026-12-28T19:06:05.
+                                                                                                              247Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               Eidnara Memory
+                                                                                                               Memory
+                                               /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/emptyproj has           Memories                          0
+                                               no memory to list. A rejected memory is not listed,             Count of  …/home/cyd/work/emptyproj
+                                               and files that a session named are no part of this
+                                               list.                                                           Stats
+                                               The daemon may read memory as off for this project.             Total tokens                      0
+                                               Its log names your own configuration file at its start
+                                               and at each change of whether that file turns memory
+                                               off, and warns of a file that it could not read whole.         LSP
+                                               To store a rule, state it as a plain sentence in a             LSPs are disabled
+                                               message of its own, such as "From now on always run
+                                               clippy." With memory.auto_capture on and a summarizer
+                                               model configured and not turned off, that model can
+                                               read it after the turn, and a rule it finds is
+                                               normally listed here.
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 ~/work/emptyproj:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h208.Ni8ZSD/home/cyd/work/em  ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

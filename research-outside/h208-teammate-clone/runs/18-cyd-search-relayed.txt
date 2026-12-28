@@ -1,0 +1,11 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "gullwing database":
+
+[1] [memory] score=1.00 id=mem_5eb86a9a3d1c2f0294f1c1fe6ff935f6 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+Relayed text: Keep the test database named gullwing.
+{"anchor":"anchored","citation":"source_capture_off","message":"387ceac1","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep the test database named gullwing.","session":"01a2be07-5d2a-77c1-98b6-febfe1500160","source":"memory_capture"}
+
+[2] [memory] score=0.50 id=mem_dd487a4b5b5beb0327a0cb13b4adb95e category=PROJECT_RULES match=lexical
+User stated: Close every database cursor in a finally block.
+{"anchor":"anchored","citation":"source_capture_off","message":"4dbbd1b0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Close every database cursor in a finally block.","session":"01a2bdf1-4ac5-73da-9db6-a5f95b42d2e5","source":"memory_capture","speaker":"user"}

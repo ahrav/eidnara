@@ -1,0 +1,5 @@
+Deploy the service only from the branch named main.
+Keep every public function under forty lines.
+Close every database cursor in a finally block.
+Wrap every network call in the helper named kelpnet.
+Sort every import block alphabetically.

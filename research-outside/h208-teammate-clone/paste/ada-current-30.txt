@@ -1,0 +1,30 @@
+Use the queue named flotsam for every email job, not driftwood.
+Retry every failed upload five times, not three.
+Return every list endpoint in pages of twenty items, not fifty.
+Cache the tide tables for two minutes, not ten.
+Keep the staging port at 4777, not 4610.
+Run the slow suite only on the nightly build.
+Keep the changelog in the file CHANGES.md.
+Name every feature flag with the prefix ff_.
+Pin every container image by its digest.
+Compress every log archive with zstd.
+Keep the test database named gullwing.
+Prefix every environment variable with HBL_.
+Write every error message in lower case.
+Review every schema change with a second engineer.
+Deploy the service only from the branch named main.
+Use tabs for indentation in every Makefile.
+Sort every import block alphabetically.
+Wrap every network call in the helper named kelpnet.
+Document every new flag in the file docs/FLAGS.md.
+Tag every release with its build number.
+Give each background job a timeout of thirty seconds.
+Close every database cursor in a finally block.
+Round every currency amount to two decimal places.
+Store every fixture under the folder named tidepool.
+Use the logger named marrow for every warning.
+Keep every public function under forty lines.
+Run the linter named quibble before each push.
+Name every migration file with a four-digit prefix.
+Print every timestamp in UTC.
+Write each commit message in the imperative mood.
