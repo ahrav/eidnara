@@ -2377,11 +2377,14 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
 /// their keys, which run against their object ids here, in the answer and at the cut. The one lookup names the rows of
 /// the cut and behind them the row equal to the last of them, and the read of the heads names the returned rows alone. At
 /// limit 2 behind a candidate the Find's own cut parts the two, though the source's own row 2 does not. With the second
-/// memory of an older commit no two are equal at the cut, and the calls name the row of the cut alone. A scan that holds
-/// an equal row behind its limit still stops where its rows are settled: it reads no page behind the first.
+/// memory of an older commit no two are equal at the cut, and the calls name the row of the cut alone. Behind two
+/// candidates at limit 3 the lookup names the two equal rows and not the worse row that the scan holds behind them. A scan
+/// that holds an equal row behind its limit still stops where its rows are settled: it reads no page behind the first.
 ///
 /// A gateway that orders equal rows by object id fails each pass but the last, one that sorts the kept rows by key behind
 /// the cut fails at limit 1, and one that decides a tie at the source's own row `limit` alone fails behind the candidate.
+/// One that carries each row it holds behind the cut on the lookup fails behind the two candidates, and one that holds
+/// behind row `limit` each row of as many terms, or each of as new a commit, reads on behind a page whose rows are settled.
 #[tokio::test]
 async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
     let (fixture, handle) = bound_at_version_2(usize::MAX).await;
@@ -2407,6 +2410,26 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
         assert_eq!(found, expected, "limit {limit}, {ahead} ahead");
         fixture.calls();
     }
+    // A worse row of the source that the scan holds behind the Find's cut is not named by the lookup: one of an older
+    // commit, and one of the equal rows' commit that holds fewer terms.
+    for (query, tied, worse) in [
+        ("alpha beta", "alpha", memory(8, "m-8", "alpha")),
+        ("alpha beta gamma", "alpha beta", memory(9, "t-9", "alpha")),
+    ] {
+        let mut rows = both.map(|id| memory(9, id, tied)).to_vec();
+        rows.push(worse);
+        fixture.script(vec![
+            read(0, page(rows, false)),
+            lookup(0, &both),
+            heads(0, &["short-key"]),
+        ]);
+        let (sources, ahead) = (["memory", "host_records"], [("c-0", query), ("c-1", query)]);
+        let request = host_records_scripted::carrying(&handle, &sources, query, 3, &ahead);
+        let found = fixture.find(&request).await;
+        assert_eq!(found, answer_behind(2, &["short-key"], complete()));
+    }
+
+    // The equal row that a scan holds behind its limit does not keep it reading behind a page whose rows are settled.
     let rows = both.map(|id| memory(9, id, "alpha")).to_vec();
     fixture.script(vec![
         read(0, page_to(rows, 8, "")),
@@ -2416,19 +2439,23 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
     let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
     assert_eq!(found, answer(vec![stated("short-key")], complete()));
 
-    // Nor does a worse row behind row `limit`, which it does not hold, keep it reading.
-    let rows = vec![
-        memory(9, "max-key", "alpha beta"),
-        memory(8, "m-8", "alpha"),
-    ];
-    fixture.script(vec![
-        read(0, page_to(rows, 7, "")),
-        lookup(0, &["max-key"]),
-        heads(0, &["max-key"]),
-    ]);
-    let request = find_request(&handle, "alpha beta", 1, 1000);
-    let found = fixture.find(&request).await;
-    assert_eq!(found, answer(vec![stated("max-key")], complete()));
+    // Nor does a worse row behind row `limit`, which it does not hold, keep it reading: one of fewer terms and an older
+    // commit, one of fewer terms alone, and one of an older commit that holds each term, at whose position the page ends.
+    let beside = |row| vec![memory(9, "max-key", "alpha beta"), row];
+    for first in [
+        page_to(beside(memory(8, "m-8", "alpha")), 7, ""),
+        page_to(beside(memory(9, "n-9", "alpha")), 8, ""),
+        page(beside(memory(8, "m-8", "alpha beta")), true),
+    ] {
+        fixture.script(vec![
+            read(0, first),
+            lookup(0, &["max-key"]),
+            heads(0, &["max-key"]),
+        ]);
+        let request = find_request(&handle, "alpha beta", 1, 1000);
+        let found = fixture.find(&request).await;
+        assert_eq!(found, answer(vec![stated("max-key")], complete()));
+    }
 
     // Each result keeps its own row's revision, label, scope and author when the keys turn the rows.
     let own = format!("{ALPHA_SCOPE}:principal:1");
@@ -2641,7 +2668,10 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
 /// keeps its places from the rows that rank below it, while a row that ranks ahead of it stands, and so does one that the
 /// page showed no equal of. Once either pass of the scan has read past the group's commit the keys decide again.
 ///
-/// A gateway that forgets the page it did not use returns the held one of the equal rows, whose place no key decided.
+/// A gateway that forgets the page it did not use returns the held one of the equal rows, whose place no key decided, and
+/// so does one that keeps such a page only where it has a tie at its own edge, behind a page past the scan bound, or only
+/// where the scan starts again and not where an exact count has the page asked again whole. One
+/// that holds the unused pages or the open groups with a pass of the scan loses them where the scan starts again.
 #[tokio::test]
 async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
     let one = |seq, id: &str| memory(seq, id, "alpha");
@@ -2801,6 +2831,49 @@ async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
         fixture.script(script);
         assert_eq!(fixture.find(&request).await, nothing);
     }
+    // A page past the bound that has no tie at its own edge is as unused: by an exact count it is asked again whole, which
+    // fails here, and by one that is no exact one the scan starts again and fails. Where it showed an equal of the held row,
+    // that row is no result; where it showed none, the held row stands.
+    let held = &["max-key"][..];
+    for (case, is_exact, shown, returned) in [
+        ("an exact count, an equal", true, "alpha beta", &[][..]),
+        ("an exact count, no equal", true, "alpha", held),
+        ("no exact count, an equal", false, "alpha beta", &[]),
+        ("no exact count, no equal", false, "alpha", held),
+    ] {
+        let (fixture, handle) = bound_at_version_2(if is_exact { 3 } else { 6 }).await;
+        let mut script = first_pass();
+        script.pop();
+        if is_exact {
+            // Without the first page, whose count is an upper bound.
+            script.remove(0);
+        }
+        script.push(cut(vec![one(7, "n-7"), memory(7, "self-b", shown)]));
+        script.push(if is_exact { whole(None) } else { read(0, None) });
+        if !returned.is_empty() {
+            script.extend([lookup(0, returned), heads(0, returned)]);
+        }
+        fixture.script(script);
+        let request = find_request(&handle, "alpha beta gamma", 1, 1000);
+        let results = returned.iter().map(|id| stated(id)).collect();
+        let expected = answer(results, partial("read_interrupted"));
+        assert_eq!(fixture.find(&request).await, expected, "{case}");
+    }
+    // A group that the first pass left open stays open where the scan starts again inside its commit: the first pass had
+    // asked the group's page again whole and holds its three rows, and the page past the bound shows two rows that rank
+    // ahead of them, so the row that it left out can be one more equal.
+    let (fixture, handle) = bound_at_version_2(8).await;
+    let every = ["self-b", "self-c", "short-key"].map(|id| two(7, id));
+    let better = ["t-7", "u-7"].map(|id| memory(7, id, "alpha beta gamma"));
+    fixture.script(vec![
+        read(0, counting(page_to(newer(), 7, ""), "ranked_at_most", 3)),
+        cut(every[..2].to_vec()),
+        whole(page(every.to_vec(), true)),
+        cut(better.to_vec()),
+        read(0, None),
+    ]);
+    let request = find_request(&handle, "alpha beta gamma", 1, 1000);
+    assert_eq!(fixture.find(&request).await, nothing);
     // Nor does a row that ranks below them take a place.
     let (fixture, handle) = bound_at_version_2(6).await;
     let three = |id| memory(7, id, "alpha beta gamma");
