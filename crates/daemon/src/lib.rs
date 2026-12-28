@@ -4627,9 +4627,9 @@ impl HandlerCore {
                 // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
-                    // A no of the user's that is gone by the first message counts by this look. The open does not wait for it, and a stop does for two seconds at the most.
+                    // A no of the user's that is gone by the first message counts by this look. The open does not wait for it. This task is counted until its end, so the look is too, also behind a stop that has closed admission. The stop waits for it: for two seconds for the file, and then for the store where the look has its answer.
                     let consent = capture_consent.clone();
-                    task_admission.spawn_blocking(move || consent.word());
+                    task_admission.tasks.spawn_blocking(move || consent.word());
                     if kernel.background_sampler_enabled() {
                         task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
                     }
@@ -5071,10 +5071,10 @@ impl Handler {
                             .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
                             .is_ok();
                         if !is_yes {
-                            return config::CaptureSetting::No {
+                            return Some(config::CaptureSetting::No {
                                 in_jsonc: true,
                                 unread: false,
-                            };
+                            });
                         }
                         let changed = match changed.load(SeqCst) {
                             0 => config::Changed::NEVER,
@@ -5085,11 +5085,11 @@ impl Handler {
                         if named.len() > 1 {
                             named.pop_front();
                         }
-                        config::CaptureSetting::Yes {
+                        Some(config::CaptureSetting::Yes {
                             in_jsonc: true,
                             changed,
                             models,
-                        }
+                        })
                     })
                 })
             },
@@ -15448,6 +15448,8 @@ impl CompositeComponent for Handler {
             .expect("prompt surface epoch mutex")
             .clear();
         *self.store.lock().expect("store slot mutex") = None;
+        // A look at the user's file runs on a thread of its own and can have taken the store since.
+        kernel_routes::store_jobs_ended().await;
         self.kernel
             .mark_unavailable(kernel_routes::UnavailableKind::Store);
         match unresolved {
@@ -47913,11 +47915,11 @@ mod tests {
                     looks.send(()).unwrap();
                     // It answers from the moment on in which the other end is gone.
                     let _ = disk.lock().unwrap().recv();
-                    config::CaptureSetting::Yes {
+                    Some(config::CaptureSetting::Yes {
                         in_jsonc: true,
                         changed: config::Changed::at((0, 1)),
                         models: config::CaptureModels::Any,
-                    }
+                    })
                 })
             });
             let mut disk_waits = Some(disk_waits);

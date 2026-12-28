@@ -6077,7 +6077,7 @@ async fn a_message_said_while_capture_was_off_replaces_no_statement() {
     }
 }
 
-/// The user's file was changed behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either, also where the file bears no change by then. Without a change of the file the same message is sent.
+/// The user's file was changed behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either while the session holds no newer message, also of a worker that starts anew and where the file bears no change by then. Without a change of the file the same message is sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
     let sentence = "Branches are cut on Tuesdays from now on.";
@@ -6089,8 +6089,8 @@ async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
         rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
         let changed = &rig.handler.capture_changed_ms;
         changed.store(changed_ms, Ordering::SeqCst);
-        for _ in 0..2 {
-            rig.drain().await;
+        for worker in [Arc::clone(&rig.worker), rig.restarted()] {
+            worker.drain(&CancellationToken::new()).await;
             assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{changed_ms}");
             changed.store(0, Ordering::SeqCst);
         }
@@ -6098,6 +6098,97 @@ async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
         let stands = block.contains(&stated(THURSDAY));
         assert_eq!(stands, requests == 0, "{changed_ms}: {block}");
     }
+}
+
+/// The user's file was changed between two messages of one session. The review is sent the later one alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_is_sent_the_messages_behind_the_files_change_alone() {
+    let rig = thursday_stated().await;
+    let (ahead, behind) = (
+        "Branches are cut on Tuesdays.",
+        "Branches are cut on Mondays.",
+    );
+    for (id, at, text) in [
+        ("later-1", 1_700_000_100_020, ahead),
+        ("later-2", 1_700_000_100_021, behind),
+    ] {
+        rig.publish_later(id, at, text).await;
+        rig.settle_capture().await;
+    }
+    let changed = &rig.handler.capture_changed_ms;
+    changed.store(1_700_000_100_000, Ordering::SeqCst);
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let sent = detection_attempts(&rig);
+    assert_eq!(sent.len(), 2);
+    let prompt = &sent[1].prompt;
+    assert!(
+        prompt.contains(behind) && !prompt.contains(ahead),
+        "{prompt}"
+    );
+}
+
+/// The user's file is changed while a pass is under way, and its word stays yes. The first look chooses the messages, the second stands ahead of the request, and the third ahead of what the pass writes: behind the change nothing is sent, or nothing of the answer is kept. The session stays to be read: a later pass sends its message where the file bears no change any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_users_file_was_changed() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (looks_ahead, requests) in [(1, 0), (2, 1), (usize::MAX, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        let replaced = change("s1", "replaced", "m1", later, "user", "high");
+        rig.answers(&[&replaced, &replaced]);
+        let mut worker = rig.restarted();
+        let (file, looks) = (
+            rig.handler.capture_consent.clone(),
+            std::sync::atomic::AtomicUsize::new(0),
+        );
+        let changed = Arc::clone(&rig.handler.capture_changed_ms);
+        let consent = crate::memory_capture::UserConsent::of(move || {
+            if looks.fetch_add(1, Ordering::SeqCst) == looks_ahead {
+                changed.store(1_700_000_100_000, Ordering::SeqCst);
+            }
+            file.word()
+        });
+        Arc::get_mut(&mut worker).unwrap().switched.capture_consent = consent;
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(
+            detection_attempts(&rig).len(),
+            1 + requests,
+            "{looks_ahead}"
+        );
+        let block = rig.block().await;
+        let stands = block.contains(&stated(THURSDAY));
+        assert_eq!(stands, looks_ahead < 3, "{looks_ahead}: {block}");
+
+        rig.handler.capture_changed_ms.store(0, Ordering::SeqCst);
+        rig.restarted().drain(&CancellationToken::new()).await;
+        let sent = detection_attempts(&rig).len();
+        assert_eq!(sent, 2 + usize::from(looks_ahead == 2), "{looks_ahead}");
+    }
+}
+
+/// The user's edit that turns the review on falls between the two questions that stand ahead of a request: whether the review is on, and which messages may be read. The message is of the time before that edit, so it is not sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_edit_that_turns_the_review_on_opens_no_message_from_before_it() {
+    let rig = thursday_stated().await;
+    rig.publish_later(
+        "later-1",
+        1_700_000_000_000,
+        "Branches are cut on Tuesdays from now on.",
+    )
+    .await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    let mut worker = rig.restarted();
+    let changed = Arc::clone(&rig.handler.capture_changed_ms);
+    let review_reads = crate::memory_capture::UserConsent::of(move || {
+        changed.store(1_700_000_100_000, Ordering::SeqCst);
+        ReviewReads::Sessions
+    });
+    Arc::get_mut(&mut worker).unwrap().switched.review_reads = review_reads;
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
 }
 
 /// The review asks the user's own file and does not go by what the store holds alone: when it reads the session, ahead of its request, and ahead of what it writes.
