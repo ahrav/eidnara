@@ -2,7 +2,7 @@
 
 Outside seat `outside-explore-system` h203 of campaign eid-1, 28 December 2026. These files drove the runs behind the
 requests `OUTSIDE-explore-*` of that seat. They are a measurement's tools: no ticket lands them, and they change no
-code of the product. They ran against installs of the default branch at `0cc9d3251` (runs A1, A2, L1) and of this
+code of the product. They ran against installs of the default branch at `0cc9d3251` (runs A1, A2, L1, S1, E1, E2) and of this
 branch's one production commit (run B1), built and packed by the README's Install steps, with Pi 1.10.0 (the pinned
 closure, RPC mode), OpenCode 1.19.6 (`opencode serve`), Node.js 24.24.0 and Bun 1.3.14 on x86_64 Linux, the data root
 on tmpfs.
@@ -43,3 +43,18 @@ The paths in these files are the seat's scratch paths and have to be changed to 
 The clock is not moved: the daemon has no seam for it, so a week of work passes in eleven minutes of real time and no
 sweep that waits for an age runs. The model is a script that answers at once. 60 turns arrive in seven seconds, so
 messages wait for capture as they would not behind a person. The search projection stays `refused (no_manifest)`.
+
+## The runs
+
+- A1, A2: the tip twice, seven days each, one after the other on an idle host: the table and its spread.
+- B1: the prototype (this branch's commit on `crates/memory-store`), the same seven days.
+- L1: the tip, 28 days on cores 0 to 47 while the prototype's tests and the three short runs below held the other
+  cores; its days 1, 3 and 4 are disturbed by those tests.
+- S1: three days of 120 Pi sessions of six turns, no rules (`H203_RULES=0`): many sessions, few passes.
+- E1: three days of the week's shape with no rules. E2: the same with `memory.auto_capture` off
+  (`H203_CONFIG_EXTRA`).
+
+`holders.ts ROOT [SECONDS]` asks the daemon for its own account of what its caches hold (`memory_holders` and
+`process_memory` of a status with no session). `strace-probe.sh` and `strace-paths.sh` count, or list, the system
+calls of a run's daemon for a few seconds behind a line of the driver's log. `H203_TABLE_DAYS=0,7,14,21,28,29 bun
+table.ts ROOT` prints those days alone.

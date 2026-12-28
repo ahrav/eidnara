@@ -33,7 +33,8 @@ const load = (root: string): Day[] =>
         .map((line) => JSON.parse(line) as Day);
 const roots = process.argv.slice(2);
 const runs = roots.map(load);
-const days = runs[0] as Day[];
+const only = process.env.H203_TABLE_DAYS?.split(",").map(Number);
+const days = (runs[0] as Day[]).filter((d) => !only || only.includes(d.day));
 const main = (day: Day): Record<string, number> =>
     (day.processes.find((p) => String(p.cmdline ?? "").includes("serve")) ?? day.processes[0] ?? {}) as Record<string, number>;
 const file = (day: Day, path: string): number => day.files.find((f) => f.path === path)?.bytes ?? 0;

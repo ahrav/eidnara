@@ -219,7 +219,7 @@ let rules = 0;
 /** The typed text of one turn. Turn 5 of every session and turn 25 of every second one state a rule: 30 a day. */
 function typed(day: number, tag: string, index: number, turn: number): string {
     const head = `Day ${day} session ${tag} turn ${turn}: log the readings. ${filler(day * 100003 + index * 1009 + turn, 380)}`;
-    if (turn === 5 || (turn === 25 && index % 2 === 0)) {
+    if (process.env.H203_RULES !== "0" && (turn === 5 || (turn === 25 && index % 2 === 0))) {
         rules += 1;
         const id = `${day}x${tag.replace(/[^a-z0-9]/g, "")}x${turn}`;
         return `${head}\nRemember this rule: Stamp every ${WORDS[rules % WORDS.length]} sheet of batch ${id} with the mark zq${id}.`;
