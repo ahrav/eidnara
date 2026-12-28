@@ -115,8 +115,8 @@
 //! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
 //! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
 //! releases the connection. A `reach` that is dropped before it returns maps nothing, and the routes it had opened, at
-//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open, an `end`
-//! answers `ended`, or that connection ends. The daemon
+//! most 16, stay on the binding's connection until the next `reach` closes them, ahead of its first open,
+//! [`Gateway::close_ended`] does behind an `end`, or that connection ends. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's

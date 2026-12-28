@@ -1,5 +1,5 @@
 {
-  "name": "an alias that an end named ahead of the reach is never mapped, one named behind it leaves the others served, and a binding whose every alias was ended takes no second reach",
+  "name": "an alias that an end named ahead of the reach is never mapped, one named behind it leaves the others served, and a binding whose every mapped alias was ended takes no second reach",
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},

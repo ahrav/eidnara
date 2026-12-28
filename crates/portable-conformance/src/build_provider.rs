@@ -852,9 +852,12 @@ impl Provider for BuildProvider {
         let is_ended = |entry: &ReachSource| answering.ended.contains(&entry.source);
         let spent = !answering.reached.is_empty() || answering.over;
         let denied = spent || request.request.sources.iter().any(is_ended);
-        let outcome = denied.then_some(ReachOutcome::Denied);
-        let denied = outcome.map(|outcome| ReachBody::Answered { outcome });
-        let body = denied.unwrap_or(unreachable);
+        let outcome = ReachOutcome::Denied;
+        let body = if denied {
+            ReachBody::Answered { outcome }
+        } else {
+            unreachable
+        };
         Ok(ReachAnswer { request_id, body })
     }
 
