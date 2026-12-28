@@ -5,7 +5,7 @@ requests `OUTSIDE-explore-*` of that seat. They are a measurement's tools: no ti
 code of the product. They ran against installs of the default branch at `0cc9d3251` (runs A1, A2, L1, S1, E1, E2) and of this
 branch's one production commit (run B1), built and packed by the README's Install steps, with Pi 1.10.0 (the pinned
 closure, RPC mode), OpenCode 1.19.6 (`opencode serve`), Node.js 24.24.0 and Bun 1.3.14 on x86_64 Linux, the data root
-on tmpfs.
+on XFS on the worker's EBS volume.
 
 ## What stands where
 
