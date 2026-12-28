@@ -19,6 +19,7 @@ import {
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import { PROJECT_TIER_IGNORED } from "@eidnara/opencode/config/project-security";
+import * as pruneModule from "@eidnara/opencode/config/prune-config-leaf";
 import {
     type EidnaraConfig,
     EidnaraConfigSchema,
@@ -869,6 +870,46 @@ describe("loadPiConfig", () => {
         expect(warnings).not.toContain("Config recovery failed");
     });
 
+    // Rejects a loader that takes one wrong field for the loss of the user's whole file.
+    it("drops a block for a wrong field that it cannot do without, and no other setting of the file", () => {
+        for (const project of [undefined, { execute_threshold_percentage: 80 }]) {
+            for (const [block, wrong] of [
+                ["output_reserve", { default: -1, "openai/gpt-6": 8_192 }],
+                ["host", { connection_file: " " }],
+            ] as const) {
+                const cwd = makeTempRoot("eidnara-pi-cwd-");
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const rest = {
+                    history_summarizer: { model: "openai/gpt-6" },
+                    language: "fr",
+                    memory: { auto_capture: false },
+                };
+                writeUserConfig(home, JSON.stringify({ ...rest, [block]: wrong }));
+                if (project) writeProjectConfig(cwd, JSON.stringify(project));
+                const { config, warnings } = loadPiConfigDetailed({ cwd });
+                expect(config[block]).toBeUndefined();
+                expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+                expect(config.memory.auto_capture).toBe(false);
+                expect(config.language).toBe("fr");
+                if (project) expect(config).toMatchObject(project);
+                const said = warnings.join("\n");
+                expect(said).toContain(`"${block}": ${pruneModule.ENTRY_DROPPED}`);
+                expect(said).not.toContain("Config recovery failed");
+            }
+        }
+    });
+
+    it("gives cache_ttl a default of its own, so that a time for one model can stand alone", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, '{"cache_ttl":{"openai/gpt-6":"10m"}}');
+        const { config, warnings } = loadPiConfigDetailed({ cwd });
+        expect(config.cache_ttl).toEqual({ default: "5m", "openai/gpt-6": "10m" });
+        expect(warnings).toEqual([]);
+    });
+
     it("prunes an invalid history_summarizer leaf and keeps the summarizer chain", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
@@ -1207,11 +1248,10 @@ describe("loadPiConfig", () => {
             });
         });
 
-        it("keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it", () => {
+        it("keeps a USER file's memory false beside its own command of a wrong form, and rejects a PROJECT true against it", () => {
             const user = { memory: switches(false, false), command: { review: { template: 7 } } };
-            const userKept = bothLeaves.map((leaf) =>
-                kept(leaf, "user").replace("[merged config]", "[user config]"),
-            );
+            // The file loads without that command, so no recovery has to keep a switch.
+            const userKept: string[] = [];
             const row = (project: Record<string, unknown> | undefined) => {
                 const result = load(user, project);
                 const { memory } = result.config;
@@ -1225,7 +1265,7 @@ describe("loadPiConfig", () => {
             expect(row(undefined)).toEqual({
                 switches: switches(false, false),
                 rejected: [],
-                kept: bothLeaves.map((leaf) => kept(leaf, "user")),
+                kept: userKept,
             });
             for (const project of [
                 { memory: switches(true, true) },
@@ -1584,22 +1624,34 @@ describe("what a file turns off stays off in both loaders", () => {
         pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
     };
 
+    /** The loaders where dropping what cannot stand does not help: no setting of today's schema brings that about. */
+    const failing = Object.entries(loaders).map(([loader, load]) => {
+        const through = (cwd: string) => {
+            const drop = spyOn(pruneModule, "dropFailedEntries");
+            drop.mockImplementation((patched) => ({ patched, keys: [] }));
+            try {
+                const loaded = load(cwd);
+                expect(drop).toHaveBeenCalled();
+                expect(loaded.warnings.join("\n")).toContain("Config recovery failed, using all");
+                return loaded;
+            } finally {
+                drop.mockRestore();
+            }
+        };
+        return [loader, through] as const;
+    });
+
     it("a user's enabled false, through a recovery that fails", () => {
-        for (const [loader, load] of Object.entries(loaders)) {
-            for (const broken of [{ host: {} }, { command: { x: { template: 5 } } }]) {
-                for (const enabled of [false, true]) {
-                    const home = makeTempRoot("eidnara-pi-home-");
-                    withHome(home);
-                    writeUserConfig(home, JSON.stringify({ enabled, ...broken }));
+        for (const [loader, load] of failing) {
+            for (const enabled of [false, true]) {
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const broken = { command: { x: { template: 5 } } };
+                writeUserConfig(home, JSON.stringify({ enabled, ...broken }));
 
-                    const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+                const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
 
-                    expect({ loader, broken, enabled: config.enabled }).toEqual({
-                        loader,
-                        broken,
-                        enabled,
-                    });
-                }
+                expect({ loader, enabled: config.enabled }).toEqual({ loader, enabled });
             }
             const home = makeTempRoot("eidnara-pi-home-");
             withHome(home);
@@ -1843,7 +1895,7 @@ describe("what a file turns off stays off in both loaders", () => {
 
     // Rejects a fallback to the user's tier that drops the project's word on a switch with the rest of its file.
     it("a project's false, and its yes to the search hint, through a load that falls back to the user's tier", () => {
-        for (const [loader, load] of Object.entries(loaders)) {
+        for (const [loader, load] of failing) {
             for (const [project, reads] of [
                 ['{"memory": {"enabled": false}}', [false, false]],
                 ['{"memory": {"enabled": "false"}}', [false, false]],
@@ -1873,7 +1925,7 @@ describe("what a file turns off stays off in both loaders", () => {
     });
 
     it("a user's auto_capture false, through a recovery that fails", () => {
-        for (const [loader, load] of Object.entries(loaders)) {
+        for (const [loader, load] of failing) {
             const home = makeTempRoot("eidnara-pi-home-");
             withHome(home);
             writeUserConfig(
