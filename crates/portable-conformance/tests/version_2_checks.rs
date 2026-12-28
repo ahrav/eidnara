@@ -609,6 +609,7 @@ fn a_bind_expects_under_unsupported_only_what_a_binding_of_version_2_can_lack() 
         (&[1, 2], "capture infer", "", true),
     ] {
         let expect = json!({"bound": {"unsupported": stated(words)}});
+        // With an alias among the sources, the rule on an open version would refuse the row ahead of the one under test.
         let mut bind = bind("g", versions, operations, expect);
         bind["bind"]["sources"] = json!(["memory"]);
         let case = case(vec![bind]);
@@ -617,7 +618,7 @@ fn a_bind_expects_under_unsupported_only_what_a_binding_of_version_2_can_lack() 
         assert_eq!(checked.is_ok(), loads, "{shown}");
         if let Err(reason) = checked {
             let own = [
-                "expects `unsupported` to hold",
+                "states under `unsupported` each of",
                 "turns on the version of its binding",
             ];
             assert!(own.iter().any(|words| reason.contains(words)), "{shown}");

@@ -787,8 +787,11 @@ fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     assert_eq!(report.cases.len(), 34);
     let cases = load_cases(&dir).expect("the cases load");
     for (case, ran) in cases.iter().zip(&report.cases) {
-        let expected = (case.capability.clone()).map_or(CaseResult::Pass, |capability| {
-            CaseResult::NotServed { capability }
+        let served =
+            |needed: &Needed| matches!(needed.operation, Operation::Find | Operation::Read);
+        let lacking = (case.capability.clone()).filter(|needed| !served(needed));
+        let expected = lacking.map_or(CaseResult::Pass, |capability| CaseResult::NotServed {
+            capability,
         });
         assert_eq!(ran.result, expected, "{}", case.name);
     }

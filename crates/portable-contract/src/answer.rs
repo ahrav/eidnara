@@ -18,7 +18,7 @@ use crate::{
 /// discards such a line. A client decodes answers with this function from the line's own bytes. The derived
 /// `Deserialize` of the answer types is no step of it and does not keep these rules as a set: alone it reads an
 /// object from a JSON array, a `null` `request_id` as absent, a refusal whose `versions` do not decode as the body
-/// beside it, and a capability's `retention` in an answer of any version.
+/// beside it, and a capability's `retention` and a bound answer's `unsupported` in an answer of any version.
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
@@ -692,7 +692,8 @@ pub enum BindBody {
         #[serde(deserialize_with = "known")]
         capabilities: Vec<Capability>,
         /// What the binding does not serve though its Bind and `capabilities` both list it. Under version 1 it is empty,
-        /// also where the two list an operation that version 2 alone serves. The derive reads it under every version,
+        /// also where the two list an operation that version 2 alone serves, and it does not tell of a `capture` that is
+        /// not served since Bind's `sources` lists no `memory`. The derive reads it under every version,
         /// and [`decode_answer`] under version 2 alone.
         #[serde(
             default,

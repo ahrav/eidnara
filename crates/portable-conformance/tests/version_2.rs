@@ -39,12 +39,12 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
     let mut unserved = Vec::new();
     for (case, report) in cases.iter().zip(&without.cases) {
         match &case.capability {
-            Some(needed) => {
+            Some(needed) if FOUR.contains(&needed.operation) => {
                 let capability = needed.clone();
                 assert_eq!(report.result, CaseResult::NotServed { capability });
                 unserved.push(needed.operation);
             }
-            None => assert_eq!(report.result, CaseResult::Pass, "{}", case.name),
+            _ => assert_eq!(report.result, CaseResult::Pass, "{}", case.name),
         }
     }
     assert_eq!(unserved.len(), 8);

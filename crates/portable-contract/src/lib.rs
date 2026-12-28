@@ -66,7 +66,8 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`, `end` and `write`, and to a capability of Bind's answer its retention class.
+/// The contract version that adds `reach`, `end` and `write`, the words `capture`, `select`, `summarize`, `edit` and `infer`
+/// of Bind's `operations`, and to Bind's answer a capability's retention class and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.

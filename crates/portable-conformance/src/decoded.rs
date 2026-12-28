@@ -161,8 +161,7 @@ fn dropped(line: &RawValue, kept: &Value, classed: bool) -> Option<String> {
                 return another();
             };
             // A decoding leaves entries out of `capabilities`, of a capability's `operations` and of `unsupported` alone,
-            // and moves none,
-            // so a list of the same length kept each.
+            // and moves none, so a list of the same length kept each.
             let whole = entries.len() == kept.len();
             let mut kept = kept.iter().peekable();
             entries.into_iter().enumerate().find_map(|(at, entry)| {
@@ -335,6 +334,10 @@ mod tests {
                     r#"{lacks},{{"operation":"edit","reason":"later"}}"#
                 )),
                 "unsupported[1].reason",
+            ),
+            (
+                lacking(r#"{"operation":"edit","reason":"later"},7"#),
+                "unsupported[0].reason",
             ),
             (
                 lacking(&format!(

@@ -2375,7 +2375,7 @@ impl BindCall {
             let lacking = if of_version_2 { &lacking[..] } else { &[] };
             if !holds_alike(unsupported, lacking) {
                 return Err(format!(
-                    "this Bind expects `unsupported` to hold {lacking:?}"
+                    "a Bind states under `unsupported` each of `capture` and `summarize` that it lists without `infer`, where it is bound at version 2, and else nothing: here {lacking:?}"
                 ));
             }
             for entry in lacking {

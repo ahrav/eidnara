@@ -1729,7 +1729,13 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
     let dropped = dropped.map(|entry| (format!("[{entry},{known}]"), vec![capture]));
     for (written, expected) in rows.into_iter().chain(dropped) {
         assert_eq!(unsupported(2, &written), Some(expected), "{written}");
-        assert_eq!(unsupported(1, &written), Some(vec![]), "{written}");
+        for version in [1, 3] {
+            assert_eq!(
+                unsupported(version, &written),
+                Some(vec![]),
+                "{version}, {written}"
+            );
+        }
     }
     for written in [
         r#"[{"operation":"capture","operation":"capture","reason":"needs_inference"}]"#.to_owned(),
@@ -1738,7 +1744,7 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
     ] {
         assert_eq!(unsupported(2, &written), None, "{written}");
     }
-    // On a line of version 1 the member is unknown, and what stands inside it is passed over.
+    // On a line of version 1 what stands inside the member is passed over, as an unknown member's value is.
     for inside in [r#""operation":"\ud800""#, r#""reason":1,"reason":2"#] {
         assert_eq!(
             unsupported(1, &format!("[{{{inside}}}]")),
