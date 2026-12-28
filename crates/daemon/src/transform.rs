@@ -24727,7 +24727,8 @@ pub(crate) mod tests {
 
     /// A pass that says that its session was switched defers a revert, so it serves the frozen m0 again. Frozen for another
     /// reader of the session, that m0 goes out without its memory block, and the record of its read goes with it; the pass
-    /// behind it composes the reader's own. The reader it was frozen for keeps its block over the same revert.
+    /// behind it composes the reader's own. The reader it was frozen for keeps its block over the same revert, and gets none
+    /// of it behind such a pass of another reader until a pass rebuilds m0.
     #[test]
     fn a_deferred_revert_serves_no_memory_of_another_reader() {
         let [shared, hers] = SHARED_AND_HERS;
@@ -24749,14 +24750,28 @@ pub(crate) mod tests {
             assert!(served_bytes(&boot).contains(hers.2));
             let deferred = switched(req("ses", "cfg0", reverted.clone()));
             let deferred = transform(&s, &deferred, &read_by(reader)).unwrap();
-            assert_eq!(deferred.action, "SOFT+", "{reader:?}");
+            assert_eq!(
+                (&*deferred.action, deferred.committed),
+                ("SOFT+", true),
+                "{reader:?}"
+            );
             let own = reader == Some("principal:hers");
             assert_eq!(served_bytes(&deferred).contains(hers.2), own, "{reader:?}");
             assert_eq!(deferred.project_memory.is_some(), own, "{reader:?}");
             assert!(served_bytes(&deferred).contains("S1"), "the history stays");
+            // A pass on her route that defers as well meets the m0 that the committed one left.
+            let again = switched(req("ses", "cfg0", reverted.clone()));
+            let again = transform(&s, &again, &read_by(Some("principal:hers"))).unwrap();
+            assert_eq!(again.action, "SOFT+", "{reader:?}");
+            for line in [shared.2, hers.2] {
+                assert_eq!(served_bytes(&again).contains(line), own, "{reader:?}");
+            }
+            assert_eq!(again.project_memory.is_some(), own, "{reader:?}");
             // Her own next pass, on the window as it was, is owed the block that a deferred pass took out.
             let back = pass(&full, Some("principal:hers"));
             assert!(served_bytes(&back).contains(hers.2), "{reader:?}");
+            let read = read_by(Some("principal:hers")).project_memory_composition();
+            assert_eq!(back.project_memory, read, "{reader:?}");
             let next = pass(&reverted, reader);
             assert!(served_bytes(&next).contains(shared.2), "{reader:?}");
             assert_eq!(served_bytes(&next).contains(hers.2), own, "{reader:?}");
@@ -24764,11 +24779,20 @@ pub(crate) mod tests {
     }
 
     /// The two raw passes of a pending rewrite, which answer with the record of the frozen m0's read, and a pass whose
-    /// lineage anchor fails, which serves the frozen m0, tell another reader nothing of the read it was frozen from.
+    /// lineage anchor fails, which serves the frozen m0, tell another reader nothing of the read it was frozen from. The
+    /// raw pass that arms the rewrite commits, so one of another reader takes the record out for the owner too; behind one
+    /// that the owner armed, another reader's pass commits nothing, and the owner's next one answers with the record.
     #[test]
     fn a_pending_rewrite_and_a_failed_anchor_tell_no_memory_of_another_reader() {
         let owner = Some("principal:hers");
-        for reader in [owner, Some("principal:his"), None] {
+        let his = Some("principal:his");
+        for (armed_by, reader) in [
+            (owner, owner),
+            (his, his),
+            (None, None),
+            (owner, his),
+            (owner, None),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             let pass = |request: &TransformRequest, reader| {
@@ -24781,12 +24805,17 @@ pub(crate) mod tests {
             s.replace_history_segments("ses", &[comp(1, 1, 2, "t2", "S0")])
                 .unwrap();
             let live = vec![item("t2", 2, "turn two"), item("t3", 3, "tail")];
-            assert_eq!(tells(&pass(&req("ses", "cfg0", live), owner)), (true, true));
+            let boot = pass(&req("ses", "cfg0", live), owner);
+            assert_eq!(tells(&boot), (true, true));
             let absent = vec![item("t9", 1, "post-revert")];
-            for arms in [true, false] {
-                let raw = pass(&switched(req("ses", "cfg0", absent.clone())), reader);
+            for (asks, arms) in [(armed_by, true), (reader, false), (owner, false)] {
+                let case = format!("{armed_by:?} {reader:?} {asks:?} {arms}");
+                let raw = pass(&switched(req("ses", "cfg0", absent.clone())), asks);
                 assert_eq!((&*raw.action, raw.committed), ("PASSTHROUGH", arms));
-                assert_eq!(tells(&raw), (false, reader == owner), "{reader:?}");
+                assert!(!tells(&raw).0, "{case}");
+                let stands = armed_by == owner && asks == owner;
+                let record = boot.project_memory.as_ref().filter(|_| stands);
+                assert_eq!(raw.project_memory.as_ref(), record, "{case}");
             }
 
             seed_fake_compaction_prior(&s, "A");
