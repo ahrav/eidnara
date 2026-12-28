@@ -710,6 +710,9 @@ describe("renderMemoryList", () => {
 
     test("asks the daemon nothing more once its signal ends, between two reads and inside one", async () => {
         const h = harness();
+        h.capture(7, "User stated: Use tabs.", false);
+        const summary = "User stated: Use spaces.";
+        h.kernel.seedCorrection(id(7), { object_id: id(8), decision_kind: "NAMING", summary });
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "Assistant reported: The port is 80.", true);
         const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
@@ -721,7 +724,7 @@ describe("renderMemoryList", () => {
         h.kernel.filteredReadRowCap = 1;
         const reply = h.transport.call.bind(h.transport);
         /** The reads of a list whose signal ends while the read of this number is answered. */
-        const reads = async (endsAt: number) => {
+        const reads = async (endsAt: number, asked = "") => {
             const lifetime = new AbortController();
             const before = h.transport.calls.length;
             h.transport.call = async (args) => {
@@ -729,7 +732,7 @@ describe("renderMemoryList", () => {
                 if (h.transport.calls.length - before === endsAt) lifetime.abort();
                 return answer;
             };
-            const page = await h.list("", undefined, { signal: lifetime.signal });
+            const page = await h.list(asked, undefined, { signal: lifetime.signal });
             return [page.split("\n")[0], h.transport.calls.length - before];
         };
         expect(await reads(1)).toEqual(["cancelled", 1]);
@@ -738,6 +741,14 @@ describe("renderMemoryList", () => {
         expect(await reads(4)).toEqual(["cancelled", 4]);
         expect(await reads(5)).toEqual(["cancelled", 5]);
         expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 5]);
+        // The rows that were read hold neither version. The second request asks for the newest one, and the third reads it.
+        expect(await reads(2, `list ${id(7)}`)).toEqual(["cancelled", 2]);
+        expect(await reads(0, `list ${id(7)}`)).toEqual([expect.stringContaining(id(8)), 3]);
+        // An id beside a word is a search for both.
+        expect(await reads(0, `list ${id(7)} tabs`)).toEqual([
+            expect.stringContaining("The newest rows of "),
+            1,
+        ]);
 
         // Nor does a mark's confirmation ask it behind the read in which its signal ended.
         const ended = new AbortController();
