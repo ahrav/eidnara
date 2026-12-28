@@ -112,6 +112,26 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
     }
 }
 
+/// Keeps the rows that the overwrite changes, as they stand now, for [`put_back`].
+pub fn kept_rows(root: &Path) -> rusqlite::Connection {
+    let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+    let keep = "CREATE TEMP TABLE rows_kept AS SELECT * FROM evidence_meta;
+                CREATE TEMP TABLE payloads_kept AS SELECT object_id,observation_payload FROM observations;";
+    writer.execute_batch(keep).unwrap();
+    writer
+}
+
+/// Writes the rows of [`kept_rows`] back: behind a `done`, the store as a build ahead of the overwrite left it.
+pub fn put_back(kept: rusqlite::Connection) {
+    let put_back = "UPDATE evidence_meta SET (artifact_digest,artifact_reference,byte_length)=
+                        (SELECT artifact_digest,artifact_reference,byte_length FROM rows_kept k
+                         WHERE k.object_id=evidence_meta.object_id);
+                    UPDATE observations SET observation_payload=
+                        (SELECT observation_payload FROM payloads_kept k
+                         WHERE k.object_id=observations.object_id);";
+    kept.execute_batch(put_back).unwrap();
+}
+
 /// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
 pub async fn erased_record(daemon: &KernelDaemon, object_id: &str) {
     write(daemon, "erase", vec![erase(object_id)]).await;
@@ -255,19 +275,9 @@ async fn an_erase_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
     write(&daemon, "note", vec![insert("note", "note")]).await;
     materialize(&daemon.store());
     write(&daemon, "erase", vec![erase("note")]).await;
-    let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
-    let keep = "CREATE TEMP TABLE rows_kept AS SELECT * FROM evidence_meta;
-                CREATE TEMP TABLE payloads_kept AS SELECT object_id,observation_payload FROM observations;";
-    writer.execute_batch(keep).unwrap();
+    let earlier = kept_rows(root);
     erased_record(&daemon, "note").await;
-    let put_back = "UPDATE evidence_meta SET (artifact_digest,artifact_reference,byte_length)=
-                        (SELECT artifact_digest,artifact_reference,byte_length FROM rows_kept k
-                         WHERE k.object_id=evidence_meta.object_id);
-                    UPDATE observations SET observation_payload=
-                        (SELECT observation_payload FROM payloads_kept k
-                         WHERE k.object_id=observations.object_id);";
-    writer.execute_batch(put_back).unwrap();
-    drop(writer);
+    put_back(earlier);
     let texts = [prose("note", 12), prose("notewhy", 12)];
     let (retired, found) = traces(root, &texts);
     assert!(retired == 2 && found > 0, "{retired} rows, {found} times");

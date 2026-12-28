@@ -24,7 +24,9 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, cite, evidence_of, live, materialize_within, traces};
+use super::claims::{
+    NOW, cite, evidence_of, kept_rows, live, materialize_within, put_back, traces,
+};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
@@ -296,6 +298,31 @@ async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_tex
     let tip = daemon.tip();
     let again = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+}
+
+/// A delete that a build ahead of the overwrite answered with `done` is cleared by the same delete under its own key, as
+/// the README says.
+#[tokio::test]
+async fn a_delete_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    let earlier = kept_rows(root);
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    put_back(earlier);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 2 && found > 0, "{retired} rows, {found} times");
+
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    let answered = (&again["erase"], &again["receipt"]["replayed"]);
+    assert_eq!(answered, (&done(), &json!(true)));
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// The clock of a batch's audit.
