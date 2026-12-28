@@ -6,38 +6,55 @@
  *
  *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc --out <dir>
  *
+ * It loads the plugins' bundles as they were last built: `bun run --cwd ../opencode-plugin build` and
+ * `bun run ensure:pi-dist` build them.
+ *
  * `<dir>` receives `requests.jsonl` with one record a request, `passes.log` with the plugins'
- * `rust pass:` lines, and `summary.json`. Bytes are those of the messages as canonical JSON without
- * `cache_control`, not provider tokens.
+ * `rust pass:` lines, and `summary.json`. The records are of the requests that carry a session; the
+ * summary counts the ones left out, such as those for OpenCode's titles. Bytes are those of the
+ * messages as canonical JSON without `cache_control`, not provider tokens.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalJson } from "../src/canonical-json";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import type { MockProvider, MockResponse, MockUsage } from "../src/mock-provider/server";
 import { PiTestHarness } from "../src/pi-harness";
-import { awaitStore, memoryId, occurrences } from "../src/pi-runner/rust-fixture";
+import { awaitStore, memoryId, occurrences, textOf } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
-import {
-    parseRustPassLine,
-    RustTestHarness,
-    requestSessionId,
-    stableSerialize,
-} from "../src/rust-harness";
+import { parseRustPassLine, RustTestHarness, requestSessionId } from "../src/rust-harness";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
     HermeticHostStack,
 } from "../src/rust-runner/hermetic-host";
 import { findToolResultText } from "../src/scripted-tool-call";
+import { isSensitiveEnvKey } from "../src/secret-env-keys";
 
 type Json = Record<string, unknown>;
 type Label = "A" | "B";
 const PAIRS = ["pi-pi", "oc-oc", "pi-oc"] as const;
 type Pair = (typeof PAIRS)[number];
+const REPORTS = ["requests.jsonl", "passes.log", "summary.json"] as const;
+const INSTRUCTION_FILES = [
+    "AGENTS.override.md",
+    "AGENTS.md",
+    "AGENTS.MD",
+    "CLAUDE.md",
+    "CLAUDE.MD",
+];
 
 /** Each rule holds its made-up word once, so the word shows where a request holds the rule. */
 const RULES = {
@@ -64,7 +81,7 @@ export interface RequestRecord {
     /** The leading messages that equal those of the request before. */
     kept: number;
     firstChanged: boolean;
-    /** Whether the first message changed, or an earlier message than the last one. */
+    /** Whether the first message changed, or an earlier one than the last of the request before. */
     rebuilt: boolean;
     /** The bytes of the messages from the first changed one on. */
     newBytes: number;
@@ -74,6 +91,8 @@ export interface RequestRecord {
      * `message <n>` from 2 on, or `system`.
      */
     places: Partial<Record<Word, string[]>>;
+    /** The messages, each as canonical JSON. */
+    sent: readonly string[];
 }
 
 /** A rule that `actor` stored or withdrew. */
@@ -102,6 +121,8 @@ export interface PairSummary {
     /** By label. `passes` counts the plugin's lines by decision, reason and `project_memory_epoch`. */
     sessions: Record<string, ReturnType<typeof totals> & { passes: Record<string, number> }>;
     acts: ActSummary[];
+    /** The requests that reached the provider without a session's plugin, which no record holds. */
+    leftOut: number;
 }
 
 const CATEGORY = "PROJECT_RULES";
@@ -124,12 +145,13 @@ interface Session {
     /** The file that holds the `rust pass:` lines of the session's plugin. */
     readonly logPath: string;
     readonly bash: (command: string) => Json;
-    readonly send: (text: string) => Promise<unknown>;
+    /** Types the prompt and returns the text that the harness ends the turn with. */
+    readonly send: (text: string) => Promise<string | null>;
     turns: number;
     /** The answers to the open turn's next requests. */
     replies: MockResponse[];
     /** The messages of the session's last request, each as canonical JSON. */
-    sent: string[];
+    sent: readonly string[];
 }
 
 interface Run {
@@ -138,19 +160,21 @@ interface Run {
     readonly acts: Act[];
     /** The memory that the tool created for a rule, and the verified copy that the fixture admitted. */
     readonly stored: Partial<Record<Word, { created: string; copy: string }>>;
+    /** The first request that the run cannot score. A matcher that throws would only make a 500. */
+    fault?: string;
 }
 
-function canonical(value: unknown): string {
-    return canonicalJson(JSON.parse(stableSerialize(value ?? null)));
-}
-
-function placesOf(word: Word, system: string, messages: readonly string[]): string[] {
-    const first = messages[0] ?? "";
-    const block = first.slice(
-        first.lastIndexOf("<project-memory>"),
-        first.lastIndexOf("</project-memory>"),
+export function canonical(value: unknown): string {
+    const text = JSON.stringify(value ?? null, (key, child) =>
+        key === "cache_control" ? undefined : child,
     );
-    const inBlock = occurrences(block, word);
+    return canonicalJson(JSON.parse(text));
+}
+
+export function placesOf(word: Word, system: string, messages: readonly string[]): string[] {
+    const first = messages[0] ?? "";
+    const blocks = first.match(/<project-memory>(?:(?!<project-memory>).)*?<\/project-memory>/gs);
+    const inBlock = occurrences(blocks?.at(-1) ?? "", word);
     const counts: [string, number][] = [
         ["system", occurrences(system, word)],
         ["project-memory", inBlock],
@@ -162,17 +186,33 @@ function placesOf(word: Word, system: string, messages: readonly string[]): stri
     return counts.flatMap(([place, count]) => Array<string>(count).fill(place));
 }
 
-/** Records the request and answers it with the open turn's next reply. */
-function answer(run: Run, s: Session, body: Json): MockResponse {
-    const messages = Array.isArray(body.messages) ? body.messages.map(canonical) : [];
-    const system = canonical(body.system);
-    const before = s.sent;
+/** What a request's messages send as new behind those of the same session's request before. */
+export function compareMessages(before: readonly string[], messages: readonly string[]) {
     let kept = 0;
     while (kept < messages.length && messages[kept] === before[kept]) kept += 1;
     const firstChanged = before.length > 0 && kept === 0;
+    return {
+        messages: messages.length,
+        kept,
+        firstChanged,
+        rebuilt: firstChanged || kept < before.length - 1,
+        newBytes: Buffer.byteLength(messages.slice(kept).join("")),
+    };
+}
+
+/** Records the request and answers it with the open turn's next reply. */
+export function answer(run: Run, s: Session, body: Json): MockResponse {
+    const reply = s.replies.shift();
+    if (!reply || !Array.isArray(body.messages) || body.messages.length === 0) {
+        const what = reply ? "a request without messages" : "a request that no open turn expects";
+        run.fault ??= `session ${s.label} sent ${what}`;
+        return { text: "refused", usage: USAGE };
+    }
+    const sent: readonly string[] = body.messages.map(canonical);
+    const system = canonical(body.system);
     const places: RequestRecord["places"] = {};
     for (const word of WORDS) {
-        const found = placesOf(word, system, messages);
+        const found = placesOf(word, system, sent);
         if (found.length > 0) places[word] = found;
     }
     run.requests.push({
@@ -180,15 +220,12 @@ function answer(run: Run, s: Session, body: Json): MockResponse {
         session: s.label,
         act: run.act,
         turn: s.turns,
-        messages: messages.length,
-        kept,
-        firstChanged,
-        rebuilt: firstChanged || kept < before.length - 1,
-        newBytes: Buffer.byteLength(messages.slice(kept).join("")),
+        ...compareMessages(s.sent, sent),
         places,
+        sent,
     });
-    s.sent = messages;
-    return s.replies.shift() ?? { text: "unscripted", usage: USAGE };
+    s.sent = sent;
+    return reply;
 }
 
 function padded(text: string, bytes: number): string {
@@ -199,7 +236,7 @@ function padded(text: string, bytes: number): string {
 }
 
 /** Types one prompt, which the mock answers with one tool call and then a text, and returns the tool's result. */
-async function typeTurn(
+export async function typeTurn(
     run: Run,
     s: Session,
     tool: string,
@@ -209,14 +246,15 @@ async function typeTurn(
     s.turns += 1;
     const name = `turn ${s.turns} of session ${s.label}`;
     const id = `toolu_${s.label}_${s.turns}`;
+    const last = padded(`Answer to ${name}:`, 500);
     s.replies = [
         { content: [{ type: "tool_use", id, name: tool, input }], stop_reason: "tool_use", usage },
-        { text: padded(`Answer to ${name}:`, 500), usage },
+        { text: last, usage },
     ];
-    const before = run.requests.length;
-    await s.send(padded(`This is ${name} on the harbour ledger:`, 300));
-    const made = run.requests.length - before;
-    if (made !== 2) throw new Error(`${name} made ${made} requests instead of 2`);
+    const said = await s.send(padded(`This is ${name} on the harbour ledger:`, 300));
+    if (run.fault) throw new Error(run.fault);
+    if (s.replies.length > 0) throw new Error(`${name} made fewer than 2 requests`);
+    if (said !== last) throw new Error(`${name} ended with ${JSON.stringify(said)}`);
     const result = findToolResultText(s, id);
     if (result === null) throw new Error(`${name} returned no result of ${tool}`);
     return result;
@@ -228,6 +266,12 @@ async function typeTurns(run: Run, ...sessions: Session[]): Promise<void> {
 
 function recordChange(run: Run, actor: Session, rules: Pick<Act, "stored" | "withdrawn">): void {
     run.acts.push({ act: run.act, actor: actor.label, ...rules, seq: run.requests.length });
+}
+
+function storedRule(run: Run, word: Word) {
+    const rule = run.stored[word];
+    if (!rule) throw new Error(`no act stored ${word}`);
+    return rule;
 }
 
 /**
@@ -242,22 +286,26 @@ async function storeRule(
     stored: Word,
     withdrawn?: Word,
 ): Promise<void> {
-    const old = withdrawn && run.stored[withdrawn];
+    const old = withdrawn && storedRule(run, withdrawn);
     const rule = { category: CATEGORY, content: RULES[stored] };
     const input = old
         ? { action: "revise", objectId: old.created, ...rule }
         : { action: "create", ...rule };
     const created = createdId(await typeTurn(run, actor, "eidnara_memory", input));
     const copy = memoryId(`pair-memory-${stored}`);
-    await stack.memorySeed(created, copy, CATEGORY, RULES[stored]);
-    if (old) await stack.memoryAdmission(old.copy, "quarantine");
+    const seed = await stack.memorySeed(created, copy, CATEGORY, RULES[stored]);
+    if (seed.visibility !== "automatic") throw new Error(`${stored} is ${seed.visibility}`);
+    const quarantine = old && (await stack.memoryAdmission(old.copy, "quarantine"));
+    if (quarantine && quarantine.visibility !== "audit_only") {
+        throw new Error(`${withdrawn} is ${quarantine.visibility} behind its quarantine`);
+    }
     run.stored[stored] = { created, copy };
     recordChange(run, actor, { stored, withdrawn });
 }
 
 /** `actor` archives the verified copy of the rule through its memory tool. */
 async function retireRule(run: Run, actor: Session, withdrawn: Word): Promise<void> {
-    const input = { action: "archive", objectId: run.stored[withdrawn]?.copy };
+    const input = { action: "archive", objectId: storedRule(run, withdrawn).copy };
     const result = await typeTurn(run, actor, "eidnara_memory", input);
     if (!result.includes('"outcome":"applied"')) throw new Error(`archive failed: ${result}`);
     recordChange(run, actor, { withdrawn });
@@ -266,9 +314,10 @@ async function retireRule(run: Run, actor: Session, withdrawn: Word): Promise<vo
 async function startStack(dataDir: string): Promise<HermeticHostStack> {
     return HermeticHostStack.start({
         dataDir,
-        fixtureBin: await buildDirectHostFixture(),
+        // `resolve`, since the daemon starts in another directory than this script.
+        fixtureBin: resolve(await buildDirectHostFixture()),
         daemonConfig: DAEMON_CONFIG,
-        // Long enough for B to store its rule while the summary of A is being written.
+        // The delay makes it likely that B stores its rule while the summary of A is being written.
         daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS: "2500" },
     });
 }
@@ -292,7 +341,7 @@ async function openPi(
         mock: pi.mock,
         logPath: join(env.baseDir, "eidnara.log"),
         bash: (command) => ({ command }),
-        send: (text) => pi.sendPrompt(text),
+        send: async (text) => (await pi.sendPrompt(text)).assistantText,
         turns: 0,
         replies: [],
         sent: [],
@@ -309,7 +358,7 @@ async function openOpenCode(run: Run, label: Label, h: RustTestHarness): Promise
         mock: h.mock,
         logPath: h.logPath,
         bash: (command) => ({ command, description: "print a word" }),
-        send: (text) => h.sendPrompt(id, text),
+        send: async (text) => textOf(((await h.sendPrompt(id, text)) as { data?: unknown }).data),
         turns: 0,
         replies: [],
         sent: [],
@@ -331,9 +380,8 @@ interface World {
 async function openWorld(pair: Pair, run: Run, opened: Disposable[]): Promise<World> {
     if (pair === "pi-pi") {
         const env = createPiIsolatedEnv();
-        const dataDir = join(env.baseDir, "host");
-        mkdirSync(dataDir);
-        const stack = await startStack(dataDir);
+        // Beside Pi's directory and not in it: the paths of the daemon's sockets have a limit.
+        const stack = await startStack(join(tmpdir(), "host"));
         opened.unshift({ dispose: () => stack.stop() });
         await awaitStore(stack, env.workdir);
         const a = await openPi(run, "A", env, stack, opened);
@@ -343,7 +391,13 @@ async function openWorld(pair: Pair, run: Run, opened: Disposable[]): Promise<Wo
         { modelContextLimit: CONTEXT_LIMIT, eidnaraConfig: SESSION_CONFIG },
         (env) => startStack(env.dataDir),
     );
-    opened.unshift(h);
+    opened.unshift({
+        dispose: async () => {
+            await h.dispose();
+            // The harness keeps the directory of a daemon that it could not stop, and says nothing.
+            if (existsSync(h.env.dataDir)) throw new Error(`a daemon is left: ${h.env.dataDir}`);
+        },
+    });
     await awaitStore(h.host, h.env.workdir);
     let a: Session;
     if (pair === "pi-oc") {
@@ -388,24 +442,34 @@ async function play(run: Run, { stack, a, b }: World): Promise<void> {
     run.act = "CLOSE";
     await typeTurns(run, a, b);
     // A plugin logs a pass behind the provider's answer to its request.
-    const logged = () => [a, b].every((s) => passesOf(s).length >= 2 * s.turns) || undefined;
+    const logged = () =>
+        [a, b].every((s) => passesOf(s).length === requestsOf(run, s).length) || undefined;
     const counts = () => `A has ${passesOf(a).length} lines, B has ${passesOf(b).length}`;
     await waitFor("a pass line for each request", logged, 15_000, counts);
+    if (run.fault) throw new Error(run.fault);
+}
+
+function requestsOf(run: Run, s: Session): RequestRecord[] {
+    return run.requests.filter((request) => request.session === s.label);
 }
 
 /** The `rust pass:` lines of the session's plugin, one for each of its requests. */
-function passesOf(s: Session): string[] {
+function passesOf(s: Pick<Session, "id" | "logPath">): string[] {
     if (!existsSync(s.logPath)) return [];
-    const lines = readFileSync(s.logPath, "utf8").split("\n");
+    // A line that is still being written has no line end yet.
+    const lines = readFileSync(s.logPath, "utf8").split("\n").slice(0, -1);
     return lines.filter((line) => line.includes(`[${s.id}] rust pass:`));
 }
 
-function countPasses(s: Session): Record<string, number> {
+export function countPasses(s: Pick<Session, "label" | "id" | "logPath">): Record<string, number> {
     const counts: Record<string, number> = {};
     for (const line of passesOf(s)) {
         const pass = parseRustPassLine(line);
         const epoch = /\sproject_memory_epoch=(\S+)/.exec(line)?.[1];
-        const key = `${pass?.decision} reason=${pass?.reason} project_memory_epoch=${epoch}`;
+        if (!pass?.decision || !pass.reason || !epoch) {
+            throw new Error(`session ${s.label} logged a pass that does not parse: ${line}`);
+        }
+        const key = `${pass.decision} reason=${pass.reason} project_memory_epoch=${epoch}`;
         counts[key] = (counts[key] ?? 0) + 1;
     }
     return counts;
@@ -436,48 +500,78 @@ function summarizeAct(run: Run, act: Act): ActSummary {
     };
 }
 
-async function measure(pair: Pair, out: string): Promise<void> {
+async function measure(pair: Pair, out: string): Promise<PairSummary> {
     const run: Run = { act: "", requests: [], acts: [], stored: {} };
     const opened: Disposable[] = [];
-    // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too. One that
-    // comes while the sessions open takes effect once they are open and `opened` holds them all.
+    // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too, also where
+    // it is sent twice. One that comes while the sessions open takes effect once they are open and
+    // `opened` holds them all.
     const stopped = new Promise<never>((_, reject) => {
-        for (const signal of ["SIGINT", "SIGTERM"]) {
-            process.once(signal, () => reject(new Error(`stopped by ${signal}`)));
+        for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+            process.on(signal, () => reject(new Error(`stopped by ${signal}`)));
         }
     });
     stopped.catch(() => undefined);
     try {
         const world = await openWorld(pair, run, opened);
         const sessions = [world.a, world.b];
-        const requestsOf = (s: Session) => run.requests.filter((r) => r.session === s.label);
         try {
             await Promise.race([play(run, world), stopped]);
         } finally {
             const lines = run.requests.map((request) => `${JSON.stringify(request)}\n`);
-            writeFileSync(join(out, "requests.jsonl"), lines.join(""));
+            writeReport(out, "requests.jsonl", lines.join(""));
             const passes = sessions.flatMap((s) =>
                 passesOf(s).map((line) => `${s.label} ${line}\n`),
             );
-            writeFileSync(join(out, "passes.log"), passes.join(""));
+            writeReport(out, "passes.log", passes.join(""));
         }
-        const summary: PairSummary = {
+        const mocks = [...new Set(sessions.map((s) => s.mock))];
+        const received = mocks.reduce((sum, mock) => sum + mock.requests().length, 0);
+        return {
             pair,
             total: totals(run.requests),
             sessions: Object.fromEntries(
                 sessions.map((s) => [
                     s.label,
-                    { ...totals(requestsOf(s)), passes: countPasses(s) },
+                    { ...totals(requestsOf(run, s)), passes: countPasses(s) },
                 ]),
             ),
             acts: run.acts.map((act) => summarizeAct(run, act)),
+            leftOut: received - run.requests.length,
         };
-        const text = JSON.stringify(summary, null, 2);
-        writeFileSync(join(out, "summary.json"), `${text}\n`);
-        console.log(text);
     } finally {
         await disposeAll(opened);
     }
+}
+
+/** Makes the file anew: `wx` neither follows a link nor writes to a file that stands there. */
+function writeReport(out: string, name: (typeof REPORTS)[number], text: string): void {
+    writeFileSync(join(out, name), text, { flag: "wx" });
+}
+
+/**
+ * Gives this process and its children a temporary directory of the run's own, and keeps what the host's
+ * environment holds out of the run: keys, a proxy, downloads, settings of Eidnara and its fixture, and its
+ * user's instructions to OpenCode.
+ */
+export function isolate(own: string): void {
+    const outside = /^(?!no_).*_proxy$|^EIDNARA_(?!E2E_|SHM_)/i;
+    for (const key of Object.keys(process.env)) {
+        if (isSensitiveEnvKey(key) || outside.test(key)) delete process.env[key];
+    }
+    Object.assign(process.env, {
+        TMPDIR: own,
+        // Bun's own `fetch` keeps the proxy it started with, whatever is deleted. It goes by these two where
+        // they are assigned, but not where one was deleted before.
+        NO_PROXY: "127.0.0.1,localhost",
+        no_proxy: "127.0.0.1,localhost",
+        CARGO_NET_OFFLINE: "true",
+        npm_config_offline: "true",
+        OPENCODE_DISABLE_MODELS_FETCH: "1",
+        OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+        OPENCODE_TEST_HOME: own,
+        OPENCODE_TEST_MANAGED_CONFIG_DIR: own,
+    });
 }
 
 async function main(): Promise<void> {
@@ -488,24 +582,37 @@ async function main(): Promise<void> {
     if (!pair || !values.out) {
         throw new Error(`usage: bun scripts/pair-memory.ts --pair ${PAIRS.join("|")} --out <dir>`);
     }
+    const out = resolve(values.out);
+    mkdirSync(out, { recursive: true });
+    // A run that fails leaves no report of an earlier one.
+    for (const name of REPORTS) rmSync(join(out, name), { force: true });
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
+    // Pi reads these of each directory above its own into its system prompt.
+    const above: string[] = [];
+    for (let dir = realpathSync(process.env.TMPDIR); above.at(-1) !== dir; dir = dirname(dir)) {
+        above.push(dir);
+    }
+    const instructions = above
+        .flatMap((dir) => INSTRUCTION_FILES.map((name) => join(dir, name)))
+        .find((path) => existsSync(path));
+    if (instructions) throw new Error(`TMPDIR lies below the instructions of ${instructions}`);
     const rust = detectRustModePrereqs();
     if (!rust.ok) throw new Error(rust.skipReason);
     const pi = detectPiPrereqs();
     if (pair !== "oc-oc" && !pi.ok) throw new Error(pi.skipReason);
-    const out = resolve(values.out);
-    mkdirSync(out, { recursive: true });
-    // A run that fails leaves no summary, also where an earlier run wrote one.
-    rmSync(join(out, "summary.json"), { force: true });
     // The harness makes its directories under `os.tmpdir()`, and its reaper of stale daemons scans that
     // directory. One of the process's own keeps both away from every other run. A failed run leaves it,
     // with the log of Pi's plugin.
-    const own = mkdtempSync(join(process.env.TMPDIR, "pm-"));
-    process.env.TMPDIR = own;
-    await measure(pair, out);
+    const own = mkdtempSync(join(resolve(process.env.TMPDIR), "pm-"));
+    isolate(own);
+    const summary = JSON.stringify(await measure(pair, out), null, 2);
     rmSync(own, { recursive: true, force: true });
+    writeReport(out, "summary.json", `${summary}\n`);
+    console.log(summary);
 }
 
-await main();
-// `RustTestHarness.sendPrompt` leaves a timer of three minutes, which would hold the process open.
-process.exit(0);
+if (import.meta.main) {
+    await main();
+    // `RustTestHarness.sendPrompt` leaves a timer of three minutes, which would hold the process open.
+    process.exit(0);
+}

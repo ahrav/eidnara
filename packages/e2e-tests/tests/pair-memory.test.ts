@@ -1,37 +1,64 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+    existsSync,
+    linkSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { PairSummary, RequestRecord } from "../scripts/pair-memory";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
-import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
+import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
 
 describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () => {
     it("tells the other session each rule at its next typed turn, in one place, and none behind its withdrawal", async () => {
-        const dir = mkdtempSync(join(tmpdir(), "pair-"));
+        const dir = mkdtempSync(join(resolve(tmpdir()), "pair-"));
+        const out = join(dir, "out");
+        // The script makes its reports anew and leaves what a link in `--out` names as it is.
+        const kept = join(dir, "kept.txt");
+        mkdirSync(out);
+        writeFileSync(kept, "kept");
+        symlinkSync(kept, join(out, "summary.json"));
+        linkSync(kept, join(out, "requests.jsonl"));
+        expect(Bun.spawnSync(["mkfifo", join(out, "passes.log")]).exitCode).toBe(0);
+        const fixture = relative(process.cwd(), await buildDirectHostFixture());
+        const path = resolve(import.meta.dir, "../scripts/pair-memory.ts");
+        const script = Bun.spawn([process.execPath, path, "--pair", "pi-pi", "--out", out], {
+            // The host's proxy and its settings of Eidnara stay out of the run, or it fails.
+            env: {
+                ...process.env,
+                TMPDIR: dir,
+                EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN: fixture,
+                HTTP_PROXY: "http://127.0.0.1:9",
+                no_proxy: "example.invalid",
+                EIDNARA_LOG_LEVEL: "error",
+                EIDNARA_FIXTURE_SUMMARIZER_COMMAND: "false",
+                EIDNARA_FIXTURE_SUMMARIZER_DUMP: join(dir, "dump"),
+            },
+            stdout: "ignore",
+            stderr: "pipe",
+        });
+        const stderr = await new Response(script.stderr).text();
+        // A failed script leaves its directory, which can hold the record of a daemon that lives on.
+        expect({ exitCode: await script.exited, stderr, dir }).toMatchObject({ exitCode: 0 });
         try {
-            const out = join(dir, "out");
-            const script = Bun.spawn(
-                [process.execPath, "scripts/pair-memory.ts", "--pair", "pi-pi", "--out", out],
-                {
-                    cwd: resolve(import.meta.dir, ".."),
-                    env: { ...process.env, TMPDIR: dir },
-                    stdout: "ignore",
-                    stderr: "pipe",
-                },
-            );
-            const stderr = await new Response(script.stderr).text();
-            expect({ exitCode: await script.exited, stderr }).toMatchObject({ exitCode: 0 });
-            const { acts } = JSON.parse(
-                readFileSync(join(out, "summary.json"), "utf8"),
-            ) as PairSummary;
-            const requests = readFileSync(join(out, "requests.jsonl"), "utf8")
-                .trimEnd()
-                .split("\n")
-                .map((line) => JSON.parse(line) as RequestRecord);
+            expect(readFileSync(kept, "utf8")).toBe("kept");
+            expect(existsSync(join(dir, "dump"))).toBe(false);
+            const summary = readFileSync(join(out, "summary.json"), "utf8");
+            const { acts } = JSON.parse(summary) as PairSummary;
+            const lines = readFileSync(join(out, "requests.jsonl"), "utf8").trimEnd().split("\n");
+            const requests = lines.map((line) => {
+                const { session, seq, places } = JSON.parse(line) as RequestRecord;
+                return { session, seq, places };
+            });
 
             const stored = acts.filter((act) => act.stored !== undefined);
             expect(stored.map((act) => [act.stored, act.storedStandsAtTurn])).toEqual([
@@ -41,14 +68,20 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
                 ["spaces-dunmore", 1],
                 ["velmont", 1],
             ]);
-            // The turn's first request asks for the tool call and its second one brings the result.
-            for (const { actor, seq, stored: word } of stored) {
-                const turn = requests.filter((r) => r.session !== actor && r.seq > seq).slice(0, 2);
-                expect(turn.map((r) => r.places[word!] !== undefined)).toEqual([true, true]);
-            }
+            // It stands in every request from there to its withdrawal, also behind the fold.
+            const untold = stored.flatMap(({ actor, seq, stored: word }) => {
+                const end = acts.find((act) => act.withdrawn === word)?.seq ?? Infinity;
+                return requests.filter(
+                    (r) => r.session !== actor && r.seq > seq && r.seq <= end && !r.places[word!],
+                );
+            });
+            expect(untold).toEqual([]);
 
             const withdrawals = acts.filter((act) => act.withdrawn !== undefined);
-            expect(withdrawals.map((act) => act.withdrawn)).toEqual(["zorvex", "quilmar"]);
+            expect(withdrawals.map((act) => [act.withdrawn, act.withdrawnGoneAtTurn])).toEqual([
+                ["zorvex", 1],
+                ["quilmar", 1],
+            ]);
             const servedOn = withdrawals.flatMap(({ actor, seq, withdrawn }) =>
                 requests.filter((r) => r.session !== actor && r.seq > seq && r.places[withdrawn!]),
             );
@@ -58,10 +91,12 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
                 requests.filter((r) => r.session !== actor && (r.places[word!] ?? []).length > 1),
             );
             expect(servedTwice).toEqual([]);
-            // The session that stored a rule shows that a second place is seen: its own tool call.
-            expect(
-                requests.some((r) => r.session === "B" && (r.places.zorvex ?? []).length > 1),
-            ).toBe(true);
+            // The search sees more than the block: B's own tool call holds the rule as well.
+            const ownCall = requests.filter(
+                (r) =>
+                    r.session === "B" && r.places.zorvex?.some((at) => at.startsWith("message ")),
+            );
+            expect(ownCall).not.toEqual([]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
