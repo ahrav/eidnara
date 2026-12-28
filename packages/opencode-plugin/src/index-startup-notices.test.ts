@@ -1072,6 +1072,44 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test("a terminal that names a session has what waits read, once, and one that names none does not", async () => {
+        realRpcServer = true;
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        const claims: string[] = [];
+        const callSpy = spyOn(
+            moduleTransport.HostModuleTransport.prototype,
+            "call",
+        ).mockImplementation(async ({ method, sessionId }) => {
+            if (method === "memory.capture.next") claims.push(sessionId);
+            return { state: "ready" };
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const { port, token } = rpcEndpoint(directory);
+            const home = await openRpcSocket(port, token);
+            sockets.push(home);
+            const ack = waitForJsonMessage(home, (message) => message.type === "hello-ack");
+            home.send(JSON.stringify({ type: "hello", token, protocol: 2 }));
+            await ack;
+            const shown = await tui(directory, SESSION_ID);
+            await waitFor(() => claims.length > 0, "the claim of the opening");
+            await hello(shown);
+            await tui(directory, SESSION_ID);
+            await Bun.sleep(0);
+            expect(claims).toEqual([SESSION_ID]);
+        } finally {
+            callSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("a project's config warning reaches no other project's TUI and no hello backlog", async () => {
         realRpcServer = true;
         writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), "{}");

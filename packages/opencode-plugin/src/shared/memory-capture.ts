@@ -1401,6 +1401,8 @@ export interface MemoryCaptureScope {
     /** Whether nobody sees a notice of this process, asked at each call. What the daemon tells it then waits on for a
      * terminal. */
     isUnattended?: () => boolean;
+    /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
+    isOpening?: boolean;
 }
 
 /** The daemon's answer to one call of a drain. */

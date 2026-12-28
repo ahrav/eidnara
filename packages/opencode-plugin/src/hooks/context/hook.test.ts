@@ -4113,6 +4113,209 @@ describe("eidnara hook", () => {
             }
         });
 
+        describe("an_opening_schedules_a_drain_that_no_request_awaits", () => {
+            const RUN = ["bun", "/$bunfs/root/opencode", "run", "Say hello."];
+
+            /** An instance whose daemon holds each claim until `answer` is called. */
+            function openingHook(
+                options: {
+                    session?: Record<string, unknown>;
+                    config?: Partial<EidnaraDeps["config"]>;
+                    processArgv?: string[];
+                    claim?: () => Promise<unknown>;
+                } = {},
+            ) {
+                useTempDataHome("capture-opening-");
+                const claimed = Promise.withResolvers<unknown>();
+                const fake = createFakeModuleClient(({ method }) =>
+                    method === "memory.capture.next"
+                        ? (options.claim?.() ?? claimed.promise)
+                        : { state: "accepted" },
+                );
+                const client = createClientMock();
+                client.session.get = mock(async () => ({
+                    data: hostSession(SESSION, "/project", options.session),
+                })) as never;
+                const { processArgv } = options;
+                const deps = createDeps({
+                    client,
+                    rustModeModuleClient: fake.client,
+                    ...(processArgv === undefined ? {} : { processArgv }),
+                });
+                const hook = requireHook(
+                    createEidnaraHook({ ...deps, config: { ...deps.config, ...options.config } }),
+                );
+                const created = () => {
+                    const info = hostSession(SESSION, "/project", options.session);
+                    const properties = { sessionID: SESSION, info };
+                    return hook.event({ event: { type: "session.created", properties } });
+                };
+                const prompt = () =>
+                    hook["chat.message"](
+                        { sessionID: SESSION },
+                        { message: { id: "native-user", role: "user" }, parts: [] },
+                    );
+                const claims = async () => {
+                    await Bun.sleep(0);
+                    return fake.calls.filter(({ method }) => method === "memory.capture.next");
+                };
+                const answer = () => claimed.resolve({ state: "ready" });
+                return { hook, fake, client, created, prompt, claims, answer };
+            }
+
+            it("asks once as OpenCode creates a session, for its folder and with no model named", async () => {
+                const { hook, created, claims, answer } = openingHook();
+                await created();
+                const asked = await claims();
+                expect(asked).toMatchObject([{ sessionId: SESSION, projectRoot: "/project" }]);
+                expect(JSON.parse(JSON.stringify(asked[0]?.body))).toEqual({
+                    method: "memory.capture.next",
+                    session_id: SESSION,
+                    project_root: "/project",
+                });
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                await created();
+                hook.drainForOpening(SESSION);
+                expect(await claims()).toHaveLength(1);
+            });
+
+            it("asks once for a session that a terminal opens again", async () => {
+                const { hook, claims, answer } = openingHook();
+                hook.drainForOpening(SESSION);
+                expect(await claims()).toMatchObject([
+                    { sessionId: SESSION, projectRoot: "/project" },
+                ]);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                hook.drainForOpening(SESSION);
+                expect(await claims()).toHaveLength(1);
+            });
+
+            it("lets a request go out while the claim of the opening is unanswered", async () => {
+                const { hook, created, prompt, claims, answer } = openingHook();
+                await created();
+                expect(await claims()).toHaveLength(1);
+                await prompt();
+                await hook["experimental.chat.messages.transform"](
+                    {},
+                    {
+                        messages: [
+                            {
+                                info: { id: "native-user", role: "user", sessionID: SESSION },
+                                parts: [{ type: "text", text: "Use port 4321." }],
+                            },
+                        ],
+                    },
+                );
+                // The claim is still out, so neither hook has waited for it.
+                expect(hook.memoryCaptureDrain.pending("/project")).toBeDefined();
+                answer();
+                await hook.memoryCaptureDrain.settle();
+            });
+
+            it("leaves what a later turn asks to that turn's own drain", async () => {
+                const { hook, created, claims, answer } = openingHook();
+                await created();
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                expect(await claims()).toHaveLength(1);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                expect(await claims()).toHaveLength(2);
+            });
+
+            it.each([
+                ["a subagent", { session: { parentID: "parent" } }],
+                [
+                    "a hidden session of Eidnara's",
+                    { session: { parentID: "parent", title: "eidnara-research" } },
+                ],
+                ["a project without a summarizer model", { config: { history_summarizer: {} } }],
+                [
+                    "a summarizer that the user has turned off",
+                    { config: { history_summarizer: { ...FOLDING_SUMMARIZER, disable: true } } },
+                ],
+                [
+                    "a user who has turned capture off",
+                    {
+                        config: {
+                            memory: {
+                                enabled: true,
+                                auto_capture: false,
+                                injection_budget_tokens: 1_000,
+                            },
+                        },
+                    },
+                ],
+            ] as [
+                string,
+                Parameters<typeof openingHook>[0],
+            ][])("asks the daemon nothing for %s", async (_name, options) => {
+                const { hook, fake, created } = openingHook(options);
+                await created();
+                hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect(fake.calls).toEqual([]);
+            });
+
+            it.each([
+                ["a session that is deleted while its folder is read", "session.deleted"],
+                ["an instance that closes meanwhile", "close"],
+            ])("asks nothing for %s", async (_name, end) => {
+                const { hook, fake, client } = openingHook();
+                const read = Promise.withResolvers<unknown>();
+                client.session.get = mock(() => read.promise) as never;
+                hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect(client.session.get).toHaveBeenCalledTimes(1);
+                if (end === "close") await hook.closeMemoryCapture();
+                else
+                    await hook.event({
+                        event: { type: end, properties: { info: { id: SESSION } } },
+                    });
+                read.resolve({ data: hostSession(SESSION) });
+                await Bun.sleep(0);
+                expect(fake.calls).toEqual([]);
+            });
+
+            it("reads in a run what an earlier one left, also where the run goes on with a session", async () => {
+                const fresh = openingHook({ processArgv: RUN });
+                await fresh.created();
+                await fresh.prompt();
+                const [asked, ...others] = await fresh.claims();
+                expect(others).toEqual([]);
+                expect(asked?.body).toMatchObject({ unattended: true });
+                fresh.answer();
+
+                const resumed = openingHook({ processArgv: RUN });
+                await resumed.prompt();
+                expect(await resumed.claims()).toHaveLength(1);
+                resumed.answer();
+
+                // In a terminal the hello of the session has asked, and a prompt asks nothing.
+                const terminal = openingHook();
+                await terminal.prompt();
+                expect(await terminal.claims()).toEqual([]);
+            });
+
+            it("raises no alarm where the daemon is not up yet, and leaves the next turn's alarm its place", async () => {
+                const { hook, client, created } = openingHook({
+                    claim: () => Promise.reject(new Error("storage_unavailable")),
+                });
+                await created();
+                await Bun.sleep(0);
+                await hook.memoryCaptureDrain.settle();
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+        });
+
         it("checkpoints and drains without a model hint when the live model is unknown", async () => {
             useTempDataHome("capture-unknown-model-");
             const fake = createFakeModuleClient(({ method }) => ({

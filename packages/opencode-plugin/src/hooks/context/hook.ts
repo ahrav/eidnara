@@ -592,7 +592,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // told as if it were this one.
             if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
-                warnCaptureIncomplete(scope.projectRoot, DRAIN, scope.sessionId, error);
+                // Nothing of a session that has only been opened was handed in, so nothing is unconfirmed.
+                if (!scope.isOpening)
+                    warnCaptureIncomplete(scope.projectRoot, DRAIN, scope.sessionId, error);
                 return;
             }
             const { failed, holds } = failuresOf(scope.projectRoot);
@@ -1154,6 +1156,32 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // session deleted meanwhile must not be drained under.
             if (scope && !guard.stop()) memoryCaptureDrain.schedule(scope);
         }
+    };
+    /** The sessions whose opening this instance has heard of. */
+    const openedSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    const scheduleOpeningDrain = async (sessionId: string): Promise<void> => {
+        const guard = guardCheckpoint(sessionId);
+        try {
+            if (guard.stop()) return;
+            // As at the end of a turn, since the drain could read a deleted session's messages.
+            await resendDeletions(moduleClient);
+            const projectRoot = await sessionDirectoryFor(sessionId);
+            // That read can say that this session is a subagent's.
+            if (guard.stop()) return;
+            memoryCaptureDrain.schedule({ sessionId, projectRoot, isUnattended, isOpening: true });
+        } finally {
+            guard.release();
+        }
+    };
+    /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
+     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
+    const drainForOpening = (sessionId: string): void => {
+        if (isCaptureClosing || captureDisabled() || openedSessions.has(sessionId)) return;
+        if (memoryExtractionNotice(deps.config, deps.admission) !== undefined) return;
+        openedSessions.set(sessionId, true);
+        void scheduleOpeningDrain(sessionId).catch((error) =>
+            log(`memory capture drain not scheduled: ${failureMessage(error)}`),
+        );
     };
     /** Checkpoints the waiting sessions once more, one after another, since each reads its transcript first. It stops at
      * a failure behind which no waiting session has a route, as where the connection is gone, and the session that met that
@@ -1748,6 +1776,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             await resendDeletions(moduleClient);
             await checkpointMemory(sessionId);
         },
+        drainForOpening,
         contextUsageMap,
         liveModelBySession,
         variantBySession,
@@ -1775,6 +1804,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
+            // A run that goes on with a session creates none, and no terminal names it.
+            if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
             // The marks are written whether capture is on or not, so a client opened later on the
             // session offers the same nothing.
             const parts = readOwnDataProperty(output, "parts");
@@ -1826,6 +1857,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryCaptureDrain: MemoryCaptureDrain;
         closeMemoryCapture: () => Promise<void>;
         checkpointWaitingSessions: () => Promise<void>;
+        drainForOpening: (sessionId: string) => void;
     };
     Object.defineProperty(hooksWithBackends, "rustToolBackends", {
         value: rustToolBackends,
@@ -1845,6 +1877,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
     Object.defineProperty(hooksWithBackends, "checkpointWaitingSessions", {
         value: checkpointWaitingSessions,
+        enumerable: false,
+    });
+    Object.defineProperty(hooksWithBackends, "drainForOpening", {
+        value: drainForOpening,
         enumerable: false,
     });
     return hooksWithBackends;
