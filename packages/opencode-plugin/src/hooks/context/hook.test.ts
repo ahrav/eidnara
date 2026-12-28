@@ -4530,18 +4530,20 @@ describe("eidnara hook", () => {
                 expect(client.tui.showToast).toHaveBeenCalledTimes(1);
             });
 
-            it("counts an extraction that fails behind an opening, and the notice names its cause", async () => {
+            it("counts an extraction that fails behind an opening, but none that was cancelled, and the notice names its cause", async () => {
+                let cancelled = 3;
                 const executor = spyOn(
                     nativeCapture,
                     "openCodeMemoryCaptureExecutor",
                 ).mockReturnValue(async () => {
+                    if (cancelled-- > 0) throw new NativeCaptureError("cancelled");
                     throw new NativeCaptureError("provider_unavailable", undefined, true);
                 });
                 try {
                     const { hook, client, created } = openingHook({
                         claim: async () => extractionWork,
                     });
-                    for (const id of ["capture-1", "capture-2", "capture-3"]) {
+                    for (const id of [1, 2, 3, 4, 5, 6].map((at) => `capture-${at}`)) {
                         expect(client.tui.showToast).not.toHaveBeenCalled();
                         await created(id);
                         await Bun.sleep(0);
