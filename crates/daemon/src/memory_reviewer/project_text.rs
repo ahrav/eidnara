@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use kernel::{
     ArtifactErrorKind, ArtifactIngestRequest, CommitIntent, KernelError, KernelStore,
     LocalFileCaptureRequest, MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS, MemoryReviewerHoldBinding,
-    ProviderEgress, Sensitivity,
+    ProjectScope, ProviderEgress, Sensitivity,
 };
 use rustix::fs::{Mode, OFlags};
 use rustix::io::Errno;
@@ -446,8 +446,10 @@ impl ProjectText {
             None => {
                 let evidence_id =
                     kernel::local_file_capture_id(&self.binding.hold, &digest, &file.relative);
-                let handle = store
-                    .ingest_exact_artifact(ArtifactIngestRequest {
+                let ingested = {
+                    let holder = ProjectScope::new(&self.binding.hold.project_digest)
+                        .map_err(|_| refusal(RefusalCode::Store))?;
+                    let request = ArtifactIngestRequest {
                         intent: intent(&evidence_id, &digest),
                         payload: file.bytes.clone(),
                         evidence_id: evidence_id.clone(),
@@ -463,14 +465,16 @@ impl ProjectText {
                         asserted_sensitivity: Sensitivity::Sensitive,
                         provider_egress: ProviderEgress::LocalOnly,
                         provenance: None,
+                    };
+                    store.ingest_exact_artifact_held_by(request, &holder)
+                };
+                let handle = ingested.map_err(|error| {
+                    refusal(match error.kind() {
+                        ArtifactErrorKind::ExactBytesRewritten => RefusalCode::RenderCheck,
+                        ArtifactErrorKind::UnsupportedShape => RefusalCode::Undecodable,
+                        _ => RefusalCode::Store,
                     })
-                    .map_err(|error| {
-                        refusal(match error.kind() {
-                            ArtifactErrorKind::ExactBytesRewritten => RefusalCode::RenderCheck,
-                            ArtifactErrorKind::UnsupportedShape => RefusalCode::Undecodable,
-                            _ => RefusalCode::Store,
-                        })
-                    })?;
+                })?;
                 if handle.digest != digest {
                     return Err(refusal(RefusalCode::Store));
                 }

@@ -1348,7 +1348,7 @@ impl<'a> ClaimMaterializer<'a> {
             sensitivity: subject.sensitivity,
         };
         for unit in &units.units {
-            let published = match publisher.publish_within(unit, now, self.budget.as_ref()) {
+            let published = match publisher.publish_in_one_commit(unit, now, self.budget.as_ref()) {
                 Ok(published) => published,
                 Err(PublishError::Kernel {
                     error: KernelError::Deadline,

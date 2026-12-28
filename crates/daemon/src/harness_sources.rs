@@ -919,7 +919,7 @@ impl SourcePublisher<'_> {
         self.publish_within(unit, observed_at, None)
     }
 
-    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller.
+    /// [`Self::publish`] whose receipt preview and descriptor commit wait within `budget`; an exhausted budget refuses with [`KernelError::Deadline`] in [`PublishError::Kernel`]. Artifact retention has no budgeted entry and waits as it does for every caller. The evidence stands in a commit of its own, ahead of the descriptor's, and until that one no project is read for it; production calls [`Self::publish_in_one_commit`].
     ///
     /// # Errors
     ///
@@ -1085,6 +1085,55 @@ impl SourcePublisher<'_> {
         }
     }
 
+    /// [`Self::publish_within`] in one commit, as production publishes a unit alone: the evidence, its descriptor and its admission are those of a batch of one, so that no commit holds the evidence without the scope that names its project. Evidence that an earlier run retained with no descriptor is cited and not ingested again.
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusals of [`Self::publish_within`]. A refused call retains nothing; evidence of an earlier run is retired behind a permanent descriptor refusal, and only then named by the error.
+    pub(crate) fn publish_in_one_commit(
+        &self,
+        unit: &SourceUnit,
+        observed_at: i64,
+        budget: Option<&kernel::applicability::EvalBudget>,
+    ) -> Result<Published, PublishError> {
+        let prepared = self.prepare(unit, observed_at)?;
+        let batch = [(self, unit)];
+        let refused = match publish_batch(self.kernel, Vec::new(), &batch, observed_at, budget) {
+            Ok(mut published) => return Ok(published.remove(0)),
+            Err(refused) => refused,
+        };
+        if let Some(refusal) = refused.refusal {
+            let (key, digest) = (&prepared.key, &prepared.request_digest);
+            let evidence = (refusal != SourceDescriptorError::HeadMismatch)
+                .then(|| self.retire_evidence(key, digest, &prepared.origin))
+                .filter(|evidence| evidence.retired != Some(Err(KernelError::NotFound)));
+            return Err(PublishError::Descriptor { refusal, evidence });
+        }
+        // A batch does not say why the store refused a request, so the refusals that no retry changes are asked for.
+        let asked = || {
+            self.kernel.preview(preview_deadline(budget), |preview| {
+                readmission_blocked(preview, self, &prepared)
+            })
+        };
+        Err(match refused.error {
+            KernelError::Conflict if refused.unit.is_some() => PublishError::IdentityReused,
+            KernelError::Conflict if asked().is_ok_and(|(_, blocked)| blocked) => {
+                PublishError::Artifact(ArtifactErrorKind::ReAdmissionBlocked)
+            }
+            KernelError::InvalidInput if refused.unit.is_none() => {
+                let kind = kernel::exact_text_refusal(&unit.text);
+                PublishError::Artifact(kind.unwrap_or(ArtifactErrorKind::InvalidInput))
+            }
+            KernelError::NotFound if prepared.rule.is_inherited() => {
+                PublishError::UnadmittedSource { evidence: None }
+            }
+            error => PublishError::Kernel {
+                error,
+                evidence: None,
+            },
+        })
+    }
+
     /// Judges the unit's identity, revision, and scope binding before any byte is retained, so an oversized or malformed identity refuses without partial publication.
     fn prepare<'u>(
         &self,
@@ -1177,17 +1226,18 @@ impl SourcePublisher<'_> {
         envelope: &kernel::Envelope<'_>,
     ) -> Result<(), KernelError> {
         self.check_scope_once(unit, envelope, &mut Vec::new())
+            .map(|_| ())
     }
 
-    /// [`Self::check_scope`] that reads each scope's terms from `envelope` at most once, keeping them in `read` for later units of the same transaction.
+    /// [`Self::check_scope`] that reads each scope's terms from `envelope` at most once, keeping them in `read` for later units of the same transaction, and answers the project that holds the unit's evidence: the one its identity names or, for a claim, whose identity names none, the one that the scope names. `None` where the scope names none either.
     fn check_scope_once<'s>(
         &'s self,
         unit: &Prepared<'_>,
         envelope: &kernel::Envelope<'_>,
         read: &mut Vec<(&'s str, Option<Vec<kernel::ScopeTermSpec>>)>,
-    ) -> Result<(), KernelError> {
-        match (&unit.project, self.scope_id) {
-            (Some(_), Some(scope_id)) => {
+    ) -> Result<Option<ProjectScope>, KernelError> {
+        match self.scope_id {
+            Some(scope_id) => {
                 let position = match read.iter().position(|(id, _)| *id == scope_id) {
                     Some(position) => position,
                     None => {
@@ -1195,13 +1245,15 @@ impl SourcePublisher<'_> {
                         read.len() - 1
                     }
                 };
-                if Self::scope_admits(unit, read[position].1.as_deref()) {
-                    Ok(())
+                let terms = read[position].1.as_deref();
+                if Self::scope_admits(unit, terms) {
+                    let named = || ProjectScope::named_by(terms?);
+                    Ok(unit.project.clone().or_else(named))
                 } else {
                     Err(KernelError::NotFound)
                 }
             }
-            _ => Ok(()),
+            None => Ok(None),
         }
     }
 
@@ -1573,6 +1625,7 @@ fn publish_prepared(
     }
     let preview_deadline = preview_deadline(budget);
     let mut culprit = None;
+    let mut holders = Vec::with_capacity(units.len());
     let (_, (written, previewed)) = kernel
         .preview(preview_deadline, |preview| {
             let written = writes
@@ -1583,7 +1636,7 @@ fn publish_prepared(
             let mut scopes = Vec::new();
             for (index, ((publisher, _), unit)) in units.iter().zip(prepared).enumerate() {
                 let mut step = || {
-                    publisher.check_scope_once(unit, preview, &mut scopes)?;
+                    holders.push(publisher.check_scope_once(unit, preview, &mut scopes)?);
                     Ok((
                         stored_descriptor(
                             preview,
@@ -1674,18 +1727,19 @@ fn publish_prepared(
     for (&index, &owner) in pending.iter().zip(&owners) {
         if owner == index && !retained.contains_key(&index) {
             request_of.insert(index, requests.len());
-            requests.push(
+            requests.push((
                 units[index]
                     .0
                     .evidence_request(&prepared[index], &prepared[index].request_digest),
-            );
+                holders[index].take(),
+            ));
         }
     }
     let main_is_write = !writes.is_empty();
     let mut published: Vec<Published> = Vec::with_capacity(pending.len());
     let mut culprit = None;
     let receipt = kernel
-        .ingest_exact_artifacts_with(main, requests, budget, |envelope, handles| {
+        .ingest_exact_artifacts_held_with(main, requests, budget, |envelope, handles| {
             let mut main_result = None;
             for (position, write) in writes.into_iter().enumerate() {
                 let intent = write.intent;

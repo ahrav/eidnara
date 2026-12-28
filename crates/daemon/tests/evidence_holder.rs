@@ -1,0 +1,566 @@
+//! Who holds an evidence row: the project that wrote it, read back from the Kernel (issue #2142).
+//!
+//! Each project is a directory of its own, and what a test expects of it is the SHA-256 of that directory's canonical
+//! bytes. The rows are read from the store's file by the statements below, which share nothing with the Kernel's read.
+
+mod support;
+
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use daemon::claim_sources::{ClaimMaterializer, ClaimSubject, MaterializationEnd, claim_units};
+use daemon::dispatch::PreparedOutcome;
+use daemon::harness_sources::{SourcePublisher, set_before_descriptor_commit_for_test};
+use daemon::kernel_route_fixtures as fixtures;
+use daemon::memory_reviewer::broker::{EvidenceBroker, QuestionTemplate, RunBinding};
+use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, ProtectedLocations};
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use kernel::{
+    ArtifactDestination, DecisionSpec, EventKind, KernelStore, MemoryReviewerHoldBinding,
+    ProviderEgress, Sensitivity, SourceClass, TaintClass,
+};
+use rusqlite::{Connection, OpenFlags};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use support::kernel_daemon::{KernelDaemon, StartOptions};
+use support::memory_reviewer_publish::now_ms;
+use support::query_route::commit_bounds;
+
+const NOW: i64 = 1_700_000_000_000;
+/// The bytes that each writer stores for each project, so that no digest of them tells two rows apart.
+const TEXT: &str = "Keep the harbour lights on until the last boat is in.";
+
+/// A row that cites an evidence row.
+#[derive(Debug)]
+struct Citer {
+    kind: String,
+    /// The exact `project` term of its scope.
+    project: Option<String>,
+    commit: i64,
+}
+
+/// An evidence row with its commit and that commit's key.
+#[derive(Debug)]
+struct Row {
+    evidence_id: String,
+    commit: i64,
+    key: String,
+    citers: Vec<Citer>,
+}
+
+impl Row {
+    /// The project that the store names for the row once the commits up to `at` stand: the one its key opens with, or
+    /// the one term of the descriptors that cite it.
+    fn named_at(&self, at: i64) -> Option<String> {
+        let key = self.key.strip_prefix("curcap:").unwrap_or(&self.key);
+        let digest = key.split(':').next().unwrap();
+        if digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Some(digest.to_owned());
+        }
+        let cited = |citer: &&Citer| citer.kind == "source_descriptor" && citer.commit <= at;
+        self.citers.iter().find(cited)?.project.clone()
+    }
+}
+
+/// A directory that is a project, and the digest it is known by.
+struct Project {
+    root: PathBuf,
+    digest: String,
+    channel: u16,
+}
+
+struct Fixture {
+    daemon: KernelDaemon,
+    projects: [Project; 2],
+    _config: tempfile::TempDir,
+}
+
+fn digest_of(root: &Path) -> String {
+    let canonical = std::fs::canonicalize(root).unwrap();
+    format!("{:x}", Sha256::digest(canonical.as_os_str().as_bytes()))
+}
+
+impl Fixture {
+    async fn start() -> Self {
+        let config = tempfile::tempdir().unwrap();
+        std::fs::create_dir(config.path().join("eidnara")).unwrap();
+        std::fs::write(
+            config.path().join("eidnara/eidnara.jsonc"),
+            r#"{"source_capture": {"enabled": true}}"#,
+        )
+        .unwrap();
+        let daemon = KernelDaemon::start_with(StartOptions {
+            harness: "pi".to_owned(),
+            config_home: Some(config.path().to_path_buf()),
+            ..StartOptions::default()
+        })
+        .await;
+        fixtures::seed_domain(&daemon.store());
+        ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
+        let project = |name: &str, channel| {
+            let root = daemon.data_home().join(name);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(root.join("notes.txt"), TEXT).unwrap();
+            let digest = digest_of(&root);
+            Project {
+                root,
+                digest,
+                channel,
+            }
+        };
+        let projects = [project("harbour", 21), project("lighthouse", 22)];
+        let fixture = Self {
+            daemon,
+            projects,
+            _config: config,
+        };
+        for project in &fixture.projects {
+            fixture.bind(project.channel, &project.root, None).await;
+        }
+        fixture
+    }
+
+    /// Binds a route of a session of its own at `root`, as `principal` where one is given.
+    async fn bind(&self, channel: u16, root: &Path, principal: Option<&str>) -> RouteHandle {
+        let route = RouteHandle { channel, epoch: 1 };
+        let mut identity = fixtures::route_identity(root, "pi", &session(channel));
+        identity.principal = principal.map(str::to_owned);
+        let bound = self.daemon.handler().bind(route, identity).await;
+        assert!(matches!(bound, BindOutcome::Accept), "{}", root.display());
+        route
+    }
+
+    fn store(&self) -> Arc<KernelStore> {
+        self.daemon.store()
+    }
+
+    fn db(&self) -> Connection {
+        let path = self.store().db_path_for_test().to_path_buf();
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
+    }
+
+    /// The evidence rows that the commits behind `after` wrote.
+    fn rows_behind(&self, after: i64) -> Vec<Row> {
+        let db = self.db();
+        let mut evidence = db
+            .prepare(
+                "SELECT e.evidence_id,e.created_commit_seq,c.operation_key
+                 FROM evidence_meta e JOIN commit_log c ON c.commit_seq=e.created_commit_seq
+                 WHERE e.created_commit_seq>?1 ORDER BY e.created_commit_seq,e.evidence_id",
+            )
+            .unwrap();
+        let mut citing = db
+            .prepare(
+                "SELECT r.kind,t.exact_value,r.at FROM (
+                     SELECT observation_kind AS kind,scope_id,created_commit_seq AS at FROM observations WHERE evidence_id=?1
+                     UNION ALL SELECT 'decision',scope_id,created_commit_seq FROM decisions WHERE evidence_id=?1
+                     UNION ALL SELECT 'admission',NULL,commit_seq FROM admission_decisions WHERE evidence_id=?1
+                 ) r LEFT JOIN scope_term t
+                   ON t.scope_id=r.scope_id AND t.dimension='project' AND t.operator='exact'
+                 ORDER BY r.at,r.kind",
+            )
+            .unwrap();
+        let rows = evidence.query_map([after], |row| {
+            let evidence_id: String = row.get(0)?;
+            let citers = citing.query_map([&evidence_id], |row| {
+                Ok(Citer {
+                    kind: row.get(0)?,
+                    project: row.get(1)?,
+                    commit: row.get(2)?,
+                })
+            })?;
+            Ok(Row {
+                citers: citers.collect::<Result<_, _>>()?,
+                evidence_id,
+                commit: row.get(1)?,
+                key: row.get(2)?,
+            })
+        });
+        rows.unwrap().map(Result::unwrap).collect()
+    }
+}
+
+fn session(channel: u16) -> String {
+    format!("session-{channel}")
+}
+
+/// The four production writers of evidence, each called as the daemon calls it.
+impl Fixture {
+    async fn call(&self, route: RouteHandle, request: Value) {
+        let answer = self.daemon.call_on(route, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// `kernel.artifact.ingest` of [`TEXT`] on `route`, bound at `root`.
+    async fn ingest(&self, route: RouteHandle, root: &Path, upload: &str) {
+        let (session, text) = (session(route.channel), TEXT.as_bytes());
+        for request in [
+            fixtures::ingest_begin_request(root, &session, upload, text, 1),
+            fixtures::ingest_page_request(root, &session, upload, 0, text),
+            fixtures::ingest_finish_request(root, &session, upload),
+        ] {
+            self.call(route, request).await;
+        }
+    }
+
+    /// The reviewer's read of `notes.txt` below `root`, under a hold on `anchor`.
+    fn review(&self, route: RouteHandle, root: &Path, anchor: &str) {
+        let (store, now) = (self.store(), now_ms());
+        let sql = "SELECT database_incarnation_id FROM kernel_format_marker";
+        let hold = MemoryReviewerHoldBinding {
+            project_digest: self
+                .daemon
+                .handler()
+                .project_digest_for_test(route)
+                .unwrap(),
+            kernel_incarnation: self.db().query_row(sql, [], |row| row.get(0)).unwrap(),
+            memstore_incarnation: "m".repeat(32),
+            subject: format!("job-{}", route.channel),
+            generation: 1,
+        };
+        let retain_until = now + 60 * 60 * 1_000;
+        let held = store
+            .acquire_execution_hold(&hold, &[anchor.to_owned()], retain_until)
+            .unwrap();
+        let run = RunBinding {
+            hold: hold.clone(),
+            hold_id: held.hold_id,
+            destination: ArtifactDestination::Local,
+        };
+        let mut broker = EvidenceBroker::new(run, QuestionTemplate::ExtractedFacts).unwrap();
+        let binding = InspectionBinding {
+            hold,
+            domain_id: fixtures::DOMAIN.to_owned(),
+            scope_id: None,
+            retain_until,
+        };
+        let protected = self.daemon.data_home().join("eidnara");
+        let protected = ProtectedLocations::new([protected]).unwrap();
+        let mut text = ProjectText::open(root, &protected, binding).unwrap();
+        text.read(&store, &mut broker, "notes.txt", None, now)
+            .unwrap();
+    }
+
+    /// A pass of the route's session whose one user message is [`TEXT`], with the source capture behind its response.
+    async fn capture(&self, route: RouteHandle) {
+        let session = session(route.channel);
+        let row = json!({
+            "type": "message",
+            "id": format!("{session}-message"),
+            "parentId": null,
+            "message": {"role": "user", "content": TEXT, "timestamp": NOW},
+        });
+        let request = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "session_id": session,
+            "serializer_profile": "pi",
+            "render_config": "holder",
+            "native_messages": [row],
+            "usage": {"current_total_input_tokens": 100, "context_limit_tokens": 200_000},
+        });
+        let mut outcome = self.daemon.outcome_on(route, request).await;
+        let after = outcome.take_after_response();
+        assert!(
+            matches!(outcome, PreparedOutcome::Response(_)),
+            "{outcome:?}"
+        );
+        after.expect("a capture behind the response").run();
+        let started = Instant::now();
+        while !self.daemon.handler().source_capture_report_for_test().1 {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the capture runs on"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Commits a decision whose summary is [`TEXT`] for each of `objects`, which name their domains, under the scope of
+    /// `root`, all in one commit.
+    fn decide(&self, root: &Path, objects: &[(&str, &str)]) {
+        let decided = self
+            .store()
+            .commit(fixtures::intent(objects[0].0), |envelope| {
+                let (_, scope) = fixtures::ensure_route_scope(envelope, root)?;
+                for (object, domain) in objects {
+                    fixtures::ensure_domain(envelope, domain)?;
+                    let spec =
+                        fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", TEXT);
+                    envelope.insert_decision(DecisionSpec {
+                        domain_id: (*domain).to_owned(),
+                        ..spec
+                    })?;
+                    let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+                    envelope.record_admission(fixtures::admission(
+                        object,
+                        EventKind::Other,
+                        None,
+                        classes,
+                    ))?;
+                }
+                Ok(String::new())
+            });
+        decided.unwrap();
+    }
+
+    fn materialize(&self) {
+        let store = self.store();
+        let report = ClaimMaterializer::new(&store, ProviderEgress::LocalOnly)
+            .run_episode(commit_bounds(), NOW)
+            .unwrap();
+        let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
+        assert!(reached && report.published > 0, "{report:?}");
+    }
+}
+
+/// An id of a domain that a decision may stand in and the artifact store refuses, so that a batch with a unit of it is
+/// refused and its units are published one at a time.
+fn refused_domain() -> String {
+    "d".repeat(1025)
+}
+
+fn route(project: &Project) -> RouteHandle {
+    let channel = project.channel;
+    RouteHandle { channel, epoch: 1 }
+}
+
+/// The evidence rows that `write` leaves, each held to `project` by the store's rows at every commit from its own to the
+/// call's last, and by the Kernel's read.
+async fn held(fixture: &Fixture, project: &Project, what: &str, write: impl Future) -> Vec<Row> {
+    let before = fixture.daemon.tip();
+    write.await;
+    let (rows, last) = (fixture.rows_behind(before), fixture.daemon.tip());
+    assert!(!rows.is_empty(), "{what} wrote no evidence");
+    let (store, digest) = (fixture.store(), Some(project.digest.clone()));
+    for row in &rows {
+        for commit in row.commit..=last {
+            assert_eq!(row.named_at(commit), digest, "{what} at {commit}: {row:?}");
+        }
+        let holder = store.evidence_holder(&row.evidence_id).unwrap();
+        assert_eq!(holder, digest, "{what}: {row:?}");
+    }
+    rows
+}
+
+/// Rejects a read by a whole `scope_id`, a `domain_id` or a `source_id`, which name no digest or are equal for both
+/// projects, and a materializer that publishes a refused batch's unit in two commits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
+    let fixture = Fixture::start().await;
+    let long = refused_domain();
+    for (project, name) in fixture.projects.iter().zip(["a", "b"]) {
+        let (route, root) = (route(project), project.root.as_path());
+        let upload = format!("upload-{name}");
+        let rows = held(&fixture, project, "a route's ingest", async {
+            fixture.ingest(route, root, &upload).await;
+        });
+        let anchor = rows.await.remove(0).evidence_id;
+        let review = async { fixture.review(route, root, &anchor) };
+        held(&fixture, project, "the reviewer's read", review).await;
+        held(&fixture, project, "a capture", fixture.capture(route)).await;
+        let claim = format!("claim-{name}");
+        let batch = async {
+            fixture.decide(root, &[(&claim, "memory")]);
+            fixture.materialize();
+        };
+        held(&fixture, project, "a batch of claims", batch).await;
+        let [alone, refused] = ["alone", "refused"].map(|which| format!("{which}-{name}"));
+        let one_at_a_time = async {
+            fixture.decide(root, &[(&alone, "memory"), (&refused, &long)]);
+            fixture.materialize();
+        };
+        let rows = held(&fixture, project, "a claim alone", one_at_a_time).await;
+        // A batch commits both units of the claim together, and shares no commit with a unit alone.
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_ne!(rows[0].commit, rows[1].commit, "{rows:?}");
+    }
+    // Every writer stored the same bytes, for both projects.
+    let digests: i64 = fixture
+        .db()
+        .query_row(
+            "SELECT COUNT(DISTINCT artifact_digest) FROM evidence_meta",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(digests, 1);
+}
+
+/// Rejects a read by whichever row cites the evidence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_citing_row_of_another_project_names_no_holder() {
+    let fixture = Fixture::start().await;
+    let [first, second] = &fixture.projects;
+    let store = fixture.store();
+    fixture.ingest(route(first), &first.root, "first").await;
+    // A row that no writer named a holder for, so that the citing row alone names a project.
+    let unheld = fixtures::ingest_request("unheld", TEXT.as_bytes(), Sensitivity::Normal);
+    store.ingest_artifact(unheld).unwrap();
+    for (evidence, holder) in [
+        ("evidence-first", Some(first.digest.clone())),
+        ("evidence-unheld", None),
+    ] {
+        let object = format!("cites-{evidence}");
+        let spec = json!({
+            "decision_id": format!("decision-{object}"),
+            "object_id": object,
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": "The lights are on.", "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+            "evidence_id": evidence,
+        });
+        let request = fixtures::commit_request(
+            &second.root,
+            &session(second.channel),
+            &object,
+            vec![json!({"op": "insert_decision", "spec": spec})],
+            Vec::new(),
+        );
+        fixture.call(route(second), request).await;
+        let rows = fixture.rows_behind(0);
+        let row = rows.iter().find(|row| row.evidence_id == evidence).unwrap();
+        let citing = row.citers.iter().find(|citer| citer.kind == "decision");
+        assert_eq!(citing.unwrap().project.as_ref(), Some(&second.digest));
+        assert_eq!(store.evidence_holder(evidence).unwrap(), holder, "{row:?}");
+    }
+}
+
+/// Rejects a holder read from the part of a route's key behind the project's digest.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_principals_of_one_project_are_one_holder() {
+    let fixture = Fixture::start().await;
+    let project = &fixture.projects[0];
+    fixture
+        .ingest(route(project), &project.root, "nobody")
+        .await;
+    let named = fixture.bind(31, &project.root, Some("ada")).await;
+    fixture.ingest(named, &project.root, "ada").await;
+    let rows = fixture.rows_behind(0);
+    let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(keys.len(), 2);
+    assert!(
+        !keys[0].contains(":principal:") && keys[1].contains(":principal:"),
+        "{keys:?}"
+    );
+    for row in &rows {
+        let holder = fixture.store().evidence_holder(&row.evidence_id).unwrap();
+        assert_eq!(holder.as_ref(), Some(&project.digest), "{row:?}");
+    }
+}
+
+/// Rejects a guess for a row whose writer named nobody, the publisher's key read as a holder, and a second evidence row
+/// for a unit whose first one was retained alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_row_whose_holder_cannot_be_read_says_so() {
+    let fixture = Fixture::start().await;
+    let (store, project) = (fixture.store(), &fixture.projects[0]);
+    let unheld = fixtures::ingest_request("unheld", TEXT.as_bytes(), Sensitivity::Normal);
+    store.ingest_artifact(unheld).unwrap();
+    assert_eq!(store.evidence_holder("evidence-unheld").unwrap(), None);
+    assert_eq!(
+        store.evidence_holder("evidence-nobody-wrote").unwrap(),
+        None
+    );
+
+    // One claim goes through a batch and the other alone, since its commit holds a decision that a batch refuses.
+    let long = refused_domain();
+    for claims in [
+        vec![("batched", "memory")],
+        vec![("alone", "memory"), ("refused", &*long)],
+    ] {
+        fixture.decide(&project.root, &claims);
+        let claim = claims[0].0;
+        let publish = publisher_of(&store, claim);
+        let before = fixture.daemon.tip();
+        // An earlier build's publication that ends between its two commits.
+        let ends = || panic!("the process ends between the two commits");
+        set_before_descriptor_commit_for_test(&store, Some(Arc::new(ends)));
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&publish));
+        set_before_descriptor_commit_for_test(&store, None);
+        assert!(cut.is_err());
+        let rows = fixture.rows_behind(before);
+        assert_eq!((rows.len(), rows[0].citers.len()), (1, 0), "{rows:?}");
+        let retained = rows[0].evidence_id.clone();
+        assert_eq!(store.evidence_holder(&retained).unwrap(), None);
+
+        fixture.materialize();
+        let rows = fixture.rows_behind(before);
+        // The claim has two units, and the first of them is the row that was retained alone.
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[0].evidence_id, retained);
+        assert!(
+            rows[0]
+                .citers
+                .iter()
+                .all(|citer| citer.commit > rows[0].commit)
+        );
+        for row in &rows {
+            let holder = store.evidence_holder(&row.evidence_id).unwrap();
+            assert_eq!(holder.as_ref(), Some(&project.digest), "{row:?}");
+        }
+    }
+
+    // An earlier build's publication that reached its second commit.
+    fixture.decide(&project.root, &[("earlier", "memory")]);
+    let before = fixture.daemon.tip();
+    publisher_of(&store, "earlier")();
+    let rows = fixture.rows_behind(before);
+    assert!(
+        rows[0]
+            .citers
+            .iter()
+            .all(|citer| citer.commit > rows[0].commit)
+    );
+    let holder = store.evidence_holder(&rows[0].evidence_id).unwrap();
+    assert_eq!(holder.as_ref(), Some(&project.digest));
+}
+
+/// Publishes the units of the decision `object` one at a time, each in two commits.
+fn publisher_of(store: &KernelStore, object: &str) -> impl Fn() {
+    let ids = [object.to_owned()];
+    let decisions = store.decisions_for_objects_as_of(&ids, store.tip().unwrap());
+    let decision = decisions.unwrap().remove(0);
+    let (_, states) = store.object_states(&ids).unwrap();
+    let subject = ClaimSubject::from_object(&states[0].as_ref().unwrap().object).unwrap();
+    let units = claim_units(&subject, &decision).unwrap().units;
+    move || {
+        let publisher = SourcePublisher {
+            kernel: store,
+            domain_id: &subject.domain_id,
+            scope_id: decision.scope_id.as_deref(),
+            egress: ProviderEgress::LocalOnly,
+            sensitivity: subject.sensitivity,
+        };
+        for unit in &units {
+            publisher.publish(unit, NOW).unwrap();
+        }
+    }
+}
+
+/// Rejects a holder taken from the root as a route or a session spells it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_route_whose_root_is_a_spelling_through_a_link_is_one_holder_with_its_capture() {
+    let fixture = Fixture::start().await;
+    let project = &fixture.projects[0];
+    let link = fixture.daemon.data_home().join("by-the-sea");
+    symlink(fixture.daemon.data_home(), &link).unwrap();
+    let spelled = link.join(project.root.file_name().unwrap());
+    let route = fixture.bind(32, &spelled, None).await;
+    fixture.ingest(route, &spelled, "linked").await;
+    fixture.review(route, &spelled, "evidence-linked");
+    fixture.capture(route).await;
+    let rows = fixture.rows_behind(0);
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    for row in &rows {
+        let holder = fixture.store().evidence_holder(&row.evidence_id).unwrap();
+        assert_eq!(holder.as_ref(), Some(&project.digest), "{row:?}");
+    }
+}

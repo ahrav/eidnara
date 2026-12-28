@@ -1,5 +1,5 @@
 //! `begin`, `page`, and `finish` transfer one artifact payload across the ring
-//! in base64 pages and call `ingest_artifact` at `finish`.
+//! in base64 pages and call `ingest_artifact_held_by` at `finish`.
 //!
 //! Pages stay in daemon memory keyed by the route that sent them; the kernel
 //! sees nothing until `finish` hands it the assembled bytes.
@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use context_core::canonical_json::is_lower_hex;
 use host_runtime::{CancelSignal, RouteHandle};
 use kernel::{
-    ArtifactHandle, ArtifactIngestRequest, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress,
-    RepositoryProvenance, Sensitivity,
+    ArtifactHandle, ArtifactIngestRequest, KernelStore, MAX_PAYLOAD_BYTES, ProjectScope,
+    ProviderEgress, RepositoryProvenance, Sensitivity,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -252,6 +252,8 @@ struct Upload {
     received_bytes: u64,
     pages: BTreeMap<u32, Page>,
     request: ArtifactIngestRequest,
+    /// The project of the binding that began the upload, whose digest the request's operation key opens with.
+    holder: ProjectScope,
     last_activity: Instant,
 }
 
@@ -605,7 +607,7 @@ fn finish_upload(store: &KernelStore, upload: Upload) -> FinishOutcome {
         payload,
         ..upload.request.clone()
     };
-    match store.ingest_artifact(request) {
+    match store.ingest_artifact_held_by(request, &upload.holder) {
         Ok(handle) => FinishOutcome::Ingested(handle),
         Err(error) if error.is_retriable() => {
             FinishOutcome::Retry(KernelOutcome::from(error.kind()), Box::new(upload))
@@ -716,6 +718,7 @@ impl HandlerCore {
                     revision: provenance.revision,
                 }),
             },
+            holder: scope.project.scope().clone(),
             last_activity: Instant::now(),
         };
         let mut body = match self.kernel.uploads().begin(channel, upload, Instant::now()) {
@@ -958,6 +961,7 @@ mod tests {
                 provider_egress: ProviderEgress::RemoteAllowed,
                 provenance: None,
             },
+            holder: ProjectScope::new(&"a".repeat(64)).unwrap(),
             last_activity,
         }
     }
