@@ -64,6 +64,8 @@ const DAEMON_STATUS: RustSessionStatus = {
     },
 };
 
+const ADMITTED = { status: "admitted" } as const;
+
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
     configOverrides: Record<string, unknown> = {},
@@ -74,7 +76,7 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
-    admission?: ConfigAdmission,
+    admission: ConfigAdmission = ADMITTED,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -645,6 +647,7 @@ describe("registerRpcHandlers", () => {
         const roots: string[] = [];
         registerRpcHandlers(server, {
             directory: rootA,
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -713,6 +716,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -766,6 +770,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -797,6 +802,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -881,6 +887,7 @@ describe("registerRpcHandlers", () => {
         } as unknown as EidnaraRpcServer;
         registerRpcHandlers(server, {
             directory: process.cwd(),
+            admission: ADMITTED,
             config: EidnaraConfigSchema.parse({
                 host: { connection_file: MISSING_CONNECTION_FILE },
             }),
@@ -987,6 +994,7 @@ describe("registerRpcHandlers", () => {
             } as unknown as EidnaraRpcServer;
             registerRpcHandlers(server, {
                 directory: process.cwd(),
+                admission: ADMITTED,
                 config: EidnaraConfigSchema.parse({
                     host: { connection_file: MISSING_CONNECTION_FILE },
                     ...configOverrides,

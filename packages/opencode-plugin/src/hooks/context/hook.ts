@@ -174,7 +174,7 @@ export interface EidnaraDeps {
         history_summarizer?: HistorySummarizerConfig;
     };
     /** The loader's word on the files that `config` came from. */
-    admission?: ConfigAdmission;
+    admission: ConfigAdmission;
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;

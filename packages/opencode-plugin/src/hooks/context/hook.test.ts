@@ -291,15 +291,13 @@ function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
         cache_ttl: "5m",
         history_summarizer: FOLDING_SUMMARIZER,
     };
+    const admission = { status: "admitted" } as const;
     return {
         client: createClientMock(),
         directory: "/tmp",
         config,
-        foldAuthority: pluginFoldAuthority(
-            "/tmp",
-            { config, admission: { status: "admitted" } },
-            () => undefined,
-        ),
+        admission,
+        foldAuthority: pluginFoldAuthority("/tmp", { config, admission }, () => undefined),
         rustModeModuleClient: createFakeModuleClient().client,
         // The terminal client's server, so that no hook test runs as an `opencode run`.
         processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],

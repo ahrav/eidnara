@@ -83,7 +83,7 @@ export function proposedWithoutModelWarning({
 }): string | undefined {
     // The loader gives no chain for a file that is refused, also where it names one.
     if (admission.status === "unresolved" || proposed.enabled === false) return undefined;
-    if (memoryExtractionNotice(proposed) === undefined) return undefined;
+    if (memoryExtractionNotice(proposed, admission) === undefined) return undefined;
     const why = isSummarizerTurnedOff(proposed)
         ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
         : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
@@ -104,7 +104,7 @@ export function waitingExtractionWarning(
     if (loaded === undefined || loaded.admission.status === "unresolved") return undefined;
     if (inHarness !== undefined || loaded.config.enabled === false) return undefined;
     if (isSummarizerTurnedOff(loaded.config)) return undefined;
-    const notice = memoryExtractionNotice(loaded.config);
+    const notice = memoryExtractionNotice(loaded.config, loaded.admission);
     if (notice === undefined) return undefined;
     const elsewhere =
         loaded.config.host?.connection_file === undefined

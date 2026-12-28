@@ -870,7 +870,7 @@ export function registerRpcHandlers(
         directory: string;
         config: EidnaraConfig;
         /** The loader's word on the files that `config` came from. */
-        admission?: ConfigAdmission;
+        admission: ConfigAdmission;
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;

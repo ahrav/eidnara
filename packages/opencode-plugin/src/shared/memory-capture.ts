@@ -232,10 +232,13 @@ export const MESSAGES_WAIT_WHILE_OFF =
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
-const SETTINGS_REFUSED = "Eidnara's settings are refused as they stand";
-/** The same two where a settings file is refused. The loader gives no chain for it then, also where it names one. */
+const SETTINGS_REFUSED = "Eidnara's settings are refused";
+/**
+ * The same two where a settings file is refused. The loader gives no chain for it then, also where it names one. They say
+ * nothing of a model: the daemon reads the file by itself, and can ask the one that it names.
+ */
 export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
-export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED}, so no summarizer model is known here. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
+export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
 
@@ -376,11 +379,11 @@ export function memoryExtractionNotice(
         memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
         history_summarizer?: unknown;
     },
-    admission?: ConfigAdmission,
+    admission: ConfigAdmission,
 ): string | undefined {
     const cause = emptyChainCause(config.history_summarizer);
     if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
-    if (admission?.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
+    if (admission.status === "unresolved") return SETTINGS_REFUSED_NOTICE;
     return isSummarizerTurnedOff(config)
         ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
@@ -390,8 +393,8 @@ export function memoryExtractionNotice(
 export function memoryExtractionStatus(
     ...[config, admission]: Parameters<typeof memoryExtractionNotice>
 ): string | undefined {
-    if (memoryExtractionNotice(config) === undefined) return undefined;
-    if (admission?.status === "unresolved") return SETTINGS_REFUSED_STATUS;
+    if (memoryExtractionNotice(config, admission) === undefined) return undefined;
+    if (admission.status === "unresolved") return SETTINGS_REFUSED_STATUS;
     return isSummarizerTurnedOff(config)
         ? MEMORY_EXTRACTION_OFF_STATUS
         : MEMORY_EXTRACTION_WAITS_STATUS;

@@ -1955,7 +1955,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (ctx.mode === "print" || ctx.mode === "json") return;
         const drain = () => {
             try {
-                if (memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config)) return;
+                const { config, admission } = resolveCurrentProjectDeps(ctx);
+                if (memoryExtractionNotice(config, admission)) return;
                 const scope = captureScope(ctx);
                 if (scope) scheduleMemoryDrain(ctx, scope);
             } catch (error) {
