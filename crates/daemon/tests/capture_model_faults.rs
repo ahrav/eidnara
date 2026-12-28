@@ -97,7 +97,11 @@ fn end_the_log() {
 
 /// The whole text of each line of `log` that tells of an abandoned source, and of each marker of a test, in their order.
 /// A line that held anything of the statement, its project or its session beside the code would equal no expected one.
+/// Fails where another line holds the statement or the session's id.
 fn abandonments(log: &str) -> Vec<&str> {
+    for private in [STATEMENT, SESSION] {
+        assert!(!log.contains(private), "the log holds {private:?}:\n{log}");
+    }
     log.lines()
         .map(|line| support::log_time::text_of(line).unwrap_or(line))
         .filter(|text| text.contains("source abandoned") || [BEFORE_THE_NINTH, END].contains(text))
