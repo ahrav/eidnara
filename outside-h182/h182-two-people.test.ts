@@ -35,6 +35,7 @@ const note = (text: string): void => {
 
 interface Person {
     key: string;
+    harness: "pi" | "opencode";
     principal: string | undefined;
     piEnv: PiIsolatedEnv;
     ocEnv: IsolatedEnv;
@@ -62,12 +63,12 @@ const extractorCalls: ExtractorCall[] = [];
 const toolResults: { tag: string; text: string }[] = [];
 let holdCaptures = false;
 
-function person(key: string, principal: string | undefined): Person {
+function person(key: string, principal: string | undefined, harness: "pi" | "opencode" = HARNESS): Person {
     const piEnv = createPiIsolatedEnv();
     const ocEnv = createIsolatedEnv();
     piEnv.workdir = workdir;
     ocEnv.workdir = workdir;
-    const made: Person = { key, principal: NAMED ? principal : undefined, piEnv, ocEnv, events: [] };
+    const made: Person = { key, harness, principal: NAMED ? principal : undefined, piEnv, ocEnv, events: [] };
     people.set(key, made);
     record({ kind: "person", key, principal: made.principal ?? null, piBase: piEnv.baseDir, ocConfig: ocEnv.configDir });
     return made;
@@ -76,7 +77,7 @@ function person(key: string, principal: string | undefined): Person {
 const identity = (p: Person, session = p.session as string): BindIdentity =>
     ({
         project_root: workdir,
-        harness: HARNESS,
+        harness: p.harness,
         session,
         ...(p.principal === undefined ? {} : { principal: p.principal }),
     }) as BindIdentity;
@@ -101,7 +102,7 @@ async function stopPerson(p: Person): Promise<void> {
 
 /** Begins a new session of the person in the run's harness and returns its id. */
 async function open(p: Person): Promise<string> {
-    if (HARNESS === "pi") {
+    if (p.harness === "pi") {
         await closeSession(p);
         const rpc = new PiRpcClient({
             mockProviderURL: product.peers.sentinel.http1Url,
@@ -144,7 +145,7 @@ async function open(p: Person): Promise<string> {
 }
 
 async function say(p: Person, text: string): Promise<void> {
-    if (HARNESS === "pi") {
+    if (p.harness === "pi") {
         const rpc = p.rpc as PiRpcClient;
         const end = rpc.waitForEvent((event) => event.type === "agent_end", { timeoutMs: 180_000, label: "agent_end" });
         const response = await rpc.sendCommand("prompt", { message: text }, { timeoutMs: 180_000 });
@@ -178,7 +179,7 @@ const piLog = (p: Person): string => {
 /** Runs one of Eidnara's commands as the person types it and returns what the harness showed for it. */
 async function command(p: Person, name: string, args: string): Promise<string> {
     let shown: string;
-    if (HARNESS === "pi") {
+    if (p.harness === "pi") {
         const rpc = p.rpc as PiRpcClient;
         const mark = p.events.length;
         await rpc.sendCommand("prompt", { message: `/${name} ${args}`.trim() }, { timeoutMs: 120_000 });
@@ -427,6 +428,79 @@ describe("h182: two people on one project and one data root", () => {
         const A = person("A", "alice");
         const B = person("B", "bob");
 
+        if (ONLY.includes("mixed")) {
+            // One name in two harnesses on one data root, and a second person in one of them.
+            const AP = person("A-pi", "alice", "pi");
+            const AO = person("A-oc", "alice", "opencode");
+            const BO = person("B-oc", "bob", "opencode");
+            await state(AP, ["A1", "A2"], "A-pi.s1");
+            await block(AO, "after-pi-stated");
+            await captureStatus(AO, "after-pi-stated");
+            await state(AO, ["A3", "A4"], "A-oc.s1");
+            await block(AP, "after-oc-stated");
+            await captureStatus(AP, "after-oc-stated");
+            await state(BO, ["B1"], "B-oc.s1");
+            await block(AP, "after-b-stated");
+            const rows = await kernelRows(AO, "mixed");
+            await command(AO, "eidnara-memory-mark", `mark_stale ${idOf(rows, "A1")} --yes`);
+            await block(AP, "after-oc-marked-pi-rule-stale");
+            await command(AP, "eidnara-memory-mark", "list");
+            await command(AO, "eidnara-memory-mark", "list");
+            for (const p of [AP, AO, BO]) {
+                await waitFor(`the queue of ${p.key} to drain`, async () => {
+                    const status = await host.contextRequest(identity(p), { method: "memory.capture.status", session_id: p.session });
+                    return Number(status.pending) === 0 ? status : undefined;
+                }, 200_000, () => "").catch(() => undefined);
+                await captureStatus(p, "before-hold");
+            }
+            holdCaptures = true;
+            await open(AP);
+            await say(AP, "Hold the Wexley deploy until Thursday, token zqa13.");
+            await Bun.sleep(8_000);
+            await captureStatus(AP, "own-text-held");
+            await captureStatus(AO, "same-name-other-harness-held");
+            await captureStatus(BO, "other-text-held");
+            if (BUILD === "tip") await command(AO, "eidnara-memory-mark", "drop-waiting");
+            holdCaptures = false;
+            dump();
+            note("done mixed");
+            return;
+        }
+        if (ONLY.includes("marks")) {
+            // Which writes of a named session change a row of the project: two marks and two acts of the agent's tool.
+            await state(N, ["N1", "N2", "N3", "N4", "N5"], "N.s0");
+            await state(A, ["A1"], "A.s1");
+            await state(B, ["B1"], "B.s1");
+            const rows = await kernelRows(A, "marks-before");
+            for (const p of [A, B, N]) await block(p, "marks-before");
+            await open(A);
+            await command(A, "eidnara-memory-mark", `mark_stale ${idOf(rows, "N1")} --yes`);
+            await command(A, "eidnara-memory-mark", `quarantine ${idOf(rows, "N2")} --yes`);
+            await tool(A, "agent-archive-project", "eidnara_memory", { action: "archive", objectId: idOf(rows, "N3"), reason: "h182 probe" });
+            await tool(A, "agent-revise-project", "eidnara_memory", { action: "revise", objectId: idOf(rows, "N4"), category: "PROJECT_RULES", content: "Build Ostrel images on the runner named crane, token zqn04x." });
+            for (const p of [A, B, N]) {
+                await block(p, "marks-after");
+                await kernelRows(p, "marks-after");
+                await command(p, "eidnara-memory-mark", "list Ostrel");
+            }
+            if (HARNESS === "opencode" && NAMED) {
+                // The name is taken out of the file while OpenCode's server runs on.
+                const file = join(A.ocEnv.configDir, "eidnara", "eidnara.jsonc");
+                const config = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+                delete config.principal;
+                writeFileSync(file, JSON.stringify(config, null, 2));
+                await Bun.sleep(3_000);
+                await block(A, "name-out-server-running");
+                await command(A, "eidnara-memory-mark", "list");
+                await command(A, "eidnara-status", "");
+                await state(A, ["A2"], "A.name-out-server-running");
+                await kernelRows(A, "name-out-server-running");
+                await block(N, "name-out-server-running");
+            }
+            dump();
+            note("done marks");
+            return;
+        }
         await state(N, ["N1"], "N.s0");
         await state(A, rulesOf("A", 1).map((r) => r.id), "A.s1");
         if (!ONLY.includes("smoke")) {

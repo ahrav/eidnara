@@ -21,6 +21,10 @@ export interface Rule {
 
 export const RULES: readonly Rule[] = [
     { id: "N1", who: "N", session: 0, text: "Pin the Ostrel toolchain to version seven, token zqn01.", token: "zqn01" },
+    { id: "N2", who: "N", session: -1, text: "Sign Ostrel packages with the key named heron, token zqn02.", token: "zqn02" },
+    { id: "N3", who: "N", session: -1, text: "Mirror Ostrel artifacts to the store named finch, token zqn03.", token: "zqn03" },
+    { id: "N4", who: "N", session: -1, text: "Build Ostrel images on the runner named wren, token zqn04.", token: "zqn04" },
+    { id: "N5", who: "N", session: -1, text: "Archive Ostrel logs after ninety days, token zqn05.", token: "zqn05" },
     { id: "A1", who: "A", session: 1, text: "Indent Zorblat sources with tabs, token zqa01.", token: "zqa01", matter: "M1" },
     { id: "A2", who: "A", session: 1, text: "Wrap Zorblat lines at 80 columns, token zqa02.", token: "zqa02", matter: "M2" },
     { id: "A3", who: "A", session: 1, text: "Quote Zorblat strings with single quotes, token zqa03.", token: "zqa03", matter: "M3" },
