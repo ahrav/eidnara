@@ -10749,6 +10749,8 @@ async fn others_are_served_beside(hold: Hold) {
 
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+#[path = "kernel_routes/outside_h193_auto.rs"]
+mod outside_h193_auto;
 #[path = "support/user_tier_child.rs"]
 mod user_tier_child;
 
