@@ -1532,6 +1532,19 @@ async fn a_run_that_reserved_its_review_is_settled_on_a_named_route() {
     assert_eq!(run.state, HistorySummarizerPhase::Idle, "{run:?}");
 }
 
+/// The facts that a pass of `route` writes of the failed command in its window, which is one window for each session.
+async fn failures_written(rig: &Rig, route: Route) -> usize {
+    let (channel, session, _) = route;
+    let binding = (rig.handler.bindings.lock().unwrap()).by_route[&test_route(channel)]
+        .binding
+        .clone();
+    let window = command_window(session, &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    match rig.handler.failure_checkpoint(&binding, &window) {
+        Some(checkpoint) => checkpoint.run().await,
+        None => 0,
+    }
+}
+
 /// A failed command of a session whose route names its person is recorded for nobody: the record would stand under the
 /// project, where another person's session finds it, as it finds that of a session that names nobody.
 #[tokio::test]
@@ -1540,17 +1553,25 @@ async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
     for (writes, found) in [(NOBODY, true), (ALICE, false)] {
         let rig = Rig::new().await;
         rig.open_with(writes, failure_config());
-        let (channel, session, _) = writes;
-        let binding = (rig.handler.bindings.lock().unwrap()).by_route[&test_route(channel)]
-            .binding
-            .clone();
-        let window = command_window(session, &[failed_run("call-1", "cargo test -p api", 1_000)]);
-        if let Some(checkpoint) = rig.handler.failure_checkpoint(&binding, &window) {
-            checkpoint.run().await;
-        }
+        failures_written(&rig, writes).await;
         for reader in [BOB, writes] {
             let page = rig.page(reader).await;
             assert_eq!(!page.is_empty(), found, "{writes:?}, {reader:?}: {page:?}");
         }
+    }
+}
+
+/// The route of the pass is asked, and not the session: a pass under a name writes nothing and settles nothing, so a
+/// later pass of the session under no name writes the one fact of the same window, which another person's page holds.
+#[tokio::test]
+async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
+    // Fails where the gate keeps the session's first route, and where a named pass settles the calls that it saw.
+    let rig = Rig::new().await;
+    let unnamed = (45, ALICE.1, None);
+    for (route, written) in [(ALICE, 0), (unnamed, 1), (unnamed, 0)] {
+        rig.open_with(route, failure_config());
+        assert_eq!(failures_written(&rig, route).await, written, "{route:?}");
+        let held = usize::from(route == unnamed);
+        assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
     }
 }
