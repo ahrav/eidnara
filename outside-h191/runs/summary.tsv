@@ -49,6 +49,10 @@ opencode-on-capture429b	closure-h1	history_summarizer_fold	1	28629	0	0	716	11451
 opencode-on-capture429b	main-h1	capture_extraction	6	27106	0	0	765	161626	3	answered,scripted_failure
 opencode-on-capture429b	main-h1	harness_title	1	709	0	0	7	2835	1	answered
 opencode-on-capture429b	main-h1	harness_turn	30	74000	0	0	210	2837563	30	answered
+opencode-on-cold-backlog	closure-h1	history_summarizer_fold	4	2	0	108912	2222	435652	4	answered
+opencode-on-cold-backlog	main-h1	capture_extraction	27	1	2909	88883	924	403318	24	answered,scripted_failure
+opencode-on-cold-backlog	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
+opencode-on-cold-backlog	main-h1	harness_turn	31	2	0	609045	217	2436140	31	answered
 opencode-on-cold	closure-h1	history_summarizer_fold	4	1	0	110493	2222	441967	4	answered
 opencode-on-cold	main-h1	capture_extraction	31	1	0	113052	971	452142	31	answered
 opencode-on-cold	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
@@ -74,6 +78,10 @@ opencode-on-warm-proto	closure-h1	history_summarizer_fold	4	1	55801	52014	2222	4
 opencode-on-warm-proto	main-h1	capture_extraction	31	1	88278	24774	971	452142	31	answered
 opencode-on-warm-proto	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
 opencode-on-warm-proto	main-h1	harness_turn	31	2	378184	230861	217	2436140	31	answered
+opencode-on-warm-proto2	closure-h1	history_summarizer_fold	4	0	55797	54627	2221	441687	4	answered
+opencode-on-warm-proto2	main-h1	capture_extraction	31	0	88278	24775	971	452140	31	answered
+opencode-on-warm-proto2	main-h1	harness_title	2	1414	0	0	14	5654	2	answered
+opencode-on-warm-proto2	main-h1	harness_turn	31	3	378182	230847	217	2436083	31	answered
 opencode-on-warm	closure-h1	history_summarizer_fold	4	1	0	108194	2211	432774	4	answered
 opencode-on-warm	main-h1	capture_extraction	31	6	88264	24768	971	452107	31	answered
 opencode-on-warm	main-h1	harness_title	2	1414	0	0	14	5654	2	answered

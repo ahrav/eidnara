@@ -1,0 +1,35 @@
+[opencode-on] 2026-12-28T13:26:08.602Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my7b8zdjcxv8/data
+[opencode-on] 2026-12-28T13:26:11.829Z session ses_d432b8391ffeb2AC534S70bGqM in /data/tsw/tmp/h191.jzgDE8/t/opencode-e2e-my7b8zdjcxv8/work
+[opencode-on] 2026-12-28T13:26:13.048Z turn 1 1219 ms
+[opencode-on] 2026-12-28T13:26:15.121Z turn 2 72 ms
+[opencode-on] 2026-12-28T13:26:17.183Z turn 3 61 ms
+[opencode-on] 2026-12-28T13:26:19.247Z turn 4 63 ms
+[opencode-on] 2026-12-28T13:26:21.305Z turn 5 57 ms
+[opencode-on] 2026-12-28T13:26:23.375Z turn 6 69 ms
+[opencode-on] 2026-12-28T13:26:25.448Z turn 7 72 ms
+[opencode-on] 2026-12-28T13:26:27.541Z turn 8 92 ms
+[opencode-on] 2026-12-28T13:26:29.629Z turn 9 87 ms
+[opencode-on] 2026-12-28T13:26:31.703Z turn 10 73 ms
+[opencode-on] 2026-12-28T13:26:33.784Z turn 11 81 ms
+[opencode-on] 2026-12-28T13:26:35.857Z turn 12 72 ms
+[opencode-on] 2026-12-28T13:26:37.956Z turn 13 98 ms
+[opencode-on] 2026-12-28T13:26:40.030Z turn 14 74 ms
+[opencode-on] 2026-12-28T13:26:42.117Z turn 15 87 ms
+[opencode-on] 2026-12-28T13:26:44.197Z turn 16 68 ms
+[opencode-on] 2026-12-28T13:26:46.261Z turn 17 63 ms
+[opencode-on] 2026-12-28T13:26:48.344Z turn 18 82 ms
+[opencode-on] 2026-12-28T13:26:50.417Z turn 19 72 ms
+[opencode-on] 2026-12-28T13:26:52.492Z turn 20 74 ms
+[opencode-on] 2026-12-28T13:26:54.558Z turn 21 65 ms
+[opencode-on] 2026-12-28T13:26:56.623Z turn 22 63 ms
+[opencode-on] 2026-12-28T13:26:58.690Z turn 23 66 ms
+[opencode-on] 2026-12-28T13:27:00.763Z turn 24 72 ms
+[opencode-on] 2026-12-28T13:27:02.844Z turn 25 81 ms
+[opencode-on] 2026-12-28T13:27:04.911Z turn 26 67 ms
+[opencode-on] 2026-12-28T13:27:06.990Z turn 27 79 ms
+[opencode-on] 2026-12-28T13:27:09.057Z turn 28 67 ms
+[opencode-on] 2026-12-28T13:27:11.134Z turn 29 76 ms
+[opencode-on] 2026-12-28T13:27:13.223Z turn 30 88 ms
+[opencode-on] 2026-12-28T13:27:35.257Z second session ses_d432a3da8ffeNdew4CuhCrbm2q
+[opencode-on] 2026-12-28T13:27:40.665Z done
+exit 0
