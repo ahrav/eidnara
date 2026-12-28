@@ -728,7 +728,7 @@ impl Drop for Table {
 }
 
 /// The message of a step that failed.
-fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
     let payload = catch_unwind(step).expect_err("the step passed");
     let message = payload.downcast_ref::<String>();
     message.expect("a failure's message").clone()
