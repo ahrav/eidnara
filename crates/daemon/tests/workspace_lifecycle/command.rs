@@ -25,7 +25,8 @@ use super::support::gateway_process::{
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
 const PENDING: &str = "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
-const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key; nothing was written\n";
+const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace has that key; nothing was written. For a memory of a project that a harness works in, add --directory with a directory of that project.\n";
+const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key; nothing was written\n";
 
 /// Runs the command for `key` in `workspace`: its status, the member `erase` it printed, `null` for none, and its
 /// standard error.
@@ -88,6 +89,7 @@ async fn the_command_erases_one_record_once_and_is_pending_beside_a_reader() {
     let refused = (1, Value::Null, NO_MEMORY.to_owned());
     assert_eq!(erase_in(&root, &theirs, "note-2"), refused);
     assert_eq!(erase_in(&root, &ours, "never-written"), refused);
+    assert_eq!(erase_in(&root, &theirs, "note-2"), refused, "run again");
     assert_eq!(commits(&root), Vec::<[String; 3]>::new());
     assert_holds(&root, &texts, KERNEL_LOG);
 
@@ -258,8 +260,46 @@ async fn a_directory_alone_names_the_project() {
     );
     let unmapped = erase_in(&root, &["--workspace", "any id"], "note");
     assert_eq!(unmapped, (1, Value::Null, NO_MEMORY.to_owned()));
+    let mapped = ["--workspace", "any id", "--directory", below];
+    let unwritten = erase_in(&root, &mapped, "never-written");
+    assert_eq!(
+        unwritten,
+        (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned())
+    );
     assert_eq!(commits(&root), Vec::<[String; 3]>::new());
     assert_eq!(named(scratch.path()), applied(0, done()));
+    assert_gone(&root, &texts);
+    daemon.shutdown();
+}
+
+/// A project whose directory is gone, as one that has moved or was deleted leaves its path, is refused with nothing
+/// written. An empty directory at that path names the project again, and the erase is applied.
+#[tokio::test]
+async fn a_project_that_is_gone_is_named_by_an_empty_directory_at_its_path() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let checkout = std::fs::canonicalize(scratch.path())
+        .unwrap()
+        .join("checkout");
+    std::fs::create_dir_all(checkout.join(".git")).unwrap();
+    let daemon = start(&root);
+    let request = commit(&checkout, "note", vec![insert("note", "note")]);
+    let answer = send(&daemon, &checkout, request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    let texts = needles(&root, &["note"]);
+    std::fs::remove_dir_all(&checkout).unwrap();
+
+    let path = checkout.to_str().unwrap();
+    let named = ["--workspace", "any id", "--directory", path];
+    let refused =
+        "eidnara-host workspace: erase refused with directory_unresolved; nothing was written\n";
+    let refused = (1, Value::Null, refused.to_owned());
+    assert_eq!(erase_in(&root, &named, "note"), refused);
+    assert_eq!(commits(&root), Vec::<[String; 3]>::new());
+    assert_holds(&root, &texts, KERNEL_LOG);
+    std::fs::create_dir(&checkout).unwrap();
+    assert_eq!(erase_in(&root, &named, "note"), applied(0, done()));
     assert_gone(&root, &texts);
     daemon.shutdown();
 }
@@ -626,7 +666,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     for (answer, line) in [
         (
             state("invalid", "not_found"),
-            nothing("no memory of that workspace or project has that key"),
+            "no memory of that workspace has that key; nothing was written. For a memory of a project that a harness works in, add --directory with a directory of that project.".to_owned(),
         ),
         (
             Err("invalid_params"),

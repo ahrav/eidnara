@@ -76,7 +76,8 @@ impl RecordErase {
         };
         let answer = commit(&route, &intent, SOURCE_KIND, operation).await;
         route.close().await;
-        applied(answer, &[&self.workspace, &self.key, &self.operator])
+        let values = [&*self.workspace, &self.key, &self.operator];
+        applied(answer, &values, self.directory.is_some())
     }
 
     fn operation_key(&self) -> String {
@@ -93,7 +94,9 @@ fn refused_with(word: &str) -> String {
 /// `conflict` before it writes; an `unavailable` answer can stand behind a commit, and so can an answer of any other
 /// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. No line holds one
 /// of `values`: a reason or a code that is spelled as one is withheld.
-fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+/// `mapped` says whether the erase gave a directory; where it did not, the refusal of a key that
+/// is no memory names `--directory`.
+fn applied(answer: Result<Value, Failure>, values: &[&str], mapped: bool) -> Result<Value, String> {
     let said = |text: &str| {
         worded(if values.contains(&text) {
             WITHHELD
@@ -116,7 +119,12 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(if (kind, reason) == ("invalid", "not_found") {
-            "no memory of that workspace or project has that key; nothing was written".to_owned()
+            let line = if mapped {
+                "no memory of that workspace or project has that key; nothing was written"
+            } else {
+                "no memory of that workspace has that key; nothing was written. For a memory of a project that a harness works in, add --directory with a directory of that project."
+            };
+            line.to_owned()
         } else {
             let reason = said(reason);
             format!("erase rejected ({kind}: {reason}); nothing was written")

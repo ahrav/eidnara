@@ -1241,20 +1241,21 @@ Eidnara's files are removed. While the plugin is on, the next session begins to 
 
 ### Erasing one memory
 
-`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
-daemon runs: in one commit it replaces the memory's text in every revision in the store and retires the memory.
-There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
-`@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
-contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
-any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
-is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
-without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
-`--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
-project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
-its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
-repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
-the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
-erase, nothing checks it and no erase removes it, so put no text of the memory there.
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--directory <directory>` for
+a memory of a project that a harness works in, erases one memory while the daemon runs: in one commit it replaces the
+memory's text in every revision in the store and retires the memory. There is no way back. `eidnara-host` is
+`payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and
+`XDG_DATA_HOME` that the daemon was started with. The contract release's pinned build does not have the command.
+`--key` is the memory's object id, or the object id of any correction of it. The harness's `/eidnara-memory-mark list`
+shows object ids for the records it lists; the list is not exhaustive; one that it shows as `--id=` stands behind that
+prefix percent-encoded, and `--key` takes it without the prefix, decoded, as one quoted argument. For a memory of a
+project that a harness works in, add `--directory` with a directory of that project and give any id for `--workspace`:
+the directory alone then names the project, as in a Bind with `existing_project` set to `true`, so a project that has
+moved or was deleted is named by its old path once a directory stands there again; an empty one is enough. The project
+is the Git worktree root that holds the directory, or the directory itself outside a repository. So the command does
+not reach what OpenCode captured in a session started below a checkout's root, or the memory of a home directory.
+`--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the erase, nothing checks it and no
+erase removes it, so put no text of the memory there.
 
 For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
 which you installed Eidnara:
