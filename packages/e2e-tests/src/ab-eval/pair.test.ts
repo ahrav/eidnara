@@ -198,6 +198,12 @@ describe("checkPair", () => {
         expect(checkPair(handPair())).toBeUndefined();
     });
 
+    it("passes a log that the fresh member's filler alone printed", () => {
+        const pair = handPair();
+        pair.fresh.files[".runs/logs-billing-2.log"] = "INFO billing\n";
+        expect(checkPair(pair)).toBeUndefined();
+    });
+
     it("refuses a generated pair whose aged member states another value last", () => {
         const pair = buildPair(7, "xs", 16, HISTORY);
         const fact = pair.aged.facts.find((fact) => fact.kind === "recent_control") as Fact;

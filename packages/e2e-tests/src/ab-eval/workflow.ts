@@ -211,6 +211,8 @@ export function splitPair(
         projects: { fresh: project(pair.fresh), aged: project(pair.aged) },
         tasks,
     } satisfies Workflow);
+    // The reader refuses what the form does not hold, so no such file leaves here.
+    const file = readWorkflow(workflow);
     return {
         workflow,
         labels: JSON.stringify({
@@ -219,8 +221,7 @@ export function splitPair(
             workflow: id,
             tasks: labels,
         } satisfies Labels),
-        // The reader refuses what the form does not hold, so no such file leaves here.
-        digests: digestsOf(readWorkflow(workflow)),
+        digests: digestsOf(file),
     };
 }
 

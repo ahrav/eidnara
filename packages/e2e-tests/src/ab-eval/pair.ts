@@ -27,9 +27,7 @@ export function checkPair({ fresh, aged }: WorldPair): PairRefusal | undefined {
         ["aged", aged],
     ] as const) {
         const last = new Map(statements(world).map(({ id, turn }) => [id, turn]));
-        const changed = world.facts.find(
-            (fact) => last.has(`other:${fact.subject}`) || !holds(world, fact, last.get(fact.id)),
-        );
+        const changed = world.facts.find((fact) => !holds(world, fact, last));
         if (changed) return { kind: "current_value_changed", member, fact: changed.id };
     }
     const file = Object.keys(fresh.files).find(
@@ -59,14 +57,17 @@ function statements(world: World): { id: string; turn: Turn }[] {
         .flatMap((turn) => turn.factIds.map((id) => ({ id, turn })));
 }
 
-/** Whether `fact` is current in `world`, where `last` is the last turn that states it. */
-function holds(world: World, fact: Fact, last: Turn | undefined): boolean {
-    if (fact.kind === "abstain") return last === undefined;
+/** Whether `fact` is current in `world`, where `last` maps each id to the last turn that names it. */
+function holds(world: World, fact: Fact, last: Map<string, Turn>): boolean {
+    // History that states a current subject as another one settles or replaces its value.
+    if (last.has(`other:${fact.subject}`)) return false;
+    const turn = last.get(fact.id);
+    if (fact.kind === "abstain") return turn === undefined;
     if (fact.kind === "repo_fact") {
         const config = world.files[`src/${fact.subject.split(" ")[0]}/config.ts`];
         return config !== undefined && carries(config, fact.answer);
     }
-    return last !== undefined && shows(world, last, fact.answer);
+    return turn !== undefined && shows(world, turn, fact.answer);
 }
 
 /** Whether `turn` shows `value` in its text or in the log file that its `bash` step prints. */
