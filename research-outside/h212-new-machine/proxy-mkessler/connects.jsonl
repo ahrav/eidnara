@@ -342,3 +342,7 @@
 {"at":"2026-12-28T21:15:59.248Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
 {"at":"2026-12-28T21:16:13.286Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
 {"at":"2026-12-28T21:16:13.331Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T21:21:01.279Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T21:21:01.285Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T21:21:01.286Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T21:21:01.287Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}

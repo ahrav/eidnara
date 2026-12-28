@@ -1,0 +1,4 @@
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Versions: release=0.1.0
+exit 1

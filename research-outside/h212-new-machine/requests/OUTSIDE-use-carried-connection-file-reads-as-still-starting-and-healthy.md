@@ -1,4 +1,4 @@
-OUTSIDE use: a carried user file whose `host.connection_file` names a file that is not on this machine: one warning at the start is right, and the status, the doctor and `daemon status` then say "still starting", "PASS 7 / WARN 0 / FAIL 0" and "running (healthy)"
+OUTSIDE use: a carried user file whose `host.connection_file` names a file that is not on this machine: the doctor passes with no warning and `daemon status` reports another daemon as healthy, beside a status that says "still starting" (D115's known limit)
 
 ## What I need
 
@@ -20,8 +20,10 @@ Seat h212 (use, ergonomics), 28 December 2026, build of the default branch at `7
 
 **Counts.** Surfaces that name the cause: 1 of 5 (the start warning), and the raw log line that the doctor quotes. Surfaces that say or imply that waiting will help: 2 (the status, the footer). Surfaces that report health: 2 (the doctor with 0 warnings, the daemon status).
 
+**What the records say.** `docs/DECISIONS.md` D115 lists this among its known limits: "\"still starting\" is also said where nothing starts a daemon, as for one that `host.connection_file` names and that was stopped". So the status's and the footer's words are a recorded limit, and this finding asks no decision back. What D115 does not speak of are the two commands a person runs next, and the case of a move, where the file was never on this machine and no daemon of that name can be started here.
+
 **Where it stands.** The status sentence: `packages/opencode-plugin/src/hooks/context/not-up.ts` line 37. The footer's word: `captureFailure` in `packages/pi-plugin/src/index.ts` near line 1890. The doctor's two lines: `packages/cli/src/commands/doctor-pi.ts` line 395 and `packages/cli/src/commands/daemon.ts` line 309.
 
-**What I would change.** (a) In the status and the footer, where the session is off because the file that `host.connection_file` names is missing, say that (the start warning's first sentence) in place of "it is still starting". (b) In the doctor, check that the named file exists and warn where it does not; today a setup in which every session runs without Eidnara passes with no warning. (c) In `eidnara daemon status`, where the user file names a connection file, say in one line that the sessions of this file go by that daemon and not by the one reported.
+**What I would change.** (a) In the doctor, check that the file `host.connection_file` names exists and warn where it does not; today a setup in which every session runs without Eidnara passes with no warning, and the cause stands only in the raw log line the doctor quotes. (b) In `eidnara daemon status`, where the user file names a connection file, say in one line that the sessions of this file go by that daemon and not by the one reported. (c) Within D115's limit, and only if it is cheap: where the call failed because the named file is missing, let the status repeat the start warning's first sentence in place of "it is still starting".
 
 **Limits.** One setting on one host: the file absent. A file that an earlier daemon left behind (the README: "where an earlier one still stands, as behind a daemon that was killed, no notice names the file") was not run. OpenCode was not opened.

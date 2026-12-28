@@ -672,3 +672,10 @@
 21:16:43 mkessler shell 180-new-doctor-with-carried-connection-file typed: cd /data/tsw/tmp/h212.vXi7qf/m2/home/mkessler/src/tidewatch && eidnara doctor --harness pi
 21:16:44 mkessler shell 181-new-daemon-status-with-carried-connection-file typed: eidnara daemon status
 21:16:44 rig: variant C ended; the new machine's own user file is back
+21:20:59 mkessler shell 190-new-stop typed: eidnara daemon stop; eidnara daemon status
+21:21:00 rig: variant P: step 4 done with a plain mkdir (mode 0755) in place of mode 0700
+21:21:00 mkessler shell 191-new-status-0755 typed: eidnara daemon status
+21:21:14 mkessler pm nP-status typed: /eidnara-status
+21:21:23 mkessler shell 192-new-status-0755-after typed: eidnara daemon status; ls -ld $XDG_DATA_HOME/eidnara
+21:21:49 mkessler shell 193-new-stop typed: eidnara daemon stop; eidnara daemon status
+21:21:50 rig: variant P ended (a plain mkdir: the daemon started and served as before, no word about the mode; context itself kept its 0700 from cp -a); the walk's data home is back
