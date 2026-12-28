@@ -4891,11 +4891,14 @@ age that the manifest asked for its means:
 
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
-  figure, of `means` or of `against`. A share over no task has no figure, nor has a
-  median that is a lower bound alone, the upkeep of the harness alone, or a count past
-  2^53 - 1. The tokens of a record with a call that was cut off are a lower bound and
-  are judged as they stand, since no reader can tell.
+  figure, of `means` or of `against`. A share over no task has no figure, nor has the
+  upkeep of the harness alone or a count past 2^53 - 1.
 - `met`: the figure of each such cell keeps the bound.
+
+A median that is a lower bound alone gives the word that it proves: `not_met` where it
+is already past an `at_most` value, `met` where it already reaches an `at_least` value,
+and `not_measured` otherwise. The same holds for its difference to a figure that is no
+lower bound. A difference to a lower bound is `not_measured`.
 
 For a reader that gates, `met` alone is a pass. `not_measured` is no pass and is
 reported as what it is.

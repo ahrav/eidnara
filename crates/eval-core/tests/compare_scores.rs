@@ -662,9 +662,8 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         assert_eq!(judged(AtMost, below), NotMet, "{score:?}");
     }
 
-    // A score with no figure is not measured, whatever the bound: a share of no task, a median that
-    // is a lower bound alone since a budget stopped the task that stands at it, an upkeep that is no size, and a
-    // count past the integers of a ratio.
+    // A score with no figure is not measured, whatever the bound: a share of no task, an upkeep that
+    // is no size, and a count past the integers of a ratio.
     let mut run = Run::of(&[MemoryMeans::Eidnara]);
     run.labels
         .tasks
@@ -674,16 +673,54 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         .fresh
         .clear();
     let rows = &mut run.records[0].rows;
-    rows[0].censored = Some(CensorReason::MaxToolCalls);
     rows[0].model_calls[0].tokens_in = u64::MAX;
     for row in rows {
         row.upkeep = Upkeep::None;
     }
-    for score in [StaleAnswers, Latency, IndexUpkeep, Tokens] {
+    for score in [StaleAnswers, IndexUpkeep, Tokens] {
         for value in [ratio(1_000_000, 1), ratio(-1, 1)] {
             let judged = run.verdict(score, None, AtMost, value);
             assert_eq!(judged, NotMeasured, "{score:?}");
         }
+    }
+}
+
+/// Rejects a lower bound judged as the figure itself, which would meet the bound of 400; one that is
+/// never judged, which would leave the certain words unsaid; and a difference to a lower bound
+/// judged as if it were one too.
+#[test]
+fn a_median_that_is_a_lower_bound_gives_the_word_that_it_proves() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    // One task is done at 90 ms and three are stopped at 300 ms, so the median, the second of the
+    // four, is 300 ms or more.
+    for (row, elapsed_ms) in run.records[0].rows.iter_mut().zip([300, 300, 300, 90]) {
+        row.elapsed_ms = elapsed_ms;
+        row.censored = (elapsed_ms == 300).then_some(CensorReason::HardDeadlineMs);
+    }
+    let judged = |run: &Run, against, direction, value| {
+        run.verdict(
+            ComparisonScore::Latency,
+            against,
+            direction,
+            ratio(value, 1),
+        )
+    };
+    assert_eq!(judged(&run, None, AtMost, 250), NotMet);
+    assert_eq!(judged(&run, None, AtMost, 400), NotMeasured);
+    assert_eq!(judged(&run, None, AtLeast, 300), Met);
+    assert_eq!(judged(&run, None, AtLeast, 301), NotMeasured);
+    // Beside the 120 ms of the keyed means the difference is 180 ms or more.
+    let keyed = Some(MemoryMeans::Keyed);
+    assert_eq!(judged(&run, keyed, AtMost, 179), NotMet);
+    assert_eq!(judged(&run, keyed, AtMost, 180), NotMeasured);
+    assert_eq!(judged(&run, keyed, AtLeast, 180), Met);
+    // With the two exchanged it is -180 ms or less, and no word is given on it.
+    run.records[0].head.means = MemoryMeans::Keyed;
+    run.records[1].head.means = MemoryMeans::Eidnara;
+    for (direction, value) in [(AtMost, -180), (AtLeast, -180), (AtLeast, -100)] {
+        assert_eq!(judged(&run, keyed, direction, value), NotMeasured);
     }
 }
 

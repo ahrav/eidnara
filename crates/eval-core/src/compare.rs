@@ -921,10 +921,11 @@ pub enum ScoreRefused {
 debug_display!(ScoreRefused);
 
 impl MeansScores {
-    /// The one figure of `score` that a bound is on, or `None` where there is none: a tally over no
-    /// task, a median that is a lower bound alone, the upkeep of the harness alone, or a count past
-    /// the integers that a `Ratio` holds.
-    fn figure(&self, score: ComparisonScore) -> Option<Ratio> {
+    /// The one figure of `score` that a bound is on, and whether it is a point or a lower bound.
+    /// `None` where there is none: a tally over no task, the upkeep of the harness alone, or a
+    /// count past the integers that a `Ratio` holds.
+    fn figure(&self, score: ComparisonScore) -> Option<(Ratio, PercentileBound)> {
+        let mut bound = PercentileBound::Point;
         let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
@@ -934,7 +935,8 @@ impl MeansScores {
             ComparisonScore::DuplicateActions => (quality.duplicate_actions as i128, 1),
             ComparisonScore::Latency => {
                 let median = self.latency.percentiles.iter().find(|at| at.p == 50)?;
-                (median.bound == PercentileBound::Point).then_some((median.value.into(), 1))?
+                bound = median.bound;
+                (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
             ComparisonScore::Tokens => (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1),
@@ -947,7 +949,7 @@ impl MeansScores {
                 }
             },
         };
-        Ratio::try_new(numerator, denominator).ok()
+        Some((Ratio::try_new(numerator, denominator).ok()?, bound))
     }
 }
 
@@ -1027,7 +1029,7 @@ pub fn score_comparison(
 }
 
 /// Judges `bound` in every cell of its age that was asked for its means. One cell past the bound is
-/// `NotMet`, whatever another lacks, and `Met` needs a figure in each.
+/// `NotMet`, whatever another lacks, and `Met` needs a figure in each that keeps it for certain.
 fn threshold_verdict(
     bound: &ThresholdBound,
     asked: &[AskedCell],
@@ -1040,14 +1042,19 @@ fn threshold_verdict(
             });
             scores?.figure(bound.score)
         };
-        let mut judged = figure(bound.means)?;
+        let (mut judged, at) = figure(bound.means)?;
         if let Some(against) = bound.against {
-            judged = judged.checked_sub(figure(against)?).ok()?;
+            let (other, PercentileBound::Point) = figure(against)? else {
+                return None;
+            };
+            judged = judged.checked_sub(other).ok()?;
         }
-        Some(match bound.direction {
-            BoundDirection::AtLeast => judged >= bound.value,
-            BoundDirection::AtMost => judged <= bound.value,
-        })
+        let (keeps, proved) = match bound.direction {
+            BoundDirection::AtLeast => (judged >= bound.value, true),
+            BoundDirection::AtMost => (judged <= bound.value, false),
+        };
+        // The true figure lies at or above a lower bound, which proves one of the two words.
+        (at == PercentileBound::Point || keeps == proved).then_some(keeps)
     };
     let covered = |cell: &&AskedCell| cell.age == bound.age && cell.means.contains(&bound.means);
     let judged: Vec<Option<bool>> = asked.iter().filter(covered).map(holds).collect();
