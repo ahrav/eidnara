@@ -679,6 +679,14 @@ fn build_chunk<'a>(
             aliases,
             present_ordinals,
             tool_only_ranges,
+            tool_only_ordinals: (messages.iter())
+                .filter(|message| {
+                    !message.ck.meta.synthetic
+                        && (start..=end).contains(&message.ordinal)
+                        && says_no_word(&message.ck)
+                })
+                .map(|message| message.ordinal)
+                .collect(),
             completed_tool_arcs: builder.completed_tool_arcs,
         },
         snapshot,
@@ -1692,6 +1700,24 @@ pub fn alias_marker(alias: &str) -> String {
     format!("{ALIAS_OPEN}{alias}{ALIAS_CLOSE}")
 }
 
+/// Whether `message` holds no text and no file of anybody, whatever the chunk shows of it: it shows no text that a harness set into a message, and a user can have typed one of that form. A part that the daemon does not know can say something, but for those with which OpenCode opens and ends a step of the model. So a message with one has to hold a call or an output.
+fn says_no_word(message: &crate::wire::WireMessage) -> bool {
+    let kinds = || message.content().iter().map(|block| block.kind());
+    let has = |is_so: fn(&BlockKind) -> bool| kinds().any(is_so);
+    let is_tool = |kind: &BlockKind| {
+        matches!(
+            kind,
+            BlockKind::ToolCall { .. } | BlockKind::ToolResult { .. }
+        )
+    };
+    let is_unknown = |kind: &BlockKind| matches!(kind, BlockKind::Opaque(part) if !part.kind.starts_with("step-"));
+    !has(|kind| match kind {
+        BlockKind::Text { text } => !text.trim().is_empty(),
+        BlockKind::Media(_) => true,
+        _ => false,
+    }) && (has(is_tool) || !has(is_unknown))
+}
+
 fn merge_tool_only_ranges(ranges: &[MessageRange]) -> Vec<MessageRange> {
     let mut merged: Vec<MessageRange> = Vec::new();
     for range in ranges {
@@ -2405,6 +2431,116 @@ mod tests {
                 MessageRange { start: 3, end: 4 },
             ]
         );
+    }
+
+    /// A result can stand in one message with words of the user, and a summary that ends at the call tells of neither.
+    #[test]
+    fn a_summary_that_ends_at_a_call_takes_its_result_in_and_no_words_beside_it() {
+        let read = |beside: Vec<BlockKind>| {
+            let messages = vec![
+                msg("u1", 1, "user", vec![text("read it")]),
+                msg("a2", 2, "assistant", vec![text("reads"), read_call("call")]),
+                msg(
+                    "r3",
+                    3,
+                    "user",
+                    [vec![read_result("call")], beside].concat(),
+                ),
+                msg("a4", 4, "assistant", vec![text("done")]),
+            ];
+            let chunk = project_and_build(&messages, 1, 1_000, 5).chunk;
+            assert_eq!(
+                chunk.completed_tool_arcs,
+                [MessageRange { start: 2, end: 3 }]
+            );
+            crate::history_summarizer_validate::validate_history_summarizer_output(
+                &history_summarizer_output(1, 2, 3),
+                &chunk,
+                &[],
+                Default::default(),
+            )
+        };
+        assert_eq!(read(Vec::new()).map(|read| read.unprocessed_from), Ok(4));
+        // The chunk shows no text of the second form, and the user can have typed it.
+        for beside in [
+            text("Never push to main."),
+            text("<system-reminder>Keep mode A.</system-reminder>"),
+            BlockKind::Media(MediaBlock {
+                kind: MediaKind::Image,
+                media_type: "image/png".to_string(),
+                filename: None,
+                source: json!({"type": "data_base64", "data": "stable-bytes"}),
+            }),
+        ] {
+            let refused = read(vec![beside.clone()]).unwrap_err();
+            assert!(
+                refused.message.contains("splits a completed tool"),
+                "{beside:?}: {refused}"
+            );
+        }
+    }
+
+    /// The chunk counts a message that it shows nothing of among the tools around it. One that says something is no part of a gap that a summary may pass over, and one that is empty is.
+    #[test]
+    fn a_gap_between_two_summaries_closes_over_tools_and_over_no_words() {
+        let read = |between: Vec<BlockKind>| {
+            let messages = vec![
+                msg("u1", 1, "user", vec![text("read it")]),
+                msg("a2", 2, "assistant", vec![read_call("one")]),
+                msg("u3", 3, "user", between),
+                msg("t4", 4, "tool", vec![read_result("one")]),
+                msg("u5", 5, "user", vec![text("and now go on")]),
+            ];
+            let chunk = project_and_build(&messages, 1, 1_000, 6).chunk;
+            assert_eq!(chunk.tool_only_ranges, [MessageRange { start: 2, end: 4 }]);
+            let told = |at: u64| {
+                format!(
+                    r#"<history_segment start="{at}" end="{at}" title="m{at}"><p1>m{at}</p1></history_segment>"#
+                )
+            };
+            crate::history_summarizer_validate::validate_history_summarizer_output(
+                &format!(
+                    "<output>{}{}<meta><unprocessed_from>6</unprocessed_from></meta></output>",
+                    told(1),
+                    told(5)
+                ),
+                &chunk,
+                &[],
+                crate::history_summarizer_validate::ValidateOptions {
+                    in_emergency: true,
+                    ..Default::default()
+                },
+            )
+        };
+        let unknown = |kind: &str| {
+            BlockKind::Opaque(memory_store::OpaqueBlock {
+                source: json!("opencode"),
+                kind: kind.to_string(),
+                raw: json!({ "type": kind }),
+                arc: None,
+            })
+        };
+        // OpenCode opens each step of the model with a part of its own, also one that the user stopped ahead of its first word.
+        for empty in [Vec::new(), vec![unknown("step-start")]] {
+            let ends = read(empty).map(|read| {
+                let segments = read.history_segments.iter();
+                segments
+                    .map(|segment| segment.end_message)
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(ends, Ok(vec![4, 5]));
+        }
+        // A part that the daemon does not know can hold what the user typed, as OpenCode's for a command does.
+        for said in [
+            text("<system-reminder>Keep mode A.</system-reminder>"),
+            unknown("subtask"),
+        ] {
+            let refused = read(vec![said.clone()]).unwrap_err();
+            assert!(
+                refused.message.contains("gap before present message"),
+                "{said:?}: {refused}"
+            );
+        }
     }
 
     #[test]
