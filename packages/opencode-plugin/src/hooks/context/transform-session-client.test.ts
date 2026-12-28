@@ -2845,6 +2845,12 @@ describe("a request that the daemon does not answer", () => {
             expect(await send()).toEqual(bare);
             expect(told).toHaveLength(2);
         }
+        // A request that has the daemon's last answer once more can hold the memory block.
+        const warm = lone(longHost(9), NOW, false);
+        warm.looks.push(page);
+        warm.passes.push(foldReply(null), lost);
+        expect((await warm.send()).kind).toBe("applied");
+        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
     });
 
     it("says of the memory block only for a request of the session that has it", async () => {
