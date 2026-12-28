@@ -3,6 +3,9 @@
 # `wire_digest` is the SHA-256 of this file's bytes, so its line endings are fixed.
 docs/host-wire-protocol.md text eol=lf
 
+# `crates/eval-core/tests/compare_record.rs` compares this run byte for byte with what the form writes.
+crates/eval-core/testdata/compare/run-invented/* text eol=lf
+
 # The daemon's test compares this record byte for byte with what it writes.
 packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json text eol=lf
 

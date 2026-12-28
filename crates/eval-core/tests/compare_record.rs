@@ -1,0 +1,802 @@
+//! The record form of a comparison run and its four scores of cost. The fixture under
+//! `testdata/compare/run-invented/` is written by hand and every figure in it is invented; each
+//! expected figure below is worked by hand in the test that uses it.
+
+use std::collections::BTreeSet;
+
+use eval_core::{
+    CallOwner, CallsCost, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
+    ComparedToolCall, ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow,
+    ComparisonStage, LatencySummary, Ledger, MemoryMeans, Observation, PercentileBound,
+    Reachability, Required, Stage, StageKind, StageText, StageVerdict, StoreBytes, TokensCost,
+    Upkeep, calls_cost, cell_agreement, latency_cost, parse_comparison_manifest,
+    parse_comparison_record, tokens_cost, upkeep_cost,
+};
+
+const MANIFEST: &str = include_str!("../testdata/compare/run-invented/manifest.json");
+const RECORD: &str = include_str!("../testdata/compare/run-invented/records.jsonl");
+
+/// A row that used nothing; each test sets the members it scores.
+fn row() -> ComparisonRow {
+    let seen = || StageText::Text(String::new());
+    ComparisonRow {
+        task: "task".to_string(),
+        prompt_digest: "0".repeat(64),
+        answer: None,
+        censored: None,
+        elapsed_ms: 0,
+        model_calls: Vec::new(),
+        tool_calls: Vec::new(),
+        stages: ComparedStages {
+            capture: seen(),
+            retrieval: seen(),
+            selection: seen(),
+            model_input: seen(),
+            final_action: seen(),
+        },
+        upkeep: Upkeep::None,
+    }
+}
+
+fn model_call(owner: CallOwner) -> ComparedModelCall {
+    ComparedModelCall {
+        owner,
+        tokens_in: Some(1_000),
+        cache_read: Some(9_000),
+        cache_write: Some(500),
+        tokens_out: Some(200),
+        elapsed_ms: 1,
+    }
+}
+
+fn index(file: u64, processor_ms: u64, product_calls: u64) -> Upkeep {
+    Upkeep::Index {
+        store: StoreBytes {
+            file,
+            wal: 0,
+            shm: 0,
+        },
+        processor_ms,
+        product_calls,
+    }
+}
+
+/// Rejects a summary that drops the censored attempt: over 100, 200 and 400 it would give n 3,
+/// and p95 400 as a point.
+#[test]
+fn a_censored_attempt_stays_in_the_latency_count() {
+    let rows = [
+        (100, None),
+        (200, None),
+        (300, Some(CensorReason::Timeout)),
+        (400, None),
+    ]
+    .map(|(elapsed_ms, censored)| ComparisonRow {
+        elapsed_ms,
+        censored,
+        ..row()
+    });
+    let summary = |rows: &[ComparisonRow]| {
+        let latency = latency_cost(rows);
+        let percentiles = latency.percentiles.iter();
+        let percentiles: Vec<(u8, u64, PercentileBound)> = percentiles
+            .map(|percentile| (percentile.p, percentile.value, percentile.bound))
+            .collect();
+        ((latency.n, latency.censored), percentiles)
+    };
+    let (point, lower) = (PercentileBound::Point, PercentileBound::Lower);
+    let (counts, percentiles) = summary(&rows);
+    assert_eq!(counts, (4, 1));
+    // p50 is rank 2 of 4: 200, with two completions at or below it. p95 is rank 4 (3.8 rounded
+    // up): 400, with three completions at or below it, so the fourth may lie anywhere above.
+    assert_eq!(percentiles, [(50, 200, point), (95, 400, lower)]);
+    let [_, rank_2, _, rank_4] = [90, 120, 240, 300];
+    assert_eq!(
+        summary(&fixture_rows()),
+        ((4, 1), vec![(50, rank_2, point), (95, rank_4, lower)])
+    );
+    let shell_stop = r#""censored":"timeout""#;
+    let stopped = planted(RECORD, 1, r#""censored":null"#, shell_stop);
+    assert_eq!(
+        summary(&parse_comparison_record(&stopped).unwrap().rows),
+        ((4, 2), vec![(50, rank_2, lower), (95, rank_4, lower)])
+    );
+    assert_eq!(
+        latency_cost(&[]),
+        LatencySummary {
+            n: 0,
+            censored: 0,
+            percentiles: Vec::new(),
+        }
+    );
+}
+
+/// The fixture's four rows, whose figures the score tests add up by hand.
+fn fixture_rows() -> Vec<ComparisonRow> {
+    parse_comparison_record(RECORD).unwrap().rows
+}
+
+/// Rejects a count of every call row, which would give 5 model calls, and one of distinct keys or
+/// of rows with a tool call, which would give 1.
+#[test]
+fn the_products_own_calls_are_not_the_harnesss() {
+    let read = ComparedToolCall {
+        name: "read".to_string(),
+        key: "0".repeat(64),
+    };
+    let calls = |owners: &[CallOwner]| owners.iter().copied().map(model_call).collect();
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
+    let rows = [
+        ComparisonRow {
+            model_calls: calls(&[harness, product, harness]),
+            tool_calls: vec![read.clone(), read],
+            ..row()
+        },
+        ComparisonRow {
+            model_calls: calls(&[harness, product]),
+            ..row()
+        },
+    ];
+    let cost = |model_calls, tool_calls| CallsCost {
+        model_calls,
+        tool_calls,
+    };
+    assert_eq!(calls_cost(&rows), cost(3, 2));
+    let mut spread = rows;
+    spread[1].tool_calls = spread[0].tool_calls[..1].to_vec();
+    assert_eq!(calls_cost(&spread), cost(3, 2 + 1));
+    assert_eq!(calls_cost(&[row()]), cost(0, 0));
+    assert_eq!(calls_cost(&fixture_rows()), cost(1 + 2 + 1 + 1, 1));
+}
+
+/// Rejects a count of the input alone (1,000), one that leaves out either cache figure (1,500 or
+/// 10,000), one that adds the product's call beside it (21,000 and 400), one that reads a single
+/// call or row of the four, and one that takes a figure that never arrived for a measured 0.
+#[test]
+fn cached_tokens_are_tokens_in() {
+    let used = |model_calls| {
+        tokens_cost(&[ComparisonRow {
+            model_calls,
+            ..row()
+        }])
+    };
+    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+        tokens_in,
+        tokens_out,
+        lower_bound,
+    };
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
+    // 1,000 + 9,000 + 500 = 10,500.
+    assert_eq!(
+        used(vec![model_call(harness), model_call(product)]),
+        cost(10_500, 200, false)
+    );
+    assert_eq!(used(Vec::new()), cost(0, 0, false));
+    // A call that was measured at zero is no call that never reported: it counts as a call, and
+    // its zeros are exact.
+    let mut idle = model_call(harness);
+    for figure in [
+        &mut idle.tokens_in,
+        &mut idle.cache_read,
+        &mut idle.cache_write,
+        &mut idle.tokens_out,
+    ] {
+        *figure = Some(0);
+    }
+    let idle_row = ComparisonRow {
+        model_calls: vec![idle],
+        ..row()
+    };
+    assert_eq!(calls_cost(std::slice::from_ref(&idle_row)).model_calls, 1);
+    assert_eq!(tokens_cost(&[idle_row]), cost(0, 0, false));
+    // In: (400 + 600) + (100 + 1,000 + 50) + (80 + 1,150 + 40) + (90 + 1,270) + (95 + 1,270 + 30)
+    // = 1,000 + 1,150 + 1,270 + 1,360 + 1,395 = 6,175. Out: 20 + 15 + 25 + 5 = 65, and the third
+    // row's call was cut off ahead of its output figure.
+    let mut rows = fixture_rows();
+    assert_eq!(tokens_cost(&rows), cost(6_175, 65, true));
+    rows[2].model_calls[0].tokens_out = Some(0);
+    assert_eq!(tokens_cost(&rows), cost(6_175, 65, false));
+    // Each of the four figures can be the one that never arrived; the product's are not counted.
+    type Figure = fn(&mut ComparedModelCall) -> &mut Option<u64>;
+    let figures: [(Figure, u64, u64); 4] = [
+        (|call| &mut call.tokens_in, 9_500, 200),
+        (|call| &mut call.cache_read, 1_500, 200),
+        (|call| &mut call.cache_write, 10_000, 200),
+        (|call| &mut call.tokens_out, 10_500, 0),
+    ];
+    for (figure, tokens_in, tokens_out) in figures {
+        let cut_off = |owner| {
+            let mut call = model_call(owner);
+            *figure(&mut call) = None;
+            call
+        };
+        assert_eq!(
+            used(vec![cut_off(harness)]),
+            cost(tokens_in, tokens_out, true)
+        );
+        assert_eq!(used(vec![cut_off(product)]), cost(0, 0, false));
+    }
+    let mut unbounded = model_call(harness);
+    unbounded.tokens_in = Some(u64::MAX);
+    assert_eq!(
+        used(vec![unbounded, model_call(harness)]),
+        cost(u64::MAX, 400, true)
+    );
+}
+
+/// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
+/// product call alone, and the largest reading in place of the last.
+#[test]
+fn upkeep_is_the_last_reading_and_the_sum_of_the_products_calls() {
+    let lived = |readings: Vec<Upkeep>| {
+        let row = |upkeep| ComparisonRow { upkeep, ..row() };
+        upkeep_cost(&readings.into_iter().map(row).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        lived(vec![index(5_120, 120, 1), index(8_192, 200, 1)]),
+        Some(index(8_192, 200, 2))
+    );
+    let read = |file, wal, shm, processor_ms, product_calls| Upkeep::Index {
+        store: StoreBytes { file, wal, shm },
+        processor_ms,
+        product_calls,
+    };
+    assert_eq!(
+        lived(vec![
+            read(8_192, 1_024, 512, 120, 2),
+            read(4_096, 1_152, 128, 200, 1)
+        ]),
+        Some(read(4_096, 1_152, 128, 200, 2 + 1))
+    );
+    let log = |bytes| Upkeep::Log { bytes };
+    assert_eq!(lived(vec![log(700), log(900), log(800)]), Some(log(800)));
+    assert_eq!(lived(vec![Upkeep::None, Upkeep::None]), Some(Upkeep::None));
+    assert_eq!(lived(Vec::new()), None);
+    // The fixture's write-ahead log shrinks from 2,048 bytes to 0 at the last task, and its rows
+    // hold 1, 0, 0 and 1 calls of the product.
+    assert_eq!(upkeep_cost(&fixture_rows()), Some(index(8_192, 21, 2)));
+}
+
+/// `text` with the first `from` on line `line` replaced.
+fn planted(text: &str, line: usize, from: &str, to: &str) -> String {
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    assert!(lines[line].contains(from), "line {line} lacks {from}");
+    lines[line] = lines[line].replacen(from, to, 1);
+    lines.concat()
+}
+
+fn record_of(means: &str, upkeep: [&str; 4]) -> String {
+    let mut text = planted(
+        RECORD,
+        0,
+        r#""means":"eidnara""#,
+        &format!(r#""means":"{means}""#),
+    );
+    for (line, kept) in (1..).zip(upkeep) {
+        let row = text.lines().nth(line).unwrap();
+        let from = row[row.find(r#"{"index""#).unwrap()..row.len() - 1].to_string();
+        text = planted(&text, line, &from, kept);
+    }
+    text
+}
+
+#[test]
+fn a_reader_that_takes_index_upkeep_alone_fails_on_the_other_kinds() {
+    let kept = |means, upkeep| {
+        let record = parse_comparison_record(&record_of(means, upkeep)).unwrap();
+        upkeep_cost(&record.rows)
+    };
+    assert_eq!(kept("none", [r#""none""#; 4]), Some(Upkeep::None));
+    let log = [600, 700, 900, 800].map(|bytes| format!(r#"{{"log":{{"bytes":{bytes}}}}}"#));
+    assert_eq!(
+        kept("keyed", log.each_ref().map(String::as_str)),
+        Some(Upkeep::Log { bytes: 800 })
+    );
+}
+
+/// Rejects a reader that holds the kind of upkeep to the first row's alone, so that the harness
+/// alone can score an index, one that settles a kind for Eidnara turned off, and one that lets a
+/// row's two statements of the product's calls differ.
+#[test]
+fn upkeep_that_contradicts_the_means_or_the_rows_own_calls_is_refused() {
+    let index =
+        r#"{"index":{"store":{"file":1,"wal":0,"shm":0},"processor_ms":1,"product_calls":0}}"#;
+    let (none, log) = (r#""none""#, r#"{"log":{"bytes":1}}"#);
+    for (means, upkeep, row) in [
+        ("none", [log; 4], 1),
+        ("none", [index; 4], 1),
+        ("none", [none, none, none, log], 4),
+        ("keyed", [none; 4], 1),
+        ("keyed", [index; 4], 1),
+        ("eidnara", [none; 4], 1),
+        ("eidnara", [log; 4], 1),
+        ("eidnara_off", [none, log, log, log], 2),
+    ] {
+        assert_eq!(
+            parse_comparison_record(&record_of(means, upkeep)),
+            Err(refusal(row, "upkeep", ComparisonFault::Value))
+        );
+    }
+    let off = planted(RECORD, 0, r#""eidnara""#, r#""eidnara_off""#);
+    for text in [
+        off.clone(),
+        record_of("eidnara_off", [none; 4]),
+        record_of("eidnara_off", [log; 4]),
+    ] {
+        assert!(parse_comparison_record(&text).is_ok());
+    }
+    // The first row lists one call of the product, and the second none. The fourth row's reading
+    // of 21 stands behind one of 15.
+    for (row, from, to, member) in [
+        (
+            1,
+            r#""product_calls":1"#,
+            r#""product_calls":0"#,
+            "product_calls",
+        ),
+        (
+            1,
+            r#""product_calls":1"#,
+            r#""product_calls":2"#,
+            "product_calls",
+        ),
+        (
+            2,
+            r#""product_calls":0"#,
+            r#""product_calls":1"#,
+            "product_calls",
+        ),
+        (
+            4,
+            r#""processor_ms":21"#,
+            r#""processor_ms":14"#,
+            "processor_ms",
+        ),
+    ] {
+        for text in [RECORD, &off] {
+            assert_eq!(
+                parse_comparison_record(&planted(text, row, from, to)),
+                Err(refusal(row, member, ComparisonFault::Value))
+            );
+        }
+    }
+}
+
+fn refusal(row: usize, member: &str, fault: ComparisonFault) -> ComparisonRefused {
+    ComparisonRefused {
+        row,
+        member: Some(member.to_string()),
+        fault,
+    }
+}
+
+/// The fixture as another means of the same cell left it, with one planted difference.
+fn other_means(line: usize, from: &str, to: &str) -> ComparisonRecord {
+    let mut record = parse_comparison_record(&planted(RECORD, line, from, to)).unwrap();
+    record.head.means = MemoryMeans::Keyed;
+    record
+}
+
+/// Rejects a comparison that reads fewer than the five inputs, one that names another input, one
+/// that compares the first task's prompt or the first and last record alone, and a head that
+/// leaves an input out.
+#[test]
+fn records_of_one_cell_that_differ_in_a_fixed_input_are_refused_by_its_name() {
+    let fixture = parse_comparison_record(RECORD).unwrap();
+    let agreement = |other: ComparisonRecord| cell_agreement(&[fixture.clone(), other]);
+    let differs = |member| Err(CellDisagreement::Head { member });
+    for (input, from, to) in [
+        ("time", r#""digest":"a1"#, r#""digest":"ff"#),
+        ("permissions", r#""digest":"b2"#, r#""digest":"ff"#),
+        ("evidence", r#""digest":"c3"#, r#""digest":"ff"#),
+        ("model", r#""digest":"d4"#, r#""digest":"ff"#),
+        ("budget", r#""max_tool_calls":8"#, r#""max_tool_calls":9"#),
+        ("budget", r#"_tokens":32000"#, r#"_tokens":32001"#),
+    ] {
+        assert_eq!(agreement(other_means(0, from, to)), differs(input));
+        let head = RECORD.lines().next().unwrap();
+        let mut head: serde_json::Value = serde_json::from_str(head).unwrap();
+        head["fixed"].as_object_mut().unwrap().remove(input);
+        assert_eq!(
+            parse_comparison_record(&head.to_string()),
+            Err(refusal(0, input, ComparisonFault::MissingMember))
+        );
+    }
+
+    let prompt = |task: &str| {
+        let task = task.to_string();
+        Err(CellDisagreement::Prompt { task })
+    };
+    let other_words = other_means(3, r#""prompt_digest":"03"#, r#""prompt_digest":"ff"#);
+    assert_eq!(agreement(other_words), prompt("task-3"));
+    let mut one_task_short = fixture.clone();
+    one_task_short.rows.pop();
+    one_task_short.head.tasks = 3;
+    assert_eq!(agreement(one_task_short.clone()), prompt("task-4"));
+    assert_eq!(
+        cell_agreement(&[one_task_short, fixture.clone()]),
+        prompt("task-4")
+    );
+
+    // The controls: the same inputs under another means agree, in another order of the tasks and
+    // with another value stated under one digest. A record of another cell is refused.
+    let mut reordered = other_means(0, "invented-model", "invented-model-restated");
+    reordered.rows.reverse();
+    assert_eq!(agreement(reordered.clone()), Ok(()));
+    let mut restated = fixture.clone();
+    let fixed = &mut restated.head.fixed;
+    (fixed.time.value, fixed.model.value) = (None, None);
+    fixed.permissions.value = Some("restated".into());
+    fixed.evidence.value = Some("restated".into());
+    assert_eq!(agreement(restated), Ok(()));
+    assert_eq!(cell_agreement(&[]), Ok(()));
+    for (member, from, to) in [
+        ("harness", "invented-harness", "another-harness"),
+        ("workflow", "invented-workflow", "another-workflow"),
+        ("age", "fresh", "aged"),
+    ] {
+        let other_cell = other_means(0, from, to);
+        assert_eq!(
+            cell_agreement(&[
+                fixture.clone(),
+                reordered.clone(),
+                other_cell,
+                reordered.clone()
+            ]),
+            differs(member)
+        );
+    }
+}
+
+/// Rejects a writer or reader that changes a byte, and one that makes an optional member required
+/// or writes an absent one as null.
+#[test]
+fn the_form_writes_back_byte_for_byte() {
+    let revision = "  \"host_revision\": \"invented\",\n";
+    let present = "  \"build\": {\n    \"kind\": \"present\",\n    \"sha256\": \"".to_string()
+        + &"0a".repeat(32)
+        + "\"\n  },\n";
+    let build_at = MANIFEST.find("  \"build\"").unwrap()..MANIFEST.find(revision).unwrap();
+    let mut built = MANIFEST.to_string();
+    built.replace_range(build_at, &present);
+    for text in [MANIFEST, &planted(MANIFEST, 6, revision, ""), &built] {
+        let manifest = parse_comparison_manifest(text).unwrap();
+        assert_eq!(manifest.kind, None);
+        let written = serde_json::to_string_pretty(&manifest).unwrap();
+        assert_eq!(written + "\n", text);
+    }
+    let record = parse_comparison_record(RECORD).unwrap();
+    let mut written = serde_json::to_string(&record.head).unwrap() + "\n";
+    for row in &record.rows {
+        written += &(serde_json::to_string(row).unwrap() + "\n");
+    }
+    assert_eq!(written, RECORD);
+    // The two kinds of upkeep that the fixture's one record cannot hold beside its own.
+    let others = r#"["none",{"log":{"bytes":900}}]"#;
+    let read: Vec<Upkeep> = serde_json::from_str(others).unwrap();
+    assert_eq!(read, [Upkeep::None, Upkeep::Log { bytes: 900 }]);
+    assert_eq!(serde_json::to_string(&read).unwrap(), others);
+}
+
+/// Rejects a type of the form that is open to a member it does not know.
+#[test]
+fn an_unknown_member_is_refused_by_its_row_and_name_and_not_its_value() {
+    let note = r#""note":"PLANTED","#;
+    let refused = |outcome: ComparisonRefused, row| {
+        assert!(!format!("{outcome}").contains("PLANTED"), "{outcome}");
+        assert_eq!(
+            outcome,
+            refusal(row, "note", ComparisonFault::UnknownMember)
+        );
+    };
+    // Each names the first member of an object of the form.
+    for first in [
+        r#""schema""#,
+        r#""kind""#,
+        r#""time""#,
+        r#""digest""#,
+        r#""task_budgets""#,
+        r#""max_model_calls""#,
+        r#""name""#,
+        r#""id""#,
+        r#""rule""#,
+        r#""harness""#,
+    ] {
+        let text = MANIFEST.replacen(first, &format!("{note}{first}"), 1);
+        refused(parse_comparison_manifest(&text).unwrap_err(), 0);
+    }
+    for (row, first) in [
+        (0, r#""schema""#),
+        (0, r#""max_model_calls""#),
+        (1, r#""task""#),
+        (2, r#""owner""#),
+        (2, r#""name""#),
+        (3, r#""capture""#),
+        (4, r#""store""#),
+        (4, r#""file""#),
+    ] {
+        let text = planted(RECORD, row, first, &format!("{note}{first}"));
+        refused(parse_comparison_record(&text).unwrap_err(), row);
+    }
+}
+
+/// Rejects a reader that takes a row without its `censored` for a completed task, one that names
+/// another member, one that repeats what it refused, and one that calls JSON of the wrong shape no
+/// JSON.
+#[test]
+fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
+    let refused = |outcome: ComparisonRefused, row, member| {
+        assert!(!format!("{outcome}").contains("PLANTED"), "{outcome}");
+        assert_eq!(outcome, refusal(row, member, ComparisonFault::Value));
+    };
+    for (from, to, member) in [
+        ("eval-compare-manifest/v1", "PLANTED", "schema"),
+        ("whole_word", "PLANTED", "rule"),
+        (r#""whole_word""#, r#"{"PLANTED":1}"#, "rule"),
+        (
+            r#""eval-compare-manifest/v1""#,
+            r#"{"PLANTED":1}"#,
+            "schema",
+        ),
+        (r#""keyed""#, r#"{"PLANTED":1}"#, "means"),
+        (r#""fresh""#, r#"{"PLANTED":1}"#, "age"),
+        (
+            "\"kind\": \"absent\",\n    \"reason\": \"an invented run has no build\"",
+            "\"reason\": [\"PLANTED\"], \"kind\": \"absent\"",
+            "kind",
+        ),
+        (
+            r#""an invented run has no build""#,
+            r#"["PLANTED"]"#,
+            "reason",
+        ),
+        (r#""invented""#, "null", "host_revision"),
+        ("\"0.0.0\"\n    }", "\"{\"\n    }, \"PLANTED\"", "harnesses"),
+    ] {
+        let text = MANIFEST.replacen(from, to, 1);
+        refused(parse_comparison_manifest(&text).unwrap_err(), 0, member);
+    }
+    for (row, from, to, member) in [
+        (0, "eval-compare-record/v1", "PLANTED", "schema"),
+        (0, r#""digest":"b2"#, r#""digest":"B2"#, "digest"),
+        (0, r#""digest":"b2"#, r#""digest":"b"#, "digest"),
+        (0, r#""digest":"b2"#, r#""digest":"b2b"#, "digest"),
+        (4, r#"digest":"04"#, r#"digest":"0"#, "prompt_digest"),
+        (4, r#"digest":"04"#, r#"digest":"040"#, "prompt_digest"),
+        (2, r#""key":"e5"#, r#""key":"e"#, "key"),
+        (2, r#""key":"e5"#, r#""key":"e5e"#, "key"),
+        (0, r#""fresh""#, r#"{"PLANTED":1}"#, "age"),
+        (0, r#""eidnara""#, r#"{"PLANTED":1}"#, "means"),
+        (1, r#""harness""#, r#"{"PLANTED":1}"#, "owner"),
+        (3, r#""hard_deadline_ms""#, r#"{"PLANTED":1}"#, "censored"),
+        (
+            1,
+            r#""upkeep""#,
+            r#""elapsed_ms":999,"upkeep""#,
+            "elapsed_ms",
+        ),
+        (3, r#"_ms":300"#, r#"_ms":299"#, "elapsed_ms"),
+        (3, r#"_ms":300"#, r#"_ms":301"#, "elapsed_ms"),
+        (0, r#""tasks":4"#, r#""tasks":3"#, "tasks"),
+        (0, r#""tasks":4"#, r#""tasks":5"#, "tasks"),
+        (
+            4,
+            r#""prompt_digest":"04"#,
+            r#""prompt_digest":"PLANTED"#,
+            "prompt_digest",
+        ),
+        (2, r#""key":"e5"#, r#""key":"E5"#, "key"),
+        (3, r#""hard_deadline_ms""#, r#""PLANTED""#, "censored"),
+        (3, r#""hard_deadline_ms""#, "5", "censored"),
+        (
+            2,
+            r#""capture":{"text":""}"#,
+            r#""capture":null"#,
+            "capture",
+        ),
+        (
+            2,
+            r#"{"text":""}"#,
+            r#"{"text":"","note":"PLANTED"}"#,
+            "text",
+        ),
+        (2, r#""unseen""#, r#""seen""#, "retrieval"),
+        (3, "task-3", "task-1", "task"),
+        (
+            4,
+            r#""product_calls":1}"#,
+            r#""product_calls":1},"note":"PLANTED""#,
+            "index",
+        ),
+        (
+            2,
+            r#"{"file":4096,"wal":2048,"shm":0}"#,
+            "[4096,2048,0]",
+            "upkeep",
+        ),
+        // These stand behind an answer that holds a lone quote and a lone brace.
+        (
+            2,
+            r#""elapsed_ms":240"#,
+            r#""elapsed_ms":"PLANTED""#,
+            "elapsed_ms",
+        ),
+        (
+            2,
+            r#"}],"tool_calls""#,
+            r#"},"PLANTED"],"tool_calls""#,
+            "model_calls",
+        ),
+        (
+            2,
+            r#""processor_ms":15"#,
+            r#""processor_ms":"PLANTED""#,
+            "processor_ms",
+        ),
+    ] {
+        let text = planted(RECORD, row, from, to);
+        refused(parse_comparison_record(&text).unwrap_err(), row, member);
+    }
+    // The upkeep of the last row: another kind than the record's, a kind with nothing in it, and
+    // two spellings that the form does not have.
+    let last = RECORD.lines().nth(4).unwrap();
+    let upkeep = &last[last.find(r#"{"index""#).unwrap()..last.len() - 1];
+    for to in [r#""none""#, r#""log""#, "null"] {
+        let text = planted(RECORD, 4, upkeep, to);
+        refused(parse_comparison_record(&text).unwrap_err(), 4, "upkeep");
+    }
+    let harness_alone = record_of("none", [r#""none""#; 4]);
+    let to = r#""upkeep":{"none":null}"#;
+    let text = planted(&harness_alone, 4, r#""upkeep":"none""#, to);
+    refused(parse_comparison_record(&text).unwrap_err(), 4, "upkeep");
+    let (head, rows) = RECORD.split_once('\n').unwrap();
+    let reversed: Vec<&str> = [head].into_iter().chain(rows.lines().rev()).collect();
+    let text = reversed.join("\n");
+    refused(
+        parse_comparison_record(&text).unwrap_err(),
+        2,
+        "processor_ms",
+    );
+    // A nullable member that is absent is missing, and is not read as null.
+    for (row, from, member) in [
+        (4, r#""answer":"unknown","#, "answer"),
+        (3, r#""censored":"hard_deadline_ms","#, "censored"),
+        (3, r#""tokens_in":90,"#, "tokens_in"),
+        (3, r#""cache_read":1270,"#, "cache_read"),
+        (3, r#""cache_write":0,"#, "cache_write"),
+        (3, r#""tokens_out":null,"#, "tokens_out"),
+    ] {
+        assert_eq!(
+            parse_comparison_record(&planted(RECORD, row, from, "")),
+            Err(refusal(row, member, ComparisonFault::MissingMember))
+        );
+        let line = RECORD.lines().nth(row).unwrap();
+        assert!(serde_json::from_str::<ComparisonRow>(line).is_ok());
+        let short = line.replacen(from, "", 1);
+        assert!(serde_json::from_str::<ComparisonRow>(&short).is_err());
+    }
+}
+
+/// Rejects a reader that takes a file cut short, and one that parses a line before it measures it.
+#[test]
+fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
+    let nameless = |row, fault| {
+        Err(ComparisonRefused {
+            row,
+            member: None,
+            fault,
+        })
+    };
+    let cut_at_a_row = &RECORD[..RECORD.trim_end().rfind('\n').unwrap()];
+    assert_eq!(
+        parse_comparison_record(cut_at_a_row),
+        Err(refusal(0, "tasks", ComparisonFault::Value))
+    );
+    let cut_in_a_row = &RECORD[..RECORD.len() - 10];
+    let not_json = ComparisonFault::NotJson;
+    let colon_twice = r#"{"schema":"PLANTED":1}"#;
+    assert_eq!(parse_comparison_record(colon_twice), nameless(0, not_json));
+    assert_eq!(parse_comparison_record(cut_in_a_row), nameless(4, not_json));
+    assert_eq!(parse_comparison_record(""), nameless(0, not_json));
+    let half_a_pair = planted(RECORD, 1, "The port is 4100.", r"\ud83d");
+    assert_eq!(parse_comparison_record(&half_a_pair), nameless(1, not_json));
+    let past_f64 = planted(RECORD, 1, r#"_ms":120"#, r#"_ms":1e400"#);
+    assert_eq!(parse_comparison_record(&past_f64), nameless(1, not_json));
+    let surplus = planted(RECORD, 0, r#""tasks":4"#, r#""tasks":2"#);
+    assert_eq!(
+        parse_comparison_record(&planted(&surplus, 4, "{", "PLANTED")),
+        Err(refusal(0, "tasks", ComparisonFault::Value))
+    );
+    let no_tasks = planted(RECORD, 0, r#""tasks":4"#, r#""tasks":0"#);
+    let head_alone = no_tasks.lines().next().unwrap();
+    assert_eq!(parse_comparison_record(head_alone).unwrap().rows, []);
+    // A row spelled as an array of its values has no member of its own to name.
+    let row: serde_json::Value = serde_json::from_str(RECORD.lines().nth(1).unwrap()).unwrap();
+    let order =
+        "task prompt_digest answer censored elapsed_ms model_calls tool_calls stages upkeep";
+    let spelled: serde_json::Value = order.split(' ').map(|name| row[name].clone()).collect();
+    let head = RECORD.lines().next().unwrap();
+    assert_eq!(
+        parse_comparison_record(&format!("{head}\n{spelled}\n")),
+        nameless(1, ComparisonFault::Value)
+    );
+
+    // 4 MiB is 4,194,304 bytes; a line of that length is read and one byte more is refused.
+    let answer = r#""answer":""#;
+    let padded = |length: usize| {
+        let padding = "x".repeat(length - RECORD.lines().nth(2).unwrap().len());
+        planted(RECORD, 2, answer, &(answer.to_string() + &padding))
+    };
+    assert!(parse_comparison_record(&padded(4_194_304)).is_ok());
+    let over = ComparisonFault::LineOverBound;
+    assert_eq!(
+        parse_comparison_record(&padded(4_194_305)),
+        nameless(2, over)
+    );
+    assert_eq!(
+        parse_comparison_record(&"x".repeat(4_194_305)),
+        nameless(0, over)
+    );
+    let manifest_fault = |text: &str| parse_comparison_manifest(text).unwrap_err().fault;
+    assert_eq!(manifest_fault(&"x".repeat(4_194_304)), not_json);
+    assert_eq!(manifest_fault(&"x".repeat(4_194_305)), over);
+}
+
+/// The list of stages and kinds rejects another order and a later stage read as a second source;
+/// the verdict shows that the list folds through the standing ledger.
+#[test]
+fn the_five_stages_place_a_value_lost_at_selection() {
+    use ComparisonStage::{Capture, FinalAction, ModelInput, Retrieval, Selection};
+    let kinds: Vec<(ComparisonStage, StageKind)> = ComparisonStage::ALL
+        .iter()
+        .map(|stage| (*stage, stage.kind()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (Capture, StageKind::Source),
+            (Retrieval, StageKind::Filter),
+            (Selection, StageKind::Filter),
+            (ModelInput, StageKind::Filter),
+            (FinalAction, StageKind::Filter),
+        ]
+    );
+    assert_eq!(
+        ComparisonStage::REACHABILITY,
+        Reachability::DefaultProduction
+    );
+    let mut ledger = Ledger::default();
+    for &stage in ComparisonStage::ALL {
+        let held = matches!(stage, Capture | Retrieval);
+        let sighted = held.then(|| "value".to_string()).into_iter().collect();
+        ledger.observe(Observation::new(stage, 0, None, sighted).unwrap());
+    }
+    let required = [Required {
+        occurrence: "value".to_string(),
+        entry: Capture,
+    }];
+    assert_eq!(
+        ledger.verdict(&required, &BTreeSet::new(), FinalAction),
+        StageVerdict::FirstLoss(Selection)
+    );
+}
+
+/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that the
+/// readers accept, and each of the two stands there.
+#[test]
+fn the_evaluator_document_names_the_two_schema_literals() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/evaluator.md");
+    let doc = std::fs::read_to_string(&path).expect("read docs/evaluator.md");
+    let stated: BTreeSet<String> = doc
+        .match_indices("`eval-compare-")
+        .map(|(at, _)| doc[at + 1..].split('`').next().unwrap().to_string())
+        .collect();
+    let manifest = parse_comparison_manifest(MANIFEST).unwrap().schema;
+    let record = parse_comparison_record(RECORD).unwrap().head.schema;
+    let [manifest, record] = [serde_json::to_value(manifest), serde_json::to_value(record)]
+        .map(|literal| literal.unwrap().as_str().unwrap().to_string());
+    let words = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains(&format!("| `schema` | `{manifest}`. |")));
+    assert!(words.contains(&format!("the head: `schema` (`{record}`)")));
+    assert_eq!(stated, BTreeSet::from([manifest, record]));
+}

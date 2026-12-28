@@ -232,3 +232,117 @@ fn a_clock_that_was_ahead_and_is_set_back_in_steps_deletes_no_finished_turn() {
         assert_eq!(ripe(&store, now_ms), ["typed-while-ahead"], "at {now_ms}");
     }
 }
+
+/// What the claims behind a source's sixth recorded failure met, in seconds of the right clock from that failure on.
+#[derive(Debug, PartialEq)]
+struct BehindTheSixth {
+    /// Where the pause's end stood behind the first claim.
+    pause_ended_at: i64,
+    /// How many claims set it.
+    claims_that_set_it: usize,
+    /// The claims that were offered the source.
+    offered_at: Vec<i64>,
+    /// The recorded failures in the end.
+    failures: u32,
+    /// The dispatch that completed the source, if one did.
+    completed_by: Option<u32>,
+}
+
+/// A source records its sixth failure under a clock `back_ms` ahead, which is right again behind it, as it was ahead of
+/// it. The harness then claims every eight seconds for six hours and five minutes. The model fails each call of the
+/// first ten minutes and answers whole from then on. Each write is the daemon's: a dispatch and its failure wait for
+/// one second, twice as long behind each dispatch and at most [`LONGEST_DISPATCH_BACKOFF_MS`].
+fn claims_behind_a_sixth_failure(back_ms: i64) -> BehindTheSixth {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "capture");
+    let id = queued(&store, "typed", "Use tabs in Makefiles.", NOON);
+    let row = store.capture_row_for_test("/project", &id);
+    let dispatch = |dispatches_before: u32, now_ms: i64| {
+        let retry_at_ms = now_ms + LONGEST_DISPATCH_BACKOFF_MS.min(SECOND_MS << dispatches_before);
+        assert!(
+            store
+                .begin_memory_capture_attempt(row, retry_at_ms)
+                .unwrap()
+        );
+        retry_at_ms
+    };
+    let fail = |dispatches_before: u32, now_ms: i64| {
+        let retry_at_ms = dispatch(dispatches_before, now_ms);
+        store
+            .fail_memory_capture(row, "model_failed", retry_at_ms, true, now_ms)
+            .unwrap();
+    };
+    let failed_at = NOON + DAY_MS;
+    for before in 0..5 {
+        // The third failure's pause is over by the fourth.
+        fail(before, failed_at - (5 - i64::from(before)) * 7 * HOUR_MS);
+    }
+    fail(5, failed_at + back_ms);
+
+    let stored = |sql: &str| -> i64 {
+        store
+            .with_conn_for_test(|conn| conn.query_row(sql, [], |row| row.get(0)))
+            .unwrap()
+    };
+    let mut met = BehindTheSixth {
+        pause_ended_at: 0,
+        claims_that_set_it: 0,
+        offered_at: Vec::new(),
+        failures: 0,
+        completed_by: None,
+    };
+    for since in (0..=6 * HOUR_MS + 5 * MINUTE_MS).step_by(8_000) {
+        let now_ms = failed_at + since;
+        let set = store
+            .cap_memory_capture_pauses("/project", "pi", now_ms)
+            .unwrap();
+        met.claims_that_set_it += usize::from(!set.is_empty());
+        if since == 0 {
+            let ends_at = stored("SELECT paused_until_ms FROM memory_capture_jobs");
+            met.pause_ended_at = (ends_at - failed_at) / SECOND_MS;
+        }
+        let offered = store
+            .pending_memory_captures("/project", "pi", now_ms)
+            .unwrap();
+        let Some(job) = offered.first() else {
+            continue;
+        };
+        assert_eq!(job.text, "Use tabs in Makefiles.");
+        met.offered_at.push(since / SECOND_MS);
+        if since < 10 * MINUTE_MS {
+            fail(job.attempts, now_ms);
+        } else {
+            dispatch(job.attempts, now_ms);
+            store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(store.complete_memory_capture(row, 7).unwrap());
+            met.completed_by = Some(job.attempts + 1);
+        }
+    }
+    met.failures = u32::try_from(stored("SELECT failures FROM memory_capture_jobs")).unwrap();
+    met
+}
+
+/// The clock is set back by one, two, three and four times 64 seconds behind the sixth recorded failure. The first claim
+/// sets the pause's end to six hours from its own clock, also at 64 seconds, where the retry deadline of 32 seconds
+/// still holds. No claim gets the source ahead of that end, so the ten minutes of a model at fault cost it no failure,
+/// and its seventh dispatch completes it.
+///
+/// Where such an end holds nothing instead, steps of 128 and 192 seconds cost two failures, one of 256 seconds costs
+/// three and the source, and one of 64 seconds holds the source for 64 seconds longer.
+#[test]
+fn a_claim_stores_an_end_at_six_hours_for_a_pause_that_a_clock_ahead_wrote() {
+    let steps = [64, 128, 192, 256];
+    let met = steps.map(|back_s| (back_s, claims_behind_a_sixth_failure(back_s * SECOND_MS)));
+    let six_hours_s = 6 * HOUR_MS / SECOND_MS;
+    let paused = steps.map(|back_s| {
+        let paused = BehindTheSixth {
+            pause_ended_at: six_hours_s,
+            claims_that_set_it: 1,
+            offered_at: vec![six_hours_s],
+            failures: 6,
+            completed_by: Some(7),
+        };
+        (back_s, paused)
+    });
+    assert_eq!(met, paused, "by the seconds that the clock was set back");
+}
