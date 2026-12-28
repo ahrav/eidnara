@@ -1454,6 +1454,7 @@ describe("createEidnaraCommandHandler", () => {
                 {
                     kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
                         new KernelClient({ ...client, ...scope }),
+                    namedProjectRoot: async () => "/repo/project",
                 },
             ]) {
                 const { run, calls } = setup(undefined, deps);
