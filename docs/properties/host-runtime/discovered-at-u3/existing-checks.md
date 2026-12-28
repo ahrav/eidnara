@@ -32,7 +32,7 @@ without an ONNX Runtime library.** This is the opposite position from the six ea
 inventories, and it must not be copied from them. In
 `.github/workflows/ci.yml`, `test-shards` and `eval-campaign` together run every
 target of the workspace with all features on the pinned toolchain, `test-shards`
-runs the doctests beside them, and `stable` runs every target again on the stable one where the event is not a pull request and
+runs the doctests beside them, and `stable` with `stable-tests` runs every target again on the stable one where the event is not a pull request and
 the two toolchains differ. The root
 `Cargo.toml:10` lists `crates/host-runtime` as a workspace member. Its test
 targets are the lib test target, every integration binary, and the

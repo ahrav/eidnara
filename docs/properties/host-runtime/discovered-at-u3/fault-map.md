@@ -108,10 +108,10 @@ the `test` path filter, and `stable` with `stable-tests`, selected by the `rust`
 `.github/workflows/ci.yml`. They run on every push run of
 `main`, merge-group, scheduled, and dispatched run, when the filter step fails,
 and on a pull request whose changed paths match the filter; every path under
-`crates/**` matches both filters. The `stable` job runs its test step only when the
+`crates/**` matches both filters. `stable` and `stable-tests` run their test steps only when the
 stable toolchain differs from 1.98 and the event is not a pull request, so on a
 pull request the other two run the oracles. A pull request that changes only
-files under `docs/properties/host-runtime/` runs none of the three. The three added
+files under `docs/properties/host-runtime/` runs none of the four. The three added
 oracles have these limits:
 
 - `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
