@@ -766,8 +766,10 @@ repository.
   leaves no mark, so capture can read what was said under it once it is out. The review of whole sessions sends none of
   that project's messages while the no stands, and takes each session that it meets then for read.
   A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
-  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
-  no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
+  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing; the
+  first yes behind it reads from the file's last change on, also where no no was seen, so what was said in that time is
+  not read. A file that was removed bears no stamp, and what was said under it can be read where no look met the no.
+  Source capture has a switch of its
   own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
   capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
   behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts

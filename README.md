@@ -1120,19 +1120,20 @@ session file holds the summaries.
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
 2. Set `"enabled": false` in [the user file](#configuration) of each harness, which is one for OpenCode and Pi as a
-   rule, and in the daemon's where that is another one. A file that does not parse is no way to turn memory off: it
-   loads with `enabled` on, no new session is folded, and memory is off for a session of a harness that starts beside
-   it, and for a new session in Pi, which reads the file anew. A directory that an OpenCode server had open before the
-   file broke, and a gateway, go by an earlier version of the file where the running daemon accepted one, with its own
-   switches; where it accepted none, memory is off for their new sessions. In each case nothing that you say is taken
-   into memory, no new summary is made and no memory is reviewed, until the file is right. Once the setting loads,
-   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
-   whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
-   as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until its host ends the
-   binding with an `end` or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not
-   read this switch: for its gateways set `"memory": { "enabled": false }`. A host that is to have memory while the
-   plugins are off needs a daemon of its own, started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each
-   an absolute path. It holds none of the memory that the plugins stored.
+   rule, and in the daemon's where that is another one. What you type while it is off is not read into memory when you
+   turn Eidnara on again; what was stored before stays, and is served again then. A file that does not parse is no way
+   to turn memory off: it loads with `enabled` on, no new session is folded, and memory is off for a session of a
+   harness that starts beside it, and for a new session in Pi, which reads the file anew. A directory that an OpenCode
+   server had open before the file broke, and a gateway, go by an earlier version of the file where the running daemon
+   accepted one, with its own switches; where it accepted none, memory is off for their new sessions. In each case
+   nothing that you say is taken into memory, no new summary is made and no memory is reviewed, until the file is right.
+   Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi,
+   `eidnara doctor` reports whether the user config parses and loads. The daemon reads this switch too. Every route
+   opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it keeps the project's
+   memory until its host ends the binding with an `end` or the gateway ends, so end it as well. The pinned build of the
+   contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled": false }`. A host that is
+   to have memory while the plugins are off needs a daemon of its own, started with an `XDG_CONFIG_HOME` and an
+   `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -1352,16 +1353,18 @@ is another one. If the file has a `memory` already, put
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued and is read. OpenCode's terminal or Pi tells you once that Eidnara
-reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
-alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk that hangs, costs
-nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be passed
-over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your own file
-count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in `memory` or in
-`history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once then, also in a
-session that is open. A harness that you start with `"enabled": false` is another matter: Eidnara does not see its
-sessions, and once it is back it can read what was said there in the last 48 hours. So to keep an evening out of memory,
-turn capture off in your own file. Turning Eidnara off, or capture in a project's file alone, does not do it.
+it in by then; what it had taken in stays queued and is read. Any other change of your file counts the same way: what
+was typed before the last change of the settings file is not read into memory later. OpenCode's terminal or Pi tells you
+once that Eidnara reads again, also where that was not your doing: without a file of your own it is on, and an
+`eidnara.jsonc` counts alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk
+that hangs, costs nothing: what you said is offered again. If you set the clock back, what you say until it has caught
+up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in
+your own file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in
+`memory` or in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once
+then, also in a session that is open. A harness that you start with `"enabled": false` counts the same way: once you
+take the line out, Eidnara reads from that change of your file on, and nothing that was said before it. So to keep an
+evening out of memory, turn capture, memory or Eidnara off in your own file, and turn it on again by changing that file,
+not by removing it. Capture turned off in a project's file alone does not do it.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it

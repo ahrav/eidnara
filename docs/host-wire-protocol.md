@@ -2360,7 +2360,9 @@ last change of the file or of a link on the way to it, by its stamp, a second mo
 seconds alone, or the time of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held
 that no and an `eidnara.json`, which nobody reads beside it, says yes now. A file that does not answer in time settles
 nothing, also where its answer comes later: the operation takes nothing, and what the harness offers again is taken. The
-time never goes back. What was said at or before it, or gives no time, is passed over: `memory.capture` answers
+time never goes back. A yes with no no behind it reads in the same way from the last change of the file on: what bears a
+time at or before that change is passed over, and what gives no time is taken. What was said at or before it, or gives
+no time, is passed over: `memory.capture` answers
 `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was called or that ended by
 then and a named file write nothing, and a session review neither sends nor uses it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
