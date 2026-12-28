@@ -307,8 +307,9 @@ enum CallFailure {
 /// request for what it holds. The run's failure is the model's and the
 /// host classes it as a context overflow, or as permanent with the text of
 /// a Pi run whose provider completed the response under a stop such as a
-/// content filter, or of an OpenCode run whose provider answered with a
-/// status that rejects the request as sent. The same request meets the
+/// content filter, of an OpenCode run that the provider's content filter
+/// ended, or of one whose provider answered with a status that rejects the
+/// request as sent. The same request meets the
 /// same end again, and a provider's content filter ends a run this way for
 /// one statement among the 40 a prompt holds. Every other failed run, among
 /// them a transient failure, a credential's, one the host gave no class,

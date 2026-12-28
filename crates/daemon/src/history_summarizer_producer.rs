@@ -15,6 +15,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
     STATUS_RUNNING,
@@ -164,6 +165,9 @@ impl From<CallError> for HistorySummarizerCallFailure {
         )
     }
 }
+
+/// The code of a send refused here because its request is over the host's bound in bytes.
+pub(crate) const OVER_HOST_BOUND_CODE: &str = "request_over_host_bound";
 
 /// The code of a send refused here because its model is not in `provider/model` form.
 pub(crate) const INVALID_MODEL_CODE: &str = "invalid_model";
@@ -330,6 +334,19 @@ impl HistorySummarizerProducerError {
             "context_overflow",
             message,
         ))
+    }
+
+    /// A request of `bytes` that was not sent, since the host takes none of more than [`MAX_SEND_BODY_BYTES`].
+    pub(crate) fn over_host_bound(bytes: usize) -> Self {
+        Self::Call(HistorySummarizerCallFailure {
+            outcome: HistorySummarizerSendOutcome::NotSent,
+            ..HistorySummarizerCallFailure::tagged(
+                OVER_HOST_BOUND_CODE,
+                format!("the request takes {bytes} bytes, over the host's {MAX_SEND_BODY_BYTES}"),
+                ErrorClass::ContextOverflow,
+                None,
+            )
+        })
     }
 
     pub fn aborted(message: impl Into<String>) -> Self {
@@ -1095,6 +1112,13 @@ impl HistorySummarizerProducer {
             })?;
         let (system, prompt) = (without_nul(system), without_nul(prompt));
         let frozen = session_send_frame(&system, &prompt, provider, model_name, max_output_tokens)?;
+        // A piece is measured in tokens, and one of ruled lines or of tables can hold 25 bytes in each. The host
+        // refuses such a request for every model alike, so a shorter piece is needed.
+        if frozen.len() > MAX_SEND_BODY_BYTES {
+            return Err(HistorySummarizerProducerError::over_host_bound(
+                frozen.len(),
+            ));
+        }
         let frozen_identity = self.semantic_identity()?;
         let frozen_daemon = self.connection.daemon_id();
         let response = match self.send_frozen_once(&frozen, gate).await {
@@ -2225,6 +2249,39 @@ mod tests {
         let sent = state.lock().unwrap().requests[0].clone();
         let limit = HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
         assert!(sent == value_tree_frame(prompt, prompt, "provider", "model", limit));
+    }
+
+    /// A request of more bytes than the host takes never goes out, and says so. One of just as many goes out, and the host
+    /// takes it.
+    #[tokio::test]
+    async fn a_request_over_the_hosts_bound_is_not_sent_and_asks_for_a_shorter_one() {
+        use host_runtime::model_execution::protocol::parse_request;
+        let beside = value_tree_frame("", "", "provider", "model", 64).len();
+        for over in [0, 1] {
+            let prompt = "=".repeat(MAX_SEND_BODY_BYTES - beside + over);
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            let started = producer
+                .start_with_generation("session", "", &prompt, "provider/model", 64)
+                .await;
+            let sent = state.lock().unwrap().requests.clone();
+            if over == 0 {
+                assert_eq!(started.unwrap().run_id, "run-1");
+                assert_eq!(sent[0].len(), MAX_SEND_BODY_BYTES);
+                assert!(parse_request(&sent[0], false).is_ok());
+            } else {
+                let refused = started.unwrap_err();
+                assert_eq!(refused.code(), Some(OVER_HOST_BOUND_CODE));
+                let class = refused.classification().unwrap().class;
+                assert_eq!(class, ErrorClass::ContextOverflow);
+                assert_eq!(
+                    refused.send_outcome(),
+                    Some(HistorySummarizerSendOutcome::NotSent)
+                );
+                assert!(sent.is_empty());
+            }
+        }
     }
 
     #[tokio::test]

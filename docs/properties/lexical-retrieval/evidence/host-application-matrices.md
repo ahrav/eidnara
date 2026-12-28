@@ -32,12 +32,12 @@ Daemon side:
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:508`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:525`) carries
-  `occurrence_id`, `position`, the contributing `lanes` (`:530`), and a
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:504`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:521`) carries
+  `occurrence_id`, `position`, the contributing `lanes` (`:526`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
-  fused payload carries one `LaneStatus` per lane (`:539`, `:545`).
-- `wire.test.ts:481` parses a lexical status of `incomplete` with reason
+  fused payload carries one `LaneStatus` per lane (`:535`, `:541`).
+- `wire.test.ts:483` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -52,7 +52,7 @@ Host wire and application:
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
-  `searchThroughRoute` (`execute.ts:334`). One application path serves both
+  `searchThroughRoute` (`execute.ts:332`). One application path serves both
   hosts.
 - `packages/pi-plugin/src/tools/eidnara-search.test.ts:143` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the
@@ -139,7 +139,7 @@ is unset.
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
-  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:481`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:483`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
@@ -164,7 +164,7 @@ is unset.
 
 ### Q: Is "no denied payload" structurally enforced on the host path?
 
-- Sources examined: `route-search.ts:105` through `:159`;
+- Sources examined: `route-search.ts:105` through `:158`;
   `retrieval-reads-no-payload` for the daemon side.
 - Findings: the host reads payloads only for decisions the route named, via
   `readObjectRowsChunked` on `explicit_search`, after the ranking returns.
