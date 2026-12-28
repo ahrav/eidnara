@@ -228,7 +228,8 @@ eidnara daemon status --json
 `status` and `doctor` are read-only. They do not start, stage, repair, or stop
 the daemon. Right behind a start `status` can say `running (kernel_starting)`
 with `wait_and_retry` and end with status 1: the daemon runs, and its memory
-store is still opening, so a script asks again. `restart` is one serialized
+store is still opening, so a script asks again. A `warn` with
+`no_required_consumer` leaves the exit status at 0. `restart` is one serialized
 lifecycle transaction, not separate CLI stop and start calls. `stop` uses
 authenticated lifecycle control and does not signal a publication PID.
 
