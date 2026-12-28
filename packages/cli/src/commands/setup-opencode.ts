@@ -1001,7 +1001,8 @@ export async function runSetup(
     ].join("\n");
 
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
-    const listed = { harness: "OpenCode", models: allModels } as const;
+    // A list without the models of other plugins says nothing of a model that is not on it.
+    const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
 
     if (dryRun) {
         endSetup(io, user.document, "Dry run complete — nothing was written.", listed);

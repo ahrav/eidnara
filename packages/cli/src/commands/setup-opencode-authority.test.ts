@@ -422,6 +422,29 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ]);
     });
 
+    it("says that OpenCode does not list the model that is to read what is typed, by a whole list alone", async () => {
+        const chosen = "openai/gpt-6";
+        const said = async (plugin: string[], models: string) => {
+            writeFileSync(
+                join(root, "bin", "opencode"),
+                `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${models}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
+            );
+            writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
+            mkdirSync(dirname(eidnaraConfig), { recursive: true });
+            const text = JSON.stringify({ history_summarizer: { model: chosen } });
+            writeFileSync(eidnaraConfig, text);
+            const prompts = new ScriptedPrompts([false, false], ["keep"]);
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            return prompts.messages.filter((line) => line.includes(" lists no model "));
+        };
+        expect(await said([], MODEL)).toEqual([
+            expect.stringMatching(/^warn:OpenCode lists no model openai\/gpt-6\. /),
+        ]);
+        expect(await said([], chosen)).toEqual([]);
+        // Asked without its plugins, OpenCode leaves out the models that one of them adds.
+        expect(await said(["another-plugin", "@eidnara/opencode"], MODEL)).toEqual([]);
+    });
+
     it("a dry run prints the same native proposal and writes nothing", async () => {
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
