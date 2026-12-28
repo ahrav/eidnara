@@ -4,10 +4,10 @@
 //! An address can hold a key in its path, so no error and no log holds one, and a status shows no more than its scheme,
 //! host and port.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::backend::Harness;
-use super::bedrock::{self, NOT_SHOWN, plain_form};
+use super::bedrock::{NOT_SHOWN, plain_form};
 use super::source_claim::PROFILE_PROVIDER;
 use super::subprocess::EnvSnapshot;
 
@@ -39,18 +39,23 @@ pub fn shown(entry: &str) -> String {
 /// `metrics` as a status answer may hold them: what [`shown`] gives for a provider of a harness, and nothing else of it.
 /// `None` where nothing is left.
 pub fn sanitize(metrics: &Value) -> Option<Value> {
-    let is_shown = |provider: &str, value: &Value| {
-        let is_plain = || provider != PROFILE_PROVIDER && bedrock::sanitize(value).is_some();
-        EnvSnapshot::SUPPORTED_PROVIDERS.contains(&provider) && (value == NOT_MOVED || is_plain())
+    let is_shown = |provider: &str, text: &str| {
+        (text == NOT_SHOWN && provider != PROFILE_PROVIDER)
+            || (is_entry(provider, text) && shown(text) == text)
     };
-    let mut harnesses = metrics.as_object()?.clone();
-    harnesses.retain(|harness, entries| {
-        let Some(entries) = entries.as_object_mut() else {
-            return false;
-        };
-        entries.retain(|provider, value| is_shown(provider, value));
-        Harness::parse(harness).is_some() && !entries.is_empty()
-    });
+    let mut harnesses = Map::new();
+    for harness in [Harness::OpenCode, Harness::Pi].map(Harness::as_str) {
+        let kept = EnvSnapshot::SUPPORTED_PROVIDERS
+            .iter()
+            .filter_map(|provider| {
+                let text = metrics.get(harness)?.get(provider)?.as_str()?;
+                is_shown(provider, text).then(|| ((*provider).to_owned(), text.into()))
+            });
+        let kept: Map<String, Value> = kept.collect();
+        if !kept.is_empty() {
+            harnesses.insert(harness.to_owned(), kept.into());
+        }
+    }
     (!harnesses.is_empty()).then(|| harnesses.into())
 }
 

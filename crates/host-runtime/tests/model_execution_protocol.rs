@@ -10,7 +10,8 @@ use std::{ffi::OsString, time::Duration};
 use host_runtime::CancellationToken;
 use host_runtime::model_execution::aws_source::AwsProfileSource;
 use host_runtime::model_execution::backend::{
-    BackendFuture, BackendRequest, EventSink, Harness, HarnessDispatchBackend, LlmExecutionBackend,
+    BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason, Harness,
+    HarnessDispatchBackend, LlmExecutionBackend,
 };
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
@@ -816,6 +817,7 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
     .await;
     assert_eq!(rejected.ty, support::raw_client::TY_ERROR);
     assert_eq!(rejected.error_code(), "credential_unavailable");
+    assert_eq!(rejected.json()["message"], "credential_snapshot_mismatch");
     assert_eq!(backend.starts(), 0, "mismatch must precede backend spawn");
 
     let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
@@ -855,6 +857,8 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
         )
         .await;
         assert_eq!(refused.error_code(), "credential_unavailable", "{session}");
+        let reason = &refused.json()["message"];
+        assert_eq!(reason, "credential_snapshot_mismatch", "{session}");
         assert_eq!(backend.starts(), 0, "{session} must reach no backend");
     }
 
@@ -1055,7 +1059,8 @@ async fn a_host_without_a_credential_tells_two_claims_of_one_harness_apart() {
 }
 
 /// The host of an end-to-end test takes the claim of a harness that calls the test's peer for its own where it has a
-/// credential, and for a first one where it has none.
+/// credential, and for a first one where it has none. A route that states an address beside it says where the harness calls
+/// the provider, and gets no call as on any other host.
 #[tokio::test]
 async fn a_host_for_tests_takes_the_claim_of_a_harness_that_calls_elsewhere() {
     let held = EnvSnapshot::capture_from([(
@@ -1114,6 +1119,13 @@ async fn a_host_for_tests_takes_the_claim_of_a_harness_that_calls_elsewhere() {
     )
     .await;
     assert_eq!(accepted.ty, support::raw_client::TY_RESPONSE);
+    let zeros = serde_json::json!({"anthropic": "0".repeat(64)});
+    let elsewhere = serde_json::json!({"anthropic": GATEWAY});
+    let (channel, epoch) = runs_route(&mut client, ("pi", "states"), &zeros, elsewhere).await;
+    let send = send_params("prompt", None, "anthropic/model");
+    let refused = call(&mut client, channel, epoch, "session.send", send).await;
+    assert_eq!(refused.error_code(), "credential_unavailable");
+    assert_eq!(refused.json()["message"], "provider_address_mismatch");
     drop(client);
     host.shutdown().await.expect("host shutdown");
 }
@@ -1530,6 +1542,8 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
                 ("own", None, "anthropic/m", Some(ADDRESS)),
                 ("own", None, "openai/m", None),
                 ("zeros", Some("not_moved"), "anthropic/m", Some(CLAIM)),
+                ("none", Some("not_moved"), "anthropic/m", Some(CLAIM)),
+                ("another", Some("not_moved"), "anthropic/m", Some(CLAIM)),
                 ("another", Some(GATEWAY), "anthropic/m", Some(CLAIM)),
                 ("own", Some(GATEWAY), "google/m", Some("credential_missing")),
             ],
@@ -1553,7 +1567,18 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
             ],
         ),
     ] {
-        let backend = ScriptedBackend::completing("out");
+        let started = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let backend = ScriptedBackend::with_behavior({
+            let started = Arc::clone(&started);
+            move |request, _events, _cancel| {
+                started.lock().unwrap().push(request.prompt);
+                Box::pin(async {
+                    BackendTerminal::Completed {
+                        finish_reason: FinishReason::Completed,
+                    }
+                })
+            }
+        });
         let component = ModelExecutionComponent::new_with_credentials(
             Arc::clone(&backend) as Arc<_>,
             held.clone(),
@@ -1576,24 +1601,25 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
         };
         let claims = serde_json::json!({"anthropic": own("anthropic"), "openai": own("openai")});
         runs_route(&mut client, ("pi", "first"), &claims, addresses(kept)).await;
-        let mut made = 0;
+        let mut made = Vec::new();
         for (index, (claimed, stated, model, refused)) in cases.into_iter().enumerate() {
             let case = format!("{kept:?}, {index}");
             let mut claims = claims.clone();
             match claimed {
                 "zeros" => claims["anthropic"] = "0".repeat(64).into(),
                 "another" => claims["anthropic"] = "1".repeat(64).into(),
+                "none" => claims = serde_json::json!({"openai": own("openai")}),
                 _ => {}
             }
             let session = format!("session-{index}");
             let (channel, epoch) =
                 runs_route(&mut client, ("pi", &*session), &claims, addresses(stated)).await;
-            let send = send_params("prompt", None, model);
+            let send = send_params(&session, None, model);
             let sent = call(&mut client, channel, epoch, "session.send", send).await;
             match refused {
                 None => {
                     assert_eq!(sent.ty, support::raw_client::TY_RESPONSE, "{case}");
-                    made += 1;
+                    made.push(session);
                 }
                 Some(reason) => {
                     assert_eq!(sent.error_code(), "credential_unavailable", "{case}");
@@ -1602,10 +1628,12 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
             }
         }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-        while backend.starts() < made && tokio::time::Instant::now() < deadline {
+        while backend.starts() < made.len() && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        assert_eq!(backend.starts(), made, "{kept:?}");
+        let mut started = started.lock().unwrap().clone();
+        started.sort();
+        assert_eq!(started, made, "{kept:?}");
         drop(client);
         host.shutdown().await.expect("host shutdown");
     }
@@ -1647,18 +1675,25 @@ async fn a_route_whose_address_allows_no_call_finds_the_run_that_was_made() {
         assert_eq!(other.error_code(), "idempotency_conflict");
         let start = serde_json::json!({"from": "start"});
         let corr = send_call(&mut client, channel, epoch, "session.subscribe", start).await;
-        let (units, _) = drain_subscribe(&mut client, corr).await;
+        let (units, end) = drain_subscribe(&mut client, corr).await;
+        assert_eq!(end.ty, support::raw_client::TY_STREAM_END);
         assert!(!units.is_empty(), "the run is read");
-        let run = serde_json::json!({"run_id": run_id});
-        for method in ["run.status", "run.cancel"] {
-            let read = call(&mut client, channel, epoch, method, run.clone()).await;
-            assert_eq!(read.ty, support::raw_client::TY_RESPONSE, "{method}");
+        for unit in &units {
+            assert_eq!(unit["unit"]["run_id"], run_id, "{unit}");
         }
+        let run = serde_json::json!({"run_id": run_id});
+        let read = call(&mut client, channel, epoch, "run.status", run.clone()).await;
+        assert_eq!(read.json()["state"], "completed", "{}", read.json());
+        let ended = call(&mut client, channel, epoch, "run.cancel", run).await;
+        assert_eq!(ended.ty, support::raw_client::TY_RESPONSE);
     }
     let nothing = serde_json::json!({});
     let (channel, epoch) = runs_route(&mut client, ("pi", "one"), &claims, nothing.clone()).await;
     let deleted = call(&mut client, channel, epoch, "session.delete", nothing).await;
     assert_eq!(deleted.ty, support::raw_client::TY_RESPONSE);
+    let run = serde_json::json!({"run_id": run_id});
+    let gone = call(&mut client, channel, epoch, "run.status", run).await;
+    assert_eq!(gone.json()["state"], "missing", "{}", gone.json());
     assert_eq!(backend.starts(), 1);
     drop(client);
     host.shutdown().await.expect("host shutdown");
@@ -1785,6 +1820,7 @@ async fn a_profile_only_host_admits_only_the_current_bearers_source_claim() {
     let (bare_ch, bare_ep) = open_model_execution_route(&mut client, "pi", "bare").await;
     let missing = call(&mut client, bare_ch, bare_ep, "session.send", send.clone()).await;
     assert_eq!(missing.error_code(), "credential_unavailable");
+    assert_eq!(missing.json()["message"], "credential_snapshot_mismatch");
     let mut session = 0;
     let mut run_id = None;
     for presented in [claim(&[9u8; 32]), "0".repeat(64), claim(&key)] {
@@ -1806,6 +1842,7 @@ async fn a_profile_only_host_admits_only_the_current_bearers_source_claim() {
         let outcome = call(&mut client, ch, ep, "session.send", send.clone()).await;
         if session < 3 {
             assert_eq!(outcome.error_code(), "credential_unavailable");
+            assert_eq!(outcome.json()["message"], "credential_snapshot_mismatch");
             assert_eq!(
                 backend.starts(),
                 0,

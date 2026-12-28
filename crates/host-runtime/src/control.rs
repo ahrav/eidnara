@@ -1903,6 +1903,24 @@ mod tests {
         });
         let kept = serde_json::json!({"opencode": {"openai": "not_moved"}});
         assert_eq!(status(in_part), Some(kept));
+        for port in ["0", "0443", "65536", "99999"] {
+            let of = |port: &str| serde_json::json!({"pi": {"openai": format!("https://gw.corp:{port}")}});
+            assert_eq!(status(of(port)), None, "{port}");
+            assert_eq!(status(of("65535")), Some(of("65535")));
+        }
+        let long = format!(
+            "https://{}",
+            "a".repeat(provider_address::MAX_ADDRESS_BYTES)
+        );
+        assert_eq!(status(serde_json::json!({"pi": {"openai": long}})), None);
+        assert_eq!(
+            status(serde_json::json!({"pi": {"openai": "https://GW.corp"}})),
+            None
+        );
+        assert_eq!(
+            status(serde_json::json!({"pi": {"amazon-bedrock": "not_shown"}})),
+            None
+        );
         for nothing in [
             serde_json::json!({}),
             serde_json::json!({"pi": {}}),

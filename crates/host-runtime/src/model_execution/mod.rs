@@ -19,7 +19,7 @@ pub mod source_health;
 pub mod subprocess;
 pub mod supervisor;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -94,9 +94,9 @@ impl ClaimTable {
 #[derive(Clone, Default)]
 struct RouteShown {
     claims: BTreeMap<String, String>,
-    /// The providers that it states as [`provider_address::NOT_MOVED`]. The host calls no provider at another address, so it
-    /// keeps none of a route.
-    not_moved: BTreeSet<String>,
+    /// The providers of which it states an address, and whether that is [`provider_address::NOT_MOVED`]. The host calls no
+    /// provider at another one, so it keeps none of a route.
+    stated: BTreeMap<String, bool>,
 }
 
 /// What the first accepted routes of each harness showed for each provider, kept in memory for as long as the host runs.
@@ -366,20 +366,19 @@ impl ModelExecutionComponent {
     }
 
     /// Whether the host calls `provider`, whose claim is its own, by what the route showed of the address: only where the
-    /// route states that its harness has not moved it and the kept entry says the same.
+    /// route states that its harness has not moved it and the kept entry says the same. A host of a test that takes moved
+    /// claims ([`Self::taking_moved_claims`]) calls it for the zeros without an entry as well.
     fn verify_address(
         &self,
         harness: Harness,
         provider: &'static str,
         shown: &RouteShown,
     ) -> Result<(), &'static str> {
-        let agrees = if shown.not_moved.contains(provider) {
-            let first = self.first_shown.lock();
-            first
-                .unwrap_or_else(PoisonError::into_inner)
-                .keeps_not_moved(harness, provider)
-        } else {
-            self.takes_moved_claims && is_moved(&shown.claims, provider)
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        let agrees = match shown.stated.get(provider) {
+            Some(is_not_moved) => *is_not_moved && first.keeps_not_moved(harness, provider),
+            None => self.takes_moved_claims && is_moved(&shown.claims, provider),
         };
         agrees.then_some(()).ok_or("provider_address_mismatch")
     }
@@ -548,10 +547,8 @@ impl CompositeComponent for ModelExecutionComponent {
         let entries = identity.provider_addresses.into_iter();
         let shown = RouteShown {
             claims: identity.credential_fingerprints,
-            not_moved: entries
-                .filter_map(|(provider, entry)| {
-                    (entry == provider_address::NOT_MOVED).then_some(provider)
-                })
+            stated: entries
+                .map(|(provider, entry)| (provider, entry == provider_address::NOT_MOVED))
                 .collect(),
         };
         let mut routes = self

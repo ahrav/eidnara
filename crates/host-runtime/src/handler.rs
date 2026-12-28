@@ -799,7 +799,7 @@ impl std::error::Error for InitError {}
 /// The directly linked handler the host dispatches to. One implementation serves every
 /// module in the static composite; the host owns the wire, routes, and lifecycle, and
 /// calls these methods in the order the wire protocol fixes: `install_connection_key`,
-/// `initialize`, `activate`, then `bind`, `handle`, `route_gone`, and `health` until
+/// `initialize`, `activate`, then `bind_compared`, `handle`, `route_gone`, and `health` until
 /// `shutdown`.
 pub trait HostHandler: Send + Sync + 'static {
     /// The immutable module manifests the host publishes through its catalog.
@@ -826,7 +826,9 @@ pub trait HostHandler: Send + Sync + 'static {
     }
 
     /// [`Self::bind`], with the comparison of the credentials that `identity` claims and the addresses that it states with
-    /// the host's, for the answer to its `route.open`. `None` means that the host compares nothing for the route's harness.
+    /// the host's, for the answer to its `route.open`. The host calls this one alone, so one that takes the place of the
+    /// default binds the route itself. `None` means that the host compares nothing for the route's harness, or that the
+    /// route was refused.
     /// A handler compares behind an accepted bind alone: the first claim for a provider that the host holds no credential
     /// for is remembered, and so is the first address under the host's own claim or under that one, and a route that was
     /// refused must set neither. It compares once, since another route can set one between two comparisons.

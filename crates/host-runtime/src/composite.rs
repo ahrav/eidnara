@@ -345,13 +345,13 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         let shown = identity.clone();
         let found = OnceLock::new();
         let compare = || {
-            let compare = || {
+            let ask = || {
                 self.primary
                     .route_differences(&shown)
                     .or_else(|| self.secondary.route_differences(&shown))
                     .or_else(|| self.tertiary.route_differences(&shown))
             };
-            found.get_or_init(compare).clone()
+            found.get_or_init(ask).clone()
         };
         let outcome = match child {
             Child::Primary => self.primary.bind_compared(route, identity, compare).await,
