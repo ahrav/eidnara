@@ -322,12 +322,12 @@ describe("Pi doctor", () => {
         };
         const failed = await run("openai/gpt-6");
         expect(failed.output).toContain(
-            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(failed.code).toBe(0);
         const { output } = await run("anthropic/claude-haiku-4-5");
         expect(output).toContain(
-            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
+            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(output).not.toContain("call `anthropic");
         const broken = await run("", '{ "history_summarizer": { "model": ');
@@ -692,6 +692,8 @@ describe("Pi doctor", () => {
         const off = '{ "memory": { "enabled": false } } // mine';
         const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
         const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const capture = '{ "memory": { "auto_capture": false } }';
+        const taking = '{ "memory": { "auto_promote": false, "auto_capture": false } }';
         const says = (path: string, what: string) =>
             `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
 
@@ -703,12 +705,18 @@ describe("Pi doctor", () => {
             says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
             says(project, "memory.enabled: false"),
         ]);
+        expect(await lines(capture, taking)).toEqual([
+            says(user, "memory.auto_capture: false"),
+            says(project, "memory.auto_promote: false and memory.auto_capture: false"),
+        ]);
         for (const none of [
             '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
             '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            '{ "memory": { "auto_promote": true, "auto_capture": true } }',
             // No value but the literal makes a line: not one that a loose reading takes for it.
             '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
             '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            '{ "memory": { "auto_promote": "false", "auto_capture": null } }',
             // The switch of the whole product is another key.
             '{ "enabled": false }',
             '{ "memory": false }',

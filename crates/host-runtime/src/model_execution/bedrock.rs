@@ -98,7 +98,7 @@ impl BedrockEndpoint {
 
 /// Scheme, host and port of an `http` or `https` address, or `None` where they cannot be told apart
 /// from the rest for certain.
-fn plain_form(address: &str) -> Option<String> {
+pub(super) fn plain_form(address: &str) -> Option<String> {
     let (scheme, rest) = address.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {

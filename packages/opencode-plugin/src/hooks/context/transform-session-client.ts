@@ -21,7 +21,7 @@ import {
     parseRecipe,
     type RecipeSourceBase,
 } from "./edit-recipe";
-import { isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
+import { endsInMemory, isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
     type HarnessProfileIdentity,
@@ -32,9 +32,11 @@ import {
 import {
     answersLater,
     isModuleTransportGenerationChangedResult,
+    isNotUp,
     type Later,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
+    wasSent,
 } from "./module-transport";
 import { buildPagedModuleTransformPayloads, type ModuleMethod } from "./module-wire";
 import {
@@ -65,6 +67,7 @@ import {
     type HistoryDigest,
     historyDigestsEqual,
     inspectReferenceableMessages,
+    rejectionText,
 } from "./transform-capture";
 import { logTransformTiming } from "./transform-stage-logger";
 import { isAtCap, type TransformWindowSize } from "./window-cap";
@@ -82,7 +85,10 @@ export interface RustModeModuleClient {
     }): Promise<unknown>;
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
-    /** Whether the session has a route or one opens. It does not say that the daemon still serves. */
+    /**
+     * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
+     * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
+     */
     hasSessionRoute?(sessionId: string): boolean;
     /** Lets no later call ask for a managed start of the daemon. */
     endStarts?(): void;
@@ -282,7 +288,8 @@ function asksWhole(unanswered: TransformSessionState["unanswered"]): boolean {
 
 /** Whether a request does not fit by itself: more than a pass or a frame may hold, or a message that cannot be read. */
 function doesNotFit(error: unknown): boolean {
-    if (error instanceof PassDeclined) return error.reason === "unsupported_source";
+    if (error instanceof PassDeclined)
+        return error.reason === "unsupported_source" || error.reason === "context_changed";
     // What other sessions hold at the moment, of the pool or of the connection's memory, says nothing of this request.
     if (error instanceof CaptureBudgetExceeded) return !error.isShared;
     return (
@@ -441,6 +448,18 @@ export interface TransformSessionState {
      * message of the last one.
      */
     bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
+    /**
+     * How many requests in a row were refused for one cause, the newest message of the last one, and whether they are
+     * enough to tell the user of it.
+     */
+    refused?:
+        | {
+              readonly cause: RefusalCause;
+              readonly count: number;
+              readonly newest: string;
+              readonly isTold: boolean;
+          }
+        | undefined;
     /** Set while such a request waits for its answer. */
     grown?: GrownRequest | undefined;
     /** The row that answered the latest one. The harness can still put an error on it. */
@@ -822,6 +841,8 @@ export class PassDeclined extends Error {
     readonly logLevel: "debug" | "warn";
     /** What {@link answersLater} says of the daemon that did not answer, or that the time was over ahead of its first call. */
     later: Later | "unasked" | undefined;
+    /** Whether the daemon had the call that failed. */
+    wasSent = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -893,6 +914,8 @@ export interface TransformHostView {
     holds?(id: string): boolean;
     /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
     listed?(anchors: readonly TransformBoundary[]): void;
+    /** The id of the newest message that the session itself holds, for an array whose newest one has none. */
+    newestHeld?(): string | undefined;
 }
 
 /** What the adapter computed for one pass after the window was captured. */
@@ -1066,6 +1089,104 @@ export const BARE_NOTICE =
     "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
     "Eidnara's log has the reason.";
 
+const REFUSED_CAUSES = {
+    half: "a message in it holds half of a character, as where a program cut an emoji in two",
+    form: "something in it has a form that Eidnara does not read",
+    large: "it holds more than Eidnara takes in at once, as where many pictures stand in it",
+    changed: "another extension of Pi changes what this session sends",
+} as const;
+type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
+
+/** How many requests in a row are refused for a cause before the user is told of it. */
+const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
+
+/**
+ * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
+ * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ */
+const HALF_REMEDIES = {
+    opencode:
+        "When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.",
+    pi: "While that message is near, /tree goes back to before it. Otherwise a new session has both again.",
+} as const;
+
+const REFUSED_REMEDIES = {
+    form: "A new session has both again; where it says the same, another plugin is the cause. Eidnara's log says what it is.",
+    large: "A new session has both again.",
+    changed: "Without that extension the session has both again.",
+} as const satisfies Record<Exclude<keyof typeof REFUSED_CAUSES, "half">, string>;
+
+/**
+ * What the user reads where `outcome` names a cause for which the session's requests are refused, shown once in the
+ * session, and in its status for as long as it stands so.
+ */
+export function refusedNotice(
+    outcome: TransformPassOutcome,
+    harness: keyof typeof HALF_REMEDIES,
+): string | undefined {
+    if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
+    const { refusedFor, servedLastApplied } = outcome;
+    if (refusedFor === "failed") {
+        const sent = servedLastApplied
+            ? "with the summary and the memory that it had, and nothing new"
+            : "without its new summaries and memory";
+        return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+    }
+    const left = servedLastApplied
+        ? "It keeps the summary and the memory that it has and gets nothing new"
+        : "It gets no new summary and no memory";
+    const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} from here on; the conversation itself stays as it was. ${remedy}`;
+}
+
+/** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
+const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
+
+/** Why a request was refused, where the next one of its session can be refused for the same. */
+function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
+    // What other sessions hold at the moment passes by.
+    if (error instanceof CaptureBudgetExceeded) return error.isShared ? undefined : "large";
+    if (error instanceof PassDeclined) {
+        if (error.reason === "context_changed") return "changed";
+        return error.reason === "unsupported_source" ? "form" : undefined;
+    }
+    if (!isHostCallError(error)) return undefined;
+    switch (error.code) {
+        case "unrecognized_request_shape":
+        case "bad_request":
+            return "form";
+        // The store or the daemon can fail for another cause as well, and pass by.
+        case "invalid_params":
+        case "transform_failed":
+        case "internal_error":
+            return "failed";
+        default:
+            return undefined;
+    }
+}
+
+/** The row of refusals behind `last`, with one for `cause`. The harness can send one request more than once. */
+function refusedOnceMore(
+    last: TransformSessionState["refused"],
+    cause: RefusalCause,
+    host: TransformPassSource["host"],
+): NonNullable<TransformSessionState["refused"]> {
+    // A message that the session does not hold has no id, and its place can be the same in each request.
+    const newest =
+        host.idAt(host.length - 1) ?? host.newestHeld?.() ?? `the message at ${host.length - 1}`;
+    const counted = last?.cause === cause ? last.count : 0;
+    const count = counted + (counted === 0 || last?.newest !== newest ? 1 : 0);
+    return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };
+}
+
+/** Shown once in a session whose pass was declined with `isNotUp`. */
+export const NOT_UP_NOTICE =
+    "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+
+/** Shown once behind {@link NOT_UP_NOTICE}, at the session's first request that has the memory block. */
+export const UP_AGAIN_NOTICE =
+    "Eidnara's daemon is up: this request carries the project's memory again.";
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -1076,6 +1197,8 @@ export type TransformPassOutcome =
           readonly kernelStoreRefused?: KernelStoreRefusal;
           /** The output has a block of project memory, so the Kernel store was read for this session. */
           readonly hasProjectMemory?: true;
+          /** The output ends its first message with the project-memory block, and goes out as a request of the session. */
+          readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -1095,9 +1218,16 @@ export type TransformPassOutcome =
           readonly sessionStateUnsupported?: true;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
-           * known to have a summary, and nothing else was said of it.
+           * known to have a summary, and nothing was said of it but `isNotUp`.
            */
           readonly isBareAgain?: true;
+          /** The session's requests are refused for this, and the next one will be as well. */
+          readonly refusedFor?: RefusalCause;
+          /**
+           * The harness's own messages were left as they are, since the daemon is not up yet. A plugin that says so says
+           * neither `overLimit` nor `isBareAgain` of the pass.
+           */
+          readonly isNotUp?: true;
       };
 
 export interface TransformSessionClient {
@@ -1827,6 +1957,7 @@ export function createTransformSessionClient(
                 );
             }
         };
+        let sentMembers: readonly unknown[] = [];
         let failOpenSource:
             | {
                   previous: RetainedOutput;
@@ -2111,6 +2242,7 @@ export function createTransformSessionClient(
                         "warn",
                     );
                     failed.later = answersLater(error);
+                    failed.wasSent = wasSent(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -2281,7 +2413,7 @@ export function createTransformSessionClient(
                     throw new PassDeclined(
                         sessionId,
                         "unsupported_source",
-                        `${inspection.rejection.reason} at ${inspection.rejection.path}`,
+                        rejectionText(inspection.rejection),
                         inspection.rejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 }
@@ -2343,6 +2475,7 @@ export function createTransformSessionClient(
             inputCount = messageWireBytes.length;
             // Later reads use the captured window; the live array is only rechecked against it.
             const messages = captured.members;
+            sentMembers = messages;
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -2883,6 +3016,7 @@ export function createTransformSessionClient(
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
                 state.bare = undefined;
+                state.refused = undefined;
                 // Only now: until this one has gone out, the one before it stands.
                 state.tooLong = tooLong;
                 // The place where a wait was in vain is another one now, also where an edit brings its boundary back.
@@ -2892,6 +3026,8 @@ export function createTransformSessionClient(
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
+                const isRequest = !source.summarizes && !source.turn?.aborted;
+                const hasMemoryBlock = isRequest && !kernelStoreRefused && endsInMemory(m0);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
@@ -2899,6 +3035,7 @@ export function createTransformSessionClient(
                     ...(isRecord(memory) && memory.kind === "canonical"
                         ? { hasProjectMemory: true as const }
                         : {}),
+                    ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
@@ -3058,6 +3195,11 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
+                const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
+                // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
+                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
+                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
+                    deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
@@ -3076,6 +3218,27 @@ export function createTransformSessionClient(
                         deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
                 }
             }
+            // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
+            // failure that refuses nothing, as of a daemon that is not up, leave it as it was.
+            const isOfSession = !isOver && !source.summarizes;
+            const cause =
+                isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
+            if (cause) {
+                const half = sentMembers.find((member) =>
+                    HALF_OF_A_PAIR.test(JSON.stringify(member)),
+                );
+                const last = state.refused;
+                const row = refusedOnceMore(last, half ? "half" : cause, host);
+                state.refused = row;
+                if (row.isTold && !(last?.isTold && last.cause === row.cause)) {
+                    const what = half
+                        ? `message ${source.idOf(half)} holds half of a surrogate pair`
+                        : String((error as Error).message);
+                    sessionLog.warn(sessionId, `each request of the session is refused: ${what}`);
+                }
+            }
+            if (state.refused?.isTold && (cause || !isOfSession))
+                deliveries.outcome = { ...deliveries.outcome, refusedFor: state.refused.cause };
             finishPass(false);
         }
         return deliveries;
