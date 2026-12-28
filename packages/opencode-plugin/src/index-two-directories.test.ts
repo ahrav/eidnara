@@ -198,6 +198,11 @@ describe("two directories of one process", () => {
                 expect(movedAddresses(directory)).toEqual(addresses);
             }
             expect(own.map((source) => source?.current())).toEqual([{ anthropic: moved }, {}]);
+            // OpenCode's list lacks a provider that the user has switched off. The instance has that from its configuration.
+            const configure = leaves.config as (configuration: object) => Promise<void>;
+            await configure({ disabled_providers: ["openai"] });
+            const isKnown = own.map((source) => source?.listed?.().includes("openai"));
+            expect(isKnown).toEqual([false, true]);
 
             // The status of each goes by what the daemon answered to that instance.
             const daemon = Uint8Array.of(1);

@@ -50,7 +50,8 @@ sessions, and a long session keeps working inside its context window.
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
   text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
-  daemon bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected,
+  daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
+  One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
@@ -576,8 +577,7 @@ What a fresh install does:
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. In `pi -p` it prints nothing. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
-  address, sends nothing of it, and neither does a session of OpenCode that calls a provider that your configuration
-  names with another key or a sign-in stored in OpenCode. So what you typed under the
+  address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness; it
@@ -593,7 +593,7 @@ What a fresh install does:
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
   of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and
-  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of Pi: two
+  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of a harness: two
   sessions of one project with two of these can send each other's messages. Two accounts that must not see each
   other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
@@ -614,18 +614,21 @@ What a fresh install does:
   of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
   so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
-  model for them is written `openai/...` and not `openai-codex/...`. Where OpenCode calls a provider with another
-  key than the environment's, as with a key or a sign-in stored in OpenCode, or where its configuration has an `apiKey`
-  or a header with a credential for the provider and Eidnara cannot tell that it is the environment's key, the daemon
-  makes no call of that provider for the session. Where your configuration names that provider, nothing that you type in
-  it becomes a memory by itself either. To have the daemon's calls for that provider, set the key in the environment
-  alone: take a stored one out with `opencode auth logout`, and an `apiKey` or such a header out of OpenCode's
-  configuration. With `AWS_PROFILE` set, the daemon renews the
+  model for them is written `openai/...` and not `openai-codex/...`. The daemon goes by the key of the
+  environment, whatever key or sign-in OpenCode or Pi has of its own. Where you are signed in there and set the key as
+  well, your conversation, and the reading of your messages for memory, go by what the harness has. The daemon's calls,
+  as for a summary, send the session's text to the provider under that key, and the provider bills them to it and not
+  to a subscription. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
-  key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
-  and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
-  did. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
+  key. The daemon keeps, from its start on, the first statement that a session of each harness with its key makes for
+  each provider, and it calls a provider only for a session whose harness calls it at the provider's own address, as
+  that statement has it. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a
+  session of it opens. A provider that you have only switched off in OpenCode, by `disabled_providers` or
+  `enabled_providers`, counts as called there, and so does one for which you have no key and OpenCode no sign-in. Neither
+  does where OpenCode's configuration has an entry for it under `provider`. The one that is switched off does not either
+  where an entry of any name there has an address or a client library of its own, such as a `baseURL` or an `npm`: a
+  gateway can serve that provider's models under another name.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -1101,6 +1104,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule's record. Have it ask Find for the words of what it is about to change (a path, a tool, a file type) before it changes it.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
