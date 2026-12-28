@@ -108,17 +108,24 @@ const NO_FENCE =
     "A message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.";
 
 /** How far a drop reaches, for the question and for the receipt. */
-function promise({ count, reviewOf }: Waiting): string {
-    const [kept, them] =
+function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harness"]): string {
+    const [again, them, their] =
         count === 1
             ? [
                   "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.",
                   "it",
+                  "its",
               ]
             : [
                   "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.",
                   "them",
+                  "their",
               ];
+    const until =
+        harness === "Pi"
+            ? 'the store is removed, as the README says under "Removing what Eidnara stored"'
+            : "you delete the session in OpenCode";
+    const kept = `${again} The drop keeps a model from reading ${them}. Where Eidnara manages a session's context window, ${their} words also stay in that session's stored history in Eidnara's store until ${until}.`;
     // A drop leaves the store of sources as it is, which the reviews read.
     const reads = `can still send ${them} to its model and change a memory by ${them}`;
     switch (reviewOf) {
@@ -231,7 +238,7 @@ export async function dropWaitingMessages(
         if (waiting.count === 0) return nothingWaits(waiting);
         const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
-        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${promise(waiting)}`;
+        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${promise(waiting, input.harness)}`;
         if (input.confirm === undefined) {
             const words = [again, `up-to-${waiting.through}`, MEMORY_MARK_CONFIRM_FLAG];
             return {
@@ -260,7 +267,7 @@ export async function dropWaitingMessages(
         kind: "dropped",
         text: [
             "## Eidnara Memory: Dropped",
-            `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped)}`,
+            `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped, input.harness)}`,
             ...later(dropped),
             ...others(dropped),
             NO_FENCE,

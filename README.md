@@ -560,7 +560,9 @@ What a fresh install does:
   store for longer than that: these days are the age from which the daemon can drop a message, at most 256 in an hour and
   only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
   dropped by its age;
-  `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
+  `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. That is the
+  queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
+  history. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says in its output or in the
   log of the plugin what was dropped in your other projects, and a terminal that you open later says it too, unless the
@@ -583,7 +585,9 @@ What a fresh install does:
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness; it
-  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. Taking a message
+  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
+  from reading them. Where Eidnara manages a session's context window, the words stay in that session's stored history,
+  until the session is deleted in OpenCode and on Pi until the store is removed. Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
