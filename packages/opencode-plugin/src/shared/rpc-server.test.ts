@@ -523,7 +523,7 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
                 payload: answer,
                 onUnshown: () => unshown++,
             });
-            expect(setTimer.mock.calls[0]?.[1]).toBe(500);
+            expect(setTimer.mock.calls.map(([, delay]) => delay)).toEqual([500]);
             const runOut = setTimer.mock.calls[0]?.[0] as () => void;
             setTimer.mockRestore();
             await names("ses_B");
