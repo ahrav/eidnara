@@ -1,0 +1,9 @@
+# what the capture extractor was given for the seven messages of p/mask (messages[].text of role user)
+h197mask one: the deploy token <NPM_TOKEN_REDACTED> stays in the vault, never in the repository.
+h197mask二：デプロイトークンは<NPM_TOKEN_REDACTED>を金庫に置き、リポジトリには置かないでください。
+h197maskสาม: โทเค็น<NPM_TOKEN_REDACTED>ต้องอยู่ในตู้นิรภัยเสมอ
+h197mask四：ステージングの設定はpassword=<REDACTED:password>
+h197mask five: keep password=<REDACTED:password> for staging and rotate it monthly.
+h197mask six: keep password=<REDACTED:password> then rotate it monthly; the vault holds the rest.
+h197mask七：設定は password=<REDACTED:password> のままにして、毎月ローテーションしてください。
+Hello, the masks.

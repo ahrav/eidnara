@@ -51,7 +51,8 @@ if (!existsSync(certFile)) {
 
 interface Script {
     /** Sentences the scripted extractor quotes from a user's message that holds them, byte for byte. */
-    rules: { quote: string; category?: string; replacesKey?: string; alsoKeys?: string[] }[];
+    /** With `whole`, a message that holds `quote` is quoted whole, as the extractor is given it (a mask among it). */
+    rules: { quote: string; category?: string; replacesKey?: string; alsoKeys?: string[]; whole?: boolean }[];
 }
 const script = (): Script => {
     try {
@@ -102,7 +103,8 @@ peer.says = (caller: string, request: { system: string; messages: string; lastUs
                 message_id: source.id,
                 memories: s.rules
                     .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
-                    .map(({ quote, category, replacesKey, alsoKeys }) => {
+                    .map(({ quote: marked, category, replacesKey, alsoKeys, whole }) => {
+                        const quote = whole ? source.text.trim() : marked;
                         const target =
                             replacesKey === undefined
                                 ? undefined

@@ -1,0 +1,1 @@
+h197mask七：設定は password=hunter-two-zq17 のままにして、毎月ローテーションしてください。

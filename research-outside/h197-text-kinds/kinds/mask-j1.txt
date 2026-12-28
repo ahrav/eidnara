@@ -1,0 +1,1 @@
+h197mask二：デプロイトークンはnpm_A1b2…(the npm canary of crates/secret-scanner/tests/rule_canaries.rs, whole when typed)…0Zb5Hmを金庫に置き、リポジトリには置かないでください。

@@ -162,3 +162,19 @@ mem_f7f26eeffc527f3d596b3f4acddbd70d: User stated: Nomme chaque tâche planifie
 The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
 </project-memory>
 ```
+## request seq 644 (2026-12-28T15:22:59.695Z): the next session of p/mask
+
+```
+<project-memory>
+<PROJECT_RULES>
+mem_1c2a299360a096af5566fb452a816e69: User stated: h197mask四：ステージングの設定はpassword=&lt;REDACTED:password&gt;
+mem_28b9c9748681be7be34e6966e9507f59: User stated: h197maskสาม: โทเค็น&lt;NPM_TOKEN_REDACTED&gt;ต้องอยู่ในตู้นิรภัยเสมอ
+mem_6384d9e4d8c76679a47340f663e8d85b: User stated: h197mask七：設定は password=&lt;REDACTED:password&gt; のままにして、毎月ローテーションしてください。
+mem_9cbe74c8a63ab1505a925b3b8ee5890e: User stated: h197mask二：デプロイトークンは&lt;NPM_TOKEN_REDACTED&gt;を金庫に置き、リポジトリには置かないでください。
+mem_b286b8dd11e9afa782af55f700a7394a: User stated: h197mask six: keep password=&lt;REDACTED:password&gt; then rotate it monthly; the vault holds the rest.
+mem_bae8e35a81dea0ef6aa13923f671b701: User stated: h197mask five: keep password=&lt;REDACTED:password&gt; for staging and rotate it monthly.
+mem_d85eff1e44cf1e7acefc05c6eceb5707: User stated: h197mask one: the deploy token &lt;NPM_TOKEN_REDACTED&gt; stays in the vault, never in the repository.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+```

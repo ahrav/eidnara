@@ -1,0 +1,1 @@
+h197mask one: the deploy token npm_A1b2…(the npm canary of crates/secret-scanner/tests/rule_canaries.rs, whole when typed)…0Zb5Hm stays in the vault, never in the repository.

@@ -252,3 +252,12 @@ piK-after book-searches first-tool-line=149
 15:12:28 piL-nf piL-nf-corr3 conv=385 seq=626 tool=159 (was conv=384 tool=159) bytes=95
 15:12:50 piM-nf piM-nf-hello conv=386 seq=628 tool=159 (was conv=385 tool=159) bytes=50
 piM-nf hello seq=628
+15:19:35 piN-mask piN-mask-e1 conv=387 seq=630 tool=159 (was conv=386 tool=159) bytes=116
+15:19:45 piN-mask piN-mask-j1 conv=388 seq=632 tool=159 (was conv=387 tool=159) bytes=153
+15:19:55 piN-mask piN-mask-t1 conv=389 seq=634 tool=159 (was conv=388 tool=159) bytes=146
+15:20:06 piN-mask piN-mask-j2 conv=390 seq=636 tool=159 (was conv=389 tool=159) bytes=137
+15:20:16 piN-mask piN-mask-e2 conv=391 seq=638 tool=159 (was conv=390 tool=159) bytes=79
+15:21:04 piN-mask piN-mask-e3 conv=392 seq=640 tool=159 (was conv=391 tool=159) bytes=94
+15:21:15 piN-mask piN-mask-j3 conv=393 seq=642 tool=159 (was conv=392 tool=159) bytes=118
+15:23:01 piO-mask piO-mask-hello conv=394 seq=644 tool=159 (was conv=393 tool=159) bytes=17
+piO-mask hello seq=644

@@ -1,0 +1,1 @@
+h197maskสาม: โทเค็นnpm_A1b2…(the npm canary of crates/secret-scanner/tests/rule_canaries.rs, whole when typed)…0Zb5Hmต้องอยู่ในตู้นิรภัยเสมอ
