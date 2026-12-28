@@ -640,8 +640,8 @@ export function formatMemoryMarkOutcome(
             ].join("\n");
         case "applied": {
             const { event, previous_disposition: before, disposition } = outcome.result;
-            // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
             const back = takeBack(disposition, args.objectId);
+            // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
             const since = outcome.replayed
                 ? " It was recorded before this answer, so the memory may have changed since."
                 : "";
