@@ -48,3 +48,10 @@ the table of `OUTSIDE-explore-prototype`.
 
 One run a cell. A real model's tokenizer and its way at the window's edge, sessions with tool calls, notes and a
 to-do list, and other sizes of turn were not run. The spread between two runs of one cell stands in the requests.
+
+## Later runs
+
+- `parts`: sessions in which the scripted model writes ten notes (`eidnara_note`) and a to-do list of ten items
+  (`todowrite`) three times (`--notes 10 --todos 10`), for what a note and a list cost a later request.
+- `cjk`: the cell at 32,000 tokens with 30 rules with a Japanese conversation (`--text-kind cjk`) and with
+  Japanese rules (`--rule-kind cjk`), and Pi alone with the Japanese conversation.

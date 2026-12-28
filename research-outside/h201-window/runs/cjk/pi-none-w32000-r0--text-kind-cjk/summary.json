@@ -1,0 +1,17 @@
+{
+  "cell": "pi-none-w32000-r0",
+  "harness": "pi",
+  "arm": "none",
+  "window": 32000,
+  "rules": 0,
+  "turns": 300,
+  "done": 83,
+  "enforce": true,
+  "outputLimit": 4096,
+  "firstFailed": 79,
+  "firstCut": 53,
+  "firstRefused": 79,
+  "requests": 83,
+  "refused": 5,
+  "base": "/data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798478364456-ogoxlw"
+}

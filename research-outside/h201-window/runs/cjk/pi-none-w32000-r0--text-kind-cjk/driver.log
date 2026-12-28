@@ -1,0 +1,5 @@
+[pi-none-w32000-r0] 2026-12-28T17:19:24.455Z scripted model at http://127.0.0.1:37875, window 32000, enforce true
+[pi-none-w32000-r0] 2026-12-28T17:19:25.099Z session 01a2bdaa-0171-71b1-ba39-0ca0c9d2d3e3; 300 turns
+[pi-none-w32000-r0] 2026-12-28T17:19:43.618Z turn 50 done
+[pi-none-w32000-r0] 2026-12-28T17:19:54.322Z turn 79: not answered (1 refused of 1) 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 32064 tokens > 32000 maximum"}}
+[pi-none-w32000-r0] 2026-12-28T17:19:55.814Z done 83 of 300 turns; first failed 79; first lost none; first cut 53; first refused 79; 5 refused of 83

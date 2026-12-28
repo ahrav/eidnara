@@ -33,6 +33,18 @@ const enforce = arg("enforce", "1") === "1";
 const budget = arg("budget", "");
 const ruleKind = arg("rule-kind", "prose");
 const [switchTurn, switchWindow] = arg("model-switch", "0:0").split(":").map(Number);
+const noteCount = Number(arg("notes", "0"));
+const todoCount = Number(arg("todos", "0"));
+const toolPlan = new Map<number, { name: string; input: Record<string, unknown> }>();
+const todoList = (done: number) =>
+    Array.from({ length: todoCount }, (_, n) => ({
+        content: `Step ${n + 1}: read the call sites of batch ${n + 1}, write down which of them owns the lock, and ask before the order changes.`,
+        status: n < done ? "completed" : n === done ? "in_progress" : "pending",
+        priority: n % 3 === 0 ? "high" : "medium",
+    }));
+if (todoCount > 0) for (const [turn, done] of [[2, 0], [20, 3], [60, 6]] as const) toolPlan.set(turn, { name: "todowrite", input: { todos: todoList(done) } });
+for (let n = 1; n <= noteCount; n += 1)
+    toolPlan.set(2 + n, { name: "eidnara_note", input: { action: "write", content: `Note ${n}: the handler of batch ${n} holds the lock while the queue drains, so the order of the two calls may not change before the migration of that batch has run.` } });
 const switchOutput = (switchWindow ?? 0) <= 8_000 ? 1_024 : (switchWindow ?? 0) <= 32_000 ? 4_096 : 8_192;
 const ocModel = { providerID: "mock-anthropic", modelID: "mock-sonnet" };
 const extraConfig = JSON.parse(arg("config-extra", "{}")) as Record<string, unknown>;
@@ -85,6 +97,18 @@ const ANSWER =
     "of them owns the lock, and then to ask you whether the order may change at all in this release. " +
     "Two further places read the same record: the audit export and the nightly report, and both go through " +
     "the cache, so a change of the order has to clear the cache key that the parser writes as well.";
+// The same turn in Japanese, for a session whose text is not English prose (`--text-kind cjk`).
+const textKind = arg("text-kind", "prose");
+const QUESTION_CJK =
+    "いま作業しているモジュールについて、計画の次の手順を確認してください。最初にどのファイルを開くか、その理由は何か、" +
+    "そして前に話した二つの呼び出しの順序を変えた場合に何が起こり得るかを教えてください。プロジェクトの規則に従い、" +
+    "使った規則の名前を挙げ、変更にはまだ着手しないでください。";
+const ANSWER_CJK =
+    "まずモジュールのハンドラを開きます。二つの呼び出しの順序はそこで決まり、後ろのキューはハンドラが渡したものしか見ないからです。" +
+    "二番目の呼び出しが先に走ると、ワーカーは移行がまだ書いていないレコードを読み、次の実行までレポートの合計が一バッチ分少なく表示されます。" +
+    "命名の規則はここにも当てはまり、新しいファイルには合意した接頭辞を付けます。まだ何も変更していません。" +
+    "次の手順は、二つの呼び出し箇所を並べて読み、どちらがロックを持つかを書き留め、このリリースで順序を変えてよいかをあなたに確認することです。" +
+    "同じレコードを読む場所がさらに二つあります。監査エクスポートと夜間レポートで、どちらもキャッシュを通るため、順序の変更ではパーサが書くキャッシュキーも消す必要があります。";
 const marker = (turn: number) => `[turn-${String(turn).padStart(4, "0")}]`;
 
 // The scripted model and its meter.
@@ -105,7 +129,7 @@ const control = {
     turnMain: 0,
     turnFull: false,
     turnMinMax: Number.POSITIVE_INFINITY,
-    keep: new Set<number>([1, 2, 5, 50, 300]),
+    keep: new Set<number>([1, 2, 5, 30, 50, 100, 300]),
 };
 const blockText = (block: unknown): string => {
     const b = block as Json;
@@ -214,6 +238,12 @@ const server = Bun.serve({
                 { status: 400, headers: { "content-type": "application/json" } },
             );
         const usage = { input_tokens: m.tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+        // A session with notes and a to-do list: in the turns of the plan the model calls the tool once and answers behind its result.
+        const planned = control.phase === "session" && kind === "main" ? toolPlan.get(control.turn) : undefined;
+        if (planned && m.tools.some((t) => t.name === planned.name)) {
+            toolPlan.delete(control.turn);
+            return sse(undefined, { id: `toolu_h201_plan_${index}`, name: planned.name, input: planned.input }, { ...usage, output_tokens: 60 }, model);
+        }
         if (control.seedCall && m.tools.some((t) => t.name === "eidnara_memory")) {
             const input = control.seedCall;
             control.seedCall = undefined;
@@ -225,7 +255,7 @@ const server = Bun.serve({
                 for (const block of Array.isArray(message.content) ? (message.content as Json[]) : [])
                     if (block.type === "tool_result" && block.tool_use_id === control.seedCallId) control.seedResult = blockText(block);
         }
-        const full = kind === "aux" ? "Order of two calls in the module" : `${marker(control.turn)} ${ANSWER}`;
+        const full = kind === "aux" ? "Order of two calls in the module" : `${marker(control.turn)} ${textKind === "cjk" ? ANSWER_CJK : ANSWER}`;
         const limit = typeof body.max_tokens === "number" ? body.max_tokens : Number.POSITIVE_INFINITY;
         let answer = full;
         if (tok(full) > limit) {
@@ -463,7 +493,7 @@ for (let turn = 1; turn <= turns; turn += 1) {
     const started = performance.now();
     let error: string | undefined;
     try {
-        error = await session.prompt(`${marker(turn)} ${QUESTION}`);
+        error = await session.prompt(`${marker(turn)} ${textKind === "cjk" ? QUESTION_CJK : QUESTION}`);
     } catch (thrown) {
         error = `thrown: ${String(thrown).slice(0, 300)}`;
     }
