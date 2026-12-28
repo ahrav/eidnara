@@ -129,7 +129,12 @@ async function openPi() {
 
 /** Puts a daemon in the transport's place that holds each checkpoint until the test ends it. */
 function heldCheckpoints(isServing: boolean) {
-    const held: { ids: string[]; texts: string[]; end: PromiseWithResolvers<unknown> }[] = [];
+    const held: {
+        root: string;
+        ids: string[];
+        texts: string[];
+        end: PromiseWithResolvers<unknown>;
+    }[] = [];
     const drain = mock(() => ({ state: "ready" }));
     const checkpoints = Object.assign(held, { drain, isServing });
     let isOver = false;
@@ -140,9 +145,13 @@ function heldCheckpoints(isServing: boolean) {
     const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
         if (method === "memory.capture.next") return drain();
         if (method !== "memory.capture") return { state: "ready" };
-        const { messages } = body as { messages: { id: string; text: string }[] };
+        const { project_root: root, messages } = body as {
+            project_root: string;
+            messages: { id: string; text: string }[];
+        };
         const end = Promise.withResolvers<unknown>();
         held.push({
+            root,
             ids: messages.map(({ id }) => id),
             texts: messages.map(({ text }) => text),
             end,
@@ -394,25 +403,50 @@ it("the_close_waits_for_one_call_of_the_running_checkpoint", async () => {
     await closed;
 });
 
-it("a_turn_that_waits_for_a_later_offer_gives_way_to_the_close", async () => {
+it("a_turn_behind_which_pi_goes_on_is_offered_as_it_ended", async () => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(false);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
     pi.branch.splice(0);
     await type(pi, "one");
     await eventually(() => checkpoints.length === 1);
     await pi.emit("agent_end");
-    checkpoints.isServing = true;
+    mkdirSync(join(pi.ctx.cwd, ".git"));
     await type(pi, "two");
     checkpoints[0]?.end.reject(new Error("no daemon runs"));
     await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ ids: ["one"], root: outer });
+});
 
-    const closed = pi.emit("session_shutdown", { reason: "quit" });
-    checkpoints[1]?.end.reject(new Error("no daemon runs"));
-    await eventually(() => checkpoints.length === 3);
-    checkpoints[2]?.end.reject(new Error("no daemon runs"));
+it("a_turn_that_cannot_be_read_keeps_the_next_behind_the_checkpoint_that_runs", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    const getLeafId = () => {
+        throw new Error("the branch cannot be read");
+    };
+    const sessionManager = { ...pi.ctx.sessionManager, getLeafId };
+    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager });
+    await type(pi, "third", false);
+    await pi.emit("agent_end");
     await Bun.sleep(20);
-    expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"], ["one", "two"], ["one", "two"]]);
-    await closed;
+    expect(checkpoints).toHaveLength(1);
+});
+
+it("a_turn_whose_branch_the_user_leaves_is_still_offered", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    await type(pi, "one");
+    await eventually(() => checkpoints.length === 1);
+    await pi.emit("agent_end");
+    pi.branch.pop();
+    checkpoints[0]?.end.reject(new Error("no daemon runs"));
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]?.ids).toEqual(["first", "one"]);
 });
 
 it.each([

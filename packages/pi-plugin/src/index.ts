@@ -1708,9 +1708,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * one that a clock's step put past 48 hours. Where the daemon refuses an offer for what it
      * holds, the new entries go alone, so that an entry it never takes holds back no newly typed
      * statement; a full queue, a failed store or a lost call keeps the order for a later offer. The
-     * offer does not wait for the daemon; the run's end, a switch and the shutdown await it before
-     * they read the branch or close the session's routes, and the checkpoint's receipts then skip
-     * the same message.
+     * offer does not wait for the daemon; a run's end that Pi waits for, a switch and the shutdown
+     * await it before they read the branch or close the session's routes, and any other run's end
+     * before it sends. The checkpoint's receipts then skip the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         // The pairing moves this mark past the entries it pairs.
@@ -1972,18 +1972,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "memory review classifier not started:", error);
         }
     }
+    /** A turn's checkpoint sends nothing more once `stop` says so. One that Pi goes on behind reads its
+     * scope and messages as the turn ends, and sends them if `isNext` still says so behind its waits. */
+    type Turn = { stop: () => boolean; isNext?: () => Promise<boolean> };
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
      * the daemon refused the checkpoint: draining is what frees a full queue. */
     async function checkpointMemory(
         ctx: ExtensionContext,
-        stop?: () => boolean,
+        turn?: Turn,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            if (sessionId) await typedOffers.get(sessionId);
+            if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
             pairTypedSafely(sessionId, ctx.sessionManager);
             scope = captureScope(ctx);
@@ -1995,15 +1998,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 checkpointedLeafBySession.get(scope.sessionId),
                 notBefore,
             );
+            const typed = typedFor(scope.sessionId);
+            const messages = [...piCaptureMessages(entries, { notBefore, typed })];
+            // By then the user can have gone to another branch, or the folder to another project.
+            if (turn?.isNext && !(await turn.isNext())) return undefined;
             const offer = { handed: false, maybeStored: false };
             const accepted = await captureCheckpoint({
                 ...scope,
                 offer,
-                stop,
-                messages: piCaptureMessages(entries, {
-                    notBefore,
-                    typed: typedFor(scope.sessionId),
-                }),
+                stop: turn?.stop,
+                messages,
             });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
@@ -2028,12 +2032,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return scope;
     }
-    async function checkpointAndDrainMemory(
-        ctx: ExtensionContext,
-        stop?: () => boolean,
-    ): Promise<void> {
-        const scope = await checkpointMemory(ctx, stop);
-        if (scope && !stop?.()) scheduleMemoryDrain(ctx, scope);
+    async function checkpointAndDrainMemory(ctx: ExtensionContext, turn?: Turn): Promise<void> {
+        const scope = await checkpointMemory(ctx, turn);
+        if (scope && !turn?.stop()) scheduleMemoryDrain(ctx, scope);
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
@@ -2051,17 +2052,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
             const previous = turnCheckpoints.get(sessionId);
+            const isNext = async () => {
+                await previous;
+                await typedOffers.get(sessionId);
+                // A later turn's checkpoint reads the entries still on the branch.
+                return turnCheckpoints.get(sessionId) === settled;
+            };
             try {
                 // The run's settle drops what was typed, so it pairs ahead of the waits. Both waits come
                 // ahead of the call, so that one which has yet to call can give way.
                 pairTypedSafely(sessionId, ctx.sessionManager);
-                await previous;
-                await typedOffers.get(sessionId);
-                // Shutdown attempts a checkpoint. A later turn's checkpoint reads the entries that remain on
-                // the active branch.
-                if (stop() || turnCheckpoints.get(sessionId) !== settled) return;
-                await checkpointAndDrainMemory(ctx, stop);
+                if (!isAwaited) await checkpointAndDrainMemory(ctx, { stop, isNext });
+                else if (await isNext()) await checkpointAndDrainMemory(ctx, { stop });
             } finally {
+                // Also a turn with nothing to send settles behind the one before it, which the next turn
+                // and the close wait for through this one.
+                await previous;
                 // A refusal of the start that this checkpoint asked for is queued by now. If the session
                 // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
