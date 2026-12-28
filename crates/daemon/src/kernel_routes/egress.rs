@@ -163,6 +163,32 @@ fn evaluate(
         && ScopeFilter::new(project)
             .matches(scope_id, &mut stored_terms(store))
             .map_err(KernelOutcome::from)?;
+    // The facts are this caller's to learn where an object of the bound project cites the artifact, whatever that
+    // object's standing. Any other owner is answered as for bytes that nobody holds: the class another holder gave
+    // the same bytes, and a purge of them, stay with that holder.
+    let own = match candidate.state.as_ref() {
+        Some(state)
+            if state.artifact_digest.as_deref() == Some(request.artifact_digest.as_str()) =>
+        {
+            ScopeFilter::new(project)
+                .matches(state.scope_id.as_deref(), &mut stored_terms(store))
+                .map_err(KernelOutcome::from)?
+        }
+        _ => false,
+    };
+    let facts = if own {
+        facts
+    } else {
+        ArtifactEgressFacts {
+            eligibility: match destination {
+                ArtifactDestination::Local => ArtifactEligibility::Allowed,
+                ArtifactDestination::Remote | ArtifactDestination::ConfiguredModel => {
+                    ArtifactEligibility::Denied(EligibilityDeniedReason::UnknownSensitive)
+                }
+            },
+            stored_class: None,
+        }
+    };
     let decision = decide_egress(&facts, request.asserted_sensitivity, scope_matches);
     // The owner is judged by the class the serving view gives it, as the
     // eligibility route judges a candidate: a normal artifact cited by an

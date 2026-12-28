@@ -126,6 +126,19 @@ impl<'a> Holder<'a> {
                     words(&answer, "decision"),
                 );
             }
+            let candidate =
+                json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
+            let request = eligibility_request(&self.root, SESSION, destination, vec![candidate]);
+            let answer = self.call(request).await;
+            table.insert(
+                (
+                    state.to_owned(),
+                    self.name.to_owned(),
+                    owner.clone(),
+                    format!("kernel.eligibility.batch {destination}"),
+                ),
+                words(&answer, "verdicts"),
+            );
         }
     }
 

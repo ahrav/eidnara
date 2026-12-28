@@ -122,9 +122,10 @@ impl KernelStore {
     /// The egress facts of the reference `handle` names: the class of that reference, not of every reference to
     /// the same bytes.
     ///
-    /// A purge tombstone denies every destination to a reference of the digest. A handle that names no live
-    /// reference permits local use but denies remote use as unknown-sensitive. A secret classification denies use;
-    /// remote use additionally requires normal sensitivity and provider egress permission.
+    /// A purge tombstone denies every destination. A handle whose evidence id names no reference to the digest is
+    /// judged by every holder's live references; where there is none, local use is permitted and remote use denied
+    /// as unknown-sensitive. A secret classification denies use; remote use additionally requires normal sensitivity
+    /// and provider egress permission.
     ///
     /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read.
     pub fn artifact_eligibility(
@@ -171,16 +172,28 @@ pub(crate) enum Cited<'a> {
     By(&'a str),
 }
 
-/// The egress facts of the references `cited` names to `digest`, as `tx` sees them: the most restrictive class
-/// among the live ones. A caller with no reference to the digest, live or ended, is answered as for bytes that
-/// nobody holds, so neither another holder's class nor a purge is its to learn. The caller has already checked the
-/// digest's shape.
+/// The egress facts of `digest` for the references `cited` names, as `tx` sees them: the most restrictive class
+/// among the live ones of them. Where `cited` names no reference to the digest, live or ended, the facts are those
+/// of every holder's live references, the closed side: such a caller holds no class of its own to be judged by. A
+/// route that answers a caller from outside decides whether those facts are that caller's to learn. The caller has
+/// already checked the digest's shape.
 pub(crate) fn egress_facts_tx(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
     cited: Cited<'_>,
     destination: ArtifactDestination,
 ) -> rusqlite::Result<ArtifactEgressFacts> {
+    let tombstoned = tx
+        .prepare_cached("SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1")?
+        .query_row([digest], |_| Ok(()))
+        .optional()?
+        .is_some();
+    if tombstoned {
+        return Ok(ArtifactEgressFacts {
+            eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
+            stored_class: None,
+        });
+    }
     let (sql, key) = match cited {
         Cited::Evidence(evidence_id) => (
             "SELECT sensitivity_class,provider_egress_class,invalidated_commit_seq IS NULL
@@ -195,8 +208,28 @@ pub(crate) fn egress_facts_tx(
             object_id,
         ),
     };
+    let stored_class = match folded_class(tx, sql, &[digest, key])? {
+        (true, own) => own,
+        (false, _) => {
+            let every = "SELECT sensitivity_class,provider_egress_class,1 FROM evidence_meta
+                         WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL";
+            folded_class(tx, every, &[digest])?.1
+        }
+    };
+    Ok(ArtifactEgressFacts {
+        eligibility: eligibility_for(stored_class, destination),
+        stored_class,
+    })
+}
+
+/// Whether `sql` selects a reference at all, and the most restrictive class among the live ones it selects.
+fn folded_class(
+    tx: &rusqlite::Transaction<'_>,
+    sql: &str,
+    keys: &[&str],
+) -> rusqlite::Result<(bool, Option<(Sensitivity, ProviderEgress)>)> {
     let mut statement = tx.prepare_cached(sql)?;
-    let rows = statement.query_map([digest, key], |row| {
+    let rows = statement.query_map(rusqlite::params_from_iter(keys), |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
@@ -221,22 +254,7 @@ pub(crate) fn egress_facts_tx(
             None => (sensitivity, egress),
         });
     }
-    let tombstoned = held
-        && tx
-            .prepare_cached("SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1")?
-            .query_row([digest], |_| Ok(()))
-            .optional()?
-            .is_some();
-    if tombstoned {
-        return Ok(ArtifactEgressFacts {
-            eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
-            stored_class: None,
-        });
-    }
-    Ok(ArtifactEgressFacts {
-        eligibility: eligibility_for(stored_class, destination),
-        stored_class,
-    })
+    Ok((held, stored_class))
 }
 
 fn eligibility_for(
