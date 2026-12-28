@@ -410,7 +410,7 @@ pub(crate) fn module_projects(
     projects.into_values().collect()
 }
 
-/// The [`OpenRoutes`] of the daemon. A route is of the project that the store has its root under. One whose root no owner has an authority for is of the project of its directory, which another route can have under another spelling. A route that opens or closes under the reading has it done again, and so does a store that does not answer, three times in all.
+/// The [`OpenRoutes`] of the daemon. A route is of the project that the store has its root under. One whose root no owner has an authority for is of the project of its directory, which another route can have under another spelling, or the store: each root that the store has under the project is resolved as a route's own is, and one that is gone keeps its spelling. A route that opens or closes under the reading has it done again, and so does a store that does not answer, three times in all.
 pub(crate) fn open_routes(
     store: Arc<MemoryStore>,
     bindings: Arc<Mutex<RouteBindings>>,
@@ -429,9 +429,10 @@ pub(crate) fn open_routes(
         ((bindings.next_bind_seq, bindings.by_route.len()), routes)
     };
     let by_switch = |uuid: &str| uuid == review_cycle::SWITCH_AUTHORITY_STORE;
+    let unread = |error: &_| reportln!("daemon: memory_reviewer open route unread: {error}");
+    let listed = Arc::clone(&store);
     let project_of = move |root: &Path| {
         let found = memories_authority_for_route(&store, &root.to_string_lossy());
-        let unread = |error: &_| reportln!("daemon: memory_reviewer open route unread: {error}");
         Some(match found.inspect_err(unread).ok()? {
             MemoriesAuthority::Module(it) if !by_switch(&it.context_store_uuid) => Some(it.project),
             _ => None,
@@ -442,6 +443,19 @@ pub(crate) fn open_routes(
         let own = routes.iter().map(|(root, ..)| project_of(root));
         let own: Vec<Option<String>> = own.collect::<Option<_>>()?;
         let is_asked = |named: &Option<String>| named.as_deref() == Some(project);
+        // The project's roots in the store, read once a reading, and whether one of them is `directory` and the project's.
+        let stored = std::cell::OnceCell::new();
+        let is_stored = |directory: &Path| {
+            let roots = stored.get_or_init(|| listed.authority_route_roots(project));
+            let roots = roots.as_ref().inspect_err(|error| unread(error)).ok()?;
+            let same = |root: &&String| memory_store::canonical_root(root.as_str()) == directory;
+            for root in roots.iter().filter(same) {
+                if is_asked(&project_of(Path::new(root))?) {
+                    return Some(true);
+                }
+            }
+            Some(false)
+        };
         let mut say = Vec::new();
         for ((_, directory, stated), named) in routes.iter().zip(&own) {
             let is_beside = |((_, other, _), named): (&(_, PathBuf, _), _)| {
@@ -449,8 +463,7 @@ pub(crate) fn open_routes(
             };
             let counts = is_asked(named)
                 || (named.is_none()
-                    && (routes.iter().zip(&own).any(is_beside)
-                        || is_asked(&project_of(directory)?)));
+                    && (routes.iter().zip(&own).any(is_beside) || is_stored(directory)?));
             say.extend(stated.clone().filter(|_| counts));
         }
         (bound_now().0 == stand).then_some(say)
@@ -1140,7 +1153,7 @@ impl Worker {
     }
 
     /// Whether the calls under the owner's record may go to `provider` for `project` now: it has an open route of Pi or OpenCode, and each one states that its harness calls the provider at the provider's own address. For Bedrock the daemon's start must name no other.
-    fn may_call_for(&self, project: &str, provider: &str) -> bool {
+    pub(crate) fn may_call_for(&self, project: &str, provider: &str) -> bool {
         let unmoved = |it: &StatedAddresses| it.0.get(provider).is_some_and(|at| at == NOT_MOVED);
         let goes_elsewhere = provider == BEDROCK_PROVIDER && self.host.names_bedrock_endpoint;
         let agree = |of: Vec<StatedAddresses>| !of.is_empty() && of.iter().all(unmoved);

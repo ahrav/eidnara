@@ -44814,6 +44814,106 @@ mod tests {
         assert_eq!(said(PROJECT), None);
     }
 
+    /// A route whose root the store does not name is of the project that has its directory in the store under another spelling, also where no session is open on that spelling: with a slash behind it, through a link above it, and of a directory that is gone since. So the last session on the store's spelling closes, and each one on another spelling still has its say: one at a gateway holds the reviewer's call.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_root_that_the_store_spells_another_way_hides_no_open_route_of_its_directory() {
+        use host_runtime::model_execution::provider_address::NOT_MOVED;
+        use host_runtime::model_execution::supervisor::Supervisor;
+        use memory_reviewer::worker::{MemoryReviewerHost, Worker, open_routes};
+        const PROJECT: &str = "git:identity";
+        const GATEWAY: &str = "https://gateway.test/key";
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let top = harness._dir.path().canonicalize().unwrap();
+        let spelled = |path: PathBuf| path.to_str().unwrap().to_owned();
+        let routes = open_routes(Arc::clone(store), Arc::clone(&harness.handler.bindings));
+        let worker = Worker {
+            host: Arc::new(MemoryReviewerHost {
+                supervisor: Arc::new(Supervisor::new(Arc::new(
+                    memory_reviewer_switch_tests::IdleBackend,
+                ))),
+                credentials: Default::default(),
+                credential_identities: Default::default(),
+                worker_instance: "worker".to_owned(),
+                names_bedrock_endpoint: false,
+            }),
+            home: top.clone(),
+            store: Arc::clone(store),
+            kernel: Arc::new(|| None),
+            projects: Arc::new(Vec::new),
+            open_routes: Arc::clone(&routes),
+            status: Default::default(),
+            permits: Default::default(),
+            providers: memory_reviewer::model_request::Providers::production(None),
+            rejection: Default::default(),
+            switched: Default::default(),
+        };
+        let states =
+            |entry: &str| StatedAddresses([("anthropic".to_owned(), entry.to_owned())].into());
+        let bind = |channel: u16, root: &str, entry: &str| {
+            let mut route = binding_with_harness(root, "pi", &format!("ses-{channel}"));
+            route.provider_addresses = states(entry);
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        std::fs::create_dir(top.join("above")).unwrap();
+        std::os::unix::fs::symlink(top.join("above"), top.join("link")).unwrap();
+        // The directory of a session at a gateway, and how the store spells it.
+        for (channel, name, directory, stored) in [
+            (30, "a slash behind it", "app", "app/"),
+            (40, "a link above it", "above/app", "link/app"),
+            (50, "gone since", "gone", "gone/"),
+        ] {
+            let (directory, stored) = (top.join(directory), spelled(top.join(stored)));
+            let worktree = spelled(top.join(format!("worktree-{channel}")));
+            for created in [directory.as_path(), Path::new(&worktree)] {
+                std::fs::create_dir(created).unwrap();
+            }
+            for root in [&stored, &worktree] {
+                store
+                    .bind_authority_route("context", PROJECT, root)
+                    .unwrap();
+            }
+            bind(channel, &stored, NOT_MOVED);
+            bind(channel + 1, &spelled(directory.clone()), GATEWAY);
+            bind(channel + 2, &worktree, NOT_MOVED);
+            // A third spelling of the directory, which the store does not have either.
+            let respelled = top.join(format!("respelled-{channel}"));
+            std::os::unix::fs::symlink(&directory, &respelled).unwrap();
+            bind(channel + 3, &spelled(respelled), NOT_MOVED);
+            if name == "gone since" {
+                std::fs::remove_dir(&directory).unwrap();
+            }
+            // The session on the store's spelling closes. The one at the gateway is of the project still.
+            close(channel);
+            let stated = routes(PROJECT).expect("the store answers");
+            assert!(stated.contains(&states(GATEWAY)), "{name}");
+            assert_eq!(stated.len(), 3, "{name}");
+            assert!(!worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            // The control: behind its close the project's other sessions let the reviewer call.
+            close(channel + 1);
+            assert!(worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            [channel + 2, channel + 3].into_iter().for_each(close);
+        }
+
+        // A root that the store has under the project's name with no authority of its own is none of the project's, and
+        // neither is another spelling of its directory.
+        let (unowned, worktree) = (top.join("unowned"), spelled(top.join("worktree-60")));
+        for created in [unowned.as_path(), Path::new(&worktree)] {
+            std::fs::create_dir(created).unwrap();
+        }
+        let stored = format!("{}/", spelled(unowned.clone()));
+        for (identity, root) in [("another-store", &stored), ("context", &worktree)] {
+            store.bind_authority_route(identity, PROJECT, root).unwrap();
+        }
+        bind(61, &spelled(unowned), GATEWAY);
+        bind(62, &worktree, NOT_MOVED);
+        assert_eq!(routes(PROJECT), Some(vec![states(NOT_MOVED)]));
+        assert!(worker.may_call_for(PROJECT, "anthropic"));
+    }
+
     /// Several route roots can bind to one authority project; the scheduler
     /// reports that project once, under its most recently bound root.
     #[tokio::test(flavor = "current_thread")]
