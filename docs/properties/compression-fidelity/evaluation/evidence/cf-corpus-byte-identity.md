@@ -22,7 +22,7 @@ not production loading. No digest comparison was exercised.
   mismatched corpus digests; line 271 records the run identity once.
 - [Daemon Cargo manifest](../../../../../crates/daemon/Cargo.toml#L58) already
   includes `sha2`. This establishes library availability, not a corpus check.
-- [Fixture build selection](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.ts#L306-L330)
+- [Fixture build selection](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.ts#buildDaemonExample)
   accepts an existing `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` and caches the chosen
   build promise. A path's existence does not bind its compiled test data.
 - [Incident semantic fingerprint](../../../../../packages/e2e-tests/src/incident-pool/registry.ts#L136-L148)
