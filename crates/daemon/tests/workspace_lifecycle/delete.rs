@@ -146,7 +146,8 @@ async fn bind_as(
 }
 
 /// LC1 and I2: every record of the project goes, in each domain and under each principal's scope as well, live or not,
-/// with what the claim materializer published of it; a record of another project keeps its row, its text and its
+/// one whose own text is the marker's among them, with what the claim materializer published of it; a record of
+/// another project keeps its row, its text and its
 /// artifact. The whole answer is compared, so it holds no count. A repeat behind `done` writes nothing.
 #[tokio::test]
 async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
@@ -167,6 +168,11 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     let mut own = insert("a-callers-own", "acallersown");
     own["spec"]["domain_id"] = json!("a-callers-own");
     write(&daemon, "own", vec![own]).await;
+    // A record whose own text is the marker's stands live as any other: a batch takes a row by its state too.
+    let marked = spec("marked", 1, "[redacted:operator]", "");
+    let marked = json!({"op": "insert_decision", "spec": marked});
+    write(&daemon, "marked", vec![marked]).await;
+    assert_eq!(payload(root, "marked"), marker());
     let domains = ["user-statements", "named-files", "block-order"];
     let placed = store.commit(intent("domains"), |envelope| {
         let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
@@ -463,6 +469,8 @@ async fn two_deletes_at_once_take_each_row_once() {
 
 /// A record that is written behind a delete and erased by itself ahead of the claim consumer: the erase is `pending`,
 /// since a consumer that read the text can still publish it, and so is the repeat of the delete, which takes no row.
+/// The same holds for a record that is retired ahead of the consumer and of the batch that overwrites it: that batch
+/// retires nothing and is the project's newest, with an older one in the log, and the consumer has to pass it.
 #[tokio::test]
 async fn a_repeated_delete_is_pending_while_a_later_erase_is() {
     let daemon = KernelDaemon::start().await;
@@ -480,6 +488,18 @@ async fn a_repeated_delete_is_pending_while_a_later_erase_is() {
     assert_eq!(erase["erase"], pending("claim_artifacts"));
     let again = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(again["erase"], pending("claim_artifacts"));
+    materialize(&store);
+    assert_eq!(
+        write(&daemon, "delete", vec![delete()]).await["erase"],
+        done()
+    );
+    write(&daemon, "last", vec![insert("last", "last")]).await;
+    write(&daemon, "retire", vec![retire_decision("last")]).await;
+    materialize(&store);
+    let taken = batches(daemon.data_home()).len();
+    let newest = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(newest["erase"], pending("claim_artifacts"));
+    assert_eq!(batches(daemon.data_home()).len(), taken + 1);
     materialize(&store);
     assert_eq!(
         write(&daemon, "delete", vec![delete()]).await["erase"],
@@ -565,7 +585,8 @@ fn capture_request(id: &str, text: &str) -> Value {
     json!({"method": "memory.capture", "session_id": SESSION, "messages": [message]})
 }
 
-/// The queue: a message with a frozen plan and one without lose text and plan and publish nothing, while the same plan
+/// The queue: a message with a frozen plan, one whose extraction is out with no plan yet, and one whose first extraction
+/// failed lose text and plan and publish nothing, and the extraction that comes back stores no plan, while the same plan
 /// of another project publishes its memory behind the call. The same message offered again is a replay, one captured
 /// behind the call waits, and the status counts none as failed. The file scan found each text ahead of the call.
 #[tokio::test]
@@ -585,6 +606,7 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
         "The build runs on machine 8765zq.",
         "Use port 1234zq for staging.",
     );
+    let failed = "The retry waits for host 2468zq.";
     let plan = |quote: &str| {
         let memory = json!({
             "category": "CONFIG_VALUES", "content": format!("User stated: {quote}"),
@@ -596,6 +618,7 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     let jobs = [
         capture(&daemon, "m-planned", planned).await,
         capture(&daemon, "m-bare", bare).await,
+        capture(&daemon, "m-failed", failed).await,
     ];
     let mut request = capture_request("m-kept", kept);
     request["session_id"] = json!("theirs");
@@ -611,21 +634,31 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
                 .is_some()
         );
     }
-    for found in holding(root, &[planned, bare]) {
+    // The provider gave this one no answer once, and it waits for its next extraction.
+    let waits = queue.capture_row_for_test(&ours, &jobs[2]);
+    let retry_at = i64::try_from(audited_at()).unwrap() + 3_600_000;
+    queue
+        .fail_memory_capture(waits, "provider_unavailable", retry_at, false, 1)
+        .unwrap();
+    // An extraction of the bare one is out and has frozen no plan yet.
+    let out = queue.capture_row_for_test(&ours, &jobs[1]);
+    queue.begin_memory_capture_attempt(out, 0).unwrap();
+    let texts = [planned, bare, failed];
+    for found in holding(root, &texts) {
         assert_ne!(found, Vec::<String>::new());
     }
 
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(answer["erase"], done());
-    assert_eq!(
-        holding(root, &[planned, bare]),
-        [Vec::<String>::new(), Vec::new()]
-    );
+    assert_eq!(holding(root, &texts), [const { Vec::<String>::new() }; 3]);
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
     let ended = "SELECT COUNT(*) FROM memory_capture_jobs WHERE project=?1 AND text='' AND
                  prepared_json IS NULL AND commit_seq IS NULL AND last_error='project_deleted'";
     let ended: i64 = memory.query_row(ended, [&ours], |row| row.get(0)).unwrap();
-    assert_eq!(ended, 2);
+    assert_eq!(ended, 3);
+    // The extraction that was out comes back, and its plan is stored on no ended row.
+    let late = queue.prepare_memory_capture(out, &plan(bare)).unwrap();
+    assert_eq!(late, None);
     let next = |session: &str| json!({"method": "memory.capture.next", "session_id": session, "model": "custom/model"});
     daemon.call(next(SESSION)).await;
     assert_eq!(count(root, "SELECT COUNT(*) FROM decisions"), 0);
@@ -731,15 +764,17 @@ async fn a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_pr
 
 /// Evidence that a live observation of the project cites stays with its artifact, and the delete is `pending` with
 /// `claim_artifacts` until the observation is retired. Two records hold the bytes, and their claims are retired in two
-/// commits: neither takes the other's evidence for evidence that is not the project's.
+/// commits: neither takes the other's evidence for evidence that is not the project's. A third citation, of a record
+/// whose claims a later commit retires and whose bytes no other holds, keeps the delete `pending` by itself.
 #[tokio::test]
 async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     ClaimMaterializer::register(&store, NOW).unwrap();
     write(&daemon, "one", vec![insert("one", "same")]).await;
-    // A record of this kind publishes six objects, the most that one does.
-    let widest = (0..80).map(|row| {
+    // A record of this kind publishes six objects, the most that one does. They are more than two commits of the
+    // claims hold, so that one commit is of such records alone.
+    let widest = (0..90).map(|row| {
         let mut rule = insert(&format!("row-{row}"), &format!("fill{row}x"));
         rule["spec"]["decision_kind"] = json!("PROJECT_RULES");
         rule
@@ -748,14 +783,18 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
     write(&daemon, "two", vec![insert("two", "same")]).await;
     materialize(&store);
     let same = sha256_hex(prose("same", 12).as_bytes());
-    let cited: Vec<String> = {
+    let alone = sha256_hex(prose("fill79xwhy", 12).as_bytes());
+    let citing = |digest: &String| -> Vec<String> {
         let store = kernel(root);
         let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1 ORDER BY 1";
         let mut statement = store.prepare(sql).unwrap();
-        let ids = statement.query_map([&same], |row| row.get(0)).unwrap();
+        let ids = statement.query_map([digest], |row| row.get(0)).unwrap();
         ids.map(Result::unwrap).collect()
     };
+    let mut cited = citing(&same);
     assert_eq!(cited.len(), 2);
+    cited.extend(citing(&alone));
+    assert_eq!(cited.len(), 3);
     let observations = cited.iter().enumerate().map(observe).collect();
     write(&daemon, "observe", observations).await;
     materialize(&store);
@@ -764,15 +803,15 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
     materialize(&store);
     let object = format!("artifacts/objects/{}/{}", &same[..2], &same[2..]);
     let object = root.join("eidnara/context/kernel").join(object);
-    for retired in 0..2 {
+    for retired in 0..3 {
         let held = write(&daemon, "delete", vec![delete()]).await;
         assert_eq!(
             held["erase"],
             pending("claim_artifacts"),
             "{retired} retired"
         );
-        assert_eq!(live(root, "evidence"), 2 - retired);
-        assert!(object.is_file());
+        assert_eq!(live(root, "evidence"), 3 - retired);
+        assert_eq!(object.is_file(), retired < 2);
         let retire = store.commit(intent(&format!("retire-{retired}")), |envelope| {
             envelope.retire_observation(&format!("saw-{retired}"))?;
             Ok(String::new())
@@ -1095,7 +1134,8 @@ fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
 
 /// I4 by the command: the daemon is killed between two batches, with rows left. The outcome is unknown, and the same
 /// command on the next daemon takes what is left, a row written since among it, with no further commit of the request.
-/// The operation key is worked by `sha256sum`: the label, then the operator behind its length.
+/// The operation key is worked by `sha256sum`: the label, then the operator behind its length. The daemon's log, a file
+/// under the data root, gains no line with a count of what the second run took.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_rest() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1128,8 +1168,19 @@ async fn a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_re
 
     let daemon = start(&root);
     put(&daemon, &project, "late", vec![insert("late", "late")]).await;
+    let log = || std::fs::read_to_string(root.join("daemon.log")).unwrap();
+    let logged = log();
+    assert!(logged.contains(" daemon: "), "the daemon's lines: {logged}");
     let answer = delete_in(&root, &["--workspace", "workspace-a"]);
     assert_eq!(answer, (0, done(), DONE.to_owned()));
+    // No line that the daemon wrote meanwhile holds a number behind its time, so none holds a count.
+    let since = log();
+    let numbered = |line: &&str| {
+        let said = line.split_once(" daemon: ").map_or(*line, |(_, said)| said);
+        said.bytes().any(|byte| byte.is_ascii_digit())
+    };
+    let numbered: Vec<&str> = since[logged.len()..].lines().filter(numbered).collect();
+    assert_eq!(numbered, Vec::<&str>::new());
     assert_eq!((left(&root), payload(&root, "late")), (0, marker()));
     assert_gone(&root, &texts);
     let of =
@@ -1364,6 +1415,12 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         *host.answer.lock().unwrap() = given;
         check(&line);
     }
+    // An operator in the form of a reason's word is withheld as the workspace's id is.
+    *host.answer.lock().unwrap() = state("conflict", "zebrine-operator");
+    let worded = ["--workspace", "zebrine", "--operator", "zebrine-operator"];
+    let (status, stdout, stderr) = ended(delete_command(&root, &worded));
+    let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
+    assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
     *host.answer.lock().unwrap() = answer(done());
     // The longest id and operator that the parser takes.
     let (id, operator) = ("w".repeat(256), "o".repeat(512));
@@ -1379,8 +1436,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 14, "one request a run");
-    let mut request = requests.remove(13);
+    assert_eq!(requests.len(), 15, "one request a run");
+    let mut request = requests.remove(14);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
