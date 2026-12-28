@@ -11,9 +11,9 @@ use portable_conformance::{
     Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Freshness,
-    Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, Freshness, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
 };
 use serde_json::{Map, Value, json};
 
@@ -22,15 +22,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 10);
+    assert_eq!(cases.len(), 14);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[10..], "one");
-    assert_eq!(both.cases[10..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[14..], "one");
+    assert_eq!(both.cases[14..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -105,6 +105,23 @@ enum Fault {
     NamesAnotherRevision,
     /// The store answers on behind its loss.
     PassesOverTheLoss,
+    /// An `end` that answers `ended` ends nothing.
+    EndsNothing,
+    /// An ended alias is left out of each answer once it has taken its places in the cut.
+    KeepsItsPlaces,
+    /// A `reach` that names an ended alias maps it, though it answers `denied`.
+    MapsAnEndedAlias,
+    /// The `denied` answer to an `end` of this number ends the gateway's binding.
+    EndsThoughDenied(usize),
+    /// The `ended` answer of this number says `denied`.
+    DeniesAnEnd(usize),
+    /// An `end` on one gateway ends the same on each other.
+    EndsOnEveryGateway,
+    /// A gateway whose binding an `end` has ended takes another Bind.
+    BindsBehindAnEnd,
+    /// A Find or a Read that is refused for a member `end` ends the alias that the member names.
+    EndsByAMemberOfAFind,
+    EndsByAMemberOfARead,
 }
 
 #[test]
@@ -177,6 +194,27 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
+        (Fault::EndsThoughDenied(1), "end-of-an-alias", 15),
+        (Fault::EndsNothing, "end-of-an-alias", 18),
+        (Fault::KeepsItsPlaces, "end-of-an-alias", 18),
+        (Fault::TellsAnUnwrittenKey, "end-of-an-alias", 20),
+        (Fault::DeniesAnEnd(2), "end-of-an-alias", 31),
+        (Fault::DeniesAnEnd(3), "end-of-an-alias", 32),
+        (Fault::EndsOnEveryGateway, "end-of-an-alias", 34),
+        (Fault::DeniesAnEnd(4), "end-of-an-alias", 36),
+        (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
+        (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
+        (Fault::EndsNothing, "end-of-a-binding", 11),
+        (Fault::BindsBehindAnEnd, "end-of-a-binding", 18),
+        (Fault::EndsOnEveryGateway, "end-of-a-binding", 20),
+        (Fault::PassesOverMembersOfAFind, "end-denied", 17),
+        (Fault::PassesOverMembersOfARead, "end-denied", 18),
+        (Fault::EndsThoughDenied(5), "end-denied", 19),
+        (Fault::EndsByAMemberOfAFind, "end-denied", 20),
+        (Fault::EndsByAMemberOfARead, "end-denied", 20),
+        (Fault::EndsThoughDenied(2), "end-denied", 21),
+        (Fault::EndsThoughDenied(3), "end-denied", 21),
+        (Fault::EndsThoughDenied(4), "end-denied", 22),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -236,6 +274,57 @@ fn a_wrong_answer_to_a_reach_fails_its_case_at_that_step() {
 fn one_result(provider: &mut Faulty, file: &str) -> CaseResult {
     let case = serde_json::from_value(text_of(file)).expect("the case file decodes");
     run(provider, &[case], "faulty").cases.remove(0).result
+}
+
+/// The first `end` of a case, which is to be denied, is answered wrong by one thing each time, as a `reach` is above.
+#[test]
+fn a_wrong_answer_to_an_end_fails_its_case_at_that_step() {
+    let said = |outcome| EndBody::Answered { outcome };
+    let refusal = Refusal::MalformedRequest;
+    let word = "expected the `end`";
+    for (body, words) in [
+        (said(EndOutcome::Ended), word),
+        (EndBody::Refused { refusal }, word),
+        (said(EndOutcome::Unrecognized), "never sends"),
+        (said(EndOutcome::Denied), "request id"),
+    ] {
+        let mut provider = Faulty::new(None);
+        // The case's first request is a Bind, whose id a row plants.
+        provider.planted_end = Some((words != "request id", body));
+        let result = one_result(&mut provider, "end-of-an-alias");
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(14), reason } if reason.contains(words)),
+            "{words}: {result:?}"
+        );
+    }
+    // The build binds version 1 of the two that the Bind offers, and a binding of version 1 allows no `end`.
+    let mut provider = Faulty::new(Some(Fault::ServesVersion1Alone));
+    provider.planted_end = Some((true, said(EndOutcome::Ended)));
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1, 2],
+            "sources": ["memory"], "operations": ["end"], "expect": {"bound": {}}}},
+        {"end": {"gateway": "g", "expect": "ended"}}]);
+    let case = serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+    let words = "its binding does not allow";
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+        "{result:?}"
+    );
+    // The refusal ahead of it lists version 1 alone, so no build answers the `end` behind it `denied`.
+    let mut provider = Faulty::new(Some(Fault::ServesVersion1Alone));
+    provider.planted_end = Some((true, said(EndOutcome::Denied)));
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9],
+            "sources": ["memory"], "operations": ["end"], "expect": {"refused": "unsupported_version"}}},
+        {"end": {"gateway": "g", "expect": "denied"}}]);
+    let case = serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+    let words = "version 2 both served and not served";
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+        "{result:?}"
+    );
 }
 
 fn text_of(file: &str) -> Value {
@@ -509,6 +598,12 @@ struct Faulty {
     refusals: usize,
     /// The answer to the case's first `reach`, and whether it echoes the request's id.
     planted: Option<(bool, ReachBody)>,
+    /// The same for its first `end`.
+    planted_end: Option<(bool, EndBody)>,
+    /// The aliases that an `end` named under a fault that keeps it from the provider.
+    ended: HashSet<String>,
+    /// How many `end`s were answered `ended`, and how many `denied`.
+    ends: (usize, usize),
     /// Whether the store is lost under `MapsBehindTheLoss`, which keeps the loss from the provider.
     lost: bool,
     /// The keys of the live memories.
@@ -530,6 +625,9 @@ impl Faulty {
             waiting: None,
             refusals: 0,
             planted: None,
+            planted_end: None,
+            ended: HashSet::new(),
+            ends: (0, 0),
             lost: false,
             stored: HashSet::new(),
             workspaces: Vec::new(),
@@ -576,6 +674,31 @@ fn answered(outcome: ReachOutcome) -> ReachBody {
     ReachBody::Answered { outcome }
 }
 
+impl Faulty {
+    /// Under the fault, ends the alias that the member `end` of the call's line names.
+    fn ends_by_a_member(
+        &mut self,
+        fault: Fault,
+        gateway: &str,
+        handle: &str,
+        extra: &Map<String, Value>,
+    ) -> Result<(), ProviderError> {
+        let Some(source) = extra.get("end").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        if self.has(fault) {
+            let request = EndRequest {
+                request_id: "by-a-member".into(),
+                handle: handle.to_owned(),
+                source: Some(source.to_owned()),
+            };
+            let extra = Map::new();
+            self.inner.end(gateway, &Sent { request, extra })?;
+        }
+        Ok(())
+    }
+}
+
 impl Provider for Faulty {
     fn build_identity(&self) -> String {
         self.inner.build_identity()
@@ -584,6 +707,7 @@ impl Provider for Faulty {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         *self = Self {
             planted: self.planted.take(),
+            planted_end: self.planted_end.take(),
             ..Self::new(self.fault)
         };
         self.inner
@@ -779,7 +903,59 @@ impl Provider for Faulty {
             {
                 answer.body = answered(ReachOutcome::Denied);
             }
+            Some(Fault::MapsAnEndedAlias)
+                if entries
+                    .iter()
+                    .any(|entry| self.ended.contains(&entry.source)) =>
+            {
+                answer.body = answered(ReachOutcome::Denied);
+            }
             _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn end(&mut self, gateway: &str, sent: &Sent<EndRequest>) -> Result<EndAnswer, ProviderError> {
+        if let Some((echoes, body)) = self.planted_end.take() {
+            let request_id = Some("conformance-1".to_owned());
+            let request_id = request_id
+                .filter(|_| !echoes)
+                .or(Some(sent.request.request_id.clone()));
+            return Ok(EndAnswer { request_id, body });
+        }
+        let mut altered = sent.clone();
+        let kept = [
+            Fault::EndsNothing,
+            Fault::KeepsItsPlaces,
+            Fault::MapsAnEndedAlias,
+        ];
+        if kept.into_iter().any(|fault| self.has(fault)) {
+            self.ended.extend(sent.request.source.clone());
+            // A name no Bind of the cases lists, whose end takes nothing from the binding.
+            altered.request.source = Some("nowhere".into());
+        }
+        let mut answer = self.inner.end(gateway, &altered)?;
+        let said = |outcome| EndBody::Answered { outcome };
+        if answer.body == said(EndOutcome::Denied) {
+            self.ends.1 += 1;
+            if self.has(Fault::EndsThoughDenied(self.ends.1)) {
+                self.inner.close(gateway)?;
+            }
+        }
+        if answer.body == said(EndOutcome::Ended) {
+            self.ends.0 += 1;
+            if self.has(Fault::DeniesAnEnd(self.ends.0)) {
+                answer.body = said(EndOutcome::Denied);
+            }
+            if self.has(Fault::BindsBehindAnEnd) && sent.request.source.is_none() {
+                self.inner.close(gateway)?;
+            }
+            if self.has(Fault::EndsOnEveryGateway) {
+                for (other, (_, handle)) in &self.binds {
+                    altered.request.handle.clone_from(handle);
+                    self.inner.end(other, &altered)?;
+                }
+            }
         }
         Ok(answer)
     }
@@ -789,6 +965,8 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
+        let fault = Fault::EndsByAMemberOfAFind;
+        self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
         let gateway = self.route(gateway, &mut sent.request.handle);
         if self.drops(Fault::PassesOverMembersOfAFind, &sent.extra) {
@@ -818,6 +996,11 @@ impl Provider for Faulty {
         if let FindBody::Found { results, sources } = &mut answer.body {
             if self.has(Fault::FillsTheLimitBySource) {
                 results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
+            }
+            if self.has(Fault::KeepsItsPlaces) {
+                results.retain(|result| !self.ended.contains(&result.source));
+                let ended = (sources.iter_mut()).filter(|r| self.ended.contains(&r.source));
+                ended.for_each(|report| report.coverage = Coverage::Denied);
             }
             if self.has(Fault::KeepsOneResultOfEachSource) {
                 let mut kept = HashSet::new();
@@ -854,6 +1037,8 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
+        let fault = Fault::EndsByAMemberOfARead;
+        self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
         let gateway = self.route(gateway, &mut sent.request.handle);
         if self.drops(Fault::PassesOverMembersOfARead, &sent.extra) {
