@@ -39589,6 +39589,49 @@ mod tests {
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
     }
 
+    /// A route bound through a link above a removed root proves a session by the name that its root had at the bind, and by none once the link leads elsewhere: neither the session of that name nor the one of the removed directory that the link gives now. It rejects a guard that asks `canonical_root` whether the root still names itself, which it does for each root that is gone: the delete of `sa` is served there. It also rejects a name that is read again at the question, by which the delete of `sb` is served.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_link_above_a_removed_root_that_leads_elsewhere_proves_no_session_of_either_end() {
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let above = canonical_root(dir.path());
+        let link = above.join("l");
+        std::os::unix::fs::symlink(above.join("a"), &link).unwrap();
+        let bind = |channel: u16, session: &str, root: &Path| {
+            let root = root.to_str().unwrap();
+            let binding = binding_with_harness(root, OPENCODE_HARNESS, session);
+            handler.bind_route(test_route(channel), binding);
+        };
+        let sessions = [(9, "sa", above.join("a/p")), (10, "sb", above.join("b/p"))];
+        for (channel, session, root) in &sessions {
+            std::fs::create_dir_all(root).unwrap();
+            bind(7, session, root);
+            let mut pass = request(vec![ck("m1", 1, "a")]);
+            pass["session_id"] = json!(session);
+            let passed = call_transform_request_on_channel(&handler, 7, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+            // The close of the session's last route leaves its lineage to the store alone.
+            handler.unbind_route(test_route(7));
+            std::fs::remove_dir(root).unwrap();
+            bind(*channel, session, &link.join("p"));
+        }
+        let status = json!({ "method": "session.status", "session_id": "sa" });
+        let served = call_dispatch_request_on_channel(&handler, 9, status).await;
+        assert_eq!(served["ok"], json!(true), "ahead of the change: {served}");
+
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(above.join("b"), &link).unwrap();
+        for (channel, session, root) in &sessions {
+            let rows = rows_of(&store, session);
+            assert_eq!(rows.2, [root.to_str().unwrap()]);
+            let delete = json!({ "method": "session.delete", "session_id": session });
+            let answer = answer_on(&handler, *channel, delete).await;
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{session}");
+            assert_eq!(rows_of(&store, session), rows);
+        }
+    }
+
     /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_lineage_rows_were_pruned_is_served_status_and_delete_as_before() {
