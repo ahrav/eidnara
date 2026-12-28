@@ -6,6 +6,8 @@ import { TUI_RUNTIME_SPECIFIERS } from "../src/shared/tui-runtime-specifiers";
 export const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 let failures = 0;
+// OpenTUI takes an uncaught error for itself, and the process would end with 0. A smoke passes in `finish` alone.
+process.exitCode = 1;
 
 export function check(name: string, cond: boolean, detail?: string): void {
     if (cond) {

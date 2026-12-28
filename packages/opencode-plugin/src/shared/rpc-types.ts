@@ -193,6 +193,8 @@ export interface StatusDetail extends SidebarSnapshot {
     memoryNotice?: string;
     /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
+    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    checkoutNotice?: string;
 }
 
 export interface RpcNotificationMessage {

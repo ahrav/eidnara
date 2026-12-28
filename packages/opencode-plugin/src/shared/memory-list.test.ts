@@ -1,7 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "../testing/checkout-tree";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    youngCheckoutSentence,
+} from "../testing/checkout-tree";
+import { gitEntryReads } from "../testing/git-entry-reads";
 import { KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -213,6 +218,64 @@ describe("renderMemoryList", () => {
         );
     });
 
+    test("says behind the rows when a young checkout was made, and nothing of a root outside a checkout", async () => {
+        const tree = checkoutTree();
+        const today = youngCheckoutSentence("today");
+        try {
+            for (const [root, behind] of [
+                [tree.first, [today]],
+                [tree.linked, [OWN_PROJECT_SENTENCE, today]],
+                [tree.plain, []],
+                // A session of OpenCode below a checkout's root has its list under its own directory, which holds no .git.
+                [tree.below, []],
+            ] as const) {
+                const h = harness(true, root);
+                expect(await h.list()).not.toContain("This checkout was made");
+                h.capture(1, "User stated: Always run clippy.", false);
+                for (const page of [await h.list(), await h.list("list clippy")]) {
+                    const rows = "  block: User stated: Always run clippy.\n\n";
+                    expect(page).toContain(
+                        [rows, ...behind.map((line) => `${line}\n`), '"block": '].join(""),
+                    );
+                }
+                expect(await gitEntryReads(spyOn, root, h.list)).toBe(1);
+            }
+            // The age is that of the root the rows were read under, also where the caller names it by another path.
+            const h = harness(true, tree.first);
+            h.capture(1, "User stated: Always run clippy.", false);
+            const named = await h.list("", undefined, { projectRoot: tree.plain });
+            expect(named).toContain(`\n${today}\n`);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    test("says nothing of a young checkout once no listed memory can enter the block", async () => {
+        const tree = checkoutTree();
+        try {
+            const h = harness(true, tree.first);
+            h.capture(1, "Assistant reported: The limit is 500.", true);
+            expect(await h.list()).not.toContain("This checkout was made");
+            h.capture(2, "User stated: Always run clippy.", false);
+            // The page of the second search shows the row outside the block alone, and the project still has one in it.
+            for (const args of ["", "list limit"]) {
+                expect(await h.list(args)).toContain(`\n${youngCheckoutSentence("today")}\n`);
+            }
+            const marked = await h.client.commit({
+                actor: "user",
+                cause: "mark",
+                operationKey: "mark-2",
+                operations: [{ op: "disposition", object_id: id(2), event: "mark_stale" }],
+            });
+            expect(marked.state.kind).toBe("available");
+            const page = await h.list();
+            expect(ids(page)).toEqual([id(2), id(1)]);
+            expect(page).not.toContain("This checkout was made");
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("says that no session is given the block's rows where the plugin loaded auto_inject as off", async () => {
         const h = harness();
         h.capture(1, "User stated: Always run clippy.", false);
@@ -250,7 +313,7 @@ describe("renderMemoryList", () => {
             );
             for (let n = 2; n <= 6; n++) h.capture(n, `User stated: Rule ${n}.`, false);
             expect(await h.list()).toContain(
-                `  block: User stated: Rule 2.\n\n${OWN_PROJECT_SENTENCE}\nNext page:\n`,
+                `  block: User stated: Rule 2.\n\n${OWN_PROJECT_SENTENCE}\n${youngCheckoutSentence("today")}\nNext page:\n`,
             );
             for (const root of [tree.first, tree.below, tree.plain]) {
                 const other = harness(true, root);
