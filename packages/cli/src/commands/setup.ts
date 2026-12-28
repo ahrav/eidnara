@@ -80,7 +80,7 @@ export async function runSetup(argv: string[]): Promise<number> {
 }
 
 /**
- * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
+ * Without a terminal the first question ends as a cancelled one, so setup stops ahead of it. OpenCode reads
  * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs. The stop
  * reads no file, so the message says on conditions what else in that file decides on the summarizer.
  */

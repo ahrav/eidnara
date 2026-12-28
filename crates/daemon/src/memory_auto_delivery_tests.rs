@@ -3948,7 +3948,8 @@ async fn a_good_message_goes_ahead_of_a_dozen_that_have_rested_three_times() {
 
 /// A hundred and thirty messages that no model answers have used up their place, and a claim reads thirty-two. They are the
 /// oldest, so the good one that was typed since stands far behind them. It is asked for ahead of them all the same, and
-/// they have their turn once it is read. A claim lists the queue for its two windows and once more, however many wait.
+/// they have their turn once it is read. A claim lists the queue for the ends of its pauses, for its two windows and once
+/// more, however many wait.
 #[tokio::test]
 async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() {
     let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
@@ -3972,7 +3973,7 @@ async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() 
             .contains("rowid IN (SELECT rowid FROM memory_capture_jobs INDEXED BY")
     };
     let ran = store.take_statement_work();
-    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 3);
+    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 4);
     assert_eq!(prompt_texts(&prompt), [PNPM]);
     answer_with_nothing(&handler, &work, &prompt).await;
     let (_, prompt) = issue(&handler, FIRST, "s1").await;
