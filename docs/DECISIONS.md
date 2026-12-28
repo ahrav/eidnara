@@ -2565,3 +2565,19 @@ exception and no precedent.
   `a_row_of_opencodes_differs_by_the_reminder_alone` and
   `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
   `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
+
+### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
+
+- State: in force with the pull request that adds this entry (#2132).
+- Choice: where the daemon's start is refused for a reason that stays until somebody acts, the form that OpenCode's
+  plugin sends again goes out without the `<project-memory>` block and with its summaries. A failure that passes keeps
+  the block, so no session loses its rules for a short outage. Pi sends its own messages in both cases, as before.
+- Reason: in a session left open across an update the start is refused for as long as the session lives. An outside run
+  had a retired rule followed in 5 of 5 turns there, and Pi sent no block in 3 of 3.
+- Where a mask has taken the block's opening tag, its rows cannot be told from the rest. Then the harness's own messages
+  go out. A message that held the block alone goes, since a provider can refuse an empty one.
+- Known limits: the first request behind the refusal has another first message than the one before it, so the provider's
+  cache of the conversation is written once more then, and once more when the daemon serves again. A block whose closing
+  tag a mask has taken is not seen as one, in Pi as well, and stays.
+- Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.

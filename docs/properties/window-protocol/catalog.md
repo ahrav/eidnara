@@ -1324,8 +1324,12 @@ Check: `always` - On a real failure, reuse requires equal basis anchors,
 matching tapes for the entire acknowledged prefix including its terminal
 message, live-valid applied values, current owner and target, and sufficient
 charge; output is exactly `applied ++ window[tapes.length..]`; no new
-acknowledgment basis is promoted. Otherwise serve raw. Falsifier: reuse tapes
-from anchor A after the pass declares anchor B.
+acknowledgment basis is promoted. Where the failed call is a refusal of the
+start that stays, the first history message of `applied` goes out as a copy
+without its `<project-memory>` block
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`),
+and the retained values stay as they are. Otherwise serve raw. Falsifier:
+reuse tapes from anchor A after the pass declares anchor B.
 Fault/timing angle: A fold advances coverage, then the next pass fails; an old
 terminal message changes in place.
 Required faults and enabling state: Retained fold, two consecutive failures,
@@ -1343,7 +1347,9 @@ Existing check:
 `:1207` "serves raw against a mismatched basis anchor or a changed terminal
 message"; `:1092` "serves raw when a rerun ${...} after rediscovering the basis
 the daemon disowned"; `:1061` "appends the unacknowledged window suffix on a
-${status} decline" (#884).
+${status} decline" (#884);
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" in
+`packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` (#2132).
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
 
