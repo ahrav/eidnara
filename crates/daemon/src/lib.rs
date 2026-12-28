@@ -780,10 +780,10 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
 }
 
 /// Whether a later attempt may open the memory store behind `error`: another process holds its lease, the operating
-/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, so a
-/// store that is damaged behind its header is among them, and so are a file system that takes no log of the engine's
-/// and a file whose mode cannot be narrowed. An I/O error with no number of the operating system's is one the code made
-/// of what it read.
+/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, but for
+/// its word that the store is damaged, which is final, although SQLite says it behind some failed reads too. So a file
+/// system that takes no log of the engine's is among the causes that may pass, and so is a file whose mode cannot be
+/// narrowed. An I/O error with no number of the operating system's is one the code made of what it read.
 fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     let MemoryStoreError::Store(error) = error else {
         return false;
@@ -802,24 +802,31 @@ fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     }
 }
 
-/// The words of `error` as a line of the log holds them. They can quote a path, or a name that the engine read in the
-/// store's file, and either can hold a line break.
-fn printed_store_error(error: &MemoryStoreError) -> String {
-    error.to_string().replace(char::is_control, "?")
+/// `words` as a line of the log holds them. They can quote a path, or a name that the engine read in the store's file,
+/// and either can hold a line break.
+fn one_line(words: impl std::fmt::Display) -> String {
+    words.to_string().replace(char::is_control, "?")
 }
 
-/// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
-/// opens, it also says what the operator can do.
+/// What the log says of a memory store that did not open, on one line. Where the file is another baseline's, which no
+/// later start opens, or is damaged, it also says what the operator can do.
 fn store_open_failure(error: &MemoryStoreError) -> String {
     let remedy = match error {
         MemoryStoreError::Store(StoreError::OtherBaseline { .. }) => {
             "; this build opens no store of another baseline and changed no byte of this one: with the daemon \
              stopped, run the build that wrote the store, or move its files aside to start an empty store \
              (docs/memory-reviewer-operations.md, section 5)"
+                .to_owned()
         }
-        _ => "",
+        MemoryStoreError::Store(StoreError::Damaged { path, .. }) => format!(
+            "; the memory store {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. \
+             Stop the daemon, move `store.db` and the files beside it that begin with its name away, and put a whole copy \
+             in their place.",
+            path.display()
+        ),
+        _ => String::new(),
     };
-    format!("store open failed: {}{remedy}", printed_store_error(error))
+    one_line(format_args!("store open failed: {error}{remedy}"))
 }
 
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
@@ -4789,7 +4796,7 @@ impl HandlerCore {
         if !store_open_error_is_live_lease(&last_error) && started.elapsed() < policy.wait_window {
             host_runtime::stderr_line(format!(
                 "daemon: store open attempt failed: {}; trying again for up to {}s",
-                printed_store_error(&last_error),
+                one_line(&last_error),
                 policy.wait_window.as_secs()
             ));
         }
@@ -22985,20 +22992,28 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "ready");
     }
 
-    /// The engine quotes a name that the store's file holds, which can hold a line break; the log's line stays one line.
+    /// The engine quotes a name that the store's file holds, which can hold a line break, and the path can hold one too;
+    /// the log's line stays one line.
     #[test]
     fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
         let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
         let error = MemoryStoreError::Store(StoreError::Backend(quoted.to_owned()));
-        assert_eq!(
-            store_open_failure(&error),
-            "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": syntax error"
-        );
+        let words = "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": \
+                     syntax error";
+        assert_eq!(store_open_failure(&error), words);
+        let damaged = MemoryStoreError::Store(StoreError::Damaged {
+            path: PathBuf::from("/data\nroot/store.db"),
+            cause: quoted.to_owned(),
+        });
+        let line = store_open_failure(&damaged);
+        let named =
+            format!("{words}; the memory store /data?root/store.db is damaged and is not served. ");
+        assert!(line.starts_with(&named), "{line}");
     }
 
-    /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
-    /// system's number, its own or its source's. An I/O error the code made of what it read, and every verdict on the
-    /// store, end the open.
+    /// The causes that may pass are the held lease, the engine's errors but for its word that the store is damaged, and
+    /// an I/O error that carries the operating system's number, its own or its source's. An I/O error the code made of
+    /// what it read, and every verdict on the store, end the open.
     #[test]
     fn a_store_open_tries_again_for_exactly_the_causes_that_may_pass() {
         #[derive(Debug, thiserror::Error)]
@@ -23024,6 +23039,13 @@ mod tests {
             (StoreError::Baseline(text()), false),
             (
                 StoreError::OtherBaseline {
+                    path: PathBuf::from("/store.db"),
+                    cause: text(),
+                },
+                false,
+            ),
+            (
+                StoreError::Damaged {
                     path: PathBuf::from("/store.db"),
                     cause: text(),
                 },
@@ -23340,16 +23362,44 @@ mod tests {
     }
 
     /// Standard error in a file, put back at the drop with what the file took, a panic's words among them.
-    struct StandardErrorIn<'a> {
+    pub(crate) struct StandardErrorIn<'a> {
         log: &'a Path,
         before: std::os::fd::OwnedFd,
+        /// One test of a process at a time.
+        _turn: std::sync::MutexGuard<'static, ()>,
     }
 
     impl<'a> StandardErrorIn<'a> {
-        fn file(log: &'a Path) -> Self {
+        pub(crate) fn file(log: &'a Path) -> Self {
+            static TURN: Mutex<()> = Mutex::new(());
+            let turn = TURN.lock().unwrap_or_else(|held| held.into_inner());
             let before = rustix::io::dup(rustix::stdio::stderr()).unwrap();
             rustix::stdio::dup2_stderr(std::fs::File::create(log).unwrap()).unwrap();
-            Self { log, before }
+            Self {
+                log,
+                before,
+                _turn: turn,
+            }
+        }
+
+        /// The whole lines that hold `words`, without their time, once there are `count` of them. The words are ones that
+        /// no other test's lines hold, since another test of this process may write to the file too.
+        pub(crate) async fn lines(&self, count: usize, words: &str) -> Vec<String> {
+            let found = async {
+                loop {
+                    let text = std::fs::read_to_string(self.log).unwrap();
+                    let whole = text.rsplit_once('\n').map_or("", |(whole, _)| whole);
+                    let lines = whole.lines().filter(|line| line.contains(words));
+                    let untimed = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
+                    let lines: Vec<_> = lines.map(untimed).collect();
+                    if lines.len() >= count {
+                        return lines;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let found = tokio::time::timeout(Duration::from_secs(30), found).await;
+            found.unwrap_or_else(|_| panic!("the log holds no {count} lines with {words:?}"))
         }
     }
 
@@ -23381,35 +23431,18 @@ mod tests {
         open(&handlers[0]);
         wait_for_store_open_phase(&handlers[0], STORE_OPEN_WAITING).await;
 
-        // The daemon's log is its standard error, which goes to a file for the rest of the opens. Another test of this
-        // process may write to it too, and names no store of this path.
+        // The daemon's log is its standard error, which goes to a file for the rest of the opens.
         let log = dir.path().join("log");
         let standard_error = StandardErrorIn::file(&log);
-        let failures = async |count: usize| -> Vec<String> {
-            loop {
-                let text = std::fs::read_to_string(&log).unwrap();
-                let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
-                let text_of = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
-                let found: Vec<_> = text.lines().filter(failed).map(text_of).collect();
-                if found.len() == count && text.ends_with('\n') {
-                    return found;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        };
-        let lines = tokio::time::timeout(Duration::from_secs(30), async {
-            drop(predecessor);
-            failures(1).await;
-            open(&handlers[1]);
-            failures(2).await;
-            std::fs::create_dir(format!("{path}-journal")).unwrap();
-            open(&handlers[2]);
-            failures(3).await
-        })
-        .await;
+        drop(predecessor);
+        standard_error.lines(1, path).await;
+        open(&handlers[1]);
+        standard_error.lines(2, path).await;
+        std::fs::create_dir(format!("{path}-journal")).unwrap();
+        open(&handlers[2]);
+        let lines = standard_error.lines(3, path).await;
         drop(standard_error);
-
-        let lines = lines.expect("a line for each open");
+        assert_eq!(lines.len(), 3, "a line for each open: {lines:?}");
         let refused = format!(
             "store open failed: store: database does not match the baseline: {path}: in the store alone: 1 (gone); \
              this build opens no store of another baseline and changed no byte of this one: with the daemon \
@@ -23430,6 +23463,66 @@ mod tests {
                  regular file"
             )
         );
+    }
+
+    /// A store that the engine reads as malformed ends the open at its first attempt: the log has one line of it, with
+    /// the engine's words, the file, the likely cause and the remedy. A store whose write lock another connection holds
+    /// is tried again, and opens once the lock is gone.
+    ///
+    /// Fails an open that tries a malformed store again, and one that takes every error of the engine's for final.
+    #[tokio::test]
+    async fn a_malformed_store_ends_the_open_at_once_with_the_remedy() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let store = context.join("store.db");
+        drop(MemoryStore::open(&descriptor).unwrap());
+        let whole = std::fs::read(&store).unwrap();
+        let mut malformed = whole.clone();
+        // The first page's tree, which begins behind the file's header of 100 bytes.
+        malformed[100..200].fill(0xff);
+        std::fs::write(&store, &malformed).unwrap();
+        let log = dir.path().join("log");
+        let standard_error = StandardErrorIn::file(&log);
+        let open = || {
+            let handler = Handler::new();
+            let policy = short_store_open_policy(Duration::from_secs(30));
+            handler.set_store_open_policy_for_test(policy);
+            handler.begin_store_open(descriptor.clone()).unwrap();
+            handler
+        };
+
+        let engine_words = "database disk image is malformed";
+        let handler = open();
+        assert_eq!(
+            standard_error.lines(1, engine_words).await,
+            [format!(
+                "daemon: store open failed: store: storage backend: database disk image is malformed; the memory \
+                 store {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. Stop the \
+                 daemon, move `store.db` and the files beside it that begin with its name away, and put a whole copy in \
+                 their place.",
+                store.display()
+            )]
+        );
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert_eq!(storage_state(&handler).await, "unavailable");
+        assert_eq!(std::fs::read(&store).unwrap(), malformed);
+
+        std::fs::write(&store, &whole).unwrap();
+        let holder = rusqlite::Connection::open(&store).unwrap();
+        holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let handler = open();
+        assert_eq!(
+            standard_error.lines(1, "database is locked").await,
+            [
+                "daemon: store open attempt failed: store: storage backend: database is locked; trying again for up \
+                 to 30s"
+            ]
+        );
+        holder.execute_batch("ROLLBACK").unwrap();
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+        // The log holds its lines in the order they were told in, so a second one of the malformed store would stand here.
+        assert_eq!(standard_error.lines(1, engine_words).await.len(), 1);
     }
 
     #[test]

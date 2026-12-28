@@ -679,19 +679,51 @@ fn a_fifo_at_the_stores_path_is_refused_without_waiting_on_it() {
     );
 }
 
-/// A journal can restore the first page as a log can, so a file beside one is left to the engine, whose words for it
-/// are those of a failed call.
+/// A journal can restore the first page as a log can, so a file beside one is left to the engine, whose word that it is
+/// no database names the store's file.
 #[test]
 fn a_file_beside_a_journal_is_left_to_the_engine() {
     let dir = tempfile::tempdir().unwrap();
     let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
-    std::fs::write(dir.path().join("memory.sqlite"), "no database".repeat(64)).unwrap();
+    let path = dir.path().join("memory.sqlite");
+    std::fs::write(&path, "no database".repeat(64)).unwrap();
     std::fs::write(dir.path().join("memory.sqlite-journal"), b"").unwrap();
     let refused = MemoryStore::open(&descriptor).map(drop);
     assert!(
         matches!(
             &refused,
-            Err(MemoryStoreError::Store(StoreError::Backend(_)))
+            Err(MemoryStoreError::Store(StoreError::Damaged { path: named, cause }))
+                if *named == path && cause == "file is not a database"
+        ),
+        "{refused:?}"
+    );
+}
+
+/// The open resumes the capture queue behind the storage crate's own open. Damage that this statement is the first to
+/// meet is told as damage too, with the store's file.
+#[test]
+fn a_store_whose_capture_queue_is_damaged_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let path = dir.path().join("memory.sqlite");
+    drop(MemoryStore::open(&descriptor).unwrap());
+    let page: i64 = inspect(dir.path())
+        .query_row(
+            "SELECT rootpage FROM sqlite_schema WHERE name = 'memory_capture_jobs'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let page = page as usize * 4096;
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[page - 4096..page].fill(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(
+            &refused,
+            Err(MemoryStoreError::Store(StoreError::Damaged { path: named, cause }))
+                if *named == path && cause == "database disk image is malformed"
         ),
         "{refused:?}"
     );

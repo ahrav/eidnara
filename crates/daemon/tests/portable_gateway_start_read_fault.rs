@@ -639,12 +639,13 @@ fn an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_relea
     );
 }
 
-/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The first
-/// try's line prints each such character as `?`, so it is one line of the log.
+/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The line of the
+/// open that ended there prints each such character as `?`, so it is one line of the log.
 #[test]
-fn the_line_of_a_first_try_that_failed_is_one_line_whatever_the_engine_quotes() {
+fn the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes() {
     let mut host = Host::with_stores();
-    let store = rusqlite::Connection::open(host.data.join(CONTEXT).join("store.db"));
+    let file = host.data.join(CONTEXT).join("store.db");
+    let store = rusqlite::Connection::open(&file);
     let unreadable_schema = "PRAGMA writable_schema = ON;
         INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql)
         VALUES ('table', 'a' || char(10) || 'b' || char(27) || '[2J', 'x', 0, 'CREATE TABLE x(');";
@@ -652,7 +653,11 @@ fn the_line_of_a_first_try_that_failed_is_one_line_whatever_the_engine_quotes() 
     store.execute_batch(unreadable_schema).expect("a row");
     drop(store);
     host.start();
-    let attempt = "daemon: store open attempt failed: store: storage backend: malformed database schema \
-                   (a?b?[2J); trying again for up to 60s";
-    assert_eq!(host.told(1), [attempt]);
+    let ended = format!(
+        "daemon: store open failed: store: storage backend: malformed database schema (a?b?[2J); the memory store \
+         {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. Stop the daemon, move \
+         `store.db` and the files beside it that begin with its name away, and put a whole copy in their place.",
+        file.display()
+    );
+    assert_eq!(host.told(1), [ended]);
 }

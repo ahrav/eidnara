@@ -51,6 +51,16 @@ pub enum StoreError {
     /// A backend (database driver) operation failed.
     #[error("storage backend: {0}")]
     Backend(String),
+    /// SQLite reads the store's file as damaged or as no database. [`open_sqlite_by_header`] answers so, and of a store
+    /// that it opened so does the callback of a read or of a fenced write. Every other call and every other store answers
+    /// [`StoreError::Backend`], in the same words. SQLite takes some failed reads for damage too.
+    #[error("storage backend: {cause}")]
+    Damaged {
+        /// The store's own file, never the copy that an inspection read.
+        path: std::path::PathBuf,
+        /// The engine's words, uncut. They can quote a name that the file holds.
+        cause: String,
+    },
     /// A bounded write that reaches its deadline before `BEGIN` runs applies nothing.
     #[error("storage operation did not complete before its deadline or was stopped by its caller")]
     Deadline,
@@ -206,6 +216,8 @@ mod sqlite_backend {
         /// The connection's only authorizer reads this gate; a callback switches its mode
         /// rather than installing a policy.
         gate: Arc<AuthorityGate>,
+        /// The store's file where the engine's word that it is damaged is told as [`StoreError::Damaged`].
+        damage_of: Option<PathBuf>,
         // Declared after `conn` so the connection closes before the lease unlocks;
         // `None` is reserved for `for_test`.
         _lease: Option<HeldFileLease>,
@@ -368,6 +380,7 @@ mod sqlite_backend {
                 holder: Mutex::new(None),
                 epoch,
                 gate: claimed.gate,
+                damage_of: None,
                 _lease: lease,
             }
         }
@@ -445,7 +458,8 @@ mod sqlite_backend {
         /// # Errors
         ///
         /// Returns [`StoreError::Backend`] if the callback returns an error, issues a write
-        /// or denied statement, or if the transaction or scope fails to start or release.
+        /// or denied statement, or if the transaction or scope fails to start or release, and
+        /// [`StoreError::Damaged`] in its place where that variant says so.
         pub fn with_conn<T>(
             &self,
             f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
@@ -503,7 +517,8 @@ mod sqlite_backend {
             // `scope` is declared after `tx` so its mode leaves before `tx` issues `ROLLBACK` during unwinding.
             let scope = CallbackScope::install(&tx, &self.gate)?;
             let interrupt = InterruptScope::install(&tx, stop)?;
-            let out = f(&GuardedConn::reading(&tx, &self.gate)).map_err(store_error);
+            let out = f(&GuardedConn::reading(&tx, &self.gate))
+                .map_err(|e| damage_or(self.damage_of.as_deref(), e, store_error));
             // The scope release and the rollback that finishes the read must not be interrupted.
             let cleared = interrupt.clear();
             let restored = scope.release();
@@ -590,7 +605,7 @@ mod sqlite_backend {
         /// # Errors
         ///
         /// Returns [`StoreError::Fenced`] if the persisted database epoch exceeds the store epoch.
-        /// Returns [`StoreError::Backend`] if transaction setup, fence access, the callback, a denied statement, the durability pin, the scope, or commit fails.
+        /// Returns [`StoreError::Backend`] if transaction setup, fence access, the callback, a denied statement, the durability pin, the scope, or commit fails, and [`StoreError::Damaged`] in its place where that variant says so.
         pub fn with_conn_fenced<T>(
             &self,
             f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
@@ -696,7 +711,7 @@ mod sqlite_backend {
             // The callback error outranks a release error: losing the reason the
             // write failed is worse than losing the scope-release failure.
             let released = scope.release();
-            let out = out.map_err(|e| StoreError::Backend(e.to_string()))?;
+            let out = out.map_err(|e| damage_or(self.damage_of.as_deref(), e, backend_error))?;
             released?;
             tx.commit()
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
@@ -803,6 +818,25 @@ mod sqlite_backend {
 
     fn backend_error(e: rusqlite::Error) -> StoreError {
         StoreError::Backend(e.to_string())
+    }
+
+    /// [`StoreError::Damaged`] of the file `damage_of` where the engine says that it is damaged or no database, and
+    /// what `otherwise` makes of `e` in every other case.
+    fn damage_or(
+        damage_of: Option<&Path>,
+        e: rusqlite::Error,
+        otherwise: fn(rusqlite::Error) -> StoreError,
+    ) -> StoreError {
+        match (damage_of, e.sqlite_error_code()) {
+            (
+                Some(path),
+                Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase),
+            ) => StoreError::Damaged {
+                path: path.to_path_buf(),
+                cause: e.to_string(),
+            },
+            _ => otherwise(e),
+        }
     }
 
     /// The progress handler in [`SqliteStore::with_conn_interruptible`] is the only source of
@@ -2137,11 +2171,16 @@ mod sqlite_backend {
     }
 
     /// Opens as [`open_sqlite`] does, and refuses a nonempty file that does not begin with SQLite's header as
-    /// [`StoreError::Baseline`] ahead of the engine. The engine would answer it as [`StoreError::Backend`], as it does
-    /// any failed call, or would take a file of one byte for an empty one and fill it; the `S` that SQLite itself leaves
-    /// alone in a new file on some file systems of macOS is refused with the others. A file with a `-wal` or a
-    /// `-journal` beside it is left to the engine, which can restore the first page of a file that has pages from either;
-    /// one of a single byte has none, and the engine fills it there too.
+    /// [`StoreError::Baseline`] ahead of the engine. The engine would call it no database, or would take a file of one
+    /// byte for an empty one and fill it; the `S` that SQLite itself leaves alone in a new file on some file systems of
+    /// macOS is refused with the others. A file with a `-wal` or a `-journal` beside it is left to the engine, which can
+    /// restore the first page of a file that has pages from either; one of a single byte has none, and the engine fills
+    /// it there too.
+    ///
+    /// The engine's word that the file is damaged or no database is [`StoreError::Damaged`] here, with two exceptions that
+    /// answer [`StoreError::Backend`]: the first statements of the baseline, which only a file with no table meets, and
+    /// the change of a file's journal mode to WAL, which a store has kept since its first open. The open checks no page
+    /// that its own statements do not read.
     pub fn open_sqlite_by_header(
         descriptor: &StorageDescriptor,
         baseline: &str,
@@ -2238,8 +2277,12 @@ mod sqlite_backend {
             _ => inspected,
         };
 
-        let claimed = open_claimed(&path, &expected, inspected, epoch)?;
-        Ok(SqliteStore::over(claimed, epoch, Some(lease)))
+        let damage_of = by_header.then(|| PathBuf::from(&path));
+        let claimed = open_claimed(&path, &expected, inspected, epoch, damage_of.as_deref())?;
+        Ok(SqliteStore {
+            damage_of,
+            ..SqliteStore::over(claimed, epoch, Some(lease))
+        })
     }
 
     /// Opens the read-write connection for `epoch`, which the lease has already issued,
@@ -2254,6 +2297,7 @@ mod sqlite_backend {
         expected: &ExpectedIdentity,
         inspected: Option<FileIdentity>,
         epoch: u64,
+        damage_of: Option<&Path>,
     ) -> Result<ClaimedConnection, StoreError> {
         // Owner-only from creation: SQLite gives sidecars the database file's mode.
         create_database_file_owner_only(Path::new(path)).map_err(StoreError::Io)?;
@@ -2287,10 +2331,11 @@ mod sqlite_backend {
         // is classified on its own view of the file, not on the inspection that preceded
         // this open.
         let state = expected
-            .classify(&conn)
+            .classify(&conn, damage_of)
             .map_err(|error| name_refused_store(Path::new(path), error))?;
+        let engine = |e| damage_or(damage_of, e, backend_error);
         if state == FileState::Baseline {
-            precheck_fence(&conn, epoch)?;
+            precheck_fence_via(&conn, epoch, engine)?;
         }
         // Pre-existing permissive files are narrowed before the fence claim writes any bytes.
         for suffix in ["", "-wal", "-shm"] {
@@ -2314,9 +2359,8 @@ mod sqlite_backend {
         if state == FileState::Pristine {
             expected.apply(&tx, &gate)?;
         }
-        claim_fence_strict(&tx, epoch, state)?;
-        tx.commit()
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        claim_fence_strict(&tx, epoch, state, damage_of)?;
+        tx.commit().map_err(engine)?;
         Ok(ClaimedConnection { conn, gate })
     }
 
@@ -2772,7 +2816,7 @@ mod sqlite_backend {
 
     fn read_fence_epoch_via(
         conn: &Connection,
-        map: fn(rusqlite::Error) -> StoreError,
+        map: impl Fn(rusqlite::Error) -> StoreError,
     ) -> Result<Option<u64>, StoreError> {
         let epoch: Option<i64> = conn
             .query_row(FENCE_EPOCH_SQL, [], |row| row.get(0))
@@ -2801,7 +2845,7 @@ mod sqlite_backend {
     ///
     /// Returns [`StoreError::Baseline`] naming the difference, including for a pristine (empty) database, [`StoreError::FenceMissing`] when the schema is right but the fence row is absent, [`StoreError::FenceExhausted`] when no successor epoch is representable, and [`StoreError::Backend`] when a read fails.
     pub fn verify_baseline(conn: &Connection, consumer: &str) -> Result<(), StoreError> {
-        match ExpectedIdentity::for_baseline(consumer)?.classify(conn)? {
+        match ExpectedIdentity::for_baseline(consumer)?.classify(conn, None)? {
             FileState::Baseline => {
                 let db_epoch = read_fence_epoch_in(conn)?.ok_or(StoreError::FenceMissing)?;
                 // The same bound `open_sqlite` applies: the lease issues at least `db_epoch + 1`, which must be storable.
@@ -2819,22 +2863,21 @@ mod sqlite_backend {
     /// `sqlite_schema` of `conn`'s main database, by kind and then by name. SQLite orders text by the bytes of the
     /// file's own encoding, so the rows are sorted here.
     pub fn schema_inventory(conn: &Connection) -> Result<Vec<SchemaObject>, StoreError> {
-        let mut statement = conn
-            .prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema")
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok(SchemaObject {
-                    kind: row.get(0)?,
-                    name: row.get(1)?,
-                    table: row.get(2)?,
-                    sql: row.get(3)?,
-                })
+        read_schema(conn).map_err(backend_error)
+    }
+
+    fn read_schema(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
+        let mut statement =
+            conn.prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema")?;
+        let rows = statement.query_map([], |row| {
+            Ok(SchemaObject {
+                kind: row.get(0)?,
+                name: row.get(1)?,
+                table: row.get(2)?,
+                sql: row.get(3)?,
             })
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
-        let mut objects = rows
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        })?;
+        let mut objects = rows.collect::<Result<Vec<_>, _>>()?;
         objects.sort_unstable();
         Ok(objects)
     }
@@ -3071,6 +3114,7 @@ mod sqlite_backend {
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .any(|exists| exists);
+            let damage_of = by_header.then_some(path);
             let floor = if has_sidecar {
                 let scratch =
                     InspectionCopy::of(path).map_err(|error| name_refused_copy(path, error))?;
@@ -3079,7 +3123,7 @@ mod sqlite_backend {
                     OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
                 )
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
-                self.floor_of(&conn)
+                self.floor_of(&conn, damage_of)
             } else {
                 if by_header && is_no_database(path).map_err(StoreError::Io)? {
                     return Err(StoreError::Baseline(format!(
@@ -3094,7 +3138,7 @@ mod sqlite_backend {
                         | OpenFlags::SQLITE_OPEN_URI,
                 )
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
-                self.floor_of(&conn)
+                self.floor_of(&conn, damage_of)
             };
             let floor = floor.map_err(|error| name_refused_store(path, error))?;
             Ok((floor, Some(identity)))
@@ -3102,20 +3146,28 @@ mod sqlite_backend {
 
         /// The fence floor an inspected connection yields: zero for a pristine file, the
         /// stored epoch for this store's file, and a refusal for anything else.
-        fn floor_of(&self, conn: &Connection) -> Result<u64, StoreError> {
-            match self.classify(conn)? {
+        fn floor_of(&self, conn: &Connection, damage_of: Option<&Path>) -> Result<u64, StoreError> {
+            match self.classify(conn, damage_of)? {
                 FileState::Pristine => Ok(0),
-                FileState::Baseline => read_fence_epoch_in(conn)?.ok_or(StoreError::FenceMissing),
+                FileState::Baseline => {
+                    read_fence_epoch_via(conn, |e| damage_or(damage_of, e, backend_error))?
+                        .ok_or(StoreError::FenceMissing)
+                }
             }
         }
 
         /// Reads only: a file that is refused keeps every byte it had. A [`StoreError::Baseline`] from here says that
         /// the file carries another identity and nothing else, since [`name_refused_store`] tells it as another
         /// baseline's.
-        fn classify(&self, conn: &Connection) -> Result<FileState, StoreError> {
-            let application_id: u32 = pragma_u32(conn, "application_id")?;
-            let user_version: u32 = pragma_u32(conn, "user_version")?;
-            let objects = schema_inventory(conn)?;
+        fn classify(
+            &self,
+            conn: &Connection,
+            damage_of: Option<&Path>,
+        ) -> Result<FileState, StoreError> {
+            let engine = |e| damage_or(damage_of, e, backend_error);
+            let application_id: u32 = pragma_u32(conn, "application_id").map_err(engine)?;
+            let user_version: u32 = pragma_u32(conn, "user_version").map_err(engine)?;
+            let objects = read_schema(conn).map_err(engine)?;
             if application_id == 0 && user_version == 0 && objects.is_empty() {
                 return Ok(FileState::Pristine);
             }
@@ -3145,7 +3197,7 @@ mod sqlite_backend {
                     rusqlite::Error::QueryReturnedNoRows => Ok(None),
                     other => Err(other),
                 })
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+                .map_err(engine)?;
             match stored {
                 Some(found) if found == self.digest => Ok(FileState::Baseline),
                 Some(found) => Err(StoreError::Baseline(format!(
@@ -3201,10 +3253,8 @@ mod sqlite_backend {
         }
     }
 
-    fn pragma_u32(conn: &Connection, name: &str) -> Result<u32, StoreError> {
-        let value: i64 = conn
-            .query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+    fn pragma_u32(conn: &Connection, name: &str) -> rusqlite::Result<u32> {
+        let value: i64 = conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))?;
         // SQLite stores both pragmas as 32-bit words; a negative read is the signed view
         // of a value above `i32::MAX`.
         Ok(value as u32)
@@ -3223,7 +3273,7 @@ mod sqlite_backend {
     fn precheck_fence_via(
         conn: &Connection,
         holder_epoch: u64,
-        map: fn(rusqlite::Error) -> StoreError,
+        map: impl Fn(rusqlite::Error) -> StoreError,
     ) -> Result<(), StoreError> {
         let db_epoch = read_fence_epoch_via(conn, map)?.ok_or(StoreError::FenceMissing)?;
         if db_epoch > holder_epoch {
@@ -3250,7 +3300,7 @@ mod sqlite_backend {
             });
         }
         if holder_epoch > db_epoch {
-            write_fence(tx, holder_epoch_sql)?;
+            write_fence(tx, holder_epoch_sql, None)?;
         }
         Ok(())
     }
@@ -3260,12 +3310,14 @@ mod sqlite_backend {
         tx: &rusqlite::Transaction<'_>,
         holder_epoch: u64,
         state: FileState,
+        damage_of: Option<&Path>,
     ) -> Result<(), StoreError> {
         let holder_epoch_sql = fence_epoch_sql_value(holder_epoch)?;
         // A pristine file has no fence row until this claim writes it. On an initialized
         // file the row is the writer authority; a file that lost it is not adopted at epoch
         // zero, since a reissued epoch could readmit a retained stale writer.
-        let db_epoch = match (read_fence_epoch_in(tx)?, state) {
+        let stored = read_fence_epoch_via(tx, |e| damage_or(damage_of, e, backend_error))?;
+        let db_epoch = match (stored, state) {
             (Some(epoch), _) => epoch,
             (None, FileState::Pristine) => 0,
             (None, FileState::Baseline) => return Err(StoreError::FenceMissing),
@@ -3277,7 +3329,7 @@ mod sqlite_backend {
                 db_epoch,
             });
         }
-        write_fence(tx, holder_epoch_sql)
+        write_fence(tx, holder_epoch_sql, damage_of)
     }
 
     /// `i64::try_from` rejects unrepresentable epochs before any database access.
@@ -3292,10 +3344,13 @@ mod sqlite_backend {
     fn write_fence(
         tx: &rusqlite::Transaction<'_>,
         holder_epoch_sql: i64,
+        damage_of: Option<&Path>,
     ) -> Result<(), StoreError> {
+        let engine = |e| damage_or(damage_of, e, backend_error);
+        // The write checks more of the page than the reads ahead of it do.
         let rows = tx
             .execute(FENCE_CLAIM_SQL, rusqlite::params![holder_epoch_sql])
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+            .map_err(engine)?;
         // A trigger running `RAISE(IGNORE)` reports success with zero changed
         // rows; proceeding without the persisted epoch would break fencing.
         if rows != 1 {
@@ -3306,7 +3361,7 @@ mod sqlite_backend {
         // An AFTER trigger can undo the row while leaving the change count at one.
         let stored: i64 = tx
             .query_row(FENCE_EPOCH_SQL, [], |row| row.get(0))
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+            .map_err(engine)?;
         if stored != holder_epoch_sql {
             return Err(StoreError::Backend(format!(
                 "fence epoch reads back as {stored} after writing {holder_epoch_sql}"
@@ -3567,7 +3622,7 @@ mod sqlite_backend {
                 "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);",
             )
             .expect("identity");
-            let claimed = open_claimed(&path, &expected, None, 1).expect("open");
+            let claimed = open_claimed(&path, &expected, None, 1, None).expect("open");
             claimed
                 .conn
                 .pragma_update(None, "synchronous", "OFF")
@@ -3610,7 +3665,7 @@ mod sqlite_backend {
                 "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);",
             )
             .expect("identity");
-            let claimed = open_claimed(&path, &expected, None, 1).expect("open");
+            let claimed = open_claimed(&path, &expected, None, 1, None).expect("open");
             let store = SqliteStore::over(claimed, 1, None);
             store
                 .with_conn(|c| c.query_row("SELECT COUNT(*) FROM kv", [], |r| r.get::<_, i64>(0)))
@@ -4491,7 +4546,7 @@ mod tests {
             assert_eq!(std::fs::read(&path).expect("the store's bytes"), kept);
 
             let expected = ExpectedIdentity::for_baseline(later).expect("identity");
-            let refused = open_claimed(&path, &expected, None, 2).map(|_| ());
+            let refused = open_claimed(&path, &expected, None, 2, None).map(|_| ());
             let refused = refused.expect_err("the open");
             assert!(
                 matches!(refused, StoreError::OtherBaseline { .. }),
@@ -4770,6 +4825,80 @@ mod tests {
             assert_eq!(std::fs::read(&path).expect("the file"), bytes);
             let _ = std::fs::remove_dir_all(&root);
         }
+    }
+
+    /// The engine's word that a store is damaged, or no database, names the store's own file for the open by header,
+    /// also where the inspection read a copy, and for a read and a write of a store so opened. The other open tells it
+    /// as any failed call, in the same words. Each refused open keeps every byte of the store.
+    ///
+    /// Fails an open that names the copy, and one that tells the word at the open alone or to every caller.
+    #[test]
+    fn the_engines_word_of_a_damaged_store_names_its_file_for_the_open_by_header() {
+        let (root, d) = tmp();
+        let path = sqlite_path(&d);
+        let journal = format!("{path}-journal");
+        let store = open_sqlite(&d, KV_BASELINE).expect("the first open");
+        let page_of = |table: &str| {
+            let root = "SELECT rootpage FROM sqlite_schema WHERE name = ?1";
+            let page = store.with_conn(|c| c.query_row(root, [table], |row| row.get::<_, i64>(0)));
+            let end = page.expect("the table's first page") as usize * 4096;
+            end - 4096..end
+        };
+        let [kv, fence, marker] = ["kv", "fence", "format_marker"].map(page_of);
+        drop(store);
+        let whole = std::fs::read(&path).expect("the store");
+        let damaged_in = |bytes: std::ops::Range<usize>| {
+            let mut store = whole.clone();
+            store[bytes].fill(0xff);
+            store
+        };
+        let assert_told =
+            |result: Result<(), StoreError>, words: &str, by_header: bool| match result {
+                Err(StoreError::Damaged { path: named, cause }) if by_header => {
+                    assert_eq!((named, cause.as_str()), (PathBuf::from(&path), words));
+                }
+                Err(StoreError::Backend(cause)) if !by_header => assert_eq!(cause, words),
+                other => panic!("{words}, by header: {by_header}: {other:?}"),
+            };
+        let malformed = "database disk image is malformed";
+        // The header's count of free pages and its mark of a file that gives free pages back, which the commit reads.
+        let mut at_the_commit = damaged_in(36..40);
+        at_the_commit[52..56].fill(0xff);
+        let openers = [open_sqlite, open_sqlite_by_header];
+        for (by_header, open) in [false, true].into_iter().zip(openers) {
+            for (store, beside_a_journal, words) in [
+                (damaged_in(100..200), false, malformed),
+                (damaged_in(100..200), true, malformed),
+                (damaged_in(0..200), true, "file is not a database"),
+                (damaged_in(marker.clone()), false, malformed),
+                (damaged_in(fence.clone()), false, malformed),
+                // The page's list of free blocks, which a write that changes the row's size reads and no read does. The
+                // claim behind the first open's epoch is such a write.
+                (
+                    damaged_in(fence.start + 1..fence.start + 3),
+                    false,
+                    malformed,
+                ),
+                (at_the_commit.clone(), false, malformed),
+            ] {
+                std::fs::write(&path, &store).expect("the damaged store");
+                if beside_a_journal {
+                    std::fs::write(&journal, b"").expect("an empty journal");
+                }
+                assert_told(open(&d, KV_BASELINE).map(drop), words, by_header);
+                assert_eq!(std::fs::read(&path).expect("the store"), store);
+                if beside_a_journal {
+                    std::fs::remove_file(&journal).expect("the journal stands");
+                }
+            }
+            std::fs::write(&path, damaged_in(kv.clone())).expect("the damaged table");
+            let store = open(&d, KV_BASELINE).expect("no statement of the open reads the table");
+            let read = store.with_conn(|c| c.query_row("SELECT v FROM kv", [], |_| Ok(())));
+            assert_told(read, malformed, by_header);
+            let write = store.with_conn_fenced(|c| c.execute("DELETE FROM kv", []).map(drop));
+            assert_told(write, malformed, by_header);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
@@ -5149,7 +5278,7 @@ mod tests {
             .expect("advance the fence");
         drop(raw);
 
-        let result = open_claimed(path, &expected, None, 3);
+        let result = open_claimed(path, &expected, None, 3, None);
         assert!(
             matches!(
                 result,
@@ -5172,7 +5301,7 @@ mod tests {
         drop(raw);
 
         let ClaimedConnection { conn, .. } =
-            open_claimed(path, &expected, None, 11).expect("a newer epoch opens");
+            open_claimed(path, &expected, None, 11, None).expect("a newer epoch opens");
         let mode: String = conn
             .query_row("PRAGMA journal_mode", [], |row| row.get(0))
             .expect("read journal mode");
@@ -5950,7 +6079,7 @@ mod tests {
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .expect("claim transaction");
-        match claim_fence_strict(&tx, stored, FileState::Baseline) {
+        match claim_fence_strict(&tx, stored, FileState::Baseline, None) {
             Err(StoreError::Fenced {
                 holder_epoch,
                 db_epoch,
@@ -5964,7 +6093,7 @@ mod tests {
             claim_fence(&tx, stored).is_ok(),
             "an equal epoch stays authorized for a holder that already claimed it"
         );
-        claim_fence_strict(&tx, stored + 1, FileState::Baseline)
+        claim_fence_strict(&tx, stored + 1, FileState::Baseline, None)
             .expect("a strictly greater epoch claims");
         drop(tx);
 
@@ -7902,7 +8031,7 @@ mod tests {
         ] {
             let text = format!("{KV_BASELINE}\n{escape}");
             let expected = ExpectedIdentity::unchecked_for_test(&text).expect("unchecked identity");
-            let result = open_claimed(&path, &expected, None, 1);
+            let result = open_claimed(&path, &expected, None, 1, None);
             assert!(
                 matches!(&result, Err(StoreError::Backend(m)) if m.contains("not authorized")),
                 "`{escape}` must be denied by the baseline mode, got {:?}",
@@ -7910,8 +8039,8 @@ mod tests {
             );
         }
         let benign = ExpectedIdentity::unchecked_for_test(KV_BASELINE).expect("identity");
-        let ClaimedConnection { conn, .. } =
-            open_claimed(&path, &benign, None, 1).expect("the refusals left the file pristine");
+        let ClaimedConnection { conn, .. } = open_claimed(&path, &benign, None, 1, None)
+            .expect("the refusals left the file pristine");
         let epoch: i64 = conn
             .query_row("SELECT epoch FROM fence WHERE id = 0", [], |row| row.get(0))
             .expect("the benign baseline applied and the fence was claimed");
@@ -7930,7 +8059,8 @@ mod tests {
         let path = sqlite_path(&d);
         std::fs::create_dir_all(&root).expect("store directory");
         let expected = ExpectedIdentity::for_baseline(KV_BASELINE).expect("identity");
-        let ClaimedConnection { conn, .. } = open_claimed(&path, &expected, None, 1).expect("open");
+        let ClaimedConnection { conn, .. } =
+            open_claimed(&path, &expected, None, 1, None).expect("open");
         for sql in [
             super::sqlite_backend::FENCE_CLAIM_SQL,
             "SELECT epoch FROM fence WHERE id = 0",

@@ -6621,6 +6621,40 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     assert!(family() == before, "the refused store's files changed");
 }
 
+/// A data root whose `eidnara/context/store.db` the engine reads as malformed: the open refuses the store at its first
+/// attempt, as the log's first line of it says, and the `status` behind it fails on `readiness.storage` with
+/// `storage_unavailable`. A daemon that tries such a store again writes the attempt's line, which has other first words.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+    drop(memory_store::MemoryStore::open(&descriptor).expect("a store"));
+    let store = data.join("eidnara/context/store.db");
+    let mut bytes = std::fs::read(&store).expect("the store's file");
+    // The first page's tree, behind the file's header of 100 bytes.
+    bytes[100..200].fill(0xff);
+    std::fs::write(&store, bytes).expect("the damaged store");
+
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let payload_arg = payload.to_str().expect("payload path");
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let line = wait_for_log_line(&data, "daemon: store open ");
+    assert!(line.contains("daemon: store open failed: "), "{line}");
+    assert_status_fails(&data, "readiness.storage", "storage_unavailable");
+    let stopped = run(&data, &["stop"]);
+    janitor.active = stopped.code != 0;
+    assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
+}
+
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
 /// write with ENOSPC as a file on a full disk does. The exit code is `-1` where a signal ended the process.
 #[cfg(target_os = "linux")]
