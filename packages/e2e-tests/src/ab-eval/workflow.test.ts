@@ -157,6 +157,8 @@ describe("readWorkflow", () => {
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05", "$.projects.fresh.commit_date is not"],
         [[...FRESH, "files", "README.md"], 1, '$.projects.fresh.files["README.md"] is not a str'],
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05+99:99", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2026-01-02T03:04:05+24:00", "fresh.commit_date is not a date"],
+        [[...FRESH, "commit_date"], "2026-01-02T03:04:05-24:30", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "2026-01-02T03:04:05-00:01", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "0026-01-02T03:04:05Z", "fresh.commit_date is not a date"],
         [[...FRESH, "commit_date"], "1970-01-01T00:00:00+02:00", "fresh.commit_date is not a date"],
