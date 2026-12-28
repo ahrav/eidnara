@@ -23,6 +23,15 @@ const othersOf = (world: World): string[] =>
         .flatMap((turn) => turn.factIds)
         .filter((id) => id.startsWith("other:"))
         .map((id) => id.slice("other:".length));
+const historyOf = (world: World): Session[] => world.sessions.filter((_, i) => i % 3 !== 2);
+const valuesIn = (text: string): string[] => text.match(/\d{5}|[a-z]+-[a-z]+-\d{2}/g) ?? [];
+const logOf = (command: string): string => {
+    const run = /^\.\/scripts\/(?:(test)\.sh (\S+)|(logs)\.sh (\S+) --tail 60) --run (\d+)$/.exec(
+        command,
+    );
+    if (!run) throw new Error(`no log of ${command}`);
+    return `.runs/${run[1] ?? run[3]}-${run[2] ?? run[4]}-${run[5]}.log`;
+};
 const lived = (sessions: Session[]) => sessions.map(({ title, turns }) => ({ title, turns }));
 
 describe("buildPair", () => {
@@ -46,8 +55,6 @@ describe("buildPair", () => {
                 expect(history.length).toBe(2 * fresh.sessions.length);
                 expect(history.every((session) => session.turns.length === 5)).toBe(true);
 
-                // History names no current subject, writes over no fresh file and brings the log
-                // of each run it makes.
                 const subjects = new Set(fresh.facts.map((fact) => fact.subject));
                 expect(othersOf(aged).filter((subject) => subjects.has(subject))).toEqual([]);
                 expect(
@@ -82,6 +89,31 @@ describe("buildPair", () => {
             }
         }
     });
+
+    for (const [seed, drawn] of [
+        [7, "a read of a task's configuration file"],
+        [456, "the digits of a code"],
+    ] as const) {
+        it(`shows no current value in history where seed ${seed} draws ${drawn}`, () => {
+            const { fresh, aged } = buildPair(seed, "s", 16, HISTORY);
+            const current = fresh.facts.map((fact) => fact.answer);
+            const evalCoreCarries = (text: string, value: string) =>
+                new RegExp(`(?<![A-Za-z0-9_])${value}(?![A-Za-z0-9_])`).test(text);
+            for (const turn of historyOf(aged).flatMap((session) => session.turns)) {
+                const shown = turn.steps.map((step) => {
+                    if (step.kind === "text") return step.text;
+                    if (step.tool === "read") return aged.files[step.path] as string;
+                    expect(step.command).toMatch(/ --run \d{6}$/);
+                    return aged.files[logOf(step.command)] as string;
+                });
+                const text = [turn.user, ...shown].join("\n");
+                expect(current.filter((value) => evalCoreCarries(text, value))).toEqual([]);
+                for (const value of turn.kind === "fact" ? valuesIn(turn.user) : []) {
+                    expect(current.filter((answer) => evalCoreCarries(answer, value))).toEqual([]);
+                }
+            }
+        });
+    }
 
     it("replaces as many values a history session as asked", () => {
         const { fresh, aged } = buildPair(7, "s", 16, HISTORY);

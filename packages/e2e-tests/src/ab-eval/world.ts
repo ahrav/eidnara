@@ -287,6 +287,11 @@ class Tokens {
         );
     }
 
+    /** Reserves `key` and preserves the generator's position. */
+    claim(key: string): void {
+        this.used.add(key);
+    }
+
     private fresh(make: () => string): string {
         return this.unique(make, (value) => value);
     }
@@ -494,7 +499,8 @@ export function buildWorld(seed: number, tierName: string, componentCount = 16):
 /**
  * The world of `buildWorld` for the same arguments, and a copy of it with history sessions ahead
  * of each of its sessions. The history continues the generator and the claim set of the fresh
- * world, so it changes no byte of that world and repeats no subject or value of it.
+ * world, so the fresh world keeps its bytes. Each subject and each value that history draws is new.
+ * An earlier value restates the subject of the decision that replaces it.
  */
 export function buildPair(
     seed: number,
@@ -506,6 +512,7 @@ export function buildPair(
     return { fresh: world, aged: age(history) };
 }
 
+/** History draws continue the generator used to build `world` and use `world`'s claim set. */
 function generate(
     seed: number,
     tierName: string,
@@ -520,7 +527,7 @@ function generate(
     if (!tier) throw new Error(`unknown tier ${tierName}`);
     const r = rng(seed);
     const t = new Tokens(r);
-    let files: Record<string, string> = {};
+    const files: Record<string, string> = {};
     const repoFacts: { comp: string; key: string; value: string }[] = [];
 
     for (const comp of components) {
@@ -740,7 +747,7 @@ function generate(
         });
     }
     restateTurnIndexes(sessions, facts);
-    return { world: { seed, tier: tierName, files, facts, sessions }, age };
+    return { world: { seed, tier: tierName, files: { ...files }, facts, sessions }, age };
 
     function age(history: History): World {
         const counts = [history.sessions, history.turns, history.replaced, history.others];
@@ -752,8 +759,10 @@ function generate(
                 `a history session of ${history.turns} turns cannot hold its statements`,
             );
         }
-        // The turn builders write their logs into `files`, which must not reach the fresh world.
-        files = { ...files };
+        // The whole-word match of eval-core finds the digits of `INC-12345` alone, and would find a run number of
+        // five digits, so history draws no such number and counts its runs in six.
+        for (const { answer } of facts) t.claim(answer.replace(/^(INC|E)-/, ""));
+        runSeq += 100_000;
         const agedFacts = structuredClone(facts);
         const agedSessions: Session[] = [];
         // An index of -1, a fact that no turn states, maps to itself.
@@ -791,12 +800,19 @@ function generate(
             other.fact.id = `other:${other.fact.subject}`;
             makers.push((at) => factTurn(at, other));
         }
-        while (makers.length < history.turns) makers.push(fillerTurn);
+        while (makers.length < history.turns) makers.push(historyFiller);
         return {
             index,
             title: `history session ${index + 1}`,
             turns: shuffle(r, makers).map((make, at) => make(at)),
         };
+    }
+
+    // History filler skips `config.ts` reads because those files can contain task answers.
+    function historyFiller(index: number): Turn {
+        const turn = fillerTurn(index);
+        const opens = turn.steps.some((step) => "path" in step && step.path.endsWith("/config.ts"));
+        return opens ? historyFiller(index) : turn;
     }
 
     function fillerTurn(index: number): Turn {
