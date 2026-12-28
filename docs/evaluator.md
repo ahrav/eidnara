@@ -4738,9 +4738,10 @@ for the [stage ledger](#stage-ledger), with `capture` as the one source.
 
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
-read, and repeats no value. A line that is not JSON, or that escapes half of a
-surrogate pair, has no member to name. A record's line, or a manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
-refused before it is parsed.
+read, and repeats no value. A line that is not JSON, that escapes half of a
+surrogate pair, or that is an array has no member to name. A record's line, or a
+manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is refused before it is
+parsed.
 
 `cell_agreement` takes the records of one cell. It refuses two whose heads differ
 in a fixed input, or in the harness, the workflow, or the age, by that member's

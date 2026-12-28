@@ -361,6 +361,7 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
             "reason",
         ),
         (r#""invented""#, "null", "host_revision"),
+        ("\"0.0.0\"\n    }", "\"{\"\n    }, \"PLANTED\"", "harnesses"),
     ] {
         let text = MANIFEST.replacen(from, to, 1);
         refused(parse_comparison_manifest(&text).unwrap_err(), 0, member);
