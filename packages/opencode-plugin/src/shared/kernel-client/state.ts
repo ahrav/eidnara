@@ -155,7 +155,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The request named a project other than the bound one.",
     },
     "invalid:operation_key_reused": {
-        tool: "The operation key was reused with a different request digest.",
+        tool: "The operation key was used before, for another request or for a write whose memory was erased.",
     },
     "invalid:class_over_declared": {
         tool: "The asserted source or sensitivity class is above what the daemon derives.",
