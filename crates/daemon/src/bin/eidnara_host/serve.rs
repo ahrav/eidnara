@@ -392,7 +392,7 @@ impl LauncherEnvelope {
     /// and forbidden selection changes. A start that joins keeps the running daemon's credentials and source.
     /// It brings a harness that the committed selection does not hold where the daemon runs a generation of this
     /// launcher's inputs lock and the session shows each API key and the AWS profile that the daemon was started with.
-    /// Static AWS keys are renewed and are not compared, here or at a restart. A harness it cannot copy, or that the
+    /// Static AWS keys are renewed and are not compared, here or at a restart. A harness it gets no copy of, or that the
     /// daemon might not know, is left out, and so is another digest of a harness that the selection holds. The
     /// join stands without it.
     /// Closure validation is memoized by digest during this call.
@@ -984,6 +984,21 @@ fn newest_first<'a>(closures: &'a [(&str, &str, &str)], harness: &str) -> Vec<&'
     releases.into_iter().map(|(_, digest)| digest).collect()
 }
 
+/// The newest pinned copy of `harness` that the store has whole.
+fn newest_copy(harness: &str, validator: &mut ClosureValidator<'_>) -> Option<HarnessSnapshot> {
+    let pinned = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES;
+    newest_first(pinned, harness)
+        .into_iter()
+        .find(|digest| validator.is_valid(digest))
+        .map(|digest| HarnessSnapshot::Ready {
+            manifest_sha256: digest.to_owned(),
+        })
+}
+
+/// The copy that `candidate` names, made from its install where the store lacks it. Where a file of the install is not what
+/// the manifest says, or cannot be read, the newest copy of another pinned release serves in its place. The copy that a
+/// running daemon uses stays: [`join_candidates`] withholds another one from a join, and
+/// [`merge_selection`] refuses it to a restart.
 fn materialize_snapshot(
     harness: &str,
     candidate: Option<HarnessCandidate>,
@@ -1007,13 +1022,7 @@ fn materialize_snapshot(
     }
     if candidate.source_roots.is_empty() {
         // The install is of no pinned release, so any copy of one serves.
-        let pinned = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES;
-        return newest_first(pinned, harness)
-            .into_iter()
-            .find(|digest| validator.is_valid(digest))
-            .map(|digest| HarnessSnapshot::Ready {
-                manifest_sha256: digest.to_owned(),
-            });
+        return newest_copy(harness, validator);
     }
     let closure = ClosureCandidate {
         manifest,
@@ -1027,10 +1036,12 @@ fn materialize_snapshot(
             })
         }
         Err(error) => {
-            validator.is_unwritable |= !error.is_of_source();
-            Some(HarnessSnapshot::Unavailable {
+            let is_of_source = error.is_of_source();
+            validator.is_unwritable |= !is_of_source;
+            let copy = is_of_source.then(|| newest_copy(harness, validator));
+            copy.flatten().or(Some(HarnessSnapshot::Unavailable {
                 reason: HarnessUnavailableReason::ClosureIncomplete,
-            })
+            }))
         }
     }
 }
@@ -1915,6 +1926,7 @@ fn prepare_running_generation(
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run() -> Result<(), &'static str> {
+    daemon::panic_words::keep_words_out_of_the_log();
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
     let envelope = read_envelope()
@@ -4906,6 +4918,47 @@ mod tests {
         assert!(storeless.store().is_none());
     }
 
+    /// Hands the role the words to panic with, so that it reads them at run time.
+    const PANIC_WORDS: &str = "EIDNARA_HOST_TEST_PANIC_WORDS";
+
+    /// The serving process names the place of a panic and none of its words, from its first step on. The next one reads
+    /// the envelope, and there is none here.
+    #[test]
+    fn a_panic_in_the_serving_process_is_logged_by_its_place_alone() {
+        let role = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "serve::tests::panic_role",
+            ])
+            .env(PANIC_WORDS, "a rule that somebody typed")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("the role runs");
+        let stdout = String::from_utf8_lossy(&role.stdout);
+        let stderr = String::from_utf8_lossy(&role.stderr);
+        assert!(
+            role.status.success() && stdout.contains("1 passed"),
+            "the role failed: {stdout} {stderr}"
+        );
+        assert!(
+            stderr.contains(concat!("daemon: panicked at ", file!(), ":")),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("somebody typed"), "{stderr}");
+    }
+
+    /// The role of `a_panic_in_the_serving_process_is_logged_by_its_place_alone`.
+    #[test]
+    #[ignore = "a child role that its parent test starts"]
+    fn panic_role() {
+        let words = std::env::var(PANIC_WORDS).expect("the parent test names the words");
+        assert!(run().is_err(), "there is no envelope");
+        let ended: std::thread::Result<()> = std::thread::spawn(move || panic!("{words}")).join();
+        assert!(ended.is_err());
+    }
+
     /// The parent test names the AWS helper role's directory through this variable.
     #[cfg(all(target_os = "linux", debug_assertions))]
     const AWS_HELPER_ROLE_DIR: &str = "EIDNARA_HOST_TEST_AWS_HELPER_ROLE_DIR";
@@ -5164,10 +5217,9 @@ mod tests {
     }
 
     /// Several releases of Pi are pinned. A session of another one names one of them alone, and the store can have a
-    /// different one.
-    /// Files that do not fit their digest are no such question: they get no other copy.
+    /// different one. So it is where the install has a file that does not fit its digest.
     #[test]
-    fn a_start_takes_any_pinned_copy_of_the_harness_for_a_digest_alone() {
+    fn a_start_takes_any_pinned_copy_of_the_harness_that_is_whole() {
         let root = tempfile::tempdir().expect("data root");
         let store = HarnessClosureStore::open(&closure_root(root.path())).expect("closure store");
         let pinned = |harness: &str| -> Vec<&str> {
@@ -5199,7 +5251,13 @@ mod tests {
         assert_eq!(taken(&[first], other, alone()).as_deref(), Some(first));
         assert_eq!(taken(&pi, first, alone()).as_deref(), Some(first));
         assert_eq!(taken(&pinned("opencode"), first, alone()), None);
-        let elsewhere = ["pi-install", "runtime"].map(|name| (name.to_owned(), root.path().into()));
-        assert_eq!(taken(&[other], first, BTreeMap::from(elsewhere)), None);
+        let elsewhere =
+            ["pi-install", "runtime"].map(|name| (name.to_owned(), PathBuf::from(root.path())));
+        let unfit = || BTreeMap::from(elsewhere.clone());
+        assert_eq!(taken(&[other], first, unfit()).as_deref(), Some(other));
+        assert_eq!(taken(&pinned("opencode"), first, unfit()), None);
+        std::fs::remove_dir_all(closure_root(root.path())).expect("the store goes");
+        let none = taken(&[other], first, unfit());
+        assert_eq!(none, None, "the store is at fault and not the install");
     }
 }

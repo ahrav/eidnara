@@ -4067,6 +4067,7 @@ mod tests {
             ],
             present_ordinals: vec![1, 2, 3, 4],
             tool_only_ranges: vec![],
+            tool_only_ordinals: vec![],
             completed_tool_arcs: vec![],
         }
     }
@@ -9201,6 +9202,7 @@ mod tests {
                 .collect(),
             present_ordinals: (1..=9).collect(),
             tool_only_ranges: vec![],
+            tool_only_ordinals: vec![],
             completed_tool_arcs: vec![],
         };
         let prior = prior_ranges();
@@ -9317,6 +9319,7 @@ mod tests {
             ],
             present_ordinals: vec![1, 2, 3, 4],
             tool_only_ranges: vec![],
+            tool_only_ordinals: vec![],
             completed_tool_arcs: vec![],
         };
         let prior = [
@@ -9494,6 +9497,7 @@ mod tests {
                     .collect(),
                 present_ordinals: (start..=end).collect(),
                 tool_only_ranges: vec![],
+                tool_only_ordinals: vec![],
                 completed_tool_arcs: vec![],
             }
         }

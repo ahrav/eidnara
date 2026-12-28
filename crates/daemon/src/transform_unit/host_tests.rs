@@ -520,6 +520,8 @@ async fn a_settled_direct_response_holds_its_decode_charges_until_it_publishes()
     host.stop().await;
 }
 
+/// Hands the child the words to panic with, so that it reads them at run time.
+const PANIC_WORDS_ENV: &str = "EIDNARA_PANIC_WORDS";
 const PANIC_CHILD_END: &str = "the last report of the child that panics";
 
 #[tokio::test(flavor = "current_thread")]
@@ -531,6 +533,7 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
     let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", &child_name, "--nocapture"])
         .env(PANIC_CHILD_ENV, "1")
+        .env(PANIC_WORDS_ENV, PANIC_CANARY)
         .kill_on_drop(true)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -565,6 +568,27 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
         2,
         "one of the transform and one of the store's work: {stderr}"
     );
+    // The panics that no handler's guard is around.
+    let places: Vec<&str> = (stderr.lines())
+        .filter_map(|line| {
+            line.split_once("daemon: panicked at ")?
+                .1
+                .strip_suffix(" (words left out)")
+        })
+        .collect();
+    assert_eq!(places.len(), 3, "{stderr}");
+    for place in places {
+        let numbers = place
+            .strip_prefix(concat!(file!(), ":"))
+            .unwrap_or_default();
+        let is_number = |text: &str| text.parse::<u32>().is_ok();
+        assert!(
+            (numbers.split_once(':'))
+                .is_some_and(|(line, column)| is_number(line) && is_number(column)),
+            "{place}: {stderr}"
+        );
+    }
+    assert_eq!(stderr.matches("joined: it panicked").count(), 2, "{stderr}");
     assert!(
         !stderr.contains(PANIC_CANARY),
         "panic payload escaped redaction"
@@ -579,6 +603,8 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
 #[ignore = "subprocess role launched by the panic-redaction parent test"]
 async fn transform_panic_child() {
     assert_eq!(std::env::var(PANIC_CHILD_ENV).as_deref(), Ok("1"));
+    // As the daemon does ahead of its host.
+    crate::panic_words::keep_words_out_of_the_log();
     let mut host = DaemonHost::start(Box::new(|| panic!("{PANIC_CANARY}"))).await;
     let (_, ingress_available) = host.probe.body.ingress_charge_for_test();
     let ingress_baseline = ingress_available();
@@ -611,6 +637,17 @@ async fn transform_panic_child() {
     // The store's work of a request that no route joins, such as a captured message's.
     let stopped = crate::kernel_routes::blocking::<()>(|| panic!("{PANIC_CANARY}")).await;
     assert!(stopped.is_err());
+    // A task and a thread of the daemon's own, whose end is reported by whoever waits for it.
+    let task: tokio::task::JoinHandle<()> = tokio::spawn(async { panic!("{PANIC_CANARY}") });
+    let work: tokio::task::JoinHandle<()> =
+        tokio::task::spawn_blocking(|| panic!("{PANIC_CANARY}"));
+    for ended in [task.await, work.await] {
+        let error = ended.unwrap_err();
+        reportln!("joined: {}", crate::panic_words::how_it_ended(&error));
+    }
+    // Words of the type of a literal that were read at run time, as a user's would be.
+    let read: &'static str = std::env::var(PANIC_WORDS_ENV).unwrap().leak();
+    assert!(std::panic::catch_unwind(|| std::panic::panic_any(read)).is_err());
     host.stop().await;
     // The process stays until its parent has read this report: an exit drops what the writer has still queued.
     reportln!("{PANIC_CHILD_END}");
