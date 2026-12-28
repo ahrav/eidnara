@@ -9,7 +9,7 @@ import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
     checkNesting,
@@ -592,6 +592,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
+    const fault = userPath === undefined ? homeFault("read") : undefined;
+    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),

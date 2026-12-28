@@ -139,7 +139,7 @@ async fn an_open_session_is_handed_no_extraction_once_the_user_turned_capture_of
 #[test]
 fn a_file_of_the_user_that_does_not_answer_is_a_no_in_time_for_each_that_asks() {
     static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    fn hangs(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+    fn hangs(_: &mut (), _: Option<&std::ffi::OsStr>, _: Option<&std::ffi::OsStr>) -> bool {
         LOOKS.fetch_add(1, SeqCst);
         std::thread::sleep(Duration::from_secs(60));
         true
@@ -165,7 +165,7 @@ fn a_file_of_the_user_that_does_not_answer_is_a_no_in_time_for_each_that_asks() 
 fn nobody_takes_the_answer_of_a_look_that_began_ahead_of_the_question() {
     static SAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
     static READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    fn slow(_: &mut (), _: Option<&str>, _: Option<&str>) -> bool {
+    fn slow(_: &mut (), _: Option<&std::ffi::OsStr>, _: Option<&std::ffi::OsStr>) -> bool {
         let says = SAYS.load(SeqCst);
         READ.fetch_add(1, SeqCst);
         std::thread::sleep(Duration::from_millis(200));
@@ -259,7 +259,7 @@ async fn a_file_that_the_no_had_hidden_counts_from_the_look_and_not_from_its_edi
         // Each daemon has a switch and a consent of its own.
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         let slot = Arc::clone(&core.store);
-        let base = home.path().to_str().map(str::to_owned);
+        let base = Some(home.path().as_os_str().to_owned());
         let starts = move || {
             let base = base.clone();
             let switch = CaptureSwitch::new(Arc::clone(&slot));
@@ -389,7 +389,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.
 fn asks_the_file_under(handler: &mut Handler, home: &Path) {
-    let base = home.to_str().map(str::to_owned);
+    let base = Some(home.as_os_str().to_owned());
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let base = move || (base.clone(), None);
     core.capture_consent =

@@ -31,6 +31,7 @@ use switch::CaptureWord;
 
 use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::ffi::{OsStr, OsString};
 use std::hash::BuildHasher;
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -2983,8 +2984,8 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
     /// is no yes. A caller can wait that long, so it is no task of the async
     /// runtime.
     pub(crate) fn of_user_tier<Held: Default + Send + 'static>(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
-        asks: impl Fn(&mut Held, Option<&str>, Option<&str>) -> Answer + Send + Sync + 'static,
+        base: impl Fn() -> (Option<OsString>, Option<OsString>) + Send + Sync + 'static,
+        asks: impl Fn(&mut Held, Option<&OsStr>, Option<&OsStr>) -> Answer + Send + Sync + 'static,
     ) -> Self {
         let asks = Arc::new(asks);
         let looks = Looks {
