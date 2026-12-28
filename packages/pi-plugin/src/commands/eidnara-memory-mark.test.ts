@@ -847,7 +847,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 `## Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
             );
         }
-        expect(h.drops).toEqual([]);
+        expect([h.drops, h.statuses]).toEqual([[], []]);
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");
@@ -861,7 +861,7 @@ describe("Pi /eidnara-memory-mark", () => {
             `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
         );
         expect(text).not.toContain("may read memory as off");
-        // Without `looks` the daemon looks at no file and writes nothing.
+        // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
         expect(h.statuses).toEqual([
             {
                 sessionId: "ses-1",

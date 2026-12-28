@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
@@ -1675,7 +1676,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
-        projectCaptureOff: projectCaptureOffText(deps.config, true),
+        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
+        // failed names none.
+        projectCaptureOff: (sessionId) => {
+            const named = namedDirectoryBySession.get(sessionId);
+            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
+            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
+        },
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)
             : undefined,

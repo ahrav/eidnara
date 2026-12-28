@@ -258,7 +258,10 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
-    /** Reads `session.status`, for how many messages wait. Only an empty list asks, and one that fails says nothing. */
+    /**
+     * Reads `session.status` on the session's route, for how many messages wait. Only an empty list asks, and a read that
+     * fails says nothing. The caller bounds its time, ends it with `signal` and sends no `looks`, which can write.
+     */
     readStatus?: () => Promise<unknown>;
     /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
     autoInject?: boolean;

@@ -1426,6 +1426,7 @@ describe("loadPiConfig", () => {
             compaction: { enabled: false },
             memoryOffSources: unread,
             captureOffSources: unread,
+            isOffByUser: true,
         });
         expect(result.sources.userConfig).toBe("project-file-parse-error");
         expect(result.sources.projectConfig).toBe("project-file-parse-error");

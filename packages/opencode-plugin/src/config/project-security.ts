@@ -731,20 +731,20 @@ export type MemoryOffSource = Readonly<{
 export interface LoadedOffSources {
     memoryOffSources?: readonly MemoryOffSource[];
     captureOffSources?: readonly MemoryOffSource[];
-    /** Whether a file has a value at one of the two that is no boolean. It counts as a no, and neither list names it. */
-    isSwitchMisread?: true;
+    /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
+    isOffByUser?: true;
 }
 
 export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffSources {
-    const isMisread = tiers.some(({ raw }) =>
-        (["enabled", "auto_capture"] as const).some(
-            (key) => memorySwitchIn(raw, key) === "misread",
-        ),
-    );
+    const isOffByUser = tiers.some(({ tier, raw, unread }) => {
+        const keys = PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES;
+        const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
+        return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
+    });
     return {
         memoryOffSources: memoryOffSources(tiers),
         captureOffSources: memoryOffSources(tiers, "auto_capture"),
-        ...(isMisread && { isSwitchMisread: true }),
+        ...(isOffByUser && { isOffByUser }),
     };
 }
 
@@ -755,7 +755,7 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
  */
 export function memoryOffSources(
     tiers: readonly MemoryOptOutTier[],
-    key: MemorySwitch = "enabled",
+    key: (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] = "enabled",
 ): MemoryOffSource[] | undefined {
     const sources = tiers.flatMap(({ tier, raw, path, unread, unreadPath }): MemoryOffSource[] => {
         // An `eidnara.json` beside an unread file counts for nothing once that one can be read.

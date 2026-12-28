@@ -137,7 +137,7 @@ interface SessionOwner {
     memoryNotice: string | undefined;
     /** What the status says while capture is off, where the project's file alone turned it off. */
     projectCaptureOff: string | undefined;
-    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
@@ -1068,10 +1068,12 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
+        // What is said in a subagent's session is never taken, whatever a file says.
+        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const memory = [
             owner?.memoryOffUnread,
             owner?.liveSessionState.standingNotices.get(sessionId),
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, owner?.projectCaptureOff),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

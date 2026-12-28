@@ -9,6 +9,8 @@ interface CaptureOffFiles {
     name: string;
     /** The `memory` of the user's own file, where it holds one. */
     user?: Record<string, unknown>;
+    /** What that file holds beside it. */
+    beside?: Record<string, unknown>;
     /** The same of the project's file. */
     project?: Record<string, unknown>;
     /** The sentence, with the project's file as the status shows it. */
@@ -62,7 +64,7 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         project: { auto_capture: false },
         said: OWN_NO,
     },
-    // A value that is no boolean counts as a no, so the project's line is not all that keeps capture off.
+    // The daemon takes each of these for the user's own no.
     {
         name: "both files, the user's with a word in place of the false",
         user: { auto_capture: "off" },
@@ -70,21 +72,34 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         said: OWN_NO,
     },
     {
-        name: "the project's file, with a word for memory.enabled",
-        project: { enabled: "no", auto_capture: false },
+        name: "both files, the user's with memory.auto_promote",
+        user: { auto_promote: false },
+        project: { auto_capture: false },
         said: OWN_NO,
+    },
+    {
+        name: "both files, the user's with a word for enabled at its top",
+        beside: { enabled: "false" },
+        project: { auto_capture: false },
+        said: OWN_NO,
+    },
+    // Another no in the same file does not make the first one the user's.
+    {
+        name: "the project's file, with memory.auto_promote and a word for memory.enabled",
+        project: { enabled: "no", auto_promote: false, auto_capture: false },
+        said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
     },
 ];
 
 /** Writes the files, the user's below `configHome`, and returns the path of the project's. */
 export function writeCaptureOffFiles(
-    { user, project }: CaptureOffFiles,
+    { user, beside, project }: CaptureOffFiles,
     configHome: string,
     directory: string,
 ): string {
     const file = join(directory, ".eidnara", "eidnara.jsonc");
     for (const [path, settings] of [
-        [join(configHome, "eidnara", "eidnara.jsonc"), { memory: user }],
+        [join(configHome, "eidnara", "eidnara.jsonc"), { ...beside, memory: user }],
         [file, { memory: project }],
     ] as const) {
         mkdirSync(dirname(path), { recursive: true });

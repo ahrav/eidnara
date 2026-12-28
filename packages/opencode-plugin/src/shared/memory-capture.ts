@@ -259,10 +259,6 @@ export function countsParts(count: number): string {
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-function isCaptureOff(status: unknown): boolean {
-    return record(status)?.capture === "off";
-}
-
 /** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
 function waitingIn(status: unknown) {
     const {
@@ -281,25 +277,21 @@ function waitingIn(status: unknown) {
 
 /** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
 export function waitingMessagesText(status: unknown): string | undefined {
-    return isCaptureOff(status) ? undefined : waitingIn(status)?.text;
+    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
 }
 
 /**
  * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
- * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, for a file that gave
- * no object and so holds no such line, and where a switch that is misread or `memory.auto_promote` keeps capture off too.
- * With `isStored` the file goes by its name alone, as in {@link storedMemoryOffNotice}.
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
+ * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
+ * {@link storedMemoryOffNotice}.
  */
 export function projectCaptureOffText(
-    config: LoadedOffSources & { memory?: { auto_promote?: boolean } },
+    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
     isStored = false,
 ): string | undefined {
-    const { memory, memoryOffSources = [], captureOffSources = [], isSwitchMisread } = config;
-    if (isSwitchMisread || memory?.auto_promote === false) return undefined;
-    const noes = [...memoryOffSources, ...captureOffSources];
-    const [no] = noes;
-    const isProjects = noes.every(({ tier, unread }) => tier === "project" && !unread);
-    if (no === undefined || !isProjects) return undefined;
+    const [no] = [...memoryOffSources, ...captureOffSources];
+    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
     const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
     const file = isStored ? basename(no.shownPath) : no.shownPath;
     return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
@@ -318,7 +310,7 @@ export function memoryStatusText(
     notice: string | undefined,
     projectOff?: string,
 ): string | undefined {
-    const isOff = isCaptureOff(status);
+    const isOff = record(status)?.capture === "off";
     const off =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";

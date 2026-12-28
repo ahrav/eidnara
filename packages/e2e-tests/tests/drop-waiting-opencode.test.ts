@@ -162,8 +162,10 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         expect(await answered("eidnara-memory-mark", "drop-waiting")).toStartWith(
             "Eidnara Memory: Nothing Waits",
         );
-        for (const command of ["eidnara-status", "eidnara-memory-mark"])
-            expect(await answered(command)).not.toContain("to be read for memory");
+        const status = await answered("eidnara-status");
+        expect(status).toStartWith("Eidnara Status\n");
+        expect(status).not.toContain("to be read for memory");
+        expect(await answered("eidnara-memory-mark")).toContain(" has no memory to list. ");
 
         // A process of OpenCode offers a message once. A new one knows of no earlier offer, so the end of its first turn in
         // the session offers all of its messages again, and the dropped ones stay out.

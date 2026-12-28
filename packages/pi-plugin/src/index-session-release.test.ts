@@ -574,6 +574,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         }));
         try {
             const { registrations, shutdown } = await registeredHandlers({
+                ...files.beside,
                 memory: files.user,
                 // Without a summarizer Pi has no dialog.
                 history_summarizer: { model: "provider/m" },
@@ -606,6 +607,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ` ${files.said("eidnara.jsonc")}`,
             );
             expect(drawn).toContain(` ${files.said(file)} `);
+            // In the home directory, which is no project here, nothing is ever taken.
+            const home = projectDirectory();
+            writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));
+            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            await status?.("", { ...ctx, cwd: home, hasUI: false });
+            await status?.("", { ...ctx, cwd: home, hasUI: true });
+            for (const text of [texts[1], drawn]) {
+                expect(text).toContain("Automatic capture is off: it takes nothing");
+                expect(text).not.toContain("is off for this project");
+            }
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();

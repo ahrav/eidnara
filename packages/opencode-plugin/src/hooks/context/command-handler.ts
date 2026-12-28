@@ -567,11 +567,7 @@ function memoryListReply({ title, text }: MemoryList): string {
 }
 
 async function executeMemoryList(
-    deps: Parameters<typeof executeMemoryMark>[0] &
-        Pick<
-            CommandHandlerDeps,
-            "memoryNotice" | "autoInject" | "rejectedRepeats" | "moduleClient"
-        >,
+    deps: CommandHandlerDeps,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
@@ -623,9 +619,9 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
-    /** What the status says while capture is off, where the project's file alone turned it off. */
-    projectCaptureOff?: string;
-    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
+    projectCaptureOff?: (sessionId: string) => string | undefined;
+    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
@@ -901,13 +897,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     );
                 }
                 lines.push("", ...statusProjectLines(projectRoot));
-                const offers =
-                    deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
+                const isSubagent = await deps.isSubagentSession(sessionId);
+                const offers = deps.offersCapture?.() === true && !isSubagent;
+                // What is said in a subagent's session is never taken, whatever a file says.
+                const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice, deps.projectCaptureOff),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const combinedStatus = lines.join("\n");

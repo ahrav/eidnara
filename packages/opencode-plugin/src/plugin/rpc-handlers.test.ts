@@ -333,7 +333,7 @@ describe("registerRpcHandlers", () => {
         process.env.XDG_CONFIG_HOME = join(root, "config");
         try {
             const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
-            const { memory, memoryOffSources, captureOffSources, isSwitchMisread } =
+            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
                 inspectPluginConfig(root).config;
             const { handlers } = register(
                 { memory },
@@ -344,7 +344,7 @@ describe("registerRpcHandlers", () => {
                 undefined,
                 undefined,
                 undefined,
-                { memoryOffSources, captureOffSources, isSwitchMisread },
+                { memoryOffSources, captureOffSources, isOffByUser },
             );
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-capture-off",
@@ -657,6 +657,13 @@ describe("registerRpcHandlers", () => {
                 expect((await poll(`ses-off-${at.length}`)).notice).toStartWith(said);
                 end();
             }
+            // Nothing that is said in a subagent's session is ever taken.
+            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off" });
+            for (const { live } of [terminal, other]) live.subagentSessions.add("ses-off-child");
+            expect((await poll("ses-off-child")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
+            );
+            end();
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {

@@ -1811,7 +1811,7 @@ describe("createEidnaraCommandHandler", () => {
                 "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
             );
             expect(listed).not.toContain("may read memory as off");
-            // Without `looks` the daemon looks at no file and writes nothing.
+            // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
             expect(calls).toEqual([
                 {
                     method: "session.status",
@@ -1829,15 +1829,16 @@ describe("createEidnaraCommandHandler", () => {
                 namedProjectRoot: async () => "/repo/project",
                 lifetimes,
             };
+            let isEnded: boolean | undefined;
             const { run } = setup(undefined, extra, {
-                call: ({ signal }) =>
-                    new Promise((_answer, reject) => {
-                        signal?.addEventListener("abort", () => reject(signal.reason));
-                        lifetimes.end("ses-ended");
-                    }),
+                call: async ({ signal }) => {
+                    lifetimes.end("ses-ended");
+                    isEnded = signal?.aborted;
+                },
             });
             const received = connectTui("ses-ended");
             await expectSentinel(run(COMMAND, "ses-ended", "list"), COMMAND);
+            expect(isEnded).toBe(true);
             expect(received).toEqual([]);
         });
 

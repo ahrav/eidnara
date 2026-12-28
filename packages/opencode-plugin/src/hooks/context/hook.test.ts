@@ -9995,17 +9995,36 @@ describe("eidnara hook", () => {
             writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, project);
             const fake = createFakeModuleClient(() => ({ result: { capture: "off" } }));
             const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
-            const deps = createDeps({ config, rustModeModuleClient: fake.client });
-            const answer = await answerOf(
-                requireHook(createEidnaraHook(deps))["command.execute.before"](
-                    { command: "eidnara-status", sessionID: "ses-capture-off", arguments: "" },
-                    { parts: [{ type: "text", text: "" }] },
-                ),
-            );
-            // The answer can stand in a log, so the file has no directory in it.
-            expect(answer.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toBe(
-                `**Memory:** ${files.said("eidnara.jsonc")}`,
-            );
+            const other = join(root, "other");
+            mkdirSync(other);
+            const own = "Automatic capture is off: it takes nothing";
+            for (const [directory, parentID, said] of [
+                // The answer can stand in a log, so the file has no directory in it.
+                [project, undefined, files.said("eidnara.jsonc")],
+                // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
+                // words are never taken.
+                [other, undefined, own],
+                [undefined, undefined, own],
+                [project, "ses-parent", own],
+            ] as const) {
+                const client = createClientMock();
+                client.session.get = mock(async () => {
+                    if (directory === undefined) throw new Error("the session is not named");
+                    return { data: { ...hostSession("ses-capture-off", directory), parentID } };
+                }) as never;
+                const launch = { client, directory: project, rustModeModuleClient: fake.client };
+                const hook = requireHook(createEidnaraHook(createDeps({ config, ...launch })));
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: "ses-capture-off", arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                // The capture that is off is that of the session's own directory, or of the launch's where none is named.
+                expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? project);
+                const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
+                expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
+            }
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
