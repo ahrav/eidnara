@@ -46,6 +46,7 @@ export const PASS_DECLINE_REASONS = [
     "capture_bytes",
     "invocation_budget",
     "unsupported_source",
+    "context_changed",
     "host_container",
     "source_changed",
     "publication_failed",

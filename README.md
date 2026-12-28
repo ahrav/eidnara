@@ -51,7 +51,8 @@ sessions, and a long session keeps working inside its context window.
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
   text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
-  daemon bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected,
+  daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
+  One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
@@ -144,12 +145,15 @@ sessions, and a long session keeps working inside its context window.
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
   later tries take in less where they can, and what stands behind the note goes to the summarizer next. A try that
   fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
-  another reason than its length.
+  another reason than its length. Two count for more than one: a try that the provider's content filter ended, and a
+  part over the 512 KiB that Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
+  so the next one takes in less at once, and the note can come behind five.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
-  another, though it has met a summary of the session since the harness was started, a notice says so once.
+  another, though it has met a summary of the session since the harness was started, a notice says so once. While the
+  daemon is not up, the notice about the project's memory stands in its place.
   Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
   does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
   summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
@@ -168,6 +172,11 @@ sessions, and a long session keeps working inside its context window.
   In OpenCode, `/compact` makes OpenCode's own summary, from OpenCode's own messages. A session that Eidnara folds needs
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.
+  A message that holds half of a character, as where a program cut an emoji in two, keeps Eidnara from taking in
+  anything more of its session, and a notice says so. In OpenCode `/compact` can take the message out once enough stands
+  behind it; OpenCode's own summary then takes the place of Eidnara's, and a search finds nothing in those any more.
+  While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
+  changed. In Pi `/tree` goes back to before it.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
@@ -181,8 +190,9 @@ sessions, and a long session keeps working inside its context window.
   and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
-  erased by its object id, as [Erasing one memory](#erasing-one-memory) says; no command erases the memory of one
-  project. A mark can take a memory out of the block and of search and leaves its text in the store. Deleting an OpenCode
+  erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
+  command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
+  block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until the store is removed. A note that the agent wrote with `eidnara_note` and dismissed
@@ -211,7 +221,9 @@ sessions, and a long session keeps working inside its context window.
   earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
+  serves. In either harness a notice says once that a request went out without the project's memory because the daemon
+  was not up yet, and once more when a request carries it again.
+  A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
@@ -226,9 +238,10 @@ sessions, and a long session keeps working inside its context window.
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
 | Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
 
-With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names, when
-it calls the two tools, and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a
-session, no history is folded, and the agent writes and marks no memory.
+With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
+which is a project's memory only where the launch maps it to the project's directory, when the agent calls the two tools,
+and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a session, no history is folded,
+and the agent writes and marks no memory.
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
 command require Node.js 24.15 or newer.
@@ -375,7 +388,8 @@ Where the user configuration sets `host.connection_file`, `eidnara daemon stop` 
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
 before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
 block and without memory. Where the file is not there, as behind a stop, a Pi with an interface says so once; where an
-earlier one still stands, as behind a daemon that was killed, no notice comes. `/eidnara-status` and
+earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
+request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
 For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
 old release runs.
@@ -563,12 +577,12 @@ What a fresh install does:
   reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
   OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
   With `memory.auto_capture` set to `false`, no turn is queued
-  and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again
-  or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
+  and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
+  drop it or delete the project's memory.
+  `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
-  address, sends nothing of it, and neither does a session of OpenCode that calls a provider that your configuration
-  names with another key or a sign-in stored in OpenCode. So what you typed under the
+  address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness
@@ -585,7 +599,7 @@ What a fresh install does:
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
   of any session of the project that is served it. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and
-  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of Pi: two
+  the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of a harness: two
   sessions of one project and one `principal`, or none, with two of these can send each other's messages. Two accounts that must not see each
   other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
@@ -606,18 +620,21 @@ What a fresh install does:
   of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
   so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
-  model for them is written `openai/...` and not `openai-codex/...`. Where OpenCode calls a provider with another
-  key than the environment's, as with a key or a sign-in stored in OpenCode, or where its configuration has an `apiKey`
-  or a header with a credential for the provider and Eidnara cannot tell that it is the environment's key, the daemon
-  makes no call of that provider for the session. Where your configuration names that provider, nothing that you type in
-  it becomes a memory by itself either. To have the daemon's calls for that provider, set the key in the environment
-  alone: take a stored one out with `opencode auth logout`, and an `apiKey` or such a header out of OpenCode's
-  configuration. With `AWS_PROFILE` set, the daemon renews the
+  model for them is written `openai/...` and not `openai-codex/...`. The daemon goes by the key of the
+  environment, whatever key or sign-in OpenCode or Pi has of its own. Where you are signed in there and set the key as
+  well, your conversation, and the reading of your messages for memory, go by what the harness has. The daemon's calls,
+  as for a summary, send the session's text to the provider under that key, and the provider bills them to it and not
+  to a subscription. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
-  key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
-  and it calls a provider only for a session whose harness calls it at the provider's own address, as that first one
-  did. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a session of it opens.
+  key. The daemon keeps, from its start on, the first statement that a session of each harness with its key makes for
+  each provider, and it calls a provider only for a session whose harness calls it at the provider's own address, as
+  that statement has it. So behind a start or `eidnara daemon restart` the daemon's calls for a harness wait until a
+  session of it opens. A provider that you have only switched off in OpenCode, by `disabled_providers` or
+  `enabled_providers`, counts as called there, and so does one for which you have no key and OpenCode no sign-in. Neither
+  does where OpenCode's configuration has an entry for it under `provider`. The one that is switched off does not either
+  where an entry of any name there has an address or a client library of its own, such as a `baseURL` or an `npm`: a
+  gateway can serve that provider's models under another name.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -739,10 +756,11 @@ build, see `host status` read `stopped`, move its `context` away, put a copy of 
 build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
-that session to delete; mark, retire or drop the rest again. Where a memory's text was erased after you made the copy
-(the operation `erase_decision`, section 7.16 of [the wire document](docs/host-wire-protocol.md)), or an artifact was
-purged, do not put the copy back, and delete it, since it still holds that text. Right behind the start a Find can
-answer `unavailable` until the store is read: send it again.
+that session to delete; mark, retire or drop the rest again. Where a memory's text was erased or a project's
+memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17
+of [the wire document](docs/host-wire-protocol.md)), or an artifact was purged, do not put the copy back, and delete it,
+since it still holds that text. Right behind the start a Find can answer `unavailable` until the store is
+read: send it again.
 
 `host` works from any directory of the shell that ran the block; a new shell sets `contract` to the directory's path and
 defines `host` again. Once this build has been started under a data root, `host start` there takes no argument, until a
@@ -1032,17 +1050,25 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 ### The gateway's tool mode
 
-`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`.
+`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`.
 
 ```bash
 eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}'
 ```
 
+A launch that reads a project's memory names the project's directory as well:
+
+```bash
+eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"<project root>","existing_project":true}'
+```
+
+`<project root>` is the absolute path of the project's root, written out in full as JSON text inside the single quotes: `\u0027` for `'`, `\"` for `"` and `\\` for `\`.
+
 - **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway.
-- **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository.
+- **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository. Map a directory only where the gateway and the daemon see one file system and where users you trust alone can change what its path leads to, as [Bind's request](docs/portable-contract.md#binds-request) gives it.
 - **No boundary.** The two tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
-- **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word.
+- **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
 - **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
@@ -1084,6 +1110,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
@@ -1092,7 +1119,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, and `<bind>` is the object described above. Give each project a `workspace` of its own: two registrations that name one workspace share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Start the daemon, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1173,8 +1200,10 @@ Turning Eidnara off deletes nothing. One memory is erased while the daemon runs,
 daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
 `stopped (not_running)`: a daemon that still runs writes on. With that answer the command exits with 1 and prints
 `Remediation: run_daemon_start`, which does not apply here. A daemon that `host.connection_file` names is stopped
-where it was started, and what it stored is there. Then delete what follows. There is no way back, and none to do it
-for one project.
+where it was started, and what it stored is there. Then delete what follows. There is no way back. For one project
+alone, its memories are erased while the daemon runs, as
+[Deleting one project's memory](#deleting-one-projects-memory) says; a delete leaves its sessions' history and its
+notes.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
 - `~/.local/share/search-families` and `~/.local/share/search-lifecycle`, where they stand: the search files built from
@@ -1246,6 +1275,32 @@ command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
+
+### Deleting one project's memory
+
+`eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
+daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every
+revision in the store and retires the memory. It does the same for the list of files that your messages named. There
+is no way back. Run it as that section says, and for the memory of a project that a harness works in add `--directory`
+in the same way. The directory alone then says whose memory is deleted, and the id is not read, so check the directory
+before you run it. The delete also removes the messages that it finds waiting to be read for new memories. Close the
+project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that
+the delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a
+rule, so check the id: a mistyped one prints `done` too.
+
+Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
+says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
+as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
+it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
+command again; every other cause is one of an erase, and that section says what to do. The same command with the same
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
+script that runs again by itself.
+
+A delete does not reach what an erase does not reach. Of a message that waited it can leave a copy of the text in the
+Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
+histories and summaries, the project's notes, source messages stored where source capture or memory review was turned
+on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
+stored](#removing-what-eidnara-stored) says, removes these too.
 
 ## Configuration
 

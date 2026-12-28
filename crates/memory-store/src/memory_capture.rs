@@ -12,11 +12,12 @@ use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{MutexGuard, PoisonError, TryLockError};
+use std::time::{Duration, Instant};
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, ToSql, params};
 use sha2::{Digest, Sha256};
-use storage::GuardedConn;
+use storage::{GuardedConn, StoreError};
 
 use crate::{
     DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
@@ -82,6 +83,9 @@ pub const CAPTURE_EXPIRED_ERROR: &str = "source_expired";
 /// What a source that the user dropped keeps in the place of an error, since an abandoned row has
 /// to hold one. [`STATUS_SQL`] names it, so that no status counts it as failed.
 const CAPTURE_DROPPED: &str = "dropped_by_user";
+/// What a source keeps there that waited when an operator deleted its project's memory; no status counts it as failed
+/// either.
+const CAPTURE_PROJECT_DELETED: &str = "project_deleted";
 /// Enqueue prunes at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// The longest step of the caller's clock from one prune to the next at which the
@@ -94,8 +98,9 @@ const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 /// caller's clock.
 pub const GIVEN_UP_NOTICE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped.
-const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND last_error<>'dropped_by_user'),0) FROM memory_capture_jobs WHERE project=?1";
+/// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or a delete of the
+/// project abandoned.
+const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted'))),0) FROM memory_capture_jobs WHERE project=?1";
 /// The ripe jobs that a window offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PendingWindow {
@@ -166,6 +171,7 @@ fn ripe_sources_sql() -> String {
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
+const PENDING_OF_PROJECT_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -736,9 +742,9 @@ impl MemoryStore {
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
-    /// last time and hands its work out under one guard. The user's drop and the deletion of a session hold it for
-    /// their one write. So each of them ends ahead of that question, or it comes behind the hand-out and cannot call it
-    /// back. An expiry waits for nobody: while the guard lives, it is left to a later enqueue. A source that a failed
+    /// last time and hands its work out under one guard. The user's drop, the deletion of a session and the
+    /// delete of a project's memory hold it for their one write. So each of them ends ahead of that question, or it comes
+    /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later enqueue. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
     /// Nobody holds it for longer than one write of the store. It is taken behind the daemon's capture commit gate, and
@@ -1641,6 +1647,50 @@ impl MemoryStore {
                 }
             }
             Ok(WriteDisposition::Applied(dropped))
+        })
+    }
+
+    /// Abandons every pending source of `project`, of each harness, as an operator's delete of its memory does. Unlike
+    /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
+    /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
+    /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Deadline`] where `stopped` or `deadline` ended the wait for the unread guard, or `deadline` the
+    /// wait for the write, with nothing written. A stop does not end the wait for the write.
+    pub fn abandon_captures_of_project(
+        &self,
+        project: &str,
+        now_ms: i64,
+        deadline: Instant,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<bool, MemoryStoreError> {
+        let _unread = loop {
+            if stopped() || Instant::now() >= deadline {
+                return Err(StoreError::Deadline.into());
+            }
+            match self.memory_capture_unread.try_lock() {
+                Ok(guard) => break guard,
+                Err(TryLockError::Poisoned(error)) => break error.into_inner(),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_bounded(&self.inner, Some(deadline), |tx| {
+            let tx = tx.tx();
+            let jobs: Vec<String> = tx
+                .prepare_cached(PENDING_OF_PROJECT_SQL)?
+                .query_map([project], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for job in &jobs {
+                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
+                // A row that an index misses, or that a trigger keeps, still waits with its text.
+                if changed != 1 {
+                    return Err(rusqlite::Error::StatementChangedRows(changed));
+                }
+                retire_capture_scans(tx, project, job)?;
+            }
+            Ok(WriteDisposition::Applied(!jobs.is_empty()))
         })
     }
 
@@ -4338,6 +4388,100 @@ mod tests {
             };
             assert_eq!(waiting, left, "{every_project}");
         }
+    }
+
+    /// A delete of a project takes what waits in it, of both harnesses, with a frozen plan and without, and nothing
+    /// of another project. No row it ended counts as failed, where one that expired does; the message offered again
+    /// is a replay. It waits for a claim that is about to hand a source out, and a wait for that claim or for another
+    /// writer that its caller stops writes nothing.
+    #[test]
+    fn a_deleted_projects_sources_lose_text_and_plan_and_count_as_neither() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |project: &str, harness: &str, message_id: &str| {
+            let source = CaptureSource {
+                project,
+                harness,
+                session_id: &format!("{project}-{harness}"),
+                message_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        };
+        let ours = [
+            offer("/project", "pi", "bare"),
+            offer("/project", "pi", "planned"),
+            offer("/project", "opencode", "bare"),
+        ];
+        let theirs = offer("/other", "pi", "planned");
+        for (project, job) in [("/project", &ours[1]), ("/other", &theirs)] {
+            let row = store.capture_row_for_test(project, job);
+            store.begin_memory_capture_attempt(row, 0).unwrap();
+            assert_eq!(
+                store.prepare_memory_capture(row, "[]").unwrap().as_deref(),
+                Some("[]")
+            );
+        }
+        let status = |project: &str| {
+            let status = store.memory_capture_status(project).unwrap();
+            [
+                status.pending,
+                status.prepared,
+                status.completed,
+                status.failed,
+            ]
+        };
+        assert_eq!(
+            [status("/project"), status("/other")],
+            [[3, 1, 0, 0], [1, 1, 0, 0]]
+        );
+        let abandon = |within_ms: u64, stopped: bool| {
+            let deadline = Instant::now() + Duration::from_millis(within_ms);
+            store.abandon_captures_of_project("/project", 5, deadline, &|| stopped)
+        };
+        let file = "SELECT file FROM pragma_database_list";
+        let file: String = store
+            .with_conn_for_test(|conn| conn.query_row(file, [], |row| row.get(0)))
+            .unwrap();
+        let writer = rusqlite::Connection::open(file).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert!(abandon(100, false).is_err());
+        writer.execute_batch("ROLLBACK").unwrap();
+        let held = store.hold_unread_captures();
+        assert!(abandon(20, false).is_err() && abandon(60_000, true).is_err());
+        std::thread::scope(|scope| {
+            let leaving = scope.spawn(|| abandon(60_000, false));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(!leaving.is_finished(), "a claim holds what waits");
+            drop(held);
+            assert!(leaving.join().unwrap().unwrap());
+        });
+        assert_eq!(
+            [status("/project"), status("/other")],
+            [[0; 4], [1, 1, 0, 0]]
+        );
+        let ended = "SELECT COUNT(*) FROM memory_capture_jobs WHERE project='/project' AND text=''
+                     AND prepared_json IS NULL AND abandoned_at_ms=5 AND last_error='project_deleted'";
+        let ended: i64 = store
+            .with_conn_for_test(|conn| conn.query_row(ended, [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(ended, 3);
+        for is_unattended in [false, true] {
+            assert_eq!(store.take_given_up_captures(10, is_unattended), None);
+        }
+        assert_eq!(offer("/project", "pi", "bare"), ours[0]);
+        assert_eq!(status("/project"), [0; 4]);
+        // A source that waits and failed counts as both, whatever code its failure has.
+        let later = offer("/project", "pi", "later");
+        let row = store.capture_row_for_test("/project", &later);
+        store
+            .fail_memory_capture(row, "project_deleted", 0, false, 5)
+            .unwrap();
+        assert_eq!(status("/project"), [1, 0, 0, 1]);
+        let expired =
+            "UPDATE memory_capture_jobs SET last_error='source_expired' WHERE project='/project'";
+        store.execute_tag_sql_for_test(expired).unwrap();
+        assert_eq!(status("/project"), [1, 0, 0, 4]);
     }
 
     /// 1,024 sources fill the project's queue. The last row is the oldest, the

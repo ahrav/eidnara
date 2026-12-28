@@ -16,7 +16,7 @@
 #   gap        what the row leaves open, or `-`. A gap that names probes holds the word `probe` or `probes` and
 #              writes each one out, none within a range; the holder takes each number like `6.4` there for a probe.
 #              Beside a Rust test these are probes of that test's own case file.
-#   closes     what closes the gap, or `-`: units of issue #1622 (`U8,U9`) where the row names probes, the ones that
+#   closes     what closes the gap, or `-`: units of issue #1622 or tickets of #2021 (`U8,T3`) where the row names probes, those that
 #              `crates/daemon/tests/portable_isolation/findings.tsv` gives them; else an issue, or #2027 with the name
 #              of its change.
 crossed-identities	crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	gates	Two users bind one workspace, then a workspace each, then open sessions of one project on the daemon's route for plugins: the second looks for the first's note or rule.	The answers of probes 1.2, 1.3 and 1.4 are not the ones isolation requires.	U8

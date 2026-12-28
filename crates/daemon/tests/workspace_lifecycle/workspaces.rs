@@ -12,10 +12,10 @@ use super::scene::*;
 use super::support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
 
 /// The tables that hold the store's own position, which each commit moves, and no workspace's row.
-const OF_THE_STORE: [&str; 2] = ["alignment_projection_state", "sqlite_sequence"];
+pub const OF_THE_STORE: [&str; 2] = ["alignment_projection_state", "sqlite_sequence"];
 
 /// The rows of every table of the Kernel store, each as one line, by table.
-fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
+pub fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
     let store = kernel(root);
     let list = |sql: &str| -> Vec<String> {
         let mut statement = store.prepare(sql).expect("a query of the schema");
@@ -46,7 +46,12 @@ fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 /// The answer lines to a fixed list of Finds and Reads in `workspace`, by a gateway of their own.
-fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)]) -> Vec<String> {
+pub fn answers(
+    root: &Path,
+    workspace: &str,
+    queries: &[&str],
+    keys: &[(&str, u64)],
+) -> Vec<String> {
     let mut gateway = GatewayProcess::start(root, &[]);
     let handle = handle_of(&gateway.exchange(&bind("b-1", workspace)), "b-1");
     let finds = (queries.iter().enumerate())
@@ -64,12 +69,12 @@ fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)])
     lines
 }
 
-fn parsed(lines: &[String]) -> Vec<Value> {
+pub fn parsed(lines: &[String]) -> Vec<Value> {
     let line = |line: &String| serde_json::from_str(line).expect("an answer line is JSON");
     lines.iter().map(line).collect()
 }
 
-fn missing(answer: &Value) -> bool {
+pub fn missing(answer: &Value) -> bool {
     answer["outcome"] == "missing" && answer.as_object().is_some_and(|answer| answer.len() == 2)
 }
 

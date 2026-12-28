@@ -8,8 +8,8 @@
 #
 # Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
 # target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
-# case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit of issue
-# #1622 whose pull request removes the row; today's answer.
+# case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit `U<n>`
+# of issue #1622 or the ticket `T<n>` of issue #2021 whose pull request removes the row; today's answer.
 # Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.
 #
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \

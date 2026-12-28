@@ -2813,6 +2813,16 @@ fn refuse_run(state: &ProducerState) {
     );
 }
 
+/// The same of an OpenCode run that the provider's content filter ended.
+fn filter_run(state: &ProducerState) {
+    let filtered = host_runtime::model_execution::backend::OPENCODE_CONTENT_FILTER_MESSAGE;
+    run_failure(
+        state,
+        &format!("{filtered} before it exited with status 1"),
+        Some((ErrorClass::Permanent, ErrorScope::Model)),
+    );
+}
+
 /// Scripts a model run that started and ended with a failure, under the
 /// host's `detail` and its class and scope when it gave them.
 fn run_failure(state: &ProducerState, detail: &str, class: Option<(ErrorClass, ErrorScope)>) {
@@ -2850,8 +2860,8 @@ async fn a_refused_batch_is_asked_again_in_halves_down_to_the_refused_statement(
     refuse_run(&producer);
     script(&producer, "1 standing\n2 episode\n3 standing\n4 standing\n");
     script(&producer, "1 standing\n2 standing\n");
-    refuse_run(&producer);
-    refuse_run(&producer);
+    filter_run(&producer);
+    filter_run(&producer);
     script(&producer, "1 episode\n");
     drained_next(&handler).await;
     settle(&handler).await;
