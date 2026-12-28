@@ -260,21 +260,21 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
 }
 
 /// Behind a delete's `done` no retired row holds the SHA-256 or the length of a deleted text, nor does the store's file or
-/// its log, for more records than the claims of one commit; evidence of another project with the words of one of them
-/// keeps its row. A repeat writes nothing. It rejects a step on the road of one record's erase alone, and one that ends
-/// with its first commit.
+/// its log, for more evidence than one commit of the step takes, and for a record whose own erase was `pending` ahead
+/// of the delete; evidence of another project with the words of one of them keeps its row. A repeat writes nothing. It
+/// rejects a step on the road of one record's erase alone, one that ends with its first commit, one that keys two commits
+/// alike, and one that reaches the rows of this delete's batches alone.
 #[tokio::test]
 async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     ClaimMaterializer::register(&store, NOW).unwrap();
-    fill(&daemon, 0..45).await;
-    let texts = (1..45).flat_map(|row| {
+    fill(&daemon, 0..70).await;
+    let texts = (1..70).flat_map(|row| {
         let tag = format!("fill{row}x");
         [prose(&tag, 12), prose(&format!("{tag}why"), 12)]
     });
     let texts: Vec<String> = texts.collect();
-    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     let elsewhere = tempfile::tempdir().unwrap();
     let route = daemon.bind_root(9, elsewhere.path()).await;
     let theirs = vec![insert("theirs", "fill0x")];
@@ -283,6 +283,8 @@ async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_tex
     assert_eq!(state_kind(&answer), "available", "{answer}");
     materialize(&store);
     assert!(traces(root, &texts).1 > 0);
+    let first = write(&daemon, "erase", vec![erase("row-1")]).await;
+    assert_eq!(first["erase"], pending("claim_artifacts"));
 
     write(&daemon, "delete", vec![delete()]).await;
     materialize(&store);

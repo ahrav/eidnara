@@ -1582,7 +1582,8 @@ impl MergedClassification {
 /// Folds `sensitivity` and `egress` with every stored class for `digest`; a class
 /// only ever tightens. Invalidated rows contribute their class and receive the
 /// merged one, so a label asserted while no reference is live still governs the
-/// next reference to the same bytes; only live rows are reported as tightened.
+/// next reference to the same bytes; only live rows are reported as tightened. A row whose address was forgotten
+/// ([`crate::Envelope::forget_artifact_address`]) names no bytes and takes no part.
 fn load_merged_classification(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,

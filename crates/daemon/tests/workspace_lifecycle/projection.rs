@@ -209,7 +209,6 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
     rebuild(&daemon).await;
     erased_record(&daemon, "note").await;
     let texts = [prose("note", 12), prose("notewhy", 12)];
-    let texts = texts.each_ref().map(String::as_str);
     assert_eq!(traces(daemon.data_home(), &texts), (0, 0));
     let address = sha256_hex(texts[0].as_bytes());
     let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
@@ -234,7 +233,8 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
 }
 
 /// A family built behind the erase can hold the text too: one built while a late publication of it was live. Its
-/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another.
+/// snapshot stands behind the erase's commit and ahead of the descriptor's end, and the erase asks for another. Behind
+/// `done` that one's receipt still names the text's address, and the family of one more rebuild does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let daemon = start().await;
@@ -256,6 +256,12 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert_gone(daemon.data_home(), &texts);
+
+    let address = sha256_hex(prose("note", 12).as_bytes());
+    let named = || holding(&daemon.data_home().join(FAMILIES), &[&address]).remove(0);
+    assert!(!named().is_empty(), "the family's receipt names the text");
+    rebuild(&daemon).await;
+    assert_eq!(named(), Vec::<String>::new());
     daemon.shutdown().await;
 }
 

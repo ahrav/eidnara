@@ -33,8 +33,10 @@ const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
-/// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
-const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
+/// The descriptors and evidence objects that one commit of a step behind the erase writes at most.
+const COMMIT_OBJECTS: usize = 256;
+/// The decisions of a project whose claims one commit retires.
+const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]
@@ -236,7 +238,7 @@ fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
 type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
-/// the first cause for which a file may still hold a text of theirs. `commit_seq` is the commit
+/// the first cause for which a file may still hold a text of theirs, or a row its address. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
 /// step ends early and no checkpoint runs. Only where no cause is left are the addresses overwritten: until then a repeat
 /// finds a late publication, an ingest in flight and an unreadable object file by them.
@@ -266,7 +268,8 @@ fn left_outside(
             commit_seq,
             Vec::new(),
         ));
-    let log_is_empty = !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
+    let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
+    let log_is_empty = truncated();
     let projection_is_clean = data_home
         .zip(consumer)
         .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
@@ -281,8 +284,8 @@ fn left_outside(
     } else if forget_addresses(store, &addressed, commit_seq, (deadline, stopped)).is_err() {
         Some("claim_artifacts")
     } else {
-        // The log holds the rows as they were ahead of the overwrite.
-        (store.checkpoint_truncate(deadline) != Ok(true)).then_some("write_ahead_log")
+        // The store's file holds the rows as they were until the log is moved into it.
+        (!truncated()).then_some("write_ahead_log")
     }
 }
 
@@ -476,15 +479,16 @@ fn clear_claims(
     Ok((!stands, end, addressed))
 }
 
-/// Overwrites the address and the length in the rows of the retired `evidence`, at most 256 objects a commit.
+/// Overwrites the address and the length in the rows of the retired `evidence`, each with the one descriptor that the
+/// materializer published of it.
 fn forget_addresses(
     store: &KernelStore,
     evidence: &[String],
     commit_seq: i64,
     until: Until,
 ) -> Result<(), KernelError> {
-    for evidence in evidence.chunks(256) {
-        let (tip, ()) = store.preview(until.0, |_| Ok(()))?;
+    for evidence in evidence.chunks(COMMIT_OBJECTS / 2) {
+        let (tip, ()) = store.preview(Instant::now() + READ_WAIT, |_| Ok(()))?;
         commit_owed(
             store,
             "addresses",

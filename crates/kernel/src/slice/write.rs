@@ -709,16 +709,18 @@ impl Envelope<'_> {
     }
 
     /// Overwrites what the retired evidence object `object_id` tells of its artifact's bytes: the digest, the reference
-    /// and the length in its row, and the digest in the payload of each source descriptor that cites it, so that row and
-    /// descriptor still agree. In the digest's place stands a value made of `object_id` alone, which
-    /// [`crate::is_forgotten_address`] tells. Returns whether it changed the row; one overwritten before is left. No change
-    /// event records it. A descriptor of a part of the bytes, or with a tool's outcome, keeps that part's digest and
-    /// length.
+    /// and the length in its row, and the digest in the payload of each source descriptor that cites it. In the digest's
+    /// place stands a value made of `object_id` alone, which [`crate::is_forgotten_address`] tells. A row overwritten
+    /// before is left. No change event records it.
+    ///
+    /// Row and descriptor still agree where the descriptor selects the whole bytes and has no tool's outcome, whose own
+    /// digest and length would stay; the caller names evidence of such descriptors alone. Behind the overwrite a pin on
+    /// this evidence keeps no artifact, so the caller has had the artifact reclaimed, or other live evidence names it.
     ///
     /// # Errors
     ///
     /// `NotFound` when no evidence has the id; `Conflict` when the evidence is live, whose artifact is read by the digest.
-    pub fn forget_artifact_address(&mut self, object_id: &str) -> Result<bool, KernelError> {
+    pub fn forget_artifact_address(&mut self, object_id: &str) -> Result<(), KernelError> {
         self.guarded(|envelope| {
             let (digest, live): (String, bool) = envelope
                 .tx
@@ -735,10 +737,12 @@ impl Envelope<'_> {
                 return Err(KernelError::Conflict);
             }
             if crate::is_forgotten_address(&digest) {
-                return Ok(false);
+                return Ok(());
             }
             let address = crate::cas::forgotten_address(object_id);
-            // The digits stand in the payload's JSON as they are, once as the artifact's and once as the payload's id.
+            // The members `artifact_digest` and `payload_id`, as the detail's JSON stands in the payload's. An identity value
+            // is an item of a list and stands behind a comma: a caller's id that holds the digest stays, as in its tuple.
+            let member = |value: &str| format!(r#":\"{value}\""#);
             envelope
                 .tx
                 .execute_cached(
@@ -746,7 +750,12 @@ impl Envelope<'_> {
                          CAST(replace(CAST(observation_payload AS TEXT),?1,?2) AS BLOB)
                      WHERE observation_kind=?3
                        AND evidence_id=(SELECT evidence_id FROM evidence_meta WHERE object_id=?4)",
-                    params![digest, address, crate::SOURCE_DESCRIPTOR_KIND, object_id],
+                    params![
+                        member(&digest),
+                        member(&address),
+                        crate::SOURCE_DESCRIPTOR_KIND,
+                        object_id
+                    ],
                 )
                 .map_err(map_sqlite)?;
             envelope
@@ -761,7 +770,7 @@ impl Envelope<'_> {
                     ],
                 )
                 .map_err(map_sqlite)?;
-            Ok(true)
+            Ok(())
         })
     }
 

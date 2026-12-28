@@ -350,6 +350,7 @@ async fn an_erase_leaves_no_digest_of_the_erased_text() {
     let home = places(daemon.data_home());
     let stopped = daemon.shutdown_keeping_data().await;
     let copy = copied(stopped.path());
+    assert_eq!(payload(copy.path(), "note"), marker());
     let _store = opened(copy.path());
     let nowhere = vec![Vec::<String>::new(); 2];
     assert_eq!([home, places(copy.path())], [nowhere.clone(), nowhere]);

@@ -68,8 +68,9 @@ pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
 /// What the Kernel store under `root` still tells of the deleted `texts`: how many retired rows of evidence hold the
 /// SHA-256 or the byte length of one, and how often the digits of such a digest stand in the store's file and its log,
 /// also behind the `/` that splits the first two off in an artifact's reference.
-pub fn traces(root: &Path, texts: &[&str]) -> (i64, usize) {
-    let digests: Vec<String> = (texts.iter())
+pub fn traces(root: &Path, texts: &[impl AsRef<str>]) -> (i64, usize) {
+    let texts = texts.iter().map(AsRef::as_ref);
+    let digests: Vec<String> = (texts.clone())
         .map(|text| sha256_hex(text.as_bytes()))
         .collect();
     let store = kernel(root);
@@ -192,6 +193,7 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
     let again = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!(again["erase"], done());
     assert_gone(root, &texts);
+    assert_eq!(traces(root, &written), (0, 0), "of either revision");
     let tip = daemon.tip();
     let settled = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!((&settled["erase"], daemon.tip()), (&done(), tip));
@@ -220,7 +222,7 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
 /// of evidence holds its SHA-256 or its length, and the digest's digits stand neither in the store's file nor in its log,
 /// with the daemon at work and in a store opened again. The record is of a kind whose summary two evidence rows hold. It
 /// rejects an overwrite that leaves the reference, the length or a descriptor's payload, and a `done` while the log holds
-/// the rows as they were.
+/// the rows as they were, or the store's file does.
 #[tokio::test]
 async fn behind_done_no_retired_row_holds_the_address_or_the_length_of_an_erased_text() {
     let daemon = start().await;
@@ -241,6 +243,41 @@ async fn behind_done_no_retired_row_holds_the_address_or_the_length_of_an_erased
     let data = daemon.shutdown_keeping_data().await;
     let _again = KernelStore::open(data.path().join("eidnara/context/kernel")).unwrap();
     assert_eq!(traces(data.path(), &texts), (0, 0));
+}
+
+/// An erase that a build ahead of the overwrite answered with `done` left the rows as the retirement did. The same erase
+/// under its own key is answered from its receipt, and clears them. It is what the README says of a memory that an earlier
+/// release erased.
+#[tokio::test]
+async fn an_erase_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
+    let daemon = start().await;
+    let root = daemon.data_home();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&daemon.store());
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+    let keep = "CREATE TEMP TABLE rows_kept AS SELECT * FROM evidence_meta;
+                CREATE TEMP TABLE payloads_kept AS SELECT object_id,observation_payload FROM observations;";
+    writer.execute_batch(keep).unwrap();
+    erased_record(&daemon, "note").await;
+    let put_back = "UPDATE evidence_meta SET (artifact_digest,artifact_reference,byte_length)=
+                        (SELECT artifact_digest,artifact_reference,byte_length FROM rows_kept k
+                         WHERE k.object_id=evidence_meta.object_id);
+                    UPDATE observations SET observation_payload=
+                        (SELECT observation_payload FROM payloads_kept k
+                         WHERE k.object_id=observations.object_id);";
+    writer.execute_batch(put_back).unwrap();
+    drop(writer);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 2 && found > 0, "{retired} rows, {found} times");
+
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(
+        (&answer["erase"], &answer["receipt"]["replayed"]),
+        (&done(), &json!(true))
+    );
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// A publication of an erased revision, sent again behind `done`: the whole one is answered from its receipt, and row and
@@ -284,7 +321,6 @@ async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
         assert_eq!(refused.kind(), ArtifactErrorKind::InvalidInput);
     }
     assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
-    let texts = texts.each_ref().map(String::as_str);
     assert_eq!(traces(root, &texts).0, 0);
     // Each refused ingest wrote a reservation and removed it, which the log can hold until the next checkpoint.
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
@@ -508,7 +544,6 @@ async fn an_overwrite_that_failed_and_a_log_that_holds_it_are_pending() {
     let refused = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(refused["erase"], pending("claim_artifacts"));
     let texts = [prose("note", 12), prose("notewhy", 12)];
-    let texts = texts.each_ref().map(String::as_str);
     assert_eq!(traces(root, &texts).0, 2);
     assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
 
@@ -542,7 +577,6 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
         daemon.data_home(),
         [prose("same", 12), prose("samewhy", 12)],
     );
-    let texts = texts.each_ref().map(String::as_str);
     let rows = |text: &str| -> BTreeSet<(String, String, i64, Option<i64>)> {
         let store = kernel(root);
         let sql = "SELECT object_id,artifact_reference,byte_length,invalidated_commit_seq
@@ -553,13 +587,13 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
         let rows = statement.query_map([sha256_hex(text.as_bytes())], row);
         rows.unwrap().map(Result::unwrap).collect()
     };
-    let stood = texts.map(rows);
+    let stood = texts.each_ref().map(|text| rows(text));
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert!(published(&daemon, &prose("same", 12)));
-    for (text, stood) in texts.into_iter().zip(stood) {
+    for (text, stood) in texts.iter().zip(stood) {
         let left = rows(text);
         assert_eq!((stood.len(), left.len()), (2, 1), "{text}");
         assert!(left.is_subset(&stood), "{left:?} of {stood:?}");

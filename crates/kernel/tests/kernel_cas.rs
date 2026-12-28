@@ -14,8 +14,6 @@ use kernel::{
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
-mod source_fixture;
-
 const SECRET: &str = "sk-ant-api03-abcdefghijklmnopqrstuvwxyzABCDEFGH12345678";
 const MIB: usize = 1024 * 1024;
 
@@ -2337,6 +2335,8 @@ fn a_replaced_shard_directory_does_not_receive_an_ingest() {
     assert_eq!(reopened.read_artifact(&second).unwrap(), second_payload);
 }
 
+mod source_fixture;
+
 /// A row of the build before whose address was overwritten answers no handle for the payload that build committed. The
 /// request then goes the way of all others and is refused, and the object that it published is removed. It rejects a
 /// replay that rests on the receipt alone.
@@ -2369,8 +2369,8 @@ fn a_forgotten_address_is_no_payload_of_the_build_before() {
 }
 
 /// The address goes from evidence that is retired, once, and from each descriptor that cites it. It rejects an overwrite
-/// that a caller can aim at live evidence, one of every row that names the digest, one of a descriptor's half alone, and
-/// one that stands as a change of the evidence.
+/// that a caller can aim at live evidence, one of every row that names the digest or of every retired one, one of a
+/// descriptor's half alone, one that reaches a descriptor's identity, and one that stands as a change of the evidence.
 #[test]
 fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
     let mut fixture = source_fixture::Fixture::open();
@@ -2378,15 +2378,19 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
     let (text, object_id) = ("The gateway listens on 48213.", "evidence-object-note");
     let evidence = fixture.retain("note", text);
     let twin = fixture.retain("twin", text);
-    let descriptors = ["canonical_claims", "promoted_memory"]
-        .map(|class| fixture.publish_over(class, "note", 1, text, evidence.clone()));
+    let ended = fixture.retain("ended", text);
+    // The second one's identity holds the digest, as an id that its caller made of the text would.
+    let descriptors = [
+        ("canonical_claims", "note"),
+        ("promoted_memory", &evidence.1),
+    ]
+    .map(|(class, key)| fixture.publish_over(class, key, 1, text, evidence.clone()));
     let forget = |key: &str, object_id: &str| {
-        let mut forgot = None;
         let receipt = store.commit(source_fixture::intent(key), |envelope| {
-            forgot = Some(envelope.forget_artifact_address(object_id)?);
+            envelope.forget_artifact_address(object_id)?;
             Ok(String::new())
-        })?;
-        Ok((forgot.unwrap(), receipt.commit_seq))
+        });
+        receipt.map(|receipt| receipt.commit_seq)
     };
     let handle = |(evidence_id, digest): &(String, String)| ArtifactHandle {
         digest: digest.clone(),
@@ -2412,11 +2416,11 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
     }
     let retired = store.commit(source_fixture::intent("retire"), |envelope| {
         envelope.retire_evidence(object_id)?;
+        envelope.retire_evidence("evidence-object-ended")?;
         Ok(String::new())
     });
     retired.unwrap();
-    let (forgot, commit) = forget("retired", object_id).unwrap();
-    assert!(forgot);
+    let commit = forget("retired", object_id).unwrap();
     let id = format!("{:x}", Sha256::digest(object_id));
     let address = format!("{}{}", &id[..32], "0".repeat(32));
     let reference = format!("objects/{}/{}", &address[..2], &address[2..]);
@@ -2445,10 +2449,10 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
         .query_row(events, [commit], |row| row.get(0))
         .unwrap();
     assert_eq!(events, 0);
-    assert!(!forget("again", object_id).unwrap().0);
+    forget("again", object_id).unwrap();
     assert_eq!(row(&evidence), overwritten);
 
-    assert_eq!(row(&twin), stood);
+    assert_eq!([row(&twin), row(&ended)], [stood.clone(), stood]);
     let read = store.read_artifact(&handle(&twin)).unwrap();
     assert_eq!(read, text.as_bytes());
     // The bytes that one would guess the value is a digest of: the object's id.

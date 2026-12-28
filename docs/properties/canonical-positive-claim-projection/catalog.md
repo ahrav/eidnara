@@ -111,6 +111,9 @@ are excluded: they read the cited evidence's class as it is today
 classification merging rewrites `evidence_meta.sensitivity_class` in place
 (`cas/ingest.rs` `MergedClassification::apply`), so a later tightening changes
 them for an older S. That is fail-closed serving, not a snapshot fact.
+`payload_id` and `artifact_digest` of an occurrence are excluded behind an
+erase, which overwrites both in place for every S
+(`crates/kernel/src/slice/write.rs#forget_artifact_address`).
 Check: `always` - for each returned claim, own and lineage admission fields,
 decision fields, and registry fields equal the rows selected at S by an
 independent query; re-reading S after further commits yields an equal value
