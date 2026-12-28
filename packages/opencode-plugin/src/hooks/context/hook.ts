@@ -91,7 +91,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { isCaptureNotUp } from "./not-up";
+import { isCaptureNotUp, isCaptureRefusedByStart } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -389,7 +389,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionId: string,
         error: unknown,
     ): void => {
-        if (captureWarned.has(projectRoot)) return;
+        if (captureWarned.has(projectRoot) || isCaptureRefusedByStart(error)) return;
         captureWarned.add(projectRoot);
         void showCaptureWarning(
             isCaptureNotUp(moduleClient, sessionId, error)

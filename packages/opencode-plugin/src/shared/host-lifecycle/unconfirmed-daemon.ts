@@ -18,10 +18,27 @@ export const OTHER_INSTALL_REMEDY =
 /** The advice of `unconfirmedDaemon`, as the start notice, the statuses and a memory read show it. */
 export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`;
 
+/** What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text. */
+export const SESSION_OUTDATED =
+    "Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else is needed, no reinstall and no restart of the daemon.";
+
+let isSessionOutdated = false;
+
+/** The lifecycle policy found another package than the one that this process loaded. A loaded package does not change back, so only a test takes this back. */
+export function markSessionOutdated(isUpdated = true): void {
+    isSessionOutdated = isUpdated;
+}
+
+/** Whether a start was refused for the build: of the package, or of the daemon that runs. */
+export function isBuildRefusal(reason: unknown): boolean {
+    return reason === "native_payload_invalid" || reason === "incompatible_daemon";
+}
+
 /**
  * The advice for a start, a status or a doctor that found a running daemon which is not confirmed as this
- * install's, as after an upgrade with neither `eidnara daemon restart` nor `eidnara daemon stop`. Returns `undefined`
- * for every other result.
+ * install's, as after an upgrade with neither `eidnara daemon restart` nor `eidnara daemon stop`. In a process that an
+ * update left behind it is {@link SESSION_OUTDATED}, also where no daemon runs. Returns `undefined` for every other
+ * result.
  * A damaged package and a damaged generation of the running daemon give the same state and reason, so the
  * text does not say which of the three it is. The CLI puts this advice ahead of the result's remediation, and a
  * notice shows it alone, because a reinstall alone leaves the same daemon running.
@@ -29,8 +46,9 @@ export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this
  * running daemon in service.
  */
 export function unconfirmedDaemon(state: unknown, reason: unknown): string | undefined {
-    const unconfirmed = reason === "native_payload_invalid" || reason === "incompatible_daemon";
-    return state === "running" && unconfirmed ? UNCONFIRMED_DAEMON : undefined;
+    if (!isBuildRefusal(reason)) return undefined;
+    if (isSessionOutdated) return SESSION_OUTDATED;
+    return state === "running" ? UNCONFIRMED_DAEMON : undefined;
 }
 
 /**

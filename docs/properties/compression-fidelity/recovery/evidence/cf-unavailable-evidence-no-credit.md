@@ -54,7 +54,7 @@ and owns pressure setup, rather than defining another disposition oracle.
   `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass`,
   retries `stale` and `no_required_consumer` ungated and adds a freshness
   note; `canonicalTipNote` in the same file takes the two states from
-  `leavesCanonicalRows` (`packages/opencode-plugin/src/shared/kernel-client/state.ts:213-220`)
+  `leavesCanonicalRows` (`packages/opencode-plugin/src/shared/kernel-client/state.ts#leavesCanonicalRows`)
   and names their notes. Do not classify that first refusal as terminal if
   the permitted second read actually delivers supporting evidence.
 - The [search tests](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts)

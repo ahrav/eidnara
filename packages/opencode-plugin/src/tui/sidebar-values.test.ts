@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
 import { NO_KEY } from "../shared/moved-address";
-import { memoryRootRows, sidebarValues, summarizerState } from "./sidebar-values";
+import { UPDATED_SENTENCE } from "../testing/updated-package";
+import { memoryRootRows, offRow, sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
     buildSidebarSnapshot(
@@ -23,6 +24,11 @@ describe("the sidebar's values", () => {
             memories: "0",
             status: "C:0 Q:0",
         });
+    });
+
+    test("give way to one row where the session has to be opened again, and there alone", () => {
+        expect(offRow(UPDATED_SENTENCE)).toBe("Eidnara is off: close and open this harness again");
+        for (const answer of [null, snapshot({})]) expect(offRow(answer)).toBeUndefined();
     });
 
     test("count the memories only where a read did", () => {

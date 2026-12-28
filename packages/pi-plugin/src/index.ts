@@ -54,7 +54,7 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
+import { isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -177,7 +177,7 @@ const PREFIX = "[eidnara][pi]";
  * `§N§` tags, so the compaction setting decides whether Eidnara owns compaction on Pi.
  */
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
-const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const startRefusals = createStartRefusalAnnouncer(() => process.env, "pi");
 const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
 const pendingStartNotices: string[] = [];
 let startNoticeContext: ExtensionContext | undefined;
@@ -1806,6 +1806,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** What the status line says of a checkpoint or a drain that failed with `error`. Once a drain has its answer, the
      * daemon is up, and what is left of either is that nothing is confirmed. */
     function captureFailure(sessionId: string | undefined, error: unknown): string {
+        if (isBehindUpdate(error)) return "off, close and open Pi again";
         return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
             ? "daemon still starting"
             : "unconfirmed";

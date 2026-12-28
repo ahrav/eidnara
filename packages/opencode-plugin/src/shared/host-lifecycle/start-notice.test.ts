@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
+import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
@@ -21,6 +22,7 @@ import {
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
+import { markSessionOutdated } from "./unconfirmed-daemon";
 
 const roots: string[] = [];
 const root = (): string => {
@@ -123,7 +125,7 @@ describe("managed start notice", () => {
             "credential_process = ada credentials print",
         ].join("\n");
         expect(credentialProcessProfile(awsEnv(chain, "dev"))).toBe("midway");
-        const notice = managedStartNotice("harness_unavailable", null, awsEnv(chain, "dev"));
+        const notice = managedStartNotice("harness_unavailable", null, awsEnv(chain, "dev"), "pi");
         expect(notice).toContain('AWS profile "midway", the source profile of "dev", supplies');
         const sourceInCredentials = awsEnv(
             `[profile dev]\n${role}\nsource_profile = midway\n`,
@@ -168,7 +170,7 @@ describe("managed start notice", () => {
 
     it("explains a credential_process refusal and an install-layout refusal", () => {
         const env = awsEnv("[profile midway]\ncredential_process = ada\n", "midway");
-        const harness = managedStartNotice("harness_unavailable", null, env);
+        const harness = managedStartNotice("harness_unavailable", null, env, "pi");
         expect(harness).toContain("Eidnara is off");
         expect(harness).toContain(
             'AWS profile "midway" supplies credentials through credential_process',
@@ -177,12 +179,12 @@ describe("managed start notice", () => {
         expect(harness).toContain(
             "role profiles, including a role whose source profile holds static keys",
         );
-        expect(managedStartNotice("unsupported_install_layout", null, {})).toContain(
+        expect(managedStartNotice("unsupported_install_layout", null, {}, "pi")).toContain(
             "install the tarballs of the release into one directory",
         );
-        expect(managedStartNotice("native_payload_missing", "reinstall_eidnara", {})).toContain(
-            "Suggested fix: reinstall eidnara.",
-        );
+        expect(
+            managedStartNotice("native_payload_missing", "reinstall_eidnara", {}, "pi"),
+        ).toContain("Suggested fix: reinstall eidnara.");
     });
 
     it("names how to replace the daemon and no other fix where a daemon that is not confirmed as ours runs", () => {
@@ -194,7 +196,7 @@ describe("managed start notice", () => {
             ["stopped", "native_payload_invalid", "reinstall_eidnara", false],
             [undefined, "native_payload_invalid", "reinstall_eidnara", false],
         ] as const) {
-            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
             announcer.listen((notice) => seen.push(notice));
             announcer.refused(reason, remediation, undefined, state);
             const notice = seen.pop();
@@ -215,7 +217,7 @@ describe("managed start notice", () => {
 
     it("says that the daemon serves as many terminals as it can, once", () => {
         const seen: string[] = [];
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         announcer.listen((notice) => seen.push(notice));
         const remediation = remediationForReason("connections_full");
         for (let i = 0; i < 2; i++)
@@ -239,10 +241,11 @@ describe("managed start notice", () => {
             "harness_unavailable",
             "restart_with_supported_harness",
             env,
+            "pi",
         );
         expect(notice).toContain("Suggested fix: restart with supported harness.");
         expect(notice).not.toContain("credential_process");
-        expect(managedStartNotice("harness_unavailable", null, env)).toContain(
+        expect(managedStartNotice("harness_unavailable", null, env, "pi")).toContain(
             'AWS profile "midway" supplies credentials through credential_process',
         );
     });
@@ -259,10 +262,8 @@ describe("managed start notice", () => {
                 "(HOME: home_not_absolute). Correct it, or unset AWS_PROFILE.",
             ],
         ] as const) {
-            const notice = managedStartNotice("harness_unavailable", null, {
-                ...env,
-                AWS_PROFILE: "corp",
-            });
+            const chosen = { ...env, AWS_PROFILE: "corp" };
+            const notice = managedStartNotice("harness_unavailable", null, chosen, "pi");
             expect(notice).toContain(`The AWS source selection is not admissible ${said}`);
         }
     });
@@ -273,7 +274,7 @@ describe("managed start notice", () => {
         expect(isPersistentStartRefusal("lifecycle_busy")).toBe(false);
         expect(isPersistentStartRefusal("unsupported_install_layout")).toBe(true);
         expect(isPersistentStartRefusal("harness_unavailable")).toBe(true);
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
@@ -283,7 +284,7 @@ describe("managed start notice", () => {
     it("writes a fact for each reason that it announces", () => {
         const facts = spyOn(logger, "logFact");
         try {
-            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
             announcer.refused("startup_timeout", null);
             for (const _ of [1, 2]) announcer.refused("harness_unavailable", null);
             expect(facts.mock.calls).toEqual([
@@ -295,7 +296,7 @@ describe("managed start notice", () => {
     });
 
     it("announces a timeout reason once it repeats", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
@@ -317,7 +318,7 @@ describe("managed start notice", () => {
     });
 
     it("counts a timeout result shared by coalesced demands as one attempt", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         const shared = {};
@@ -335,7 +336,7 @@ describe("managed start notice", () => {
     });
 
     it("announces each persistent reason once and holds notices until a listener exists", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         announcer.refused("unsupported_install_layout", null);
         announcer.refused("starting", "wait_and_retry");
         const seen: string[] = [];
@@ -353,7 +354,7 @@ describe("managed start notice", () => {
             "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out " +
             "without Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and " +
             "open the harness again.";
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: [string, string][] = [];
         announcer.listen((notice, logged) => seen.push([notice, logged]));
         // Pi writes a notice to the terminal as it is.
@@ -364,7 +365,7 @@ describe("managed start notice", () => {
 
     it("shows the directory that keeps the daemon from starting, and logs the notice without it", () => {
         for (const listening of [true, false]) {
-            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
             const seen: [string, string][] = [];
             const listen = (): void =>
                 announcer.listen((notice, logged) => seen.push([notice, logged]));
@@ -381,7 +382,7 @@ describe("managed start notice", () => {
             const lead =
                 "Eidnara is off in this process: its daemon did not start (data_dir_insecure).";
             const step = "Suggested fix: secure data directory.";
-            const remedy = "Run `eidnara doctor` for details.";
+            const remedy = "Run `eidnara doctor --harness pi` for details.";
             // Pi writes a notice to the terminal as it is.
             const shown = obstacle?.replaceAll("\u001b", "\\u001b");
             expect(shown).toContain("'/srv/\\u001b[2Kdata'");
@@ -395,7 +396,7 @@ describe("managed start notice", () => {
             ["What its step knew.", false],
             [undefined, true],
         ] as const) {
-            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
             const seen: string[] = [];
             announcer.listen((notice, logged) => seen.push(notice, logged));
             announcer.refused(
@@ -511,6 +512,7 @@ describe("managed start notice", () => {
                 "data_dir_insecure",
                 "secure_data_directory",
                 {},
+                "pi",
                 1,
                 undefined,
                 obstacle,
@@ -552,7 +554,7 @@ describe("managed start notice", () => {
     });
 
     it("announces the storage notice once, queued until a listener exists", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         announcer.storageUnavailable();
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
@@ -571,7 +573,7 @@ describe("managed start notice", () => {
     });
 
     it("announces each Kernel notice once and says what is in reach", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         announcer.kernelRefused("store_unsupported");
@@ -602,7 +604,7 @@ describe("managed start notice", () => {
     });
 
     it("announces a named daemon of another build once", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         announcer.foreignDaemon();
@@ -612,7 +614,7 @@ describe("managed start notice", () => {
     });
 
     it("tells a damaged package behind the daemon of another install, though both have one reason", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
         for (const state of ["running", "stopped", "running", "stopped"])
@@ -620,6 +622,30 @@ describe("managed start notice", () => {
         expect(seen).toHaveLength(2);
         expect(seen[0]).toContain("eidnara daemon stop");
         expect(seen[1]).toContain("Suggested fix: reinstall eidnara.");
+    });
+
+    it("says once that Eidnara was updated while the session was open, with and without a daemon that runs", () => {
+        markSessionOutdated();
+        try {
+            for (const [first, second] of [
+                ["native_payload_invalid", "incompatible_daemon"],
+                ["incompatible_daemon", "native_payload_invalid"],
+            ] as const) {
+                const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
+                const seen: string[] = [];
+                announcer.listen((notice, logged) => seen.push(notice, logged));
+                for (const state of ["stopped", "running"])
+                    for (const reason of [first, second])
+                        announcer.refused(reason, "reinstall_eidnara", undefined, state, "a path");
+                const said = `Eidnara is off in this process (${first}). ${UPDATED_SENTENCE}`;
+                expect(seen).toEqual([said, said]);
+                // A reason of another kind keeps its own notice.
+                announcer.refused("insufficient_storage", "free_disk_space", undefined, "stopped");
+                expect(seen.at(-1)).toContain("did not start (insufficient_storage)");
+            }
+        } finally {
+            markSessionOutdated(false);
+        }
     });
 
     it("names a reset by a heading of the document that it sends the user to", () => {
@@ -647,18 +673,18 @@ describe("managed start notice", () => {
             [start, kernel],
             [kernel, start],
         ]) {
-            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
             const seen: string[] = [];
             announcer.listen((notice) => seen.push(notice));
             for (const announce of [...order, ...order]) announce(announcer);
             expect(seen).toHaveLength(2);
-            expect(seen).toContain(managedStartNotice("store_unavailable", null, {}));
+            expect(seen).toContain(managedStartNotice("store_unavailable", null, {}, "pi"));
             expect(seen).toContain(KERNEL_UNAVAILABLE_NOTICE);
         }
     });
 
     it("tells once of the daemon's network settings, though each start finds them so", () => {
-        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];
         announcer.network("the first start's notice");
         announcer.network("the second start's notice");
@@ -683,7 +709,7 @@ describe("managed start notice", () => {
                 throw new Error("no toast");
             };
             for (const listener of [rejects, throws]) {
-                const announcer = createStartRefusalAnnouncer(() => ({}));
+                const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
                 announcer.kernelRefused("store_unsupported");
                 announcer.listen(listener);
                 announcer.storageUnavailable();

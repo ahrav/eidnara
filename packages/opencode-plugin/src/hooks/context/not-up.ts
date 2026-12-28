@@ -1,4 +1,8 @@
 import { caughtField } from "../../shared/guarded-read";
+import {
+    SESSION_OUTDATED,
+    unconfirmedDaemonOf,
+} from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { answersLater, isNotUp } from "./module-transport";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -16,6 +20,24 @@ export function isCaptureNotUp(
         // An error whose members cannot be read says nothing of the daemon.
         return false;
     }
+}
+
+/**
+ * Whether a checkpoint or a drain failed with a start that was refused for a reason that stays. The start notice tells
+ * that once and says what helps, and a toast on the capture would take its place on the screen.
+ */
+export function isCaptureRefusedByStart(error: unknown): boolean {
+    try {
+        return answersLater(error) === "failed";
+    } catch {
+        // An error whose members cannot be read tells of no start either.
+        return false;
+    }
+}
+
+/** Whether a call failed in a process that an update of Eidnara left behind. */
+export function isBehindUpdate(error: unknown): boolean {
+    return unconfirmedDaemonOf(error) === SESSION_OUTDATED;
 }
 
 /**

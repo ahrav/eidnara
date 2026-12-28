@@ -816,7 +816,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every plugin boot loads both tiers
-through `loadPluginConfigDetailed` (`packages/opencode-plugin/src/index.ts:92`).
+through `loadPluginConfigDetailed` (`packages/opencode-plugin/src/index.ts:205`).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces two clauses under FA-N01: the module keys
 are declared on the summarizer schema
@@ -1042,7 +1042,7 @@ so every daemon bind resolves the predicate through
 `ConfigCache::effective_for_project` (called at line 4744 of
 `crates/daemon/src/lib.rs` at `0ff62b29a`, and in
 `crates/daemon/src/lib.rs#config_loader` in the current tree) and every plugin boot through `loadPluginConfigDetailed`
-(`packages/opencode-plugin/src/index.ts:92`).
+(`packages/opencode-plugin/src/index.ts:205`).
 Status: active
 Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)

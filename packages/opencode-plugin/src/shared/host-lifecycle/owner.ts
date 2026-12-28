@@ -289,12 +289,30 @@ function retainedTarget(
     };
 }
 
+function readManifest(packageDir: string): Buffer {
+    return readNoFollowBytes(join(packageDir, "payload-manifest.json"), "payload manifest");
+}
+
 /**
  * The manifest digest is over the file's bytes with one trailing newline
  * stripped, the same bytes `eidnara-host` digests before it trusts a payload,
- * so the value this returns is the one the daemon's `--payload-manifest-digest`
- * argument must carry.
- *
+ * so this is the value the daemon's `--payload-manifest-digest` argument must
+ * carry.
+ */
+function manifestDigest(bytes: Buffer): string {
+    return sha256(bytes.subarray(0, bytes.length - (bytes.at(-1) === 0x0a ? 1 : 0)));
+}
+
+/** The digest of the manifest that lies in `packageDir` now, of whatever release, or `undefined` where it cannot be read. */
+export function currentManifestDigest(packageDir: string): string | undefined {
+    try {
+        return manifestDigest(readManifest(packageDir));
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * `release_contract_sha256` and `production_inputs_lock_sha256` get a shape
  * check only: the daemon holds the release files' bytes via `include_str!`,
  * this module holds the parsed contract, so equality is not computable here.
@@ -312,10 +330,7 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     ) {
         fail("payload package identity does not match the release contract");
     }
-    const manifestBytes = readNoFollowBytes(
-        join(packageDir, "payload-manifest.json"),
-        "payload manifest",
-    );
+    const manifestBytes = readManifest(packageDir);
     const manifest = exactRecord(
         parseJson(manifestBytes, "payload manifest"),
         MANIFEST_KEYS,
@@ -362,13 +377,10 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     if (manifest.mode !== "production" && manifest.mode !== "development") {
         fail("payload manifest mode is neither production nor development");
     }
-    const trailingNewline = manifestBytes.at(-1) === 0x0a ? 1 : 0;
     return {
         payloadDir: packageDir,
         launcherPath: join(packageDir, LAUNCHER_REL_PATH),
-        payloadManifestDigest: sha256(
-            manifestBytes.subarray(0, manifestBytes.length - trailingNewline),
-        ),
+        payloadManifestDigest: manifestDigest(manifestBytes),
         launcherDigest: launcher.sha256,
     };
 }

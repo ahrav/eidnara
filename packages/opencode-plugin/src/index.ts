@@ -59,7 +59,8 @@ import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
     OTHER_INSTALL_REMEDY,
-    START_NOTICE_REMEDY,
+    SESSION_OUTDATED,
+    startNoticeRemedy,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
@@ -71,7 +72,7 @@ import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
-const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
  * Whether the last word on the daemon was that this process gets none, so that nothing folds here whatever a route was
  * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
@@ -131,9 +132,8 @@ const CANNOT_MAKE_ROOM =
 
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
-    const remedy = notice.includes(OTHER_INSTALL_REMEDY)
-        ? OTHER_INSTALL_REMEDY
-        : START_NOTICE_REMEDY;
+    const known = [SESSION_OUTDATED, OTHER_INSTALL_REMEDY].find((text) => notice.includes(text));
+    const remedy = known ?? startNoticeRemedy("opencode");
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);

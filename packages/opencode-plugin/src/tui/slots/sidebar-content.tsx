@@ -23,6 +23,7 @@ import {
     EVERYTHING_ELSE,
     EVERYTHING_ELSE_NOTE,
     memoryRootRows,
+    offRow,
     sidebarValues,
     summarizerState,
 } from "../sidebar-values";
@@ -301,7 +302,12 @@ const SidebarContent = (props: {
     theme: TuiThemeCurrent;
     controller: SidebarController;
 }) => {
-    const [snapshot, setSnapshot] = createSignal<SidebarSnapshot | null>(null);
+    const [answer, setAnswer] = createSignal<SidebarSnapshot | string | null>(null);
+    const snapshot = (): SidebarSnapshot | null => {
+        const shown = answer();
+        return typeof shown === "string" ? null : shown;
+    };
+    const off = createMemo(() => offRow(answer()));
     const collapsed = props.controller.collapsed;
     const sections = () => props.controller.prefs().sections;
     const headerLabel = () => props.controller.prefs().header.label;
@@ -322,13 +328,14 @@ const SidebarContent = (props: {
                 // it open, and behind none at all. Between a failed model and the next one of the chain the
                 // daemon shows no run for a moment, so one more look follows the last open answer. That look
                 // can meet another such moment.
-                const summaryIsOpen = data?.history_summarizerRunning !== false;
+                const summaryIsOpen =
+                    typeof data === "string" || data?.history_summarizerRunning !== false;
                 if ((summaryIsOpen || summaryWasOpen) && !refreshTimer) {
                     scheduleRefresh(RUNNING_REFRESH_MS);
                 }
                 summaryWasOpen = summaryIsOpen;
                 // Behind the timer, so that a drawing that throws does not end the looks.
-                setSnapshot(data ?? null);
+                setAnswer(data ?? null);
                 try {
                     props.api.renderer.requestRender();
                 } catch {}
@@ -352,7 +359,7 @@ const SidebarContent = (props: {
 
     createEffect(
         on(props.sessionID, () => {
-            setSnapshot(null);
+            setAnswer(null);
             summaryWasOpen = false;
             refresh();
         }),
@@ -441,6 +448,12 @@ const SidebarContent = (props: {
                 <text fg={props.theme.textMuted}>v{packageJson.version}</text>
             </box>
 
+            {off() && (
+                <box marginTop={1} width="100%">
+                    <text fg={props.theme.warning}>⚠ {off()}</text>
+                </box>
+            )}
+
             {/* The fence probe writes the failure into the server-owned snapshot,
                 so this survives sidebar refreshes and is visible independently of
                 the one-shot toast. */}
@@ -507,7 +520,7 @@ const SidebarContent = (props: {
 
             {/* Collapsed view, below the progress bar: the summarizer, the memories, and one status
                 line (C: history segments, Q: queued operations). */}
-            {collapsed() && (
+            {collapsed() && !off() && (
                 <box width="100%" flexDirection="column">
                     {compactionOff() ? (
                         <StatRow
@@ -546,7 +559,7 @@ const SidebarContent = (props: {
             )}
 
             {/* Expanded view — full section grid. */}
-            {!collapsed() && (
+            {!collapsed() && !off() && (
                 <>
                     {/* HistorySummarizer section */}
                     {!compactionOff() && sections().history_summarizer && (

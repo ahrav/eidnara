@@ -912,29 +912,30 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
-        it("the_toast_says_that_the_daemon_is_still_starting", async () => {
+        it("the_toast_says_that_the_daemon_is_still_starting_and_leaves_a_refused_start_to_its_notice", async () => {
             const STARTING = "Not handed in for memory: Eidnara's daemon is still starting.";
             const INCOMPLETE =
                 "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.";
             const waits = () => Promise.reject(new WaiterDetachedError("deadline"));
-            const cases: [string, boolean | undefined, () => unknown, string][] = [
-                ["a call that waited for the start", false, waits, STARTING],
+            const cases: [string, boolean | undefined, () => unknown, string[]][] = [
+                ["a call that waited for the start", false, waits, [STARTING]],
                 [
                     "nothing that answers",
                     false,
                     () =>
                         Promise.reject(Object.assign(new Error("dial"), { code: "ECONNREFUSED" })),
-                    STARTING,
+                    [STARTING],
                 ],
                 [
                     "a busy daemon that serves the session",
                     true,
                     () => Promise.reject(new HostCallError("terminal", "busy", "server_busy")),
-                    INCOMPLETE,
+                    [INCOMPLETE],
                 ],
-                ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
+                ["a client that cannot tell of routes", undefined, waits, [INCOMPLETE]],
                 // The transport's reader takes this word for a daemon that is not there.
-                ["the daemon's full queue", false, () => ({ state: "queue_full" }), INCOMPLETE],
+                ["the daemon's full queue", false, () => ({ state: "queue_full" }), [INCOMPLETE]],
+                ["a store that failed", false, () => ({ state: "store_failed" }), [INCOMPLETE]],
                 [
                     "a start that failed for good",
                     false,
@@ -942,7 +943,7 @@ describe("eidnara hook", () => {
                         Promise.reject(
                             Object.assign(new Error("demand"), { code: "native_payload_missing" }),
                         ),
-                    INCOMPLETE,
+                    [],
                 ],
             ];
             for (const failsFirst of ["a command's line", "the checkpoint", "the drain"]) {
@@ -955,9 +956,8 @@ describe("eidnara hook", () => {
                         return { state: method === "memory.capture.next" ? "ready" : "accepted" };
                     });
                     if (isServed !== undefined) fake.client.hasSessionRoute = () => isServed;
-                    const { client, submit, idle } = subtaskHook({
-                        rustModeModuleClient: fake.client,
-                    });
+                    const own = { rustModeModuleClient: fake.client };
+                    const { client, submit, idle } = subtaskHook(own);
                     if (failsFirst === "a command's line") {
                         await submit("native-one", ARGUMENTS, [subtask()]);
                         await Bun.sleep(0);
@@ -967,7 +967,7 @@ describe("eidnara hook", () => {
                     const messages = client.tui.showToast.mock.calls.map(
                         ([toast]) => (toast as { body: { message: string } }).body.message,
                     );
-                    expect([failsFirst, name, messages]).toEqual([failsFirst, name, [said]]);
+                    expect([failsFirst, name, messages]).toEqual([failsFirst, name, said]);
                 }
             }
             // One outage is told once, also where its failures differ.

@@ -69,7 +69,7 @@ import {
     type NativeStartupEnvelope,
     runNativeLifecycle,
 } from "./native-launcher";
-import type { PreparedManagedLaunchTarget } from "./owner";
+import { currentManifestDigest, type PreparedManagedLaunchTarget } from "./owner";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
 import {
     type AdmissionIo,
@@ -83,7 +83,7 @@ import {
     runtimeDirPath,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
-import { STOP_THE_DAEMON } from "./unconfirmed-daemon";
+import { isBuildRefusal, markSessionOutdated, STOP_THE_DAEMON } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -820,7 +820,7 @@ export class HostLifecyclePolicy {
             result = await this.raceDetached(shared, request.signal, callerDeadlineAt);
         }
         if (!result.ok) {
-            return { result, storage: null, attempt: shared };
+            return this.refused(result, shared);
         }
         if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
             throw new WaiterDetachedError("deadline");
@@ -856,7 +856,7 @@ export class HostLifecyclePolicy {
         }
         const applied = this.applyCompatibility(result, snapshot);
         const compatibleResult = applied.result;
-        if (!applied.verdict.ok) return { result: compatibleResult, storage: null, attempt: probe };
+        if (!applied.verdict.ok) return this.refused(compatibleResult, probe);
         const authenticatedDaemonId = Uint8Array.from(snapshot.authenticatedPeer.daemonId);
         if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
             throw new WaiterDetachedError("deadline");
@@ -891,6 +891,19 @@ export class HostLifecyclePolicy {
             };
         }
         return { result: compatibleResult, storage, storageReported: true, authenticatedDaemonId };
+    }
+
+    /**
+     * The outcome of a start that was refused. One refused for the build has this look whether the package is still the
+     * one that this process holds the digest of.
+     */
+    private refused(result: DaemonResultV1, attempt: object): DemandStartOutcome {
+        const { payloadDir, payloadManifestDigest: held } = this;
+        if (isBuildRefusal(result.reason) && payloadDir !== undefined && held !== undefined) {
+            const found = currentManifestDigest(payloadDir);
+            if (found !== undefined && found !== held) markSessionOutdated();
+        }
+        return { result, storage: null, attempt };
     }
 
     /**

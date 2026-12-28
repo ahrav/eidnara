@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { RGBA } from "@opentui/core";
 import { getEidnaraStorageDir } from "../src/shared/data-path";
 import { EidnaraRpcServer } from "../src/shared/rpc-server";
+import { UPDATED_SENTENCE } from "../src/testing/updated-package";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const SESSION = "ses_smoke_sidebar";
@@ -89,6 +90,7 @@ for (const label of ["HistorySummarizer", "HistorySegments", "Memories"]) {
 
 let running = true;
 let failing = false;
+let failure = "sidebar snapshot unavailable";
 let reads = 0;
 let noSummary = false;
 let undrawable = false;
@@ -98,7 +100,7 @@ const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
 server.handle("sidebar-snapshot", async () => {
     reads += 1;
     return failing
-        ? { error: "sidebar snapshot unavailable" }
+        ? { error: failure }
         : {
               sessionId: SESSION,
               inputTokens: 1_000,
@@ -138,6 +140,12 @@ check("the note at the star stands in the sidebar once", notes.length === 1, sho
 failing = true;
 check("a failed read leaves the summary open", await shows(/izer +unknown/, 10_000), shown);
 check("and keeps the counts", /Memories +12/.test(shown), shown);
+failure = UPDATED_SENTENCE;
+const OFF_ROW = /⚠ +Eidnara is off: close and open\s+this harness again/;
+check("an update takes the counts' place by one row", await shows(OFF_ROW, 10_000), shown);
+check("and leaves no value", !/Memor|History|unknown/.test(shown), shown);
+failure = "sidebar snapshot unavailable";
+check("and the counts come back without it", await shows(/Memories +12/, 10_000), shown);
 // With the clock ahead the client takes the server for a stranger, and its look ends after ten tries.
 const now = Date.now;
 Date.now = () => now() + 5 * 60_000;

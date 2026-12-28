@@ -23,6 +23,13 @@ export function sidebarValues(snapshot: SidebarSnapshot | null) {
     };
 }
 
+/** The one row that takes the place of the values where the server answered a text: the session has to be opened again. */
+export function offRow(answer: SidebarSnapshot | string | null): string | undefined {
+    return typeof answer === "string"
+        ? "Eidnara is off: close and open this harness again"
+        : undefined;
+}
+
 /** The rows under the count of the memories: the root it is of, and the root of the block where that is another one. */
 export function memoryRootRows(snapshot: SidebarSnapshot | null) {
     return [

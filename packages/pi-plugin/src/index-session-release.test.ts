@@ -24,6 +24,8 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { markSessionOutdated } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -34,6 +36,7 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
+import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import * as kernelClientPi from "./kernel-client-pi";
@@ -6283,6 +6286,49 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it.each([
+        [
+            "whose package is as it was",
+            false,
+            "unconfirmed",
+            "Eidnara is off in this process: its daemon did not start (native_payload_invalid). " +
+                "Suggested fix: reinstall eidnara. Run `eidnara doctor --harness pi` for details.",
+        ],
+        [
+            "that an update left behind",
+            true,
+            "off, close and open Pi again",
+            `Eidnara is off in this process (native_payload_invalid). ${UPDATED_SENTENCE}`,
+        ],
+    ] as const)("a session %s says why no daemon starts, in its notice and its footer", async (_name, isUpdated, footer, notice) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-updated-"));
+        tempRoots.push(root);
+        const install = refusingInstall(root);
+        const policy = install.policy();
+        // The process keeps a policy that has a launch target, and later tests share this process.
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: false,
+            demandStart: policy.demandStart.bind(policy),
+            obstacle: () => undefined,
+        } as unknown as hostLifecycle.HostLifecyclePolicy);
+        try {
+            install.refuse("stopped", "native_payload_invalid");
+            if (isUpdated) install.update();
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            // The checkpoint asks for the start. The drain meets the pause behind it.
+            const said = ["eidnara-capture", `Memory capture: ${footer}`];
+            expect(setStatus.mock.calls.slice(-2) as unknown[]).toEqual([said, said]);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[notice, "warning"]]);
+        } finally {
+            create.mockRestore();
+            markSessionOutdated(false);
         }
     });
 

@@ -2,7 +2,10 @@
  * TUI data layer — pure RPC client, no direct SQLite access.
  */
 import { getEidnaraStorageDir } from "../../shared/data-path";
-import { UNCONFIRMED_DAEMON } from "../../shared/host-lifecycle/unconfirmed-daemon";
+import {
+    SESSION_OUTDATED,
+    UNCONFIRMED_DAEMON,
+} from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { EidnaraRpcClient } from "../../shared/rpc-client";
 import type { SidebarSnapshot, StatusDetail } from "../../shared/rpc-types";
 
@@ -93,18 +96,22 @@ function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSna
     return { ...cached.snapshot, history_summarizerRunning: undefined };
 }
 
-/** Answers `undefined` where no server answers and no answer of the last five minutes is held. */
+/**
+ * Answers `undefined` where no server answers and no answer of the last five minutes is held. Where Eidnara was updated
+ * while the session was open it answers the advice on that, ahead of a held answer.
+ */
 export async function loadSidebarSnapshot(
     sessionId: string,
     directory: string,
-): Promise<SidebarSnapshot | undefined> {
+): Promise<SidebarSnapshot | string | undefined> {
     if (!rpcClient) return recallSidebarSnapshot(sessionId, directory);
     try {
-        const result = await rpcClient.call<SidebarSnapshot>("sidebar-snapshot", {
-            sessionId,
-            directory,
-        });
+        const result = await rpcClient.call<SidebarSnapshot & { error?: string }>(
+            "sidebar-snapshot",
+            { sessionId, directory },
+        );
         if (isRpcError(result)) {
+            if (result.error === SESSION_OUTDATED) return SESSION_OUTDATED;
             return recallSidebarSnapshot(sessionId, directory);
         }
         // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.
@@ -117,7 +124,7 @@ export async function loadSidebarSnapshot(
 
 /**
  * Answers `undefined` where the details could not be read: no server, an error answer or no answer in time. Behind a
- * daemon of another install it answers the advice on that, the one error with a text for the user.
+ * daemon of another install, or an update of this one, it answers the advice on that, the errors with a text for the user.
  */
 export async function loadStatusDetail(
     sessionId: string,
@@ -132,7 +139,7 @@ export async function loadStatusDetail(
             modelKey,
         });
         if (isRpcError(result)) {
-            return result.error === UNCONFIRMED_DAEMON ? UNCONFIRMED_DAEMON : undefined;
+            return [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result.error);
         }
         return result;
     } catch {

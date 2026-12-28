@@ -9,7 +9,7 @@
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
+import { UNCONFIRMED_DAEMON, unconfirmedDaemon } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -218,7 +218,12 @@ export const MEMORY_STATE_GUIDANCE = {
 
 export function guidanceFor(state: MemoryState): Guidance {
     if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
-    return MEMORY_STATE_GUIDANCE[stateKey(state)];
+    const key = stateKey(state);
+    // Read anew, since an update can come behind this process.
+    const advice =
+        key === "unavailable:daemon_unconfirmed" &&
+        unconfirmedDaemon("running", "incompatible_daemon");
+    return advice ? { tool: advice } : MEMORY_STATE_GUIDANCE[key];
 }
 
 export const ALL_STATE_KEYS = Object.keys(MEMORY_STATE_GUIDANCE) as StateKey[];

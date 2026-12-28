@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
 import { log } from "../logger";
 import type { PlatformReaders } from "./bootstrap";
@@ -39,6 +40,7 @@ import {
     type WaiterDetachedError,
     zoneName,
 } from "./policy";
+import { markSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
     return mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -3457,6 +3459,86 @@ describe("a start whose copy is not done at its minute", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
+});
+
+describe("an update behind this process", () => {
+    const demand = { origin: "managed-default", capability: "context" } as const;
+    type Install = ReturnType<typeof refusingInstall>;
+
+    /** What a refused start says where no daemon runs, once `act` has had the install. */
+    async function saidAfter(act: (install: Install) => unknown): Promise<string | undefined> {
+        const root = tempDir("eidnara-policy-update-");
+        try {
+            await act(refusingInstall(root));
+            return unconfirmedDaemon("stopped", "native_payload_invalid");
+        } finally {
+            markSessionOutdated(false);
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    test.each([
+        ["another manifest", ({ update }: Install) => update(), UPDATED_SENTENCE],
+        ["the manifest it began with", () => undefined, undefined],
+        [
+            "that manifest without its last newline, which no digest counts",
+            ({ manifest }: Install) =>
+                writeFileSync(manifest, readFileSync(manifest, "utf8").trimEnd()),
+            undefined,
+        ],
+        ["no manifest", ({ manifest }: Install) => rmSync(manifest), undefined],
+        [
+            "a directory in the manifest's place",
+            ({ manifest }: Install) => {
+                rmSync(manifest);
+                mkdirSync(manifest);
+            },
+            undefined,
+        ],
+    ])("a refused start finds %s", async (_name, change, said) => {
+        for (const reason of ["native_payload_invalid", "incompatible_daemon"] as const) {
+            const found = await saidAfter(async (install) => {
+                install.refuse("stopped", reason);
+                change(install);
+                expect((await install.policy().demandStart(demand)).result.reason).toBe(reason);
+            });
+            expect([reason, found]).toEqual([reason, said]);
+        }
+    });
+
+    test("only a start that is refused for the build looks at the manifest, and what it found stays", async () => {
+        const found = await saidAfter(async (install) => {
+            const policy = install.policy();
+            const before = readFileSync(install.manifest);
+            install.update();
+            install.refuse("stopped", "insufficient_storage");
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("stopped", "incompatible_daemon")).toBeUndefined();
+            install.refuse("running", "incompatible_daemon");
+            await policy.demandStart(demand);
+            writeFileSync(install.manifest, before);
+            await policy.demandStart(demand);
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+
+    test("a daemon that starts and is of another build counts as a refused start", async () => {
+        const found = await saidAfter(async (install) => {
+            const { binary } = fakeBinary(path.dirname(path.dirname(install.manifest)));
+            install.update();
+            const { result } = await install
+                .policy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: async () => ({
+                        ...compatibleObservation(),
+                        wireDigest: "of another build",
+                    }),
+                })
+                .demandStart(demand);
+            expect(result.reason).toBe("incompatible_daemon");
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
 });
 
 describe("the zone handed to the daemon", () => {

@@ -27,6 +27,7 @@ import {
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
+import { markSessionOutdated } from "./shared/host-lifecycle/unconfirmed-daemon";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
 import {
@@ -45,6 +46,7 @@ import {
     isolateEnv,
 } from "./testing/plugin-server";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "./testing/rpc-websocket";
+import { UPDATED_SENTENCE } from "./testing/updated-package";
 
 const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
@@ -333,7 +335,7 @@ describe("automatic startup notices", () => {
             title: REFUSAL_TITLE,
             variant: "warning",
             message:
-                "Run `eidnara doctor` for details.\n" +
+                "Run `eidnara doctor --harness opencode` for details.\n" +
                 "Eidnara is off in this process: its daemon did not start (internal_error). " +
                 "Suggested fix: report bug.",
             // Four times what OpenCode gives a toast: the text comes once and is long.
@@ -376,6 +378,28 @@ describe("automatic startup notices", () => {
         await disposeInstance(hooks, directory);
     });
 
+    test("the toast of a session that an update left behind leads with what helps", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        markSessionOutdated();
+        try {
+            for (const state of ["stopped", "running"])
+                refuseStart("native_payload_invalid", "reinstall_eidnara", {}, state);
+        } finally {
+            markSessionOutdated(false);
+            await disposeInstance(hooks, directory);
+        }
+        expect(toasts(sent).map(({ message }) => message)).toEqual([
+            `${UPDATED_SENTENCE}\nEidnara is off in this process (native_payload_invalid).`,
+        ]);
+    });
+
     test("the toast names the directory that keeps the daemon from starting, and the log does not", async () => {
         const sent: RpcNotification[] = [];
         registerNotificationSink({
@@ -396,10 +420,11 @@ describe("automatic startup notices", () => {
         expect(logLines(logErrorSpy, "/srv/data")).toEqual([]);
 
         // The remedy leads the toast and is taken out behind the text. A path that holds the same words stays whole.
-        const odd = "What it knew of '/srv/a Run `eidnara doctor` for details.'.";
+        const odd =
+            "What it knew of '/srv/a Run `eidnara doctor --harness opencode` for details.'.";
         refuseStart("wedged", "inspect_daemon", {}, "wedged", odd);
         const last = toasts(sent).at(-1)?.message;
-        expect(last).toStartWith("Run `eidnara doctor` for details.\n");
+        expect(last).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
         expect(last).toEndWith(` Suggested fix: inspect daemon. ${odd}`);
         await disposeInstance(hooks, directory);
     });
@@ -449,7 +474,7 @@ describe("automatic startup notices", () => {
                     title: REFUSAL_TITLE,
                     variant: "warning",
                     message:
-                        "Run `eidnara doctor` for details.\n" +
+                        "Run `eidnara doctor --harness opencode` for details.\n" +
                         "Eidnara is off in this process: its daemon did not start (harness_unavailable). " +
                         `AWS profile "${shown}" supplies credentials through credential_process. ` +
                         "The daemon accepts SSO profiles, role profiles, including a role whose source " +
@@ -825,7 +850,7 @@ describe("automatic startup notices", () => {
         sessionId: undefined,
         title: REFUSAL_TITLE,
         variant: "warning",
-        message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
+        message: `Run \`eidnara doctor --harness opencode\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
         duration: 20_000,
     };
 
