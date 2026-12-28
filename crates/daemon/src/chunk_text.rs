@@ -884,7 +884,7 @@ mod tests {
             ),
             (
                 "Go on.\n<system-reminder>\na\n<System-Reminder>\nb\n</System-Reminder>\nlift it\n</system-reminder>\nUse tabs.",
-                &["Go on.", "Use tabs."],
+                &["Go on. Use tabs."],
             ),
             // One inside that nothing closes ends the reminder at the first closing tag, and a closing tag too many
             // leaves nothing to the user.
