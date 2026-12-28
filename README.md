@@ -393,7 +393,8 @@ start behind the update. When you turn it on again, what was said before is not 
 `source_capture.enabled` or `memory_reviewer.enabled` on, these texts of the last 48 hours are stored for it as well,
 whatever `memory.auto_capture` says: turn both off too, since each of them stores alone. From then on Eidnara also
 follows `history_summarizer.disable`, which those releases did not read: with `true` in your file there are no
-new summaries and no new memories. A notice says so once. To have both, take the key out.
+new summaries and no new memories. A notice says so once, with OpenCode in its terminal alone; in every client
+`/eidnara-status` names the key. To have both, take the key out.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
