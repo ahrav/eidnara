@@ -63,7 +63,7 @@ All other shared-facts citations used below were re-read at HEAD and hold.
 Deployable: the daemon process and the Kernel SQLite store it owns. Clients:
 the OpenCode plugin and the Pi plugin, which share one TypeScript code path
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts`, imported by
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:19-30`).
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:19-31`).
 
 Owned semantic state: admission history of decisions
 (`admission_decisions`), the commit log and receipts, and (after P3)
@@ -114,7 +114,7 @@ Actors:
   `(ModelInference, UserInferred)` from `source_kind: "user"`
   (`commit.rs:378`; command sends `sourceKind: "user"` at
   `memory-mark-command.ts:399`). Actor claim `user:opencode` or `user:pi`
-  (`eidnara-memory-mark.ts:34`).
+  (`eidnara-memory-mark.ts:36`).
 - Harness model, through the `eidnara_memory` tool action `dispute` (new).
   Reporter class `(ModelInference, AssistantInference)` from the client's
   default `sourceKind` `"assistant"` (`client.ts:703`; `commit.rs:372-374`).

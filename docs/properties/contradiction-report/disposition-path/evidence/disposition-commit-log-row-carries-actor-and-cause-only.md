@@ -35,8 +35,8 @@ carries so R3's join is specified against the real columns.
   (`:290-296`), never into `commit_log`.
 - The admission row joins to the commit log by `commit_seq`
   (`admission_decisions.commit_seq REFERENCES commit_log`, `schema.rs:164`).
-- Command values: `actor = "user:opencode"` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`) or `"user:pi"` (`pi-plugin/src/commands/eidnara-memory-
-  mark.ts:34`); `cause` is `commandLine(args)`: `/eidnara-memory-mark
+- Command values: `actor = "user:opencode"` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`) or `"user:pi"`
+  (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`); `cause` is `commandLine(args)`: `/eidnara-memory-mark
   <event> <object_id>`, followed at the PR A tip by `--evidence <id>` and
   `--path <path>@<oid>` when present (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`,
   set at `memory-mark-command.ts:403`); `producer` defaults to the client's (`client.ts:702`).
