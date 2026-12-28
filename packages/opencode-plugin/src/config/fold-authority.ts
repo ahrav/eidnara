@@ -32,18 +32,38 @@ export function literalChainModel(value: unknown): string | undefined {
 export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
 export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.`;
 
-/** The models that a loaded `history_summarizer` names; none where its `disable` is true. */
-export function normalizeSummarizerChain(block: unknown): string[] {
-    if (!isRecord(block) || block.disable === true) return [];
-    const moduleSelected = literalChainModel(block.module_model) !== undefined;
-    const primary = moduleSelected ? block.module_model : block.model;
-    const fallbacks = moduleSelected ? block.module_fallback_models : block.fallback_models;
-    const values = [primary, ...(Array.isArray(fallbacks) ? fallbacks : [fallbacks])];
-    const chain = values
-        .map(literalChainModel)
-        .filter((model): model is string => model !== undefined);
-    return [...new Set(chain)];
+/** The two keys of `block` that name the first model of its chain and the others. */
+function chainKeys(block: Record<string, unknown>): [first: string, others: string] {
+    return literalChainModel(block.module_model) !== undefined
+        ? ["module_model", "module_fallback_models"]
+        : ["model", "fallback_models"];
 }
+
+/** The models that a loaded `history_summarizer` names, each with the key that names it; none where its `disable` is true. */
+export function summarizerChainByKey(block: unknown): Map<string, string> {
+    const chain = new Map<string, string>();
+    if (!isRecord(block) || block.disable === true) return chain;
+    const [first, others] = chainKeys(block);
+    const rest = block[others];
+    const values = [
+        [first, block[first]] as const,
+        ...(Array.isArray(rest) ? rest : [rest]).map((value) => [others, value] as const),
+    ];
+    for (const [key, value] of values) {
+        const model = literalChainModel(value);
+        if (model !== undefined && !chain.has(model)) chain.set(model, key);
+    }
+    return chain;
+}
+
+/** The models of {@link summarizerChainByKey}, in the order in which they are asked. */
+export const normalizeSummarizerChain = (block: unknown): string[] => [
+    ...summarizerChainByKey(block).keys(),
+];
+
+/** Whether `block` names a model that counts once its `disable` is out. */
+export const namesModel = (block: unknown): boolean =>
+    isRecord(block) && normalizeSummarizerChain({ ...block, disable: false }).length > 0;
 
 /** Why `block` leaves the chain empty; `undefined` where it names a model. */
 export function emptyChainCause(block: unknown): string | undefined {

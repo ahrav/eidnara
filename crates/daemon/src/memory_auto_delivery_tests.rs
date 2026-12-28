@@ -2661,7 +2661,20 @@ async fn fridays_served(
 /// The state that answers a drain of `session` with no work left for it, and the
 /// rejected memories the answer names.
 async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
-    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    drained_by(handler, channel, session, json!({})).await
+}
+
+/// [`drained`] with the members of `more` in the request.
+async fn drained_by(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    more: Value,
+) -> (String, Value) {
+    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    next.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
     let answer = body(
         handler
             .handle_native_capture_next(test_route(channel), &next)
@@ -2719,6 +2732,45 @@ async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     }
     assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+}
+
+/// An editor or a run of a script shows no notice. It is named the repeat once, for its log and for the list of memories
+/// that a command prints there, and the terminal that opens the session later is still told. A rule that is stated once
+/// more is named once more.
+#[tokio::test]
+async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (first, _) = fridays_repeated(&handler, &project).await;
+    let repeat = [("again", "user", FRIDAYS)];
+    drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+    let ready = |told: Value| ("ready".to_owned(), told);
+    let by_a_run = async || drained_by(&handler, 32, "says", json!({ "unattended": true })).await;
+    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(Value::Null));
+
+    let once_more = [("once-more", "user", FRIDAYS)];
+    enqueue(&handler, 32, "says", &once_more).await;
+    drain(&handler, 33, "works", &once_more, |_, _| {
+        vec![fact(FRIDAYS)]
+    })
+    .await;
+    assert_eq!(by_a_run().await, ready(json!([first])));
+    let attended = json!({ "unattended": false });
+    assert_eq!(
+        drained_by(&handler, 32, "says", attended).await,
+        ready(json!([first]))
+    );
+    assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+    assert_eq!(by_a_run().await, ready(Value::Null));
+
+    let odd = json!({"method": "memory.capture.next", "session_id": "says", "unattended": "yes"});
+    let refused = handler
+        .handle_native_capture_next(test_route(32), &odd)
+        .await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+        "{refused:?}"
+    );
 }
 
 /// The commit of a repeat can come after the submission that froze its plan, in a
@@ -3947,7 +3999,8 @@ async fn a_good_message_goes_ahead_of_a_dozen_that_have_rested_three_times() {
 
 /// A hundred and thirty messages that no model answers have used up their place, and a claim reads thirty-two. They are the
 /// oldest, so the good one that was typed since stands far behind them. It is asked for ahead of them all the same, and
-/// they have their turn once it is read. A claim lists the queue for its two windows and once more, however many wait.
+/// they have their turn once it is read. A claim lists the queue for the ends of its pauses, for its two windows and once
+/// more, however many wait.
 #[tokio::test]
 async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() {
     let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
@@ -3971,7 +4024,7 @@ async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() 
             .contains("rowid IN (SELECT rowid FROM memory_capture_jobs INDEXED BY")
     };
     let ran = store.take_statement_work();
-    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 3);
+    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 4);
     assert_eq!(prompt_texts(&prompt), [PNPM]);
     answer_with_nothing(&handler, &work, &prompt).await;
     let (_, prompt) = issue(&handler, FIRST, "s1").await;
@@ -21768,6 +21821,30 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
     }
+}
+
+/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
+/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// `the_existing_memories_follow_the_reader_of_the_binding_given`).
+#[tokio::test]
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let named = SessionBinding {
+        principal: Some("alice".to_owned()),
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "s1")
+    };
+    handler.bind_route(test_route(FIRST), named);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, THURSDAY);
+    let listed = std::cell::Cell::new(None);
+    let extract = |_: &str, existing: &[Value]| {
+        listed.set(Some(ids_containing(existing, THURSDAY).len()));
+        Vec::new()
+    };
+    capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
+    assert_eq!(listed.get(), Some(1));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the

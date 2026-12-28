@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { normalizeSummarizerChain, SUMMARIZER_DISABLED } from "../config/fold-authority";
+import { namesModel, SUMMARIZER_DISABLED } from "../config/fold-authority";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
 import { getHarness } from "./harness";
 import { log } from "./logger";
 import {
     isSummarizerTurnedOff,
-    MESSAGES_WAIT_WHILE_OFF,
     memoryAutoCaptureEnabled,
+    messagesWaitWhileOff,
 } from "./memory-capture";
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
@@ -28,7 +28,7 @@ export function summarizerOffNotice(config: NoticeConfig): string | undefined {
     if (config.enabled === false || !isSummarizerTurnedOff(config)) return undefined;
     const block = config.history_summarizer as Record<string, unknown>;
     const history_summarizer = { ...block, disable: false };
-    const hasChain = normalizeSummarizerChain(history_summarizer).length > 0;
+    const hasChain = namesModel(block);
     const { memory, memory_reviewer: reviewer } = config;
     const reviewed = reviewer?.enabled && memory?.enabled !== false;
     const off = [
@@ -49,7 +49,7 @@ export function summarizerOffNotice(config: NoticeConfig): string | undefined {
     return (
         `${SUMMARIZER_DISABLED} in your eidnara.jsonc. Earlier releases did not read that key, and this one does: ` +
         `Eidnara ${all}. ${compacts} ` +
-        (memoryAutoCaptureEnabled(config) ? `${MESSAGES_WAIT_WHILE_OFF} ` : "") +
+        (memoryAutoCaptureEnabled(config) ? `${messagesWaitWhileOff(block)} ` : "") +
         `To have the summarizer back, take the key out and restart ${isPi ? "Pi" : "OpenCode"}.` +
         (reviewed && reviewer.model
             ? " To have the review alone, take the summarizer's models out in place of the key."

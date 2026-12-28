@@ -16,7 +16,6 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
         why: "The label of what the parse of both files together says: `[merged config]` in Pi, also where one file loads; in OpenCode `[config]`, or that file's label where one loads. Pi says besides that an invalid field is `in the user config`.",
         pi: [
             "loadPiConfig > prunes an invalid history_summarizer leaf and keeps the summarizer chain",
-            "loadPiConfig > project memory switches > keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it",
             "loadPiConfig > project memory switches > names an invalid USER memory leaf as a user field and keeps the PROJECT's valid memory siblings",
             "a substituted key or value in a loader's diagnostics > renders each shape of a rejected value as OpenCode's loader does",
         ],
@@ -31,7 +30,7 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
             "loadPluginConfigDetailed — combined outcome > attributes a nested project leaf recovery to the project, not to a user block it merged into",
             "loadPluginConfigDetailed — combined outcome > does not blame the project for a user-only recovery inside a block the project also touches",
             "loadPluginConfigDetailed — combined outcome > marks the project source when the sanitizer strips or constrains a project value",
-            "loadPluginConfigDetailed: project memory switches > keeps a user file's memory false when its own command fails recovery, and rejects a project true against it",
+            "loadPluginConfigDetailed: project memory switches > keeps a user file's memory false beside its own command of a wrong form, and rejects a project true against it",
             "loadPluginConfigDetailed: project memory switches > applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project",
         ],
         pi: [
@@ -88,7 +87,7 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
         ],
     },
     {
-        why: "A user's block that lacks a required leaf: Pi drops the block; OpenCode's recovery fails, and it takes the defaults. No block of a project's can lack one, since each key with a required leaf is the user's alone.",
+        why: "The words for a user's block that lacks a required leaf. Both loaders drop it: Pi names it as an invalid value, OpenCode says that a field is missing. No block of a project's can lack one, since each key with a required leaf is the user's alone.",
         pi: [
             "loadPiConfig > drops a block whose required leaf is missing instead of failing recovery outright",
         ],

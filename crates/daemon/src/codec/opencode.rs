@@ -578,6 +578,26 @@ fn assert_unique_tool_use_ids<'a>(messages: impl IntoIterator<Item = &'a Message
     }
 }
 
+/// What a tool had put out when the user stopped its call, an empty text too. OpenCode keeps it in the metadata of the failed
+/// call and sends a provider this text in the place of the error.
+fn interrupted_output(part: &Value) -> Option<&str> {
+    let state = part.get("state")?;
+    crate::tool_outcome::opencode_interrupted(state)
+        .then(|| state.get("metadata")?.get("output")?.as_str())
+        .flatten()
+}
+
+/// The text that OpenCode sends a provider for a failed call that the user stopped, and `None` for another call: the
+/// [`interrupted_output`], else the error. It sends no other output and no attachment that the part still holds.
+fn stopped_call_text(part: &Value) -> Option<&str> {
+    let state = part.get("state")?;
+    crate::tool_outcome::opencode_interrupted(state).then(|| {
+        interrupted_output(part)
+            .or_else(|| state.get("error")?.as_str())
+            .unwrap_or("")
+    })
+}
+
 fn decode_tool_part<'a>(
     ordinal: u64,
     part_index: usize,
@@ -618,14 +638,21 @@ fn decode_tool_part<'a>(
 
     let status = tool_status(part);
     if matches!(status.as_deref(), Some("completed" | "error")) {
-        let output_text = part
-            .get("state")
-            .and_then(|state| state.get("output").or_else(|| state.get("error")))
-            .or_else(|| part.get("output").or_else(|| part.get("error")))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let output = tool_output_from_part(part, status.as_deref() == Some("error"), output_text);
+        let is_error = status.as_deref() == Some("error");
+        let output = if let Some(text) = is_error.then(|| stopped_call_text(part)).flatten() {
+            ToolOutput::bare(OutputKind::ErrorText {
+                text: text.to_string(),
+            })
+        } else {
+            let output_text = part
+                .get("state")
+                .and_then(|state| state.get("output").or_else(|| state.get("error")))
+                .or_else(|| part.get("output").or_else(|| part.get("error")))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            tool_output_from_part(part, is_error, output_text)
+        };
         let result_block = WireBlock::bare(BlockKind::ToolResult {
             id: id.to_string(),
             tool_name,
@@ -996,7 +1023,8 @@ fn part_for_update(part: &Value, block: &WireBlock) -> Value {
         BlockKind::ToolCall { .. } => (&["type", "callID", "tool"], &["input"]),
         BlockKind::ToolResult { .. } => (
             &["type", "callID", "tool"],
-            &["status", "output", "error", "attachments"],
+            // The error stays: of a stopped call it is the reason, and [`apply_tool_output_to_part`] writes or removes any other.
+            &["status", "output", "attachments"],
         ),
         BlockKind::Media(_) | BlockKind::Opaque(_) => return Value::Null,
     };
@@ -1439,13 +1467,22 @@ fn render_tool_attachment(block: &ResultBlock, media: &MediaBlock) -> Value {
     retained
 }
 
+/// Writes `output` into the one field of `part` that OpenCode reads it from. The error of a call that was stopped with an
+/// output stays as the reason of the stop.
 fn apply_tool_output_to_part(part: &mut Value, output: &ToolOutput) {
     let (status, text) = output_status_text(output);
     set_nested_value(part, "state", "status", Value::String(status.to_string()));
     let output_key = if status == "error" { "error" } else { "output" };
     let stale_key = if status == "error" { "output" } else { "error" };
     remove_nested_value(part, "state", stale_key);
-    set_nested_value(part, "state", output_key, Value::String(text));
+    if status == "error"
+        && interrupted_output(part).is_some()
+        && let Some(state) = part.get_mut("state")
+    {
+        set_nested_value(state, "metadata", "output", Value::String(text));
+    } else {
+        set_nested_value(part, "state", output_key, Value::String(text));
+    }
 
     let attachments = output_attachments(output);
     if attachments.is_empty() {
@@ -1726,7 +1763,7 @@ pub(crate) mod tests {
 
     /// The corpus windows whose every message is an object carrying `info.id` and whose call
     /// ids are unique.
-    const IDENTIFIED_WINDOWS: [&str; 7] = [
+    const IDENTIFIED_WINDOWS: [&str; 8] = [
         "thinking",
         "cache_control",
         "summary_finish_and_error",
@@ -1734,6 +1771,7 @@ pub(crate) mod tests {
         "opaque_media_and_excluded_parts",
         "one_compaction",
         "multiple_compactions",
+        "stopped_calls",
     ];
 
     /// The plugin encoder is the oracle: for every corpus window the daemon derives the CK the
@@ -2602,6 +2640,81 @@ pub(crate) mod tests {
             serde_json::to_string(&served[0]).unwrap(),
             serde_json::to_string(&raw[0]).unwrap()
         );
+    }
+
+    /// OpenCode sends the text of a stopped call from its metadata where a text stands there, and else from its error, and
+    /// nothing else of it. So a release or a number goes there and to no second place, and the reason of the stop stays.
+    #[test]
+    fn a_release_and_a_number_reach_the_one_text_that_is_sent_of_a_stopped_call() {
+        const REASON: &str = "Tool execution aborted";
+        // The output in the metadata, the text that is sent, and the field that holds it.
+        for (partial, sent, field) in [
+            (json!("a long log"), "a long log", "/metadata/output"),
+            (json!(""), "", "/metadata/output"),
+            (json!(7), REASON, "/error"),
+            (Value::Null, REASON, "/error"),
+        ] {
+            let raw = json!({
+                "info": { "id": "stopped", "role": "assistant" },
+                "parts": [{
+                    "type": "tool", "callID": "call-stopped", "tool": "bash",
+                    "state": {
+                        "status": "error", "input": { "command": "make" }, "error": REASON,
+                        "metadata": { "interrupted": true, "output": partial, "title": "make" },
+                        "output": "left over",
+                        "attachments": [{ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AA==" }],
+                        "time": { "start": 1, "end": 2 }
+                    }
+                }]
+            });
+            let decoded = decode_opencode(std::slice::from_ref(&raw));
+            let message = &decoded.messages[0].ck;
+            let result = &message.content()[1];
+            let BlockKind::ToolResult { output, .. } = result.kind() else {
+                panic!("expected a tool result");
+            };
+            let read = OutputKind::ErrorText { text: sent.into() };
+            assert_eq!(output.kind, read, "{partial}");
+            let unchanged = encode_opencode(std::slice::from_ref(message), &decoded.sidecar, None);
+            assert_eq!(unchanged, std::slice::from_ref(&raw), "{partial}");
+
+            for edited in ["[dropped]", "\u{a7}7\u{a7} a long log"] {
+                let mut message = message.clone();
+                // Of a failed call this leaves an error text, as the overlay does that puts a number ahead of the output.
+                message.content_mut()[1] = crate::wire::reduced_block(result, edited, None);
+                let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+
+                let mut expected = raw.clone();
+                let state = expected.pointer_mut("/parts/0/state").unwrap();
+                *state.pointer_mut(field).unwrap() = json!(edited);
+                let fields = state.as_object_mut().unwrap();
+                fields.remove("output");
+                fields.remove("attachments");
+                assert_eq!(encoded, [expected], "{partial}");
+            }
+        }
+    }
+
+    /// A call that ended has its output where every other one has it, whatever its metadata says of a stop.
+    #[test]
+    fn a_release_leaves_the_partial_output_of_a_call_that_ended() {
+        let mut native = json!({
+            "info": { "id": "ended", "role": "assistant" },
+            "parts": [{
+                "type": "tool", "callID": "call-ended", "tool": "bash",
+                "state": {
+                    "status": "completed", "input": { "command": "make" }, "output": "whole",
+                    "metadata": { "interrupted": true, "output": "partial" }
+                }
+            }]
+        });
+        let decoded = decode_opencode(std::slice::from_ref(&native));
+        let mut message = decoded.messages[0].ck.clone();
+        let result = message.content()[1].clone();
+        message.content_mut()[1] = crate::wire::reduced_block(&result, "[dropped]", None);
+        let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+        native["parts"][0]["state"]["output"] = json!("[dropped]");
+        assert_eq!(encoded, [native]);
     }
 
     /// The unchanged-envelope shortcut returns the retained envelope only where the full render

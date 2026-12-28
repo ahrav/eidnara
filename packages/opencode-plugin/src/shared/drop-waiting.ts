@@ -95,8 +95,7 @@ interface Waiting {
 }
 
 const NOT_COUNTED = "The messages that wait could not be counted. Nothing was dropped.";
-const NOT_KNOWN =
-    "No answer says what was dropped, so some of the messages may be. /eidnara-status says how many wait in this project.";
+const NOT_KNOWN = "No answer says what was dropped, so some of the messages may be.";
 const OUTDATED =
     'This yes answers no question that Eidnara\'s daemon asked about these messages. The question was about another project or harness or had another "all", or the daemon was started anew since then. Nothing was dropped.';
 
@@ -183,7 +182,11 @@ export async function dropWaitingMessages(
         } catch (error) {
             why = error instanceof Error ? `\n\n${error.message}` : "";
         }
-        return failed(`${preview ? NOT_COUNTED : NOT_KNOWN}${why}`);
+        if (preview) return failed(`${NOT_COUNTED}${why}`);
+        // The status counts one project, and where none waits it says nothing of it.
+        return failed(
+            `${NOT_KNOWN} To see how many still wait, run:\n${again}\nIt drops none without your yes.${why}`,
+        );
     };
     // A sign-in serves every project of the harness, and the status counts one.
     const others = ({ elsewhere }: Waiting): string[] => {

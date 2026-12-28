@@ -338,9 +338,9 @@ describe("loadPluginConfig — secret redaction", () => {
         );
         expect(pruned.command).toEqual({ x: { template: "t" }, y: { template: "u" } });
 
-        // The template is required, so the recovery fails and the load takes the defaults.
+        // The template is required, so its command goes.
         const refused = '{"command": {"x": {"template": 5}}}';
-        expect(loadWithUserConfig(refused).command).toBeUndefined();
+        expect(loadWithUserConfig(refused).command).toEqual({});
         const ofAProject = loadDetailedWithTierFiles({}, { "eidnara.jsonc": refused });
         expect(ofAProject.config.command).toBeUndefined();
     });
@@ -699,6 +699,63 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
         expect(result.substitutionFailures).toEqual([
             expect.objectContaining({ keyPath: "context_researcher.fallback_models.[1]" }),
         ]);
+    });
+});
+
+describe("a field that its block cannot do without", () => {
+    const rest = {
+        history_summarizer: { model: "openai/gpt-6" },
+        language: "fr",
+        memory: { auto_capture: false },
+    };
+
+    // Rejects a loader that takes one wrong field for the loss of the user's whole file.
+    it.each([
+        ["alone", undefined],
+        ["beside a project's file", { execute_threshold_percentage: 80 }],
+    ])("costs its block where it is wrong, and no other setting of the file: %s", (_, project) => {
+        for (const [block, wrong] of [
+            ["output_reserve", { default: -1, "openai/gpt-6": 8_192 }],
+            ["host", { connection_file: " " }],
+        ] as const) {
+            const user = JSON.stringify({ ...rest, [block]: wrong });
+            const { config, recoveredTopLevelKeys } =
+                project === undefined
+                    ? loadDetailedWithUserConfig(user)
+                    : loadDetailedWithUserAndProjectConfig(user, JSON.stringify(project));
+            expect(config[block]).toBeUndefined();
+            expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+            expect(config.memory.auto_capture).toBe(false);
+            expect(config.language).toBe("fr");
+            if (project !== undefined) expect(config).toMatchObject(project);
+            expect(recoveredTopLevelKeys).toContain(block);
+            const warnings = (config.configWarnings ?? []).join("\n");
+            expect(warnings).toContain(`"${block}": ${pruneModule.ENTRY_DROPPED}`);
+            expect(warnings).not.toContain("Config recovery failed");
+        }
+    });
+
+    it("costs a command alone, and not the commands beside it", () => {
+        const review = { template: "Look at it." };
+        const { config } = loadDetailedWithUserConfig(
+            JSON.stringify({ ...rest, command: { review, wrong: { template: 7 } } }),
+        );
+        expect(config.command).toEqual({ review });
+        expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+        const missing = loadDetailedWithUserConfig(JSON.stringify({ ...rest, host: {} })).config;
+        expect(missing.host).toBeUndefined();
+        expect(missing.language).toBe("fr");
+        expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
+    });
+
+    it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
+        const only = loadDetailedWithUserConfig('{"cache_ttl":{"openai/gpt-6":"10m"}}').config;
+        expect(only.cache_ttl).toEqual({ default: "5m", "openai/gpt-6": "10m" });
+        expect(only.configWarnings ?? []).toEqual([]);
+        const wrong = JSON.stringify({ ...rest, cache_ttl: { default: 5, "openai/gpt-6": "10m" } });
+        const { config } = loadDetailedWithUserConfig(wrong);
+        expect(config.cache_ttl).toBe("5m");
+        expect(config.history_summarizer?.model).toBe("openai/gpt-6");
     });
 });
 
@@ -1748,8 +1805,6 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const bothLeaves = ["enabled", "auto_promote"] as const;
     const rejection = (leaf: string) =>
         `[project config] ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`;
-    const kept = (prefix: string, leaf: string, tier: "user" | "project") =>
-        `${prefix} Config recovery kept memory.${leaf} false because the ${tier} config sets it to false.`;
     const switchWarnings = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter(
             (warning) => warning.includes("/memory/") && warning.includes("from project tier"),
@@ -1958,14 +2013,15 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         });
     });
 
-    it("keeps a user file's memory false when its own command fails recovery, and rejects a project true against it", () => {
+    it("keeps a user file's memory false beside its own command of a wrong form, and rejects a project true against it", () => {
         const userFile = {
             "eidnara.jsonc": JSON.stringify({
                 memory: switches(false, false),
                 command: { review: { template: 7 } },
             }),
         };
-        const userKept = bothLeaves.map((leaf) => kept("[user config]", leaf, "user"));
+        // The file loads without that command, so no recovery has to keep a switch.
+        const userKept: string[] = [];
         const load = (projectFiles: Record<string, string>) => {
             const result = loadDetailedWithTierFiles(userFile, projectFiles);
             return {

@@ -56,6 +56,7 @@ pub(crate) const MAX_MODULE_ID_LEN: usize = 128;
 pub(crate) const MAX_PROJECT_ROOT_LEN: usize = 4096;
 pub(crate) const MAX_HARNESS_LEN: usize = 128;
 pub(crate) const MAX_SESSION_LEN: usize = 256;
+pub(crate) const MAX_PRINCIPAL_LEN: usize = 256;
 pub(crate) const MAX_LAUNCH_NONCE_LEN: usize = 256;
 pub(crate) const MAX_CAPABILITY_LEN: usize = 64;
 pub(crate) const MAX_CAPABILITIES: usize = 32;
@@ -203,6 +204,17 @@ fn parse_route_open(
     if let Err(err) = check_string("session", session, MAX_SESSION_LEN, true) {
         return invalid(&err);
     }
+    let principal = match identity.get("principal") {
+        None => None,
+        Some(serde_json::Value::String(principal)) => {
+            if let Err(err) = check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true)
+            {
+                return invalid(&err);
+            }
+            Some(principal.clone())
+        }
+        Some(_) => return invalid("identity.principal must be a string"),
+    };
 
     let (consumer_module_id, consumer_launch_nonce) = match fields.get("consumer_identity") {
         None | Some(serde_json::Value::Null) => (None, None),
@@ -345,6 +357,7 @@ fn parse_route_open(
             project_root: PathBuf::from(project_root),
             harness: harness.clone(),
             session: session.clone(),
+            principal,
             consumer_module_id,
             consumer_launch_nonce,
             consumer_capabilities,
@@ -1488,6 +1501,47 @@ mod tests {
 
         request["identity"]["session"] = serde_json::Value::String("se\0ssion".to_owned());
         assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    /// The member's row of the limits table, literal by literal: a name of 256 bytes is the longest, counted in bytes.
+    #[test]
+    fn a_principal_is_an_optional_bounded_string_of_the_identity() {
+        let parsed = |principal: Option<serde_json::Value>| {
+            let mut request = minimal_route_open();
+            if let Some(principal) = principal {
+                request["identity"]["principal"] = principal;
+            }
+            parse(&request)
+        };
+        let named = |action| match action {
+            ControlAction::RouteOpen { identity, .. } => identity.principal,
+            other => panic!("{}", reject_code(other)),
+        };
+        assert_eq!(named(parsed(None)), None);
+        for principal in ["alice".to_owned(), "p".repeat(256), "\u{e9}".repeat(128)] {
+            let request = Some(serde_json::json!(principal));
+            assert_eq!(named(parsed(request)), Some(principal));
+        }
+        for refused in [
+            serde_json::json!(""),
+            serde_json::json!("p".repeat(257)),
+            serde_json::json!("\u{e9}".repeat(129)),
+            serde_json::json!("al\0ice"),
+            serde_json::json!(7),
+            serde_json::json!(["alice"]),
+            serde_json::json!(null),
+        ] {
+            let action = parsed(Some(refused.clone()));
+            assert_eq!(
+                reject_code(action),
+                CODE_INVALID_CONTROL_REQUEST,
+                "{refused}"
+            );
+        }
+        // A member that the identity does not know is ignored, as before.
+        let mut request = minimal_route_open();
+        request["identity"]["principals"] = serde_json::json!([null]);
+        assert_eq!(named(parse(&request)), None);
     }
 
     #[test]

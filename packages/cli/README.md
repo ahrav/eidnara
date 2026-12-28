@@ -42,6 +42,7 @@ writes:
   file in your own configuration directory by hand. A conflict fix that you
   accept here, with `doctor --force` or in OpenCode's dialog can edit a file
   in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  That dialog opens by itself, and only the typed word `yes` is an answer to it.
   When Eidnara compaction is on (the default), setup also turns off OpenCode's
   native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
@@ -116,9 +117,10 @@ What else OpenCode fetches when it starts is its own.
 ## Doctor
 
 `doctor` reports the harness installation, the plugin entry, the user and
-project configuration, the project that the working directory's memory is kept
-under, configuration conflicts, the log file, history_summarizer
-dumps, whether the messages of your sessions can give pasted blocks for search
+project configuration, the keys in the user's file that have no effect, the
+project that the working directory's memory is kept under, configuration
+conflicts, the log file, history_summarizer dumps, whether the messages of your
+sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
 that doctor reads and not by what a running daemon has read, and one line on
 the managed daemon for the CLI's data directory. For a daemon that answers
@@ -224,9 +226,11 @@ eidnara daemon status --json
 ```
 
 `status` and `doctor` are read-only. They do not start, stage, repair, or stop
-the daemon. `restart` is one serialized lifecycle transaction, not separate
-CLI stop and start calls. `stop` uses authenticated lifecycle control and does
-not signal a publication PID.
+the daemon. Right behind a start `status` can say `running (kernel_starting)`
+with `wait_and_retry` and end with status 1: the daemon runs, and its memory
+store is still opening, so a script asks again. `restart` is one serialized
+lifecycle transaction, not separate CLI stop and start calls. `stop` uses
+authenticated lifecycle control and does not signal a publication PID.
 
 Run `restart` while no agent is at work. It ends the calls that the daemon makes.
 Requests that a harness sends in the meantime go out without memory and
@@ -254,6 +258,11 @@ at the latest. Where the copy is not done by then, as on a slow disk, it answers
 `startup_timeout`, the text output says that the copy is not finished, and it goes
 on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status`
 reads `starting`, and another `start` can answer `lifecycle_busy`.
+
+A `start` goes on where you close its terminal or type Ctrl+C, and so does one
+that a harness made. `eidnara daemon stop` ends the daemon that it brought and
+not a start that is still at work: it can answer `lifecycle_busy` then. Run it
+again when the start is over.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.
@@ -404,10 +413,14 @@ set of decisions, so a session served the decision in two different sets
 counts twice. The daemon writes it whether or not the plugin then publishes
 the block or sends a model request, so the count shows compositions the daemon
 recorded and gives no evidence that the model received or used the rule. A pass
-that finds the Kernel not ready or every write slot taken records nothing. Each
-count is exact through 2^53. An unready Kernel, a count outside that range, or
-any other answer prints `unavailable`, never zero, and exits `1`. On a route
-whose memory is off both counts are 0.
+that finds the Kernel not ready or every write slot taken records nothing. A
+decision that the daemon keeps for one principal alone (the
+`identity.principal` of `route.open` in the wire document) prints `0` for both
+numbers, since the command opens its route without a principal; that `0` does
+not say that no session was served the decision. Each count is exact through
+2^53. An unready Kernel, a count outside that range, or any other answer
+prints `unavailable`, never zero, and exits `1`. On a route whose memory is off
+both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.
