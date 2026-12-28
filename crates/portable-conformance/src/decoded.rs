@@ -172,8 +172,8 @@ fn same(line: &RawValue, kept: &Value) -> bool {
         && serde_json::from_str::<Value>(line.get()).is_ok_and(|value| value == *kept)
 }
 
-/// Whether the contract's decoding keeps `entry` as a capability: `source` a source name, `operations` a list, and
-/// `candidates`, where it stands, `true` or `false`.
+/// Whether the contract's decoding keeps `entry` as a capability: `source` a source name, `operations` a list, and,
+/// where they stand, `candidates` `true` or `false` and `retention` a string.
 fn is_capability(entry: &RawValue) -> bool {
     let members = members(entry).unwrap_or_default();
     let value =
@@ -184,6 +184,7 @@ fn is_capability(entry: &RawValue) -> bool {
     source.is_some_and(|source| source_name(&source))
         && opens("operations", &['[']) == Some(true)
         && opens("candidates", &['t', 'f']) != Some(false)
+        && opens("retention", &['"']) != Some(false)
 }
 
 #[cfg(test)]
@@ -254,6 +255,15 @@ mod tests {
             (
                 bound(
                     &format!(r#"{{"operations":["read"],"source":"Memory"}},{one}"#),
+                    "}",
+                ),
+                "capabilities[0]",
+            ),
+            (
+                bound(
+                    &format!(
+                        r#"{{"source":"notes","operations":["find"],"retention":7}},{{"source":"notes","operations":[],"retention":"durable"}},{one}"#
+                    ),
                     "}",
                 ),
                 "capabilities[0]",

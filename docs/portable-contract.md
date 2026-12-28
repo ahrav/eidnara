@@ -172,8 +172,11 @@ contract defines two sources by name: `memory`, the memory of Bind's own workspa
 nothing; a build serves `host_records` only where its capabilities list it, as the section on records the host owns
 gives. Under version 2 every other source name in Bind's `sources` is an alias: a name the host chooses, from which a
 provider derives nothing, which Bind does not check against any workspace, and which is a source of memory once a
-`reach` has mapped it to one. Version 1 defines the operations `find` and `read`. Version 2 defines `reach` as well; a
-host that will send it lists it in Bind's `operations`.
+`reach` has mapped it to one. What a provider keeps of a source is the source's retention class. Under version 2 a
+capability can name it: `durable` for `memory`, whose records the daemon keeps, and `transient` for `host_records`, of
+which the provider keeps nothing. No capability lists an alias, and a mapped alias has the retention class of
+`memory`. Version 1 defines the operations `find` and `read`. Version 2 defines `reach` as well; a host that will send
+it lists it in Bind's `operations`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -311,12 +314,17 @@ Each capability is an object:
 | `source` | string | a source name | yes |
 | `operations` | list of strings | the operation words the build serves for the source | yes |
 | `candidates` | boolean | `true` where a Find of the source takes host-supplied candidates; else left out | no |
+| `retention` | string | the source's retention class: `durable`, `reference` or `transient`; under version 2 alone, and left out by a build that names none | no |
 
 The build lists every source and operation it serves, whatever the request allowed. The binding serves what both
 the request and the capabilities list, and answers `denied` to the rest, as step 4 of the check order gives. Version 2
 makes two exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach`: a build that binds version 2 serves it to a binding whose `operations` lists it.
+
+A retention class is the build's statement of what it keeps of a source. A host reads it in Bind's answer before it
+sends anything under the source; no request carries a class, and a request with a member that states one is refused
+with `malformed_request`.
 
 The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
 provenance, under Read, is a word. The two share a name and nothing else.
@@ -464,18 +472,19 @@ For a source the host owns, Find carries the records themselves in `candidates`.
 | `fields` | list of strings | 0 to 16 entries of at most 4,096 bytes together | yes |
 
 No two entries share a source and a key. The provider ranks those entries against the query by their `fields`
-and keeps nothing: no candidate, field or result enters a log, a file or a store. In a Find whose sources all take
-candidates, the results, their count and their positions come from the request alone where the provider returns
-the candidates' results at all, which the binding check, the deadline rules and the store's state decide, as the
-next sentences give; in a Find that also names
-other sources, their records share the one ranked list and limit, so how many entries appear and where can depend
-on them. A source that takes candidates reports, when searched, `complete` and `current` unless the deadline rules
-apply or the provider sees its store lost, where the coverage rule's sentence on a lost store answers
-`unavailable`; one refused at the binding check reports `denied`. The setting that turns memory off does not reach
-`host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file cannot
-be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. A
-source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member
-is no candidates.
+and keeps nothing: no candidate, field or result enters a log, a file or a store. Nor does a digest of one. In a Find
+whose sources all take candidates, the results, their count and their positions come from the request alone where the
+provider returns the candidates' results at all, which the binding check, the deadline rules and the store's state
+decide, as the next sentences give; in a Find that also names other sources, their records share the one ranked list
+and limit, so how many entries appear and where can depend on them. A source that takes candidates reports, when
+searched, `complete` and `current` unless the deadline rules apply or the provider sees its store lost, where the
+coverage rule's sentence on a lost store answers `unavailable`; one refused at the binding check reports `denied`.
+`complete` for such a source speaks of the candidates of this request alone: it says nothing of a record that the host
+did not send, and nothing of the system the host took the candidates from. The setting that turns memory off does not
+reach `host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file
+cannot be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. A
+source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member is no
+candidates.
 
 The contract defines one such source, `host_records`, one fixed name for every host: a host that keeps several kinds
 of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
@@ -920,12 +929,14 @@ Requests are closed and answers are open.
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. It drops
   an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
-  A word is a JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a capability's
-  `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
-  `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
-  `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
-  discards it. A refusal word of Bind's other than `malformed_request` on a Find or Read answer is an
-  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer.
+  In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as `durable`;
+  what this document says that a provider keeps of `host_records` holds whether or not its class is named. A word is a
+  JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a capability's
+  `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string, `null`
+  among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a `label` of a
+  found answer's result or of a `content` answer's provenance, the line is undecodable and the client discards it. A
+  refusal word of Bind's other than `malformed_request` on a Find or Read answer is an unknown refusal there, and so
+  is `already_bound` or `unsupported_version` on a `reach` answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
@@ -1098,6 +1109,12 @@ A later version adds writes, further scopes such as one per principal, and reten
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
 changes a rule of version 1, under a new version number. The version 2 `reach` request is not gated by a capability; the
 rules above on the bound version and Bind's `operations` gate it.
+
+Version 2 lets a build name a retention class for each source it lists. A `durable` source is one whose records the
+provider keeps in its store; the class says nothing of when a record ends. Of a `reference` source a provider keeps
+identifiers and the metadata the host permits, and no content, no length of content and no digest of content. Of a
+`transient` source it keeps no content and no digest of it, as the section on records the host owns gives for
+`host_records`. A retention class says what a provider keeps, and nothing of what a host or a harness keeps itself.
 
 ## What a build of release 1 serves
 
@@ -1382,6 +1399,10 @@ says so.
   the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
   gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
+- On a version 2 binding, Bind's answer adds `"retention":"durable"` to the capability for `memory` and
+  `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
+  as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
+  Find returns the key and revision as sent, and the host rereads a selected record through its own access.
 
 ## Deployment
 

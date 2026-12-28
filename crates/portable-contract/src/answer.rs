@@ -271,17 +271,21 @@ impl Sealed for BindAnswer {
 /// Reads one entry of `capabilities`; `None` within stands for an entry that is no capability, which is left out.
 fn capability(line: &mut Reader) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
-    line.object(&["source", "operations", "candidates"], |line, member| {
+    let mut retention = None;
+    let members = ["source", "operations", "candidates", "retention"];
+    line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
             // An entry that is no string or no word this crate knows is left out.
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
+            3 => retention = Some(line.string()?),
             _ => return None,
         }
         Some(())
     })?;
-    let (Some(source), Some(operations), Some(candidates)) = (source, operations, candidates)
+    let (Some(source), Some(operations), Some(candidates), Some(retention)) =
+        (source, operations, candidates, optional(retention))
     else {
         return Some(None);
     };
@@ -289,6 +293,7 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
         source: source.into_string(),
         operations,
         candidates,
+        retention,
     }))
 }
 
@@ -609,6 +614,37 @@ pub struct Capability {
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub candidates: bool,
+    /// The class as the answer holds it, which a build sends under version 2 alone. A client reads it through
+    /// [`Capability::retention_class`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "word"
+    )]
+    pub retention: Option<Retention>,
+}
+
+impl Capability {
+    /// What the provider keeps of the source; an answer that names no class reads as [`Retention::Durable`].
+    #[must_use]
+    pub fn retention_class(&self) -> Retention {
+        self.retention.unwrap_or(Retention::Durable)
+    }
+}
+
+/// A source's retention class: what a provider keeps of the source. It says nothing of what a host or a harness keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Retention {
+    /// Identifiers and the metadata the host permits, and nothing computed from the content.
+    Reference,
+    /// No content and no digest of it.
+    Transient,
+    /// The records, in the provider's store. The class says nothing of when a record ends.
+    /// Decoded also from a retention word this crate does not know.
+    #[serde(other)]
+    Durable,
 }
 
 /// The workspace and the principal that Bind named. A `reach` gives the binding further workspaces, which this does not

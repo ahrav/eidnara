@@ -4,7 +4,7 @@
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
     FindResult, Freshness, Gap, Label, MemoryContent, Operation, Provenance, ReachAnswer,
-    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request, Scope,
+    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request, Retention, Scope,
     SourceReport, choose_version, decode_answer,
 };
 use serde::Serialize;
@@ -84,11 +84,13 @@ fn bind_answers_decode_and_encode_back() {
                         source: "memory".to_owned(),
                         operations: vec![Operation::Find, Operation::Read],
                         candidates: false,
+                        retention: None,
                     },
                     Capability {
                         source: "notes".to_owned(),
                         operations: vec![Operation::Find],
                         candidates: true,
+                        retention: None,
                     },
                 ],
                 scope: BindingScope {
@@ -97,6 +99,20 @@ fn bind_answers_decode_and_encode_back() {
                 },
             },
         }
+    );
+    // Each word of a retention class decodes and is written back, and an absent one is left out.
+    let classed: BindAnswer = round_trip(
+        r#"{"request_id":"b-1","version":2,"handle":"h","capabilities":[{"source":"memory","operations":["find"],"retention":"durable"},{"source":"notes","operations":["find"],"retention":"reference"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"plain","operations":["find"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    let classes = capabilities(classed).into_iter().map(|c| c.retention);
+    assert_eq!(
+        classes.collect::<Vec<_>>(),
+        [
+            Some(Retention::Durable),
+            Some(Retention::Reference),
+            Some(Retention::Transient),
+            None
+        ]
     );
     let unsupported: BindAnswer =
         round_trip(r#"{"request_id":"b-1","refusal":"unsupported_version","versions":[1]}"#);
@@ -281,11 +297,13 @@ fn unknown_fields_and_capabilities_are_ignored() {
                 source: "memory".to_owned(),
                 operations: vec![Operation::Find, Operation::Read],
                 candidates: false,
+                retention: None,
             },
             Capability {
                 source: "notes".to_owned(),
                 operations: vec![],
                 candidates: false,
+                retention: None,
             },
         ]
     );
@@ -393,6 +411,16 @@ fn each_unknown_word_decodes_to_its_fallback() {
         panic!("content decodes as content")
     };
     assert_eq!(provenance.scope, Scope::Unrecognized);
+
+    // An unknown retention word and an absent one read as `durable`; the known word is the control.
+    let bound: BindAnswer = decoded(
+        &r#"{"request_id":"b-1","version":2,"handle":"h","capabilities":[{"source":"later","operations":["find"],"retention":"LONG"},{"source":"absent","operations":["find"]},{"source":"known","operations":["find"],"retention":"transient"}],"scope":{"workspace":"ws","principal":"p"}}"#.replace("LONG", &long),
+    );
+    let read = capabilities(bound).into_iter();
+    assert_eq!(
+        read.map(|c| c.retention_class()).collect::<Vec<_>>(),
+        [Retention::Durable, Retention::Durable, Retention::Transient]
+    );
 }
 
 #[test]
@@ -645,6 +673,17 @@ fn a_word_that_is_not_a_string_is_no_word() {
     let capability: Capability =
         serde_json::from_str(r#"{"source":"memory","operations":[{"find":null},"read"]}"#).unwrap();
     assert_eq!(capability.operations, vec![Operation::Read]);
+    // A retention class that is no string drops its capability in both readers, and is not read as `durable`.
+    for class in [r#"{"durable":null}"#, "null", "2", "true", r#"["durable"]"#] {
+        let entry = format!(r#"{{"source":"a","operations":["find"],"retention":{class}}}"#);
+        assert!(
+            serde_json::from_str::<Capability>(&entry).is_err(),
+            "{class}"
+        );
+        let line = r#"{"request_id":"b-1","version":2,"handle":"h","capabilities":[ENTRY,{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#.replace("ENTRY", &entry);
+        let kept = capabilities(decoded(&line)).into_iter().map(|c| c.source);
+        assert_eq!(kept.collect::<Vec<_>>(), ["memory"], "{class}");
+    }
     for refusal in [r#"{"current":null}"#, "null"] {
         let line = format!(r#"{{"request_id":"r-1","refusal":{refusal}}}"#);
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
@@ -996,6 +1035,7 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
         source: "memory".to_owned(),
         operations: vec![Operation::Read],
         candidates: false,
+        retention: None,
     }];
     assert_eq!(capabilities(bound), kept);
     // `candidates` written out as `false` is a capability with no candidates.
@@ -1019,6 +1059,7 @@ fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_li
             source: "memory".to_owned(),
             operations: vec![Operation::Read],
             candidates: false,
+            retention: None,
         }]
     );
     // `capabilities` is no list where it is `null` or an object, so the binding holds no list there and does not
@@ -1282,6 +1323,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 source: "notes".to_owned(),
                 operations: vec![Operation::Find, Operation::Read],
                 candidates: true,
+                retention: None,
             }],
             scope: BindingScope {
                 workspace: "ws".to_owned(),
@@ -1408,6 +1450,7 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
             source: "memory".to_owned(),
             operations: vec![Operation::Read],
             candidates: false,
+            retention: None,
         }]
     );
 }
@@ -1681,6 +1724,7 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
                 source: "memory".to_owned(),
                 operations: vec![Operation::Read],
                 candidates: false,
+                retention: None,
             }],
             "{text}"
         );

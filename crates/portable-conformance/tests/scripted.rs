@@ -625,6 +625,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
         source: source.into(),
         operations,
         candidates: false,
+        retention: None,
     };
     let refused = BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
@@ -641,6 +642,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
                     capability("cautioned", vec![Operation::Find]),
                     Capability {
                         candidates: true,
+                        retention: None,
                         ..capability("host_records", vec![Operation::Find])
                     },
                 ]

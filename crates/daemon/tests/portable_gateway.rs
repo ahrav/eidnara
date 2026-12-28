@@ -527,7 +527,10 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
             "request_id": "b-1",
             "version": 2,
             "handle": handle,
-            "capabilities": served(),
+            "capabilities": [
+                {"source": "memory", "operations": ["find", "read"], "retention": "durable"},
+                {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
+            ],
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
         })
     );
@@ -559,7 +562,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// What the build lists at each Bind, whatever the request allowed.
+/// What the build lists at each Bind of version 1, whatever the request allowed: no retention class, as in release 1.
 fn served() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read"]},
@@ -596,9 +599,10 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         let BindBody::Bound { capabilities, .. } = &answer.body else {
             panic!("Bind refused with {:?}", refusal_of(&answer));
         };
+        // The bytes of `served`: a host of version 1 reads the line it read before version 2 named a class.
         assert_eq!(
-            serde_json::to_value(capabilities).unwrap(),
-            served(),
+            serde_json::to_string(capabilities).unwrap(),
+            r#"[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]"#,
             "{operations:?}"
         );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();

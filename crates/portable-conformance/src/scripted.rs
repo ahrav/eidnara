@@ -26,8 +26,8 @@ use portable_contract::{
     Candidate, Capability, Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
     HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
-    SourceReport, choose_version, decode_request, expired, query_terms, rank,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    Scope, SourceReport, choose_version, decode_request, expired, query_terms, rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE, REACH_WORD, of_contract};
@@ -60,7 +60,7 @@ const REVISION_STEP: u64 = 7;
 #[derive(Debug)]
 pub struct ScriptedProvider {
     versions: &'static [u32],
-    /// What a binding of version 1 lists.
+    /// What a binding of version 1 lists, with the retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
     store: Store,
 }
@@ -123,6 +123,7 @@ impl ScriptedProvider {
             source: source.into(),
             operations: vec![Operation::Find],
             candidates: false,
+            retention: Some(Retention::Durable),
         };
         Self::listing(vec![
             memory_capability(),
@@ -130,6 +131,7 @@ impl ScriptedProvider {
             find_on(CAUTIONED_SOURCE),
             Capability {
                 candidates: true,
+                retention: Some(Retention::Transient),
                 ..find_on(HOST_RECORDS_SOURCE)
             },
         ])
@@ -341,6 +343,7 @@ fn memory_capability() -> Capability {
         source: MEMORY_SOURCE.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        retention: Some(Retention::Durable),
     }
 }
 
@@ -576,10 +579,15 @@ impl Provider for ScriptedProvider {
             request,
         };
         self.store.gateways.insert(gateway.to_owned(), binding);
+        // A binding of version 1 names no retention class.
+        let named = |of: &Capability| Capability {
+            retention: of.retention.filter(|_| version == CONTRACT_VERSION_2),
+            ..of.clone()
+        };
         let body = BindBody::Bound {
             version,
             handle,
-            capabilities: self.listed(version).cloned().collect(),
+            capabilities: self.listed(version).map(named).collect(),
             scope,
         };
         Ok(BindAnswer { request_id, body })
