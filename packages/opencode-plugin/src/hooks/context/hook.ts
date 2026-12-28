@@ -811,6 +811,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
         let scope: MemoryCaptureScope | undefined;
+        let isOffered = false;
         try {
             const model = liveModelKey(sessionId);
             if (guard.stop()) return;
@@ -884,6 +885,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
             if (guard.stop()) return;
             let unknownCommand: string | undefined;
+            isOffered = true;
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
@@ -933,8 +935,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (captureClosed) return;
+            const root = scope?.projectRoot ?? deps.directory;
+            // A read of OpenCode's own that failed says nothing of the daemon.
             if (refusesForeignSession(error)) warnForeignSession(sessionId);
-            else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory, sessionId, error);
+            else warnCaptureIncomplete(root, sessionId, isOffered && error);
         } finally {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
@@ -1052,8 +1056,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const notUpNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const upAgainNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const notUpNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    const upAgainNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
@@ -1077,6 +1081,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void shown.then((taken) => {
             if (!taken) noticed.delete(sessionId);
         });
+    };
+    /** For words that say "this request": the session's own terminals are told, and every terminal only where none of
+     * those took it. A session that OpenCode has not named as the user's own is told at a later request. */
+    const noticeOwn = (noticed: typeof notUpNoticed, sessionId: string, message: string) => {
+        if (ownSessionCreatedAt(sessionId) === undefined || noticed.has(sessionId)) return;
+        const toast = { title: "Eidnara memory", message, variant: "warning" };
+        if (notifySession("toast", toast, sessionId)) noticed.set(sessionId, true);
+        else noticeOnce(noticed, sessionId, message);
     };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
         if (subagentSessions.has(sessionId)) return;
@@ -1210,12 +1222,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
             noticeKernelRefusal(outcome.kernelStoreRefused);
         if (outcome?.kind === "applied" && outcome.hasProjectMemory && notUpNoticed.has(sessionId))
-            noticeOnce(upAgainNoticed, sessionId, UP_AGAIN_NOTICE);
+            noticeOwn(upAgainNoticed, sessionId, UP_AGAIN_NOTICE);
         if (outcome?.kind !== "declined") return;
         // With memory or its block off by the user's own setting, no request lacks it.
         const { enabled, auto_inject } = deps.config.memory ?? {};
         if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
-            return noticeOnce(notUpNoticed, sessionId, NOT_UP_NOTICE);
+            return noticeOwn(notUpNoticed, sessionId, NOT_UP_NOTICE);
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
         if (outcome.sessionStateUnsupported)

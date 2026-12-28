@@ -901,12 +901,13 @@ describe("createEidnaraCommandHandler", () => {
 
         it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
             const received = connectTui("ses-held");
-            // A daemon that a start holds: each call waits for it until its own time is over.
+            // A daemon that a start holds: each call waits for it for the time that it is given.
+            const waits: (number | undefined)[] = [];
             const held = new HostModuleTransport({
-                demandStart: ({ deadlineMs }) =>
-                    new Promise((_, reject) =>
-                        setTimeout(() => reject(new WaiterDetachedError("deadline")), deadlineMs),
-                    ),
+                demandStart: async ({ deadlineMs }) => {
+                    waits.push(deadlineMs);
+                    throw new WaiterDetachedError("deadline");
+                },
             });
             const { run } = setup(
                 undefined,
@@ -916,23 +917,65 @@ describe("createEidnaraCommandHandler", () => {
                     hasSessionRoute: (sessionId) => held.hasSessionRoute(sessionId),
                 },
             );
-            const began = performance.now();
 
             const text = await answerOf(run("eidnara-status", "ses-held"));
 
             // The transport gives a call that names no time of its own 15 seconds.
-            const isAhead = performance.now() - began < 15_000;
+            expect(waits).toEqual([expect.any(Number)]);
+            expect(waits[0]).toBeGreaterThan(0);
+            expect(waits[0]).toBeLessThanOrEqual(2_000);
             const shown = received.map(({ type, payload }) => [
                 type,
                 payload.action,
                 payload.message,
             ]);
-            expect({ text, isAhead, shown }).toEqual({
+            expect({ text, shown }).toEqual({
                 text: `Eidnara Status: Unavailable\n\n${NOT_UP}`,
-                isAhead: true,
                 shown: [["toast", undefined, `## Eidnara Status: Unavailable\n\n${NOT_UP}`]],
             });
-        }, 20_000);
+        });
+
+        it("keeps no word of a start for a terminal that comes when it is over", async () => {
+            __setAnswerWaitForTests(5);
+            for (const [error, isPassing] of [
+                [new WaiterDetachedError("deadline"), true],
+                [new Error("the store is locked"), false],
+            ] as const) {
+                // The terminal shows another session or a dialog, and acknowledges nothing.
+                registerNotificationSink({ sessionId: "ses-away", protocol: 2, send: () => true });
+                const { run, showToast } = setup(
+                    () => {
+                        throw error;
+                    },
+                    { toastDurationMs: 0 },
+                    { hasSessionRoute: () => false },
+                );
+                await answerOf(run("eidnara-status", "ses-away"));
+                expect(__waitingAnswersForTests("ses-away")).toHaveLength(1);
+                await Bun.sleep(20);
+                expect(__waitingAnswersForTests("ses-away")).toHaveLength(isPassing ? 0 : 1);
+                const said = JSON.stringify(showToast.mock.calls);
+                expect(said.includes("The next terminal that opens its session")).toBe(!isPassing);
+                __resetNotificationStateForTests();
+                __setAnswerWaitForTests(5);
+            }
+        });
+
+        it("answers a status that failed with an error whose code cannot be read", async () => {
+            const { run } = setup(
+                () => {
+                    throw Object.defineProperty(new Error("half an error"), "code", {
+                        get: () => {
+                            throw new TypeError("the code cannot be read");
+                        },
+                    });
+                },
+                {},
+                { hasSessionRoute: () => false },
+            );
+            const text = await answerOf(run("eidnara-status", "ses-unreadable"));
+            expect(text).toContain("Session status is unavailable: half an error");
+        });
 
         it("tells a daemon that is not up from every other status that was not read", async () => {
             const refused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
@@ -941,7 +984,31 @@ describe("createEidnaraCommandHandler", () => {
                 ["the start", false, start, true],
                 ["the start of a daemon that takes the place of another", true, start, true],
                 ["nothing that answers", false, refused, true],
-                ["nothing that answers a session that is served", true, refused, false],
+                [
+                    "a busy daemon that serves the session",
+                    true,
+                    () => new HostCallError("terminal", "busy", "server_busy"),
+                    false,
+                ],
+                // The daemon had the request, and its route went with the connection.
+                [
+                    "a daemon that was lost behind the request",
+                    false,
+                    () => new HostCallError("outcome_unknown", "lost", "connection_dropped"),
+                    false,
+                ],
+                [
+                    "a daemon with no place left",
+                    false,
+                    () => Object.assign(new Error("full"), { code: "connections_full" }),
+                    false,
+                ],
+                [
+                    "a start that failed for good",
+                    false,
+                    () => Object.assign(new Error("demand"), { code: "native_payload_missing" }),
+                    false,
+                ],
                 ["a client that cannot tell of routes", undefined, start, false],
                 // The time can run out on a daemon that is up and slow.
                 [
@@ -966,7 +1033,9 @@ describe("createEidnaraCommandHandler", () => {
                             throw error();
                         },
                         { toastDurationMs },
-                        isServed === undefined ? {} : { hasSessionRoute: () => isServed },
+                        isServed === undefined
+                            ? {}
+                            : { hasSessionRoute: (id) => (id === "ses-unread") === isServed },
                     );
                     const text = await answerOf(run("eidnara-status", "ses-unread"));
                     const failure = `Session status is unavailable: ${error().message}`;
@@ -992,7 +1061,9 @@ describe("createEidnaraCommandHandler", () => {
                 const { run, calls } = setup(
                     () => STATUS_RESPONSE,
                     {},
-                    isServed === undefined ? {} : { hasSessionRoute: () => isServed },
+                    isServed === undefined
+                        ? {}
+                        : { hasSessionRoute: (id) => (id === "ses-served") === isServed },
                 );
                 const text = await answerOf(run("eidnara-status", "ses-served"));
                 answers.push([isServed, calls[0]?.timeoutMs, received[0]?.payload.action, text]);

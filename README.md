@@ -141,7 +141,8 @@ sessions, and a long session keeps working inside its context window.
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
-  another, though it has met a summary of the session since the harness was started, a notice says so once.
+  another, though it has met a summary of the session since the harness was started, a notice says so once. While the
+  daemon is not up, the notice about the project's memory stands in its place.
   Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
   does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
   summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
@@ -347,7 +348,8 @@ Where the user configuration sets `host.connection_file`, `eidnara daemon stop` 
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
 before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
 block and without memory. Where the file is not there, as behind a stop, a Pi with an interface says so once; where an
-earlier one still stands, as behind a daemon that was killed, no notice comes. `/eidnara-status` and
+earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
+request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
 For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
 old release runs.

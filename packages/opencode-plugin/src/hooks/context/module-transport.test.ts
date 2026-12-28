@@ -3039,6 +3039,31 @@ describe("a local close wins over recovery", () => {
         expect(instance.hasSessionRoute("other")).toBe(false);
     });
 
+    test("reports a route from its opening on, also behind a call that left it, until the session closes", async () => {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = internals(instance);
+        const opened = Promise.withResolvers<RouteHandle>();
+        const client = {
+            routeOpen: () => opened.promise,
+            closeRoute: async () => undefined,
+        } as unknown as HostClient;
+        const expectedDaemonId = Uint8Array.from([1]);
+        transport.ensureConnected = async () =>
+            ({ client, generation: 0, expectedDaemonId }) as never;
+        const has = () => ["s", "other"].map((session) => instance.hasSessionRoute(session));
+        expect(has()).toEqual([false, false]);
+        const hurried = transport.ensureRoute("s", tmpdir(), Deadline.start(20));
+        await Bun.sleep(0);
+        expect(has()).toEqual([true, false]);
+        await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
+        expect(has()).toEqual([true, false]);
+        opened.resolve(new RouteHandle(7, 1));
+        await Bun.sleep(5);
+        expect(has()).toEqual([true, false]);
+        instance.closeSession("s");
+        expect(has()).toEqual([false, false]);
+    });
+
     test("a call queued behind the lane when the session closes does not send", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;

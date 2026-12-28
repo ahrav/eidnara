@@ -100,7 +100,7 @@ function fakeTransport(replies: Record<string, Reply[]>): {
 let outputCounter = 0;
 
 /** An `ok` response that keeps the submitted window after one synthetic summary value. */
-function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
+function foldReply(boundary: { mid: string; sequence: number } | null, text = "summary"): Reply {
     return (body) => {
         outputCounter += 1;
         const window = body.native_messages as unknown[];
@@ -111,7 +111,7 @@ function foldReply(boundary: { mid: string; sequence: number } | null): Reply {
             base_revision: body.base_revision,
             output_revision: `out-${outputCounter}`,
             operations: [
-                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text: "summary" }] },
+                { op: "insert", values: [{ id: "eidnara:synthetic:m0", text }] },
                 { op: "keep", source: "input", start: 0, count: window.length },
             ],
         };
@@ -1525,6 +1525,27 @@ describe("a request that would pass the model's limit", () => {
         expect(told).toEqual(["begins", "without"]);
     });
 
+    it("says nothing of the memory block beside the advice behind a wait in vain, and says it of the next request", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const memory = "<project-memory>\nA rule.\n</project-memory>";
+        const replies = [whole(BUSY), withBlock(FAILED, memory), withBlock(IDLE, memory)];
+        const { send, told } = edge(host, replies, [alive, over]);
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        const waited = await send({ textAhead });
+        expect(waited.kind).toBe("applied");
+        expect(waited).not.toHaveProperty("hasProjectMemory");
+        expect(told).toEqual(["begins", "without"]);
+        host.values.splice(-1, 1, { id: "m12", text: "go on" });
+        expect(await send({ textAhead })).toMatchObject({
+            kind: "applied",
+            hasProjectMemory: true,
+        });
+        expect(told).toHaveLength(2);
+    });
+
     it("leaves the array of the harness as it is where the last pass gets no answer, or puts what it served last there", async () => {
         const lost: Reply = () => {
             throw new Error("the connection is gone");
@@ -2824,6 +2845,38 @@ describe("a request that the daemon does not answer", () => {
             expect(await send()).toEqual(isServed ? bare : { ...bare, isNotUp: true });
             expect(await send({ summarizes: true })).toEqual(bare);
             expect(told).toHaveLength(2);
+        }
+    });
+
+    it("says of the memory block only for a request of the session that has it", async () => {
+        const block =
+            "<session-history>\nIt began.\n</session-history>\n\n<project-memory>\nA rule.\n</project-memory>";
+        const withBlock =
+            (more: object = {}): Reply =>
+            (body) => ({
+                ...(foldReply({ mid: "m8", sequence: 1 }, block)(body) as object),
+                ...more,
+            });
+        const textAhead = (value: unknown) => {
+            const { id, text } = value as { id: string; text?: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        };
+        const refusedStore = {
+            project_memory: { kind: "withheld", state: "unavailable:store_unavailable" },
+        };
+        for (const [name, reply, changes, waits, expected] of [
+            ["a request", withBlock(), {}, false, true],
+            ["the harness's own summary", withBlock(), { summarizes: true }, false, undefined],
+            ["a store that the daemon refused", withBlock(refusedStore), {}, false, undefined],
+            ["a request that waited for the daemon", withBlock(), {}, true, true],
+        ] as const) {
+            const { send, looks, passes, told } = lone(longHost(waits ? 11 : 9));
+            looks.push(...(waits ? [lost, page] : [page]));
+            passes.push(reply);
+            const outcome = await send({ textAhead, ...changes });
+            expect([name, outcome.kind]).toEqual([name, "applied"]);
+            const { hasProjectMemory } = outcome as { hasProjectMemory?: true };
+            expect([name, hasProjectMemory, told.length]).toEqual([name, expected, waits ? 1 : 0]);
         }
     });
 

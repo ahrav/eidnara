@@ -21,7 +21,7 @@ import {
     parseRecipe,
     type RecipeSourceBase,
 } from "./edit-recipe";
-import { isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
+import { endsInMemory, isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
     type HarnessProfileIdentity,
@@ -36,6 +36,7 @@ import {
     type Later,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
+    wasSent,
 } from "./module-transport";
 import { buildPagedModuleTransformPayloads, type ModuleMethod } from "./module-wire";
 import {
@@ -83,6 +84,10 @@ export interface RustModeModuleClient {
     }): Promise<unknown>;
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
+    /**
+     * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
+     * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
+     */
     hasSessionRoute?(sessionId: string): boolean;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
@@ -820,6 +825,8 @@ export class PassDeclined extends Error {
     readonly logLevel: "debug" | "warn";
     /** What {@link answersLater} says of the daemon that did not answer, or that the time was over ahead of its first call. */
     later: Later | "unasked" | undefined;
+    /** Whether the daemon had the call that failed. */
+    wasSent = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1080,7 +1087,7 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
-          /** The published output has a project-memory block. */
+          /** The output has a project-memory block, and goes out as a request of the session that no advice was shown for. */
           readonly hasProjectMemory?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
@@ -2122,6 +2129,7 @@ export function createTransformSessionClient(
                         "warn",
                     );
                     failed.later = answersLater(error);
+                    failed.wasSent = wasSent(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -2902,8 +2910,10 @@ export function createTransformSessionClient(
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const refusedModels = reportedRefusedModels(response);
-                // The daemon puts the block at the end, and none for a project without memories.
-                const hasProjectMemory = m0.endsWith("\n</project-memory>");
+                const isRequest = !source.summarizes && !source.turn?.aborted;
+                // The advice behind a wait in vain is on the screen, which in OpenCode a second notice would cover.
+                const isServed = !kernelStoreRefused && hasTold !== "without" && endsInMemory(m0);
+                const hasProjectMemory = isRequest && isServed;
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
@@ -3069,7 +3079,9 @@ export function createTransformSessionClient(
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
                 // A request that was waited for has had its word, which in OpenCode a second notice would cover.
-                if (isWhole && !hasTold && isNotUp(options.moduleClient, sessionId, later))
+                const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
+                const isUntold = isWhole && !wasMet && !hasTold;
+                if (isUntold && isNotUp(options.moduleClient, sessionId, later))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&
