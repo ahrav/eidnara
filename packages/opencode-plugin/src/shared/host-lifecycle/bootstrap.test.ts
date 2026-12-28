@@ -554,6 +554,44 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
         }
     });
 
+    // A wrong implementation that this rejects: a rename of each stager's copy over the name. Ten processes that start
+    // at once then each put another file under the name while the others check it: 14 of 120 such starts were refused.
+    test("a whole launcher that a neighbour published keeps its name, and anything else at the name is replaced", () => {
+        const dir = tempDir("eidnara-stage-taken-");
+        const source = path.join(dir, "launcher");
+        const bytes = Buffer.from("published-launcher\n");
+        const digest = sha256(bytes);
+        const store = path.join(dir, "store");
+        writeFileSync(source, bytes, { mode: 0o755 });
+        const options = {
+            sourcePath: source,
+            destDir: store,
+            expectedSha256: digest,
+            availableBytesOverride: 1n << 40n,
+        };
+        const first = stageBootstrap(options);
+        const second = stageBootstrap(options);
+        try {
+            expect(fstatSync(second.fd).ino).toBe(fstatSync(first.fd).ino);
+            expect(fs.lstatSync(path.join(store, digest)).nlink).toBe(1);
+            expect(readdirSync(store)).toEqual([digest]);
+        } finally {
+            closeSync(first.fd);
+            closeSync(second.fd);
+        }
+        // A file of other bytes under the name is no launcher: the next stager's copy takes its place.
+        fs.rmSync(path.join(store, digest));
+        writeFileSync(path.join(store, digest), "wrong launcher\n", { mode: 0o500 });
+        const third = stageBootstrap(options);
+        try {
+            expect(readFileSync(third.fd)).toEqual(bytes);
+            expect(fs.lstatSync(path.join(store, digest)).ino).toBe(fstatSync(third.fd).ino);
+            expect(readdirSync(store)).toEqual([digest]);
+        } finally {
+            closeSync(third.fd);
+        }
+    });
+
     test("a regular source stages into a single-link owner-only executable", () => {
         const dir = tempDir("eidnara-stage-");
         try {

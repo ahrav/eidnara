@@ -15,6 +15,7 @@ import {
     constants as fsConstants,
     fstatSync,
     fsync,
+    linkSync,
     lstatSync,
     mkdirSync,
     openSync,
@@ -703,6 +704,52 @@ function revalidateBootstrapFile(
     }
 }
 
+/**
+ * Gives the staged copy the launcher's name. Where a whole launcher already has the name, as one that a neighbour
+ * published a moment ago, that file stays and the copy goes: a rename over it puts another file under the name
+ * while the neighbour checks it, and of processes that start at once each fails the other's check. Anything else at
+ * the name is replaced, and so is the name on a file system that has no links.
+ */
+function publishStaged(
+    directory: number,
+    staged: string,
+    bootstrapPath: string,
+    expectedSha256: string,
+    uid: number,
+): void {
+    const named = path.join(descriptorPath(directory), path.basename(bootstrapPath));
+    try {
+        linkSync(staged, named);
+    } catch (error) {
+        const isTaken = (error as NodeJS.ErrnoException).code === "EEXIST";
+        if (isTaken && holdsWholeLauncher(directory, bootstrapPath, expectedSha256, uid)) {
+            unlinkSync(staged);
+            return;
+        }
+        renameSync(staged, named);
+        return;
+    }
+    unlinkSync(staged);
+}
+
+/** Whether the launcher's name holds a file that passes the whole check, in one of as many tries as a stager has. */
+function holdsWholeLauncher(
+    directory: number,
+    bootstrapPath: string,
+    expectedSha256: string,
+    uid: number,
+): boolean {
+    for (let attempt = 1; attempt <= BOOTSTRAP_REVALIDATION_ATTEMPTS; attempt++) {
+        try {
+            closeSync(revalidateBootstrapFile(directory, bootstrapPath, expectedSha256, uid).fd);
+            return true;
+        } catch {
+            // Another stager can hold a second link for a moment, or have replaced something else at the name.
+        }
+    }
+    return false;
+}
+
 const STAGING_TEMP_PREFIX = ".staging-";
 const BOOTSTRAP_REVALIDATION_ATTEMPTS = 3;
 const STAGING_TEMP_NAME = /^\.staging-(\d+)-(\d+)-\d+$/;
@@ -1077,7 +1124,7 @@ export function stageBootstrap(options: {
         }
         // Something else at the launcher's name keeps it out as well, and `namei` of that name shows the directory too.
         at = path.join(destDir, expectedSha256);
-        renameSync(tmp, path.join(destination, expectedSha256));
+        publishStaged(destFd, tmp, path.join(destDir, expectedSha256), expectedSha256, uid);
         at = destDir;
         tempPath = null;
         // Do not report success if the name no longer refers to the directory that was written.
