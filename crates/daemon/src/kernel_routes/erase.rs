@@ -18,7 +18,7 @@ use kernel::{
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
 
-use super::commit::{ERASE_FAMILY, caller_target, names_bound_project, scoped_object_state};
+use super::commit::{caller_target, names_bound_project, scoped_object_state};
 use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
@@ -310,10 +310,10 @@ impl WaitingMessages {
     }
 }
 
-/// The key of a batch of the project's delete, or with no `batch` the prefix of every one.
+/// The key of a batch of the project's delete, or with no `batch` the prefix of every one. No route of the project makes
+/// such a key of a caller's: `erase_batch` stands where the family of its request does.
 fn batch_key(project: &ProjectBinding, batch: &str) -> String {
-    let key = project.operation_key(ERASE_FAMILY, &format!("batch:{batch}"));
-    key.expect("a batch's key is not blank")
+    format!("{}:erase_batch:{batch}", project.digest())
 }
 
 /// Takes one batch of the project's decisions in a commit of its own. Answers `false` where none was left to take; that
@@ -359,8 +359,6 @@ pub(super) fn erase_project(
     data_home: Option<&Path>,
     budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
-    // Every delete of the project keys its batches alike, whatever principal its route names.
-    let project = &project.clone().read_by(None);
     let answer = |cause| Ok(erase_member(cause, &BTreeSet::new()));
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {

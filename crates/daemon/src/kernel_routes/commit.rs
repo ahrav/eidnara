@@ -99,7 +99,7 @@ const OPERATION: &str = "kernel.commit";
 const RECEIPT_FAMILY: &str = "commit";
 /// Namespace of an erase's receipts: the steps behind its commit act on the object the request names, so no receipt of
 /// another operation may answer it.
-pub(super) const ERASE_FAMILY: &str = "erase";
+const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds

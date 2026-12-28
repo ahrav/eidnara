@@ -94,7 +94,7 @@ fn batch_keys(daemon: &KernelDaemon) -> (i64, i64) {
          WHERE e.commit_seq=c.commit_seq AND e.change_kind='operator_remediation')"
     );
     let prefixed = format!(
-        "{of} AND operation_key GLOB '{}:erase:*'",
+        "{of} AND operation_key GLOB '{}:erase_batch:*'",
         daemon.project_digest()
     );
     let root = daemon.data_home();
@@ -1268,38 +1268,20 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     daemon.shutdown().await;
 }
 
-/// A holder of the daemon's key spent the first batch's key ahead of time, under the daemon's own producer. The batch
-/// is refused, and the call says neither that a text is gone nor that the request was rejected: its commit stands. The
-/// store's next commit moves the key, and the same request is `done`.
+/// A caller spends the words of a batch's key ahead of time under the daemon's own producer, in the family of its own
+/// erases. That is no batch's key: the delete is `done`, and its own batch takes the rows.
 #[tokio::test]
-async fn a_batch_whose_key_was_spent_ahead_is_unavailable_and_not_done() {
+async fn a_callers_intent_names_no_batch() {
     let daemon = KernelDaemon::start().await;
     let root = daemon.data_home();
-    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let notes = vec![insert("note", "note"), insert("other", "other")];
+    write(&daemon, "notes", notes).await;
     let request = daemon.tip() + 2;
-    let digest = daemon.project_digest();
-    let mut spent = intent(&format!("{digest}:erase:batch:{request}@{request}"));
-    spent.producer = DAEMON.to_owned();
-    let spent = daemon.store().commit(spent, |_| Ok(String::new()));
-    spent.unwrap();
-    let refused = daemon.commit("delete", vec![delete()]).await;
-    let unavailable = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
-    assert_eq!(refused, unavailable);
-    assert_eq!((daemon.tip(), left(root)), (request, 1));
-    write(&daemon, "next", vec![insert("next", "next")]).await;
+    let key = format!("batch:{request}@{request}");
+    let mut ahead = commit_request(daemon.project(), &key, "ahead", vec![erase("other")]);
+    ahead["intent"]["producer"] = json!(DAEMON);
+    assert_eq!(erased(&daemon.call(ahead).await), &done());
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!((&answer["erase"], left(root)), (&done(), 0));
-
-    // Spent under the batch's own digest, the key replays a batch that took nothing: no end of the rows.
-    write(&daemon, "more", vec![insert("more", "more")]).await;
-    let request = daemon.tip() + 2;
-    let key = format!("{digest}:erase:batch:{request}@{request}");
-    let mut spent = intent(&key);
-    (spent.producer, spent.request_digest) = (DAEMON.to_owned(), sha256_hex(key.as_bytes()));
-    let spent = daemon.store().commit(spent, |_| Ok(String::new()));
-    spent.unwrap();
-    let mut anew = commit_request(daemon.project(), "anew", "anew", vec![delete()]);
-    anew["deadline_ms"] = json!(1_000);
-    assert_eq!(erased(&daemon.call(anew).await), &pending("records"));
-    assert_eq!((daemon.tip(), left(root)), (request, 1));
+    assert_eq!(answer["receipt"]["commit_seq"], request);
 }
