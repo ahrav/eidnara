@@ -2526,3 +2526,27 @@ exception and no precedent.
   `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
   `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+
+### D116. An older message loses whole reminders of the harness and of plugins, and nothing else
+
+- State: in force with the pull request that adds this entry.
+- Choice: ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes
+  each whole `<system-reminder>` out, for the session's own model. Its opening tag begins a line and its closing tag
+  ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder costs tokens, and a word of the user
+  that is missing can be a rule.
+- What leaves a doubt, so that the whole text stays: a code fence, a line that opens like another tag, or a first line
+  in square brackets, since the text can hold a paste or a file; tags of reminders that do not come in plain pairs; and
+  a text of which the store would keep something else than was cut, as one with a secret in it, or one that is too long.
+  What an editor attached is not looked at.
+- What was before: a reminder, a directive and six known notices were cut wherever they stood. "Why do I see [EDIT
+  ERROR - IMMEDIATE ACTION REQUIRED] here? From now on use tabs." was sent as "Why do I see" from then on.
+- A cut is stored and stays as it was made. So the provider's cache holds, and a word that an earlier build cut does not
+  come back in that session. Where a message is edited, the cut of the edited text goes, and the pass that sees the edit
+  makes no new one in the message.
+- Rejected: to cut the directives and notices of plugins by their first words. Two forms were written, and reviews found
+  the user's words cut in both: such a text has no end of its own, so nothing tells it from what the user typed below.
+  To make the old cuts anew behind a new head: a review found four faults in that.
+- How often: no marker stands in 534 texts that people typed. With one laid into each of them by ten forms, a word of
+  the user went in 2,671 of 5,340 by the rule of before and in none by this one, by a copy of the two in TypeScript.
+- Known limits: a user of a plugin that posts directives and notices pays for them until a summary takes their messages.
+  What stands between the two tags of a reminder that the user pasted bare goes with them.
