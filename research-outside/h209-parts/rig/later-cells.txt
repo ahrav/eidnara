@@ -1,0 +1,8 @@
+281 pi text on later-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-tip
+282 pi toolimg on later-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-tip
+283 pi text5m on later-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-tip
+284 pi diff on later-tip --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-tip
+285 pi text on later-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-proto2
+286 pi toolimg on later-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-proto2
+287 pi text5m on later-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-proto2
+288 pi diff on later-proto --turns 45 --window 200000 --threshold 65 --stated bytes --ballast 40000 --enforce 200000 --later-tools on --fixture $H209_SCRATCH/fixture-proto2

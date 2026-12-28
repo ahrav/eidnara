@@ -48,6 +48,8 @@ One directory a batch, one a cell (`<harness>-<kind>-<arm>`): `meter.jsonl.gz` (
   UTF-8 and empty at the large window.
 - `enforce-tip`, `enforce-proto`: the long cells with the scripted model refusing a request over 200,000 stated
   tokens (`--enforce 200000`), at the tip (with the harness alone beside) and on the prototype's build.
+- `later-tip`, `later-proto`: the refusing model again in a session that goes on calling tools (a `read` of the small
+  text file at every fourth turn from 8 on, `--later-tools on`).
 - `compaction-tip`, `compaction-proto`: the same with Pi's own compaction on, as Pi's default settings have it
   (`--pi-compaction on`; the driver then waits until Pi neither streams nor compacts), `compaction2-cells.txt`.
 - `two-tip`, `two-proto`: two tool calls in one answer of the model (a picture of 52 KB from `read` and a tool's

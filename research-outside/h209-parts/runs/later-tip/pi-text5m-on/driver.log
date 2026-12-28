@@ -1,0 +1,49 @@
+[pi-text5m-on] 2026-12-28T21:04:43.798Z meter up on 25830
+[pi-text5m-on] 2026-12-28T21:04:44.940Z daemon up, data root /data/tsw/tmp/h209.Ny0bfa/c/283/d-VUNL6m (40 bytes)
+[pi-text5m-on] 2026-12-28T21:04:45.899Z session 01a2be78-4fca-7647-b505-a9d6640ae197 in /data/tsw/tmp/h209.Ny0bfa/c/283/pi-e2e-1798491883799-n3l31f/work
+[pi-text5m-on] 2026-12-28T21:04:46.080Z turn 1 180 ms
+[pi-text5m-on] 2026-12-28T21:04:46.138Z turn 2 58 ms
+[pi-text5m-on] 2026-12-28T21:04:46.195Z turn 3 57 ms
+[pi-text5m-on] 2026-12-28T21:04:47.656Z turn 4 1437 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:48.736Z turn 5 1072 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:48.951Z turn 6 215 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:49.169Z turn 7 217 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:49.410Z turn 8 240 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:49.643Z turn 9 233 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:49.859Z turn 10 215 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:50.105Z turn 11 245 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:50.313Z turn 12 207 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:50.527Z turn 13 213 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:50.783Z turn 14 256 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:51.007Z turn 15 224 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:51.253Z turn 16 245 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:51.482Z turn 17 229 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:51.731Z turn 18 248 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:51.994Z turn 19 263 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:52.233Z turn 20 238 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:52.466Z turn 21 232 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:52.722Z turn 22 256 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:52.972Z turn 23 250 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:53.227Z turn 24 254 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:53.471Z turn 25 244 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:53.743Z turn 26 272 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:54.006Z turn 27 263 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:54.271Z turn 28 264 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:54.534Z turn 29 263 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:54.809Z turn 30 275 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:55.070Z turn 31 261 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:55.321Z turn 32 250 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:55.588Z turn 33 267 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:55.878Z turn 34 290 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:56.153Z turn 35 275 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:56.505Z turn 36 350 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:56.912Z turn 37 407 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:57.276Z turn 38 363 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:57.667Z turn 39 391 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:58.053Z turn 40 385 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:58.445Z turn 41 392 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:58.806Z turn 42 361 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:59.204Z turn 43 398 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:59.594Z turn 44 389 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:04:59.981Z turn 45 387 ms ERROR Validation error: Input is too long for requested model.
+[pi-text5m-on] 2026-12-28T21:05:08.147Z done

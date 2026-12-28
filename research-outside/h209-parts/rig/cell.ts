@@ -381,6 +381,8 @@ try {
             text = "Turn eighteen: search the memory for the part of turn four.";
             if (arm !== "none") toolCall = { name: "eidnara_search", input: { query: entry.marker } };
         } else if (turn === 19) text = "Standing rule 3: Keep every migration reversible.";
+        // `--later-tools on`: from turn 8 on every fourth turn the model reads the small text file, so the part of turn 4 is not the session's newest tool result.
+        if (arg("later-tools", "off") === "on" && statedByBytes && turn >= 8 && turn % 4 === 0) toolCall = readTool("ref.txt");
         setControl({ turn, ...(statedByBytes ? { statedByBytes: true } : { harnessTurnInputTokens: stated }), ...(enforceWindow ? { enforceWindow } : {}), ...(toolCall ? { toolCall } : {}), ...(toolCall2 ? { toolCall2 } : {}), ...([4, 5, 16, 18, 20, 30, turnsTotal].includes(turn) ? { dump: `t${String(turn).padStart(2, "0")}` } : {}) });
         const before = host && turn === 4 ? walk(dataRoot).filter((row) => !row.file.includes("harness-closures")).reduce((s, r) => s + r.bytes, 0) : undefined;
         const started = Date.now();
