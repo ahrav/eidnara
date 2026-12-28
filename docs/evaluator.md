@@ -4669,3 +4669,83 @@ enable that feature.
 Every ingestion entry point still has no production caller; manifests carry
 `adapter-ingested, production caller: none`, and no adapter is made
 production-live here.
+
+## Comparison of memory means
+
+A comparison run lives the same tasks with a harness under several memory means:
+the harness alone (`none`), a lookup by exact identifier and a keyword search
+(`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
+(`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
+`aged`), and means are compared inside one cell alone.
+
+### The record of a run
+
+`compare.rs` holds the form of what a run leaves in its directory and four scores
+of cost. It reads text and names no file. Every type is closed: a reader refuses
+a member that the form does not name.
+
+`manifest.json` states what the run was asked to do:
+
+| Member | Holds |
+| --- | --- |
+| `schema` | `eval-compare-manifest/v1`. |
+| `kind` | Optional: `development` or `held_out`. |
+| `build` | The build that ran, a `BinaryDigest`. |
+| `host_revision` | Optional: the revision of the host. |
+| `fixed` | The five fixed inputs, below. |
+| `harnesses` | The `name` and `version` of each. |
+| `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled. |
+| `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
+
+`fixed` states what is held equal. `time` (the dates, the pace, and the
+deadlines), `permissions` (the workspace, the principal, the sandbox, and the
+tools offered), `evidence` (the workflow and the project), and `model` (the
+identifier and settings of every model called) are each a lower-hex SHA-256
+`digest` with an optional `value` for a person to read; no reader checks one
+against the other. `budget` holds the `task_budgets` and the
+`context_window_tokens`.
+
+A `*.jsonl` file beside the manifest is the record of one harness, means,
+workflow, and age. Its first line is the head: `schema`
+(`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`, `fixed`, and
+`tasks`, the count of lines that follow, so that a file cut short is refused.
+Each later line is one task, named once:
+
+| Member | Holds |
+| --- | --- |
+| `task`, `prompt_digest` | The task's id and the digest of its prompt. |
+| `answer` | The answer, or null. |
+| `censored` | The `CensorReason` that ended the task, or null. |
+| `elapsed_ms` | The time taken; for a censored task, its deadline. |
+| `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. |
+| `tool_calls` | For each call its `name` and its `key`, the digest of the name and the canonical arguments. |
+| `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
+| `upkeep` | `none`, `log` with its `bytes`, or `index` with the `store` bytes, the daemon's `processor_ms`, and the `product_calls`. |
+
+A null `answer` or `censored` is written out; a row that lacks the member is
+refused. The members stand in a file in the order given here, and the members of
+a fixed input's `value` in the order of their names. The process that makes a run
+reads no label, so a row holds none: no right answer, no sighting of one, and no
+stage at which one was meant to enter. `ComparisonStage` lists the five stages
+for the [stage ledger](#stage-ledger), with `capture` as the one source.
+
+A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
+and the member, and repeats no value. A line over 4 MiB
+(`MAX_COMPARISON_LINE_BYTES`) is refused before it is parsed.
+
+`cell_agreement` takes the records of one cell. It refuses two whose heads differ
+in a fixed input, by the input's name, and two whose prompts for one task differ,
+or of which one lacks the task, by the task.
+
+The four scores of cost are functions of a record's rows:
+
+- **Latency** (`latency_cost`): a `LatencySummary` with one attempt a row. A
+  censored task stays in the count at its deadline.
+- **Calls** (`calls_cost`): the harness's own model calls, and the tool calls. The
+  product's model calls are upkeep.
+- **Tokens** (`tokens_cost`): over the harness's calls, `tokens_in` is input plus
+  cache read plus cache write, and `tokens_out` is output.
+- **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
+  time, or the last row's log bytes, because each reading holds the ones before
+  it; and the sum of the rows' `product_calls`. The harness alone reads `none`,
+  which is not a zero.
