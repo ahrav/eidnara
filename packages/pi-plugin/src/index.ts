@@ -553,6 +553,8 @@ function logPiConfigLoad(args: {
 
 /** How long the end of a session waits for the daemon, all of its steps together. Pi's prompt is gone for that time. */
 const endWait = { forMs: 3_000 };
+/** A quit in the middle of an answer has Pi stop the run first, and the session ends right behind the run's last wait. */
+const STOP_TO_END_MS = 250;
 
 export const __test = {
     logPiConfigLoad,
@@ -2079,17 +2081,38 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const scope = await checkpointMemory(ctx);
         if (scope) scheduleMemoryDrain(ctx, scope);
     }
+    /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
+    let stopWait: { began: number; ended: number } | undefined;
+    /** Waits for `checkpoint`, once the run is stopped for `endWait.forMs` at most. The checkpoint goes on by itself. */
+    async function untilOverdue(checkpoint: Promise<void>, run?: AbortSignal): Promise<void> {
+        const wait = { began: 0, ended: 0 };
+        const overdue = Promise.withResolvers<void>();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const begin = () => {
+            wait.began = performance.now();
+            timer = setTimeout(overdue.resolve, endWait.forMs);
+        };
+        if (run?.aborted) begin();
+        run?.addEventListener("abort", begin, { once: true });
+        try {
+            await Promise.race([checkpoint, overdue.promise]);
+        } finally {
+            run?.removeEventListener("abort", begin);
+            clearTimeout(timer);
+            wait.ended = performance.now();
+            if (run?.aborted) stopWait = wait;
+        }
+    }
 
     pi.on("agent_end", async (event, ctx) => {
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx);
         if (ended) offered.delete(ended);
-        try {
-            await checkpointAndDrainMemory(ctx);
-        } finally {
-            // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by now.
-            showPendingStartNotices(ctx);
-        }
+        // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by its end.
+        const checkpoint = checkpointAndDrainMemory(ctx).finally(() =>
+            showPendingStartNotices(ctx),
+        );
+        await untilOverdue(checkpoint, ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.
         const last = (event as { messages?: unknown[] }).messages?.at(-1);
@@ -2404,9 +2427,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const overdue = new Promise<void>((resolve) => {
             endOverdue.signal.addEventListener("abort", () => resolve(), { once: true });
         });
+        const now = performance.now();
+        const isOneWait = stopWait !== undefined && now - stopWait.ended <= STOP_TO_END_MS;
+        const waited = stopWait && isOneWait ? now - stopWait.began : 0;
         const deadline = setTimeout(
             () => endOverdue.abort(new Error("the session ended ahead of the daemon's answer")),
-            endWait.forMs,
+            Math.max(0, endWait.forMs - waited),
         );
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.

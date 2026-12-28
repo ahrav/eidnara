@@ -1603,9 +1603,11 @@ repository.
   by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
-  with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
-  is slow. As it quits it waits three seconds at most, for all that the daemon still has to answer together, and a start
-  of the daemon goes on by itself. OpenCode's report of the end of a turn names the session alone, so it counts for a
+  with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
+  the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
+  three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
+  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds.
+  OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
   window. Where the daemon has

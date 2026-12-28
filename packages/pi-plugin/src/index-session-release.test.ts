@@ -5446,6 +5446,84 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        "ahead of its last wait",
+        "during its last wait",
+    ])("ends the wait of a run that is stopped %s, and a quit behind it at once", async (stopped) => {
+        const { asked, call } = silentDaemon("memory.capture");
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("m1", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const run = new AbortController();
+            const ctx = {
+                ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                signal: run.signal,
+            };
+            __test.endWait.forMs = 61;
+            if (stopped === "ahead of its last wait") run.abort();
+            const ended = handlerOf(registrations, "agent_end")({}, ctx);
+            run.abort();
+            await ended;
+            expect(asked).toHaveLength(1);
+            // The checkpoint goes on for a user who stays.
+            const { signal } = call.mock.calls.at(-1)?.[0] ?? {};
+            expect(signal?.aborted).toBe(false);
+
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const full = timers.mock.calls.filter(([, ms]) => ms === 61);
+            timers.mockRestore();
+            expect(full).toHaveLength(0);
+            expect(signal?.aborted).toBe(true);
+            expect(end).toHaveBeenCalledTimes(1);
+        } finally {
+            __test.endWait.forMs = forMs;
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["what a stopped run has left of it, right behind that run", true, 650, 350],
+        ["all of it, a moment later", true, 651, 1000],
+        ["all of it, behind a run that nobody stopped", false, 400, 1000],
+    ])("gives the end of a session %s", async (_case, isStopped, endsAt, expected) => {
+        let at = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => at);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
+            at = 400;
+            return { state: "accepted" };
+        });
+        const { forMs } = __test.endWait;
+        try {
+            const branch: unknown[] = [userEntry("m1", "Use tabs.")];
+            const { registrations } = await typingExtension(branch);
+            const run = new AbortController();
+            const ctx = {
+                ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+                signal: run.signal,
+            };
+            __test.endWait.forMs = 1000;
+            if (isStopped) run.abort();
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            expect(at).toBe(400);
+            at = endsAt;
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const waits = timers.mock.calls.map(([, ms]) => ms);
+            timers.mockRestore();
+            expect(waits).toContain(expected);
+        } finally {
+            __test.endWait.forMs = forMs;
+            call.mockRestore();
+            clock.mockRestore();
+        }
+    });
+
     it("reads the messages behind a refused batch at the shutdown alone", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "queue_full",
