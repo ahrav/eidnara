@@ -35,6 +35,7 @@ async fn cycle(host: &TestHost, ordinal: u64) {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         )
         .await

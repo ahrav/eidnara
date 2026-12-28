@@ -15,9 +15,20 @@ export const EIDNARA_MEMORY_ACTIONS = [
 
 export type EidnaraMemoryAction = (typeof EIDNARA_MEMORY_ACTIONS)[number];
 
-/** The actions both harnesses expose unless a caller names others: `dispute` is admitted only by an explicit allowlist. */
+/** The actions both harnesses expose unless a caller names others: `dispute` is admitted only by an explicit allowlist, `candidates` also by {@link eidnaraMemoryActions}. */
 export const EIDNARA_MEMORY_DEFAULT_ACTIONS: readonly EidnaraMemoryAction[] =
-    EIDNARA_MEMORY_ACTIONS.filter((action) => action !== "dispute");
+    EIDNARA_MEMORY_ACTIONS.filter((action) => action !== "dispute" && action !== "candidates");
+
+/** Enabling `memory_reviewer` in the harness configuration also registers `candidates`. The daemon uses its own configuration to determine whether it serves `candidates` requests. */
+export function eidnaraMemoryActions(config: {
+    contradiction_candidates?: { enabled: boolean };
+    memory_reviewer?: { enabled: boolean };
+}): EidnaraMemoryAction[] {
+    return config.contradiction_candidates?.enabled === true ||
+        config.memory_reviewer?.enabled === true
+        ? [...EIDNARA_MEMORY_DEFAULT_ACTIONS, "candidates"]
+        : [...EIDNARA_MEMORY_DEFAULT_ACTIONS];
+}
 
 /** The events a `dispute` files; both must cite evidence. */
 export const EIDNARA_MEMORY_DISPUTE_EVENTS = ["mark_disputed", "contradict"] as const;

@@ -512,16 +512,27 @@ impl RawClient {
         session: &str,
         credential_fingerprints: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, String> {
+        let mut identity = serde_json::json!({
+            "project_root": project_root,
+            "harness": harness,
+            "session": session,
+        });
+        identity["credential_fingerprints"] = credential_fingerprints.into();
+        self.route_open_identity(kind, module_id, &identity).await
+    }
+
+    /// [`Self::route_open_answer`] for an `identity` that the caller has built whole.
+    pub async fn route_open_identity(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        identity: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         let corr = self
             .control(&serde_json::json!({
                 "op": "route.open",
                 "target": {"kind": kind, "module_id": module_id},
-                "identity": {
-                    "project_root": project_root,
-                    "harness": harness,
-                    "session": session,
-                    "credential_fingerprints": credential_fingerprints,
-                }
+                "identity": identity,
             }))
             .await
             .map_err(|err| err.to_string())?;

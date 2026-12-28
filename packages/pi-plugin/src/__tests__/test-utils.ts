@@ -155,6 +155,7 @@ export function fakeContext(
 export function createCountingPi() {
     const events: string[] = [];
     const tools: string[] = [];
+    const toolDefinitions = new Map<string, { description?: string; parameters?: unknown }>();
     const flags: string[] = [];
     const commands: string[] = [];
     const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
@@ -167,8 +168,9 @@ export function createCountingPi() {
             handlers.set(event, handler);
             allHandlers.set(event, [...(allHandlers.get(event) ?? []), handler]);
         },
-        registerTool: (tool: { name?: string }) => {
+        registerTool: (tool: { name?: string; description?: string; parameters?: unknown }) => {
             tools.push(tool.name ?? "<unnamed>");
+            toolDefinitions.set(tool.name ?? "<unnamed>", tool);
         },
         registerFlag: (name: string) => {
             flags.push(name);
@@ -191,6 +193,7 @@ export function createCountingPi() {
         pi,
         events,
         tools,
+        toolDefinitions,
         flags,
         commands,
         commandHandlers,

@@ -157,7 +157,7 @@ use chrono::{Local, TimeZone};
 use host_runtime::{
     BindOutcome, CompositeComponent, CredentialDifferences, HealthReport, HealthStatus, HostInit,
     InitError, ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteHandle, RouteIdentity, ShutdownError,
+    RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
 #[cfg(test)]
@@ -15096,7 +15096,7 @@ impl CompositeComponent for Handler {
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
-        compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+        compare: impl FnOnce() -> Option<RouteDifferences> + Send,
     ) -> BindOutcome {
         let Some(loaded) = self.load_for_open(&identity.project_root).await else {
             // The host sends an empty code as its `bind_rejected`, on which no client opens again.
@@ -15105,7 +15105,9 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        self.bind_session(route, identity, compare().as_ref(), loaded);
+        let found = compare();
+        let credentials = found.as_ref().map(|found| &found.credentials);
+        self.bind_session(route, identity, credentials, loaded);
         BindOutcome::Accept
     }
 
@@ -15578,6 +15580,7 @@ pub mod kernel_route_fixtures {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         }
     }
 
@@ -47275,25 +47278,49 @@ mod tests {
                 "{looked} {} {}",
                 bind.memory_enabled, bind.memory_auto_capture
             );
-            let (handler, store, _dir, project) =
+            let (mut handler, store, _dir, project) =
                 handler_with_store(Arc::new(ProducerState::default()), now);
+            // The pass has the user's file looked at beside itself. That look finds a yes and ends once the disk answers.
+            let (looks, look_began) = std::sync::mpsc::channel();
+            let (disk_waits, disk) = std::sync::mpsc::channel::<()>();
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            let (switch, disk) = (Arc::clone(&core.capture_switch), Mutex::new(disk));
+            core.capture_consent = memory_capture::UserConsent::of(move || {
+                switch.look(|| {
+                    looks.send(()).unwrap();
+                    // It answers from the moment on in which the other end is gone.
+                    let _ = disk.lock().unwrap().recv();
+                    config::CaptureSetting::Yes {
+                        in_jsonc: true,
+                        changed: config::Changed::at((0, 1)),
+                        models: config::CaptureModels::Any,
+                    }
+                })
+            });
+            let mut disk_waits = Some(disk_waits);
+            let mut every_look_ends = async || {
+                drop(disk_waits.take());
+                capture_consent_tests::settled(&handler).await;
+            };
             call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+            look_began
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the pass has the file looked at");
             let binding = SessionBinding {
                 config: bind,
                 ..capture_binding(&project, "pi")
             };
             handler.bind_route(test_route(7), binding);
+            every_look_ends().await;
             if looked {
-                // A look that a pass has begun finds it too.
-                handler
-                    .capture_yeses
-                    .store(0, std::sync::atomic::Ordering::SeqCst);
                 let no = memory_store::CaptureMark {
                     off_ms: Some(1),
                     ..Default::default()
                 };
                 store.keep_capture_mark(no).unwrap();
             }
+            // One that was still under way would end here with its older yes, and take the no back.
+            every_look_ends().await;
             let key = capture_key(&project);
             let source_of = || memory_store::memory_capture::CaptureSource {
                 project: &key,
@@ -55580,7 +55607,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295"
+            "cf7fc4472a152a2a5c9002ee92bbc6e6fbe39fa26615eebaee480d652b859d51"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

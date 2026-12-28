@@ -190,10 +190,11 @@ sessions, and a long session keeps working inside its context window.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
-  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, as every answer of
-  this command does there, and in RPC mode it goes to a notification; neither adds an entry to the session. With
-  `--mode json` the event carries the rows, which also remain in the session. A list that an earlier version kept is
-  still in its session.
+  the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
+  standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
+  stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
+  entry to the session. With `--mode json` the event carries the rows, which also remain in the session. A list that an
+  earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
@@ -343,7 +344,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
 the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
 before you open the harness, where it was started. A Pi session opened before that runs without the `<project-memory>`
-block and without memory, and no notice says so; `/eidnara-status` and `/eidnara-memory-mark list` say it when asked.
+block and without memory. Where the file is not there, as behind a stop, a Pi with an interface says so once; where an
+earlier one still stands, as behind a daemon that was killed, no notice comes. `/eidnara-status` and
+`/eidnara-memory-mark list` say it when asked.
 For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
 old release runs.
 
@@ -405,10 +408,15 @@ Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
-`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0. A Pi session from another
-install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
-before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0, installed with Pi's own
+installer or with `npm install -g @earendil-works/pi-coding-agent@1.12.0`, and run by Node.js 24.24.0. Where Pi's
+installer brought a Node.js of its own, in `pi-node` under `$XDG_DATA_HOME` or `~/.local/share`, the `pi` that it laid
+runs on that one and not on the one in your `PATH`. If that is another release, run that `npm install -g` with Node.js
+24.24.0 from nodejs.org, and put the `pi` that it lays first on your `PATH`. A Pi session from another install gives the
+daemon no copy. The plugin log names the reason, and so does `eidnara doctor --harness pi` where the launcher shows it
+where Pi lies; both go by the releases, and the daemon alone compares the files. A daemon that such a session starts
+goes on with a copy from before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by
+itself.
 
 Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
 Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
@@ -420,15 +428,15 @@ script, or from its release archive for Linux x64. All three hold the same progr
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
 distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
 one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
-no history is folded for them. `eidnara doctor --harness opencode` names another release by its version; it cannot tell
-another build of the same release. `eidnara setup --harness opencode` registers the plugin by the `file://` URL of the
-`@eidnara/opencode` package installed beside the CLI, writes the configuration, and asks for the summarizer model, of
-which Enter alone names none. Setup keeps an existing local entry that names a live `@eidnara/opencode` package, so an
-upgrade into a different directory needs the old URL removed from every OpenCode config that lists it (such as
-`opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and
-`OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after the install and before you open
-OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup writes for each harness, and
-the daemon lifecycle.
+no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
+the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
+opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
+the configuration, and asks for the summarizer model, of which Enter alone names none. Setup keeps an existing local
+entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
+from every OpenCode config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the
+`OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described
+above, rerun setup after the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes
+every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
@@ -691,7 +699,7 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
   `eidnara-host gateway`. If a pinned daemon is running on the product's root, the product's `eidnara daemon status`
-  reports `running (incompatible_daemon)`, or `wedged (native_probe_unavailable)` where the installed product has not
+  reports `running (incompatible_daemon)`, or `unknown (native_probe_unavailable)` where the installed product has not
   started under that root yet, a Pi session can run without Eidnara, and `eidnara daemon stop` can stop that
   pinned daemon. You or root must own the root and every directory above it, and none of them may be writable by
   group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule

@@ -164,17 +164,20 @@ S8 tool surface (re-verified at the #1164 branch tip; #1161 added
 ["create","get","revise","archive","merge","dispute","candidates"]`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`, #1168
 added `candidates`);
-`EIDNARA_MEMORY_DEFAULT_ACTIONS` excludes `dispute` (`:19-20`); read set
-`{get, candidates}` (`:25-28`); `isEidnaraMemoryMutation` (`:31-33`);
-`allowedActions?` (`:60-66`). `tools.ts:122-125` allowlist default; `:145-157` execute guards
+`EIDNARA_MEMORY_DEFAULT_ACTIONS` excludes `dispute` and `candidates` (`:19-20`);
+`eidnaraMemoryActions` (`:23-31`) adds `candidates` by the loaded configuration; read set
+`{get, candidates}` (`:36-39`); `isEidnaraMemoryMutation` (`:42-44`);
+`allowedActions?` (`:76`). `tools.ts:120-123` allowlist default; `:144-156` execute guards
 (approve/enforce, context-researcher agent, closed list and allowlist);
-`:171-174` mutation needs a tool-call id.
-`packages/opencode-plugin/src/plugin/tool-registry.ts:58` passes
-`EIDNARA_MEMORY_DEFAULT_ACTIONS`. Pi plugin
-`packages/pi-plugin/src/tools/eidnara-memory.ts:156-233` has the same
+`:170-173` mutation needs a tool-call id.
+`packages/opencode-plugin/src/plugin/tool-registry.ts:59` passes
+`eidnaraMemoryActions(pluginConfig)`, and Pi's
+`packages/pi-plugin/src/tools/index.ts:104` passes `opts.memoryActions`, the
+same function's answer (`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`). Pi plugin
+`packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool` has the same
 allowlist default, the allowlist check, and the mutation identity check;
 exclusion of the context_researcher is by registration
-(`packages/pi-plugin/src/tools/index.ts:30-32`, `:69`;
+(`packages/pi-plugin/src/tools/index.ts:32-33`, `:98`;
 `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`).
 
 ## Lens: state and persistence
@@ -236,9 +239,11 @@ C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
 C13 `docs/host-wire-protocol.md`, Section 7, the review operations: strict bodies, project checked before
 the body is read, `disabled`/`store_unavailable` terminals.
-C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
+C14 `types.ts:6-44`, `tools.ts:120-123`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
-`dispute`), an empty one admits none.
+`dispute` and, since #1854 of 27 December 2026, `candidates`), an empty one
+admits none. Each plugin adds `candidates` where the configuration it loaded
+has `contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
 
 ## Lens: claimed liveness guarantees
 
@@ -317,8 +322,11 @@ is silent on `kind`; recorded as a lead, not a defect.
 
 D7 At `3a3b916b7` the pi plugin's `eidnara_memory` tool had no
 `allowedActions`. #1161 resolved this: both plugins default to
-`EIDNARA_MEMORY_DEFAULT_ACTIONS` (pi `eidnara-memory.ts:156-157`, opencode
-`packages/opencode-plugin/src/plugin/tool-registry.ts:58`), so the P4/P5
+`EIDNARA_MEMORY_DEFAULT_ACTIONS` (pi `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`, opencode
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts:122`), and at
+registration each passes `eidnaraMemoryActions` of its configuration
+(`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+`packages/pi-plugin/src/tools/index.ts:104`), so the P4/P5
 "allowlist as rollout lever" assumption holds in both.
 
 D8 `context.md` cited `capture_after_response` at `lib.rs:9224-9243`

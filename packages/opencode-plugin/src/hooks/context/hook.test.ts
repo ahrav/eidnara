@@ -6810,6 +6810,138 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("lists and marks in the project that OpenCode names for the session, and refuses both in the launch directory", async () => {
+        const connectionFile = join(useTempDataHome("hook-mark-project-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const named = async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id, "/project/b"),
+        });
+        const fails = async () => {
+            throw new Error("OpenCode does not answer");
+        };
+        for (const [first, second, isNamed] of [
+            [named, named, true],
+            [fails, fails, false],
+            // A failed first lookup pins the launch directory, also when OpenCode names the project later.
+            [fails, named, false],
+        ] as const) {
+            __sessionDirectoryTest.setRetryDelayMs(0);
+            const kernel = new FakeKernel();
+            for (const project of ["a", "b"])
+                kernel.seedDecision({
+                    object_id: `mem_${project}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `The rule of ${project}.`,
+                    labeled: false,
+                    projectRoot: `/project/${project}`,
+                });
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (request) => kernel.reply(request),
+            );
+            const client = createClientMock();
+            client.session.get = mock(first) as never;
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        directory: "/project/a",
+                        config: {
+                            protected_tags: 3,
+                            cache_ttl: "5m",
+                            host: { connection_file: connectionFile },
+                        },
+                    }),
+                ),
+            );
+            const answer = (words: string) =>
+                answerOf(
+                    hook["command.execute.before"](
+                        {
+                            command: "eidnara-memory-mark",
+                            sessionID: "ses-project",
+                            arguments: words,
+                        },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+            try {
+                const listed = await answer("list");
+                client.session.get = mock(second) as never;
+                const id = isNamed ? "mem_b" : "mem_a";
+                const asked = await answer(`mark_stale ${id}`);
+                const applied = await answer(`mark_stale ${id} --yes`);
+                if (isNamed) {
+                    expect(listed).toContain("- mem_b\n  block: The rule of b.");
+                    expect(asked).toContain("- mem_b\n  block: The rule of b.");
+                    expect(applied).toContain("active -> stale");
+                    const roots = call.mock.calls.map(([request]) => request.projectRoot);
+                    expect(new Set(roots)).toEqual(new Set(["/project/b"]));
+                } else {
+                    for (const text of [listed, asked, applied])
+                        expect(text).toStartWith(
+                            "Eidnara Memory: Unavailable\n\nOpenCode did not say for certain which project this session belongs to.",
+                        );
+                    expect(call).not.toHaveBeenCalled();
+                    expect(kernel.objects.get("mem_a")?.disposition).toBe("active");
+                }
+                expect(await answer("help")).toStartWith("Eidnara Memory: Help\n\n");
+            } finally {
+                call.mockRestore();
+                __sessionDirectoryTest.reset();
+            }
+        }
+    });
+
+    it.each([
+        [undefined, true],
+        [true, true],
+        [false, false],
+    ])("the list says of the loaded memory.auto_inject.enabled whether a session is given the block's rows: %s", async (enabled, given) => {
+        const connectionFile = join(useTempDataHome("hook-list-auto-inject-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        try {
+            const memory = {
+                enabled: true,
+                injection_budget_tokens: 4_000,
+                ...(enabled === undefined ? {} : { auto_inject: { enabled } }),
+            };
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client: createClientMock(undefined, "/repo/project"),
+                        config: {
+                            protected_tags: 3,
+                            cache_ttl: "5m",
+                            host: { connection_file: connectionFile },
+                            memory,
+                        },
+                    }),
+                ),
+            );
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-list-inject", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            expect(answer).toContain("block: User stated: Always run clippy.");
+            expect(answer.includes("while memory.auto_inject.enabled is on.")).toBe(given);
+            expect(answer.includes("no session is given it now")).toBe(!given);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it.each([
         ["with no summarizer and no compaction key", {}, NO_SUMMARIZER_CAUSE],
         [

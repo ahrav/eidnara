@@ -242,7 +242,12 @@ describe("createEidnaraSearchTools", () => {
         );
         expect(result.text).not.toContain(omittedOnly);
         expect(result.text).not.toContain("older memories were not searched");
-        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.read", "kernel.read"]);
+        expect(harness.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.read",
+            "kernel.read",
+            "kernel.chain",
+        ]);
     });
 
     it("does not report omitted words when a long query repeats the same search term", async () => {
@@ -253,7 +258,7 @@ describe("createEidnaraSearchTools", () => {
         const text = await tools.eidnara_search.execute({ query }, toolContext());
         expect(text).toContain(`id=${OBJECT_A}`);
         expect(text).not.toContain("ask again with fewer words");
-        expect(harness.transport.methods()).toEqual(["kernel.read"]);
+        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("clamps an over-cap limit to the route's 32 results instead of rejecting", async () => {
@@ -428,6 +433,8 @@ describe("createEidnaraSearchTools", () => {
         };
         expect(read).toMatchObject({ surface: "explicit_search", gated: true });
         expect(read.object_ids).toEqual([OBJECT_A]);
+        // Rows asked for by id stand in the order of the ids, so no mark is asked for.
+        expect(harness.transport.methods()).not.toContain("kernel.chain");
     });
 
     it("resolves an object-id query whose filtered read is byte-truncated through chunked reads", async () => {
