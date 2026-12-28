@@ -3974,20 +3974,21 @@ whose `source_id` is one, answers `invalid:invalid_input`, ahead of the check
 of its operation key. The MemoryReviewer forms no proposal that targets a
 fact on one. Retiring a fact and recording a disposition on it stay open.
 
-Before looking for a receipt, `kernel.commit` refuses an `insert_decision` or
-`supersede_decision` whose spec has a reserved `object_id` or `decision_id`,
-or an `insert_observation` whose spec has a reserved `object_id` or
-`observation_id`. It answers `invalid:invalid_input` and writes nothing,
-whether or not the id is held. A `kernel.artifact.ingest.begin` that passes
-its earlier checks answers `invalid:invalid_input` for a reserved artifact
-`object_id` and neither starts nor resumes an upload. The reserved id prefixes
-for these checks are `project:`, `domain:`, `verattest:`, `verattestdec:`,
-`verwitness:`, `verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`,
-`bor_` and `srcev-object:`. If an `insert_decision` or `insert_observation`
-attempts to insert a nonreserved `object_id` that the store already holds, the
-commit answers `invalid:already_exists` and writes nothing, whether the holder
-is live or retired, in the bound project or outside it. This reservation does
-not rewrite rows stored by earlier builds.
+A `kernel.commit` that passes its earlier checks refuses, before looking for a
+receipt, an `insert_decision` or `supersede_decision` whose spec has a
+reserved `object_id` or `decision_id`, or an `insert_observation` whose spec
+has a reserved `object_id` or `observation_id`. It answers
+`invalid:invalid_input` and writes nothing, whether or not the id is held. A
+`kernel.artifact.ingest.begin` that passes its earlier checks answers
+`invalid:invalid_input` for a reserved artifact `object_id` and neither starts
+nor resumes an upload. The reserved id prefixes for these checks are
+`project:`, `domain:`, `verattest:`, `verattestdec:`, `verwitness:`,
+`verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`, `bor_` and
+`srcev-object:`. If an `insert_decision` or `insert_observation` attempts to
+insert a nonreserved `object_id` that the store already holds, the commit
+answers `invalid:already_exists` and writes nothing, whether the holder is
+live or retired, in the bound project or outside it. This reservation does not
+rewrite rows stored by earlier builds.
 
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the

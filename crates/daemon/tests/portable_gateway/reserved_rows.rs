@@ -8,14 +8,14 @@
 
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::{ingest_begin_request, intent};
+use daemon::kernel_route_fixtures::{commit_request, ingest_begin_request, intent};
 use kernel::{DomainSpec, KernelStore, Sensitivity};
 use portable_gateway::{seed, unmapped_root};
 use serde_json::{Value, json};
 
 use super::{
-    ALPHA_ROOT, BETA_ROOT, BETA_SCOPE, Daemon, bind_request, insert_decision, put, request_json,
-    scope_of, seeded,
+    ALPHA_ROOT, BETA_ROOT, BETA_SCOPE, Daemon, bind_request, insert_decision, memory_off, put,
+    request_json, scope_of, seeded,
 };
 
 /// The daemon's answer to a decision under `object_id`, with `extra` in its spec, committed through a plugin's
@@ -251,4 +251,29 @@ async fn an_insert_under_a_held_id_answers_already_exists_for_an_own_and_a_forei
         assert_eq!(answer, refused(reason), "{sent}");
     }
     assert_eq!(daemon.tip().await, tip, "a refused row wrote");
+}
+
+/// Two checks of a commit stand ahead of the reserved ids: memory turned off for a route of another harness than
+/// `cli`, and a class above the derived one. Each answers with its own reason for a reserved id as for a free one.
+#[tokio::test]
+async fn a_commits_earlier_checks_answer_ahead_of_a_reserved_id() {
+    let daemon = Daemon::start().await;
+    let off = memory_off::checkout(&daemon, "off");
+    let tier = memory_off::project_tier(&daemon, &off);
+    memory_off::switch_memory(&daemon, &off, &tier, memory_off::OFF).await;
+    let over = json!({"asserted_source_class": "explicit_user"});
+    for (root, asserted, reason) in [
+        (&*off, json!({}), "admission_policy"),
+        (Path::new(ALPHA_ROOT), over, "class_over_declared"),
+    ] {
+        let route = daemon.route(root, "opencode", "plugin-session").await;
+        for id in ["project:reserved", "free"] {
+            let operation = insert_decision(id, "a row", json!({}));
+            let mut request = commit_request(root, "plugin-session", id, vec![operation], vec![]);
+            let members = request.as_object_mut().unwrap();
+            members.extend(asserted.as_object().unwrap().clone());
+            let answer = request_json(&daemon.client, route, request).await;
+            assert_eq!(answer, refused(reason), "{id}");
+        }
+    }
 }
