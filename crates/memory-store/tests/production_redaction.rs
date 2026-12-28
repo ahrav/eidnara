@@ -364,6 +364,21 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
         "an abandoned refused plan releases the audits of its text and its frozen output"
     );
 
+    // A deleted project's source goes with its frozen output, by the delete's own write.
+    let deleted = accepted_capture(
+        store
+            .enqueue_memory_capture(capture_source("native-deleted"), 3)
+            .unwrap(),
+    );
+    let deleted_row = store.capture_row_for_test("/project", &deleted);
+    store.begin_memory_capture_attempt(deleted_row, 0).unwrap();
+    store.prepare_memory_capture(deleted_row, "[]").unwrap();
+    assert_ne!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let abandoned = store.abandon_captures_of_project("/project", 4, deadline, &|| false);
+    assert!(abandoned.unwrap());
+    assert_eq!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
+
     // The same message is offered each time, so the enqueue that drops the source stores
     // nothing beside it. The last one prunes an hour after the one before.
     let offer = |now_ms: i64| {
