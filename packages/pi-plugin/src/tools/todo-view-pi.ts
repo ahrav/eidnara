@@ -532,7 +532,8 @@ type TodoCapture = (sessionId: string, todos: unknown) => boolean;
 
 /**
  * Sets the list to that of the newest `todowrite` call on the session's branch that `capture` takes, and to none where
- * there is no such call. A branch that cannot be read leaves the list as it was.
+ * there is no such call. A branch that cannot be read leaves the list as it was. Pi reads a session's file without a
+ * check, so an answer of an older file can lack its content.
  */
 function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
     const sessionId = getSessionId(ctx);
@@ -542,7 +543,7 @@ function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
             .getBranch()
             .flatMap((entry) =>
                 entry.type === "message" && entry.message.role === "assistant"
-                    ? entry.message.content
+                    ? (entry.message.content ?? [])
                     : [],
             )
             .flatMap((block) =>

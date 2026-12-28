@@ -628,15 +628,14 @@ describe("the list of the branch the person stands on", () => {
             lists.map((todos) => fauxToolCall("todowrite", { todos })),
             { stopReason: "toolUse" },
         );
+    const done = fauxAssistantMessage("Done.");
 
-    /** A session's file with a prompt and an answer for each turn, which calls `todowrite` with each of its lists. */
-    function sessionOf(...turns: unknown[][]): SessionManager {
+    /** A session's file with a prompt ahead of each of `answers`. */
+    function sessionOf(...answers: unknown[]): SessionManager {
         const manager = SessionManager.create(root, join(root, "sessions"));
-        for (const lists of turns) {
+        for (const answer of answers) {
             manager.appendMessage({ role: "user", content: "Go on.", timestamp: 1 });
-            manager.appendMessage(
-                lists.length > 0 ? answerWith(...lists) : fauxAssistantMessage("Done."),
-            );
+            manager.appendMessage(answer as typeof done);
         }
         return manager;
     }
@@ -699,7 +698,7 @@ describe("the list of the branch the person stands on", () => {
     }
 
     it("shows the newest list of a session that is started anew, with the overlay on and off", async () => {
-        const stored = sessionOf([plan(1, 4)], [plan(7, 12)], []);
+        const stored = sessionOf(answerWith(plan(1, 4)), answerWith(plan(7, 12)), done);
         await start(stored);
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
         expect(widget).toEqual(WIDGET_OF_SEVEN);
@@ -708,10 +707,12 @@ describe("the list of the branch the person stands on", () => {
         expect(widget).toEqual([]);
     });
 
-    it("shows the newest list of the branch behind a resume and in a fork", async () => {
-        const stored = sessionOf([], [plan(1, 4)], [plan(7, 12)]);
-        await start(stored, { reason: "resume" });
-        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+    it("shows the newest list of the branch behind a resume, a reload and in a fork", async () => {
+        const stored = sessionOf(done, answerWith(plan(1, 4)), answerWith(plan(7, 12)));
+        for (const reason of ["resume", "reload"] as const) {
+            await start(stored, { reason });
+            expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        }
         const [, first] = promptsOf(stored);
         stored.createBranchedSession(stored.getLeafId() as string);
         await start(stored, { reason: "fork" });
@@ -723,8 +724,7 @@ describe("the list of the branch the person stands on", () => {
     });
 
     it("follows a step back in the tree", async () => {
-        const { session, sessionManager, respond } = await start(sessionOf([]));
-        const done = fauxAssistantMessage("Done.");
+        const { session, sessionManager, respond } = await start(sessionOf(done));
         respond([answerWith(plan(7, 12)), done, answerWith(plan(8, 12)), done]);
         await session.prompt("Do the first seven.");
         await session.prompt("Do the eighth.");
@@ -747,11 +747,12 @@ describe("the list of the branch the person stands on", () => {
     });
 
     it("shows the call that the live session ended on", async () => {
-        const twice = [
+        // The tool refuses a list in which two tasks share an id.
+        const sharedId = [
             { id: "a", content: "Plan", status: "in_progress" },
             { id: "a", content: "Build", status: "pending" },
         ];
-        const refused = [
+        const sharedIdShown = [
             "0/2 completed · 1 in progress · 1 pending",
             "── Pending ──",
             "  ○ #a Build",
@@ -760,9 +761,9 @@ describe("the list of the branch the person stands on", () => {
         ].join("\n");
         for (const [lists, expected, isRefused] of [
             [[plan(1, 4), plan(7, 12)], SEVEN_OF_TWELVE, false],
-            [[twice], refused, true],
+            [[sharedId], sharedIdShown, true],
         ] as const) {
-            const { session, sessionManager, respond } = await start(sessionOf([]));
+            const { session, sessionManager, respond } = await start(sessionOf(done));
             respond([answerWith(...lists)]);
             await session.prompt("Plan it.");
             const results = sessionManager
@@ -776,31 +777,51 @@ describe("the list of the branch the person stands on", () => {
         }
     });
 
-    it("passes over a call that the capture does not take", async () => {
-        const foreign = [
-            { content: "Another extension's task", status: "pending", priority: "urgent" },
-        ];
-        for (const [turns, expected] of [
-            [[[]], NONE],
-            [[[foreign]], NONE],
-            [[["a list of another shape"]], NONE],
-            [[[plan(7, 12)], [foreign]], SEVEN_OF_TWELVE],
-            [[[plan(7, 12), foreign]], SEVEN_OF_TWELVE],
-        ] as const) {
-            await start(sessionOf(...turns.map((lists) => [...lists])));
-            expect(await todos()).toBe(expected);
-            expect(widget).toEqual(expected === NONE ? [] : WIDGET_OF_SEVEN);
-        }
+    const foreign = [
+        { content: "Another extension's task", status: "pending", priority: "urgent" },
+    ];
+    const seven = answerWith(plan(7, 12));
+    it.each([
+        ["no call", [done]],
+        ["a call with an unknown priority", [answerWith(foreign)]],
+        ["a call with a list of another shape", [answerWith(["a task"])]],
+        ["a call that empties the list", [seven, answerWith([])]],
+    ])("shows no list behind %s", async (_case, answers) => {
+        await start(sessionOf(...answers));
+        expect(await todos()).toBe(NONE);
+        expect(widget).toEqual([]);
+    });
+
+    it.each([
+        ["a later call that the capture does not take", [seven, answerWith(foreign)]],
+        ["such a call in the same answer", [answerWith(plan(7, 12), foreign)]],
+        [
+            "a later call of another tool",
+            [seven, fauxAssistantMessage([fauxToolCall("task_list", { todos: plan(1, 4) })])],
+        ],
+        ["an answer that an older file holds without content", [seven, { ...done, content: null }]],
+    ])("shows the list behind %s", async (_case, answers) => {
+        await start(sessionOf(...answers));
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        expect(widget).toEqual(WIDGET_OF_SEVEN);
+    });
+
+    it("shows a list whose call a compaction has taken out of the context", async () => {
+        const stored = sessionOf(seven, done);
+        stored.appendCompaction("Earlier work.", promptsOf(stored)[1] as string, 1);
+        await start(stored);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
     });
 
     it("fills the view and draws no widget in a session without an interface", async () => {
         // Pi gives each session without an interface this one, whose methods do nothing.
-        const { session } = await start(sessionOf([]), { hasUi: false });
+        const { session } = await start(sessionOf(done), { hasUi: false });
         const { hasUI, ui } = session.extensionRunner.createContext();
         expect(hasUI).toBe(false);
         const setWidget = spyOn(ui, "setWidget");
         try {
-            const { sessionManager } = await start(sessionOf([plan(1, 4)]), { hasUi: false });
+            const stored = sessionOf(answerWith(plan(1, 4)));
+            const { sessionManager } = await start(stored, { hasUi: false });
             expect(getTodoSnapshot(sessionManager.getSessionId()).todos).toEqual([
                 { content: "Step 1", status: "completed" },
                 { content: "Step 2", status: "pending" },
@@ -814,7 +835,7 @@ describe("the list of the branch the person stands on", () => {
     });
 
     it("logs a branch that cannot be read and keeps the list", async () => {
-        const { session, sessionManager } = await start(sessionOf([plan(7, 12)]));
+        const { session, sessionManager } = await start(sessionOf(seven));
         const failed = new Error("unreadable branch");
         const thrown: unknown[] = [];
         session.extensionRunner.onError((error) => thrown.push(error));
