@@ -6054,7 +6054,7 @@ async fn a_message_said_while_capture_was_off_replaces_no_statement() {
     }
 }
 
-/// An edit of the user's file, also one that turns the review on, stands behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either, also where the file bears no change by then. Without a change of the file the same message is sent.
+/// The user's file was changed behind a message, and no look met a no. The pass sends nothing of the message and covers it, so a later pass sends nothing either, also where the file bears no change by then. Without a change of the file the same message is sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_said_ahead_of_the_files_change_is_sent_to_no_review() {
     let sentence = "Branches are cut on Tuesdays from now on.";

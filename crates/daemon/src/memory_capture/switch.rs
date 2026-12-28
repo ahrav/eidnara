@@ -19,7 +19,8 @@
 //! a directory, a disk or a link that another link leads through was put in the place of another, where the file in it is
 //! newer than the last no. A no that the store did not take is lost where the daemon ends ahead of the next look. Where the
 //! clock is set back, what is said until it has caught up with the time that stands, or with the file's last change, is not
-//! read, and a message of the time that capture was off, whose time is later than these, can be.
+//! read, and a message of the time that capture was off, whose time is later than these, can be. A file system that stamps
+//! by the clock of another host moves both by the difference.
 
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -501,14 +502,14 @@ mod tests {
         is_shown: bool,
     }
 
-    /// The user turns capture off and on, edits other keys, and says something in between, in two sessions: one that
-    /// offers what it said, so that a look follows, and one that was opened with capture off, whose passes have the file
+    /// The user turns capture off and on, edits other keys, takes the file away, and says something in between, in two
+    /// sessions: one that offers what it said, so that a look follows, and one that was opened with capture off, whose passes have the file
     /// looked at where they are due. The daemon looks, meets a file that does not answer or that is changed while the look
     /// lasts, and starts anew, and the clock is set forward and back. A harness offers all that was said again and again,
     /// as a fork does. Whatever the order:
     ///
-    /// - what was said while the file said no is never read, where a look met that stretch or a pass showed the message, and
-    ///   where the clock was not set back and the yes has a stamp also where none did;
+    /// - what was said while the file said no is never read, where a look met that stretch or a pass showed the message. Where
+    ///   the yes bears a stamp and the clock was not set back, it is not read either where no look met the no;
     /// - what was said while it said yes is passed over only where the file was changed behind it, by what its stamp shows,
     ///   where the change bears no later time than the no ahead of it, or where the clock was set back.
     ///
@@ -622,12 +623,10 @@ mod tests {
                             "read under a no: {case}"
                         );
                         // A stretch behind `now` began behind this look's reading, so a later look judges it.
+                        let is_judged =
+                            !went_back && reads != Changed::NEVER && message.under <= now;
                         assert!(
-                            was_yes
-                                || !takes
-                                || went_back
-                                || reads == Changed::NEVER
-                                || message.under > now,
+                            was_yes || !takes || !is_judged,
                             "read under a no that nothing met: {case}"
                         );
                         let may_pass_over = message.at_ms <= reads.over_by_ms
