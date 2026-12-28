@@ -835,9 +835,10 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// Whether a call found the connection, or Bind's own route, ended; the end of an alias's route is no loss of the
-    /// gateway.
-    pub(crate) fn lost(&self) -> bool {
+    /// Whether a call, or a close behind an `end`, found the connection, or a call Bind's own route, ended; the end of an
+    /// alias's route is no loss of the gateway. [`serve`] takes no line of a lost gateway, and a caller that takes its
+    /// requests itself ends it there as well.
+    pub fn lost(&self) -> bool {
         self.met.lost.load(Ordering::Relaxed)
     }
 

@@ -341,6 +341,7 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
         let requests = [end(&bound.handle, source), find(&bound.handle, &["memory"])];
         lost(bound.serve(&requests).await);
         assert_eq!(double.store().calls, []);
+        assert!(bound.gateway.lost());
 
         let host = ScriptedHost::start();
         let mut gateway = Gateway::new(host.config());
@@ -431,6 +432,7 @@ async fn an_end_of_the_binding_gives_its_connection_back() {
         let answer = gateway.end(&end_request(&handle, source));
         assert_eq!(json!(answer), answered("ended"));
         gateway.close_ended().await;
+        assert!(!gateway.lost());
         let request = FindRequest {
             deadline_ms: 5000,
             ..find_over(&handle, &["memory"], "alpha", 1)
