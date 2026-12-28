@@ -2028,11 +2028,11 @@ impl CaptureWork {
                     settle_repeat(statement, true)
                 });
             }
-            let stated = |memory: &CapturedMemory| {
+            let whole = |memory: &CapturedMemory| {
                 super::states_whole_statements(states_whole, prose, memory)
             };
-            part_from_shared_rows(&mut memories, &shared, stated, is_old);
-            part_from_shared_rows(&mut read, &shared, stated, is_old);
+            part_from_shared_rows(&mut memories, &shared, whole, is_old);
+            part_from_shared_rows(&mut read, &shared, whole, is_old);
             written_beside.sort_unstable();
             written_beside.dedup();
             if restored {

@@ -827,6 +827,37 @@ async fn a_rule_linked_to_a_lasting_row_is_no_repeat_of_finished_work_in_the_sam
     );
 }
 
+/// A repeat of an old value stays where it is a change of its own: it replaces a row of hers, or contests one.
+#[tokio::test]
+async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
+    const FRIDAY: &str = "Release branches are cut from main every Friday.";
+    let mut kept = Vec::new();
+    for replaces in [true, false] {
+        let rig = Rig::new().await;
+        for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
+            rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+                .await;
+        }
+        let messages = [("m2", "user", THURSDAY), ("m3", "user", TUESDAY)];
+        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+            let own = ids_containing(rows, "Friday").remove(0);
+            let contesting = |row: String, text| Extracted {
+                contests: vec![row],
+                ..classed(text, "lasting")
+            };
+            vec![match (text == THURSDAY, replaces) {
+                (true, true) => replacing(THURSDAY, &own),
+                (true, false) => contesting(own, THURSDAY),
+                _ => contesting(theirs(rows, THURSDAY), TUESDAY),
+            }]
+        })
+        .await;
+        let rows = rig.rows_of(THURSDAY).into_iter();
+        kept.push(rows.filter(|(.., said)| *said == by("alice")).count() > 0);
+    }
+    assert_eq!(kept, [true, true]);
+}
+
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
 /// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
 /// offered no row, and the answer is the same.
