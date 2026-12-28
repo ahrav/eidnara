@@ -1,8 +1,8 @@
 import { isRecord } from "./record-type-guard";
 
 /**
- * How long `/eidnara-flush` waits for its `session.status`. That read shares the session's lane with a
- * running wrapup and would otherwise get a wrapup's whole time.
+ * How long `/eidnara-flush` and an empty list of memories wait for their `session.status`. That read shares the
+ * session's lane with a running wrapup and would otherwise get a wrapup's whole time.
  */
 export const FLUSH_STATUS_TIMEOUT_MS = 2_000;
 

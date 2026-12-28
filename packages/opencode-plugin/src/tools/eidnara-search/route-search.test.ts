@@ -1071,30 +1071,41 @@ describe("eidnara_search through the fused route", () => {
         expect(contestRead).toMatchObject({ as_of: transport.snapshot, object_ids: [id(2)] });
     });
 
-    it("shows a contested statement with its observation's served text through the route", async () => {
-        const { kernel, run } = harness();
+    it("quotes active labeled reports but not stale or disputed ones, on the route and fallback", async () => {
         const observation = "Assistant reported: The client limit is 500 now.";
-        kernel.seedDecision({
-            object_id: id(2),
-            decision_kind: "CONFIG_VALUES",
-            summary: observation,
-            source_id: "memory_capture",
-        });
-        kernel.seedDecision({
-            object_id: id(1),
-            decision_kind: "CONFIG_VALUES",
-            summary: "User stated: The gateway admits at most 300 clients.",
-            rationale: JSON.stringify({
-                source: "memory_capture",
-                contested_by: { memory: id(2), stated_seq: 1 },
-            }),
-            source_id: "memory_capture",
-            labeled: false,
-        });
-        kernel.routeReply = () => fused([{ object: id(1) }]);
-        const execution = await run({ query: "gateway clients" });
-        if (execution.status !== "complete") throw new Error(execution.text);
-        expect(execution.text).toContain(`Contested by ${id(2)}: ${JSON.stringify(observation)}`);
+        const statement = "User stated: The gateway admits at most 300 clients.";
+        const excerpt = `Contested by ${id(2)}: ${JSON.stringify(observation)}`;
+        for (const fallback of [false, true]) {
+            for (const disposition of ["active", "stale", "disputed"] as const) {
+                const { kernel, run } = harness();
+                kernel.seedDecision({
+                    object_id: id(2),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: observation,
+                    source_id: "memory_capture",
+                    disposition,
+                });
+                kernel.seedDecision({
+                    object_id: id(1),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: statement,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        contested_by: { memory: id(2), stated_seq: 1 },
+                    }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+                kernel.routeReply = () =>
+                    fallback
+                        ? { kind: "terminal", terminal: "disabled" }
+                        : fused([{ object: id(1) }]);
+                const execution = await run({ query: "gateway clients" });
+                if (execution.status !== "complete") throw new Error(execution.text);
+                expect(execution.text).toContain(statement);
+                expect(execution.text.includes(excerpt)).toBe(disposition === "active");
+            }
+        }
     });
 
     it("names what changed a statement a session review replaced or made moot, after its whole text, on the route and on the fallback", async () => {

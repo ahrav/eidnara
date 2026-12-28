@@ -13,6 +13,7 @@ import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import {
     type AgentBlockKind,
+    droppedAgentFields,
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
@@ -400,9 +401,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             context_researcherModel,
             context_researcherThinkingLevel,
             onInvalidAgentFields: (kind, fields) =>
-                prompts.log.warn(
-                    `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-                ),
+                prompts.log.warn(droppedAgentFields(configPath, kind, fields)),
             onModuleChainRemoved: (notice) => prompts.log.warn(notice),
             user,
         });

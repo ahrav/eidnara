@@ -1,5 +1,5 @@
-//! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and of `reach` and `end`, which
-//! version 2 adds.
+//! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and what version 2 adds: `reach`
+//! and `end`, and in the answers of Find and Read who wrote a record, who reads it and whom it applies to.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
@@ -44,10 +44,10 @@ mod rank;
 mod request;
 
 pub use answer::{
-    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer, EndBody,
-    EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Provenance,
-    ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention,
-    Scope, SourceReport, decode_answer,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
+    EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
+    Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
+    Retention, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -65,7 +65,8 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach` and `end`, and to a capability of Bind's answer its retention class.
+/// The contract version that adds `reach`, `end` and the [`Attribution`] of a record, and to a capability of Bind's
+/// answer its retention class.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.
