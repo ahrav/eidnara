@@ -117,9 +117,12 @@ sessions, and a long session keeps working inside its context window.
   for the block, or another memory that rests on an approval: take such a rule out yourself, with
   `/eidnara-memory-mark mark_stale` or `explicit_reject`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
-  drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
-  leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
-  [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
+  and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
+  stands alone. With a model that reasons, that can be most of the output.
+  Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
+  compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
+  Eidnara changes.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, some 19,500
   tokens of a window of 200,000 (`history_budget_percentage`). In a very long session the older ones get shorter, and
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the

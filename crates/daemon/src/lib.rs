@@ -35561,36 +35561,63 @@ mod tests {
         }
     }
 
-    /// A drop that the selection leaves in the queue, as one of a protected block, frees nothing. So it puts no fold off,
-    /// whether the agent queued it ahead of the pass or while it ran. The same drops do where nothing keeps them.
+    /// A drop that the selection leaves in the queue frees nothing, so it puts no fold off, whether the agent queued it
+    /// ahead of the pass or while it ran: one of a protected block, and one in a step of reasoning and a tool call alone,
+    /// which waits until a fold covers it. The same drops do where nothing keeps them.
     #[tokio::test(flavor = "current_thread")]
     async fn drops_that_wait_in_the_queue_do_not_put_a_fold_off() {
+        const TEXTS: bool = false;
+        const THOUGHTS: bool = true;
         const NONE: Option<&str> = None;
         const AHEAD: Option<&str> = Some("ahead of the pass");
         const LATE: Option<&str> = Some("while it ran");
-        for (protected_tags, queued, fires) in [
-            (10, NONE, true),
-            (10, LATE, false),
-            (80, NONE, true),
-            (80, LATE, true),
-            (80, AHEAD, true),
+        for (thoughts, protected_tags, queued, fires) in [
+            (TEXTS, 10, NONE, true),
+            (TEXTS, 10, LATE, false),
+            (TEXTS, 80, NONE, true),
+            (TEXTS, 80, LATE, true),
+            (TEXTS, 80, AHEAD, true),
+            (THOUGHTS, 10, NONE, true),
+            (THOUGHTS, 10, LATE, true),
+            (THOUGHTS, 10, AHEAD, true),
         ] {
-            let case = format!("{protected_tags} protected, queued {queued:?}");
+            let case =
+                format!("thoughts {thoughts}, {protected_tags} protected, queued {queued:?}");
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            let text = "word ".repeat(800);
-            let (tags, messages): (Vec<_>, Vec<_>) = (1..=80)
-                .map(|ordinal| {
-                    let mid = format!("m{ordinal}");
-                    let tag = TagMintInput {
-                        block_id: format!("{mid}#0"),
-                        kind: "message".to_string(),
-                        token_count: 800,
-                        source_bytes: text.as_bytes().to_vec(),
-                    };
-                    (tag, wire_with_role(&mid, ordinal, "assistant", &text))
-                })
-                .unzip();
+            let mut tags = Vec::new();
+            let mut tagged = |mid: &str, kind: &str, text: &str| {
+                tags.push(TagMintInput {
+                    block_id: format!("{mid}#0"),
+                    kind: kind.to_string(),
+                    token_count: 800,
+                    source_bytes: text.as_bytes().to_vec(),
+                });
+            };
+            let messages: Vec<IngressMessage> = if !thoughts {
+                (1..=80)
+                    .map(|ordinal| {
+                        let (mid, text) = (format!("m{ordinal}"), "word ".repeat(800));
+                        tagged(&mid, "message", &text);
+                        wire_with_role(&mid, ordinal, "assistant", &text)
+                    })
+                    .collect()
+            } else {
+                (1..=40)
+                    .flat_map(|step| {
+                        let (call, result) = (format!("call-{step}"), format!("result-{step}"));
+                        let mut asked = assistant_tool_call(&call, 2 * step - 1);
+                        let thought = wire_reasoning(&call, 1, "which file is it").ck;
+                        asked
+                            .ck
+                            .content_mut()
+                            .insert(0, thought.content()[0].clone());
+                        let text = "word ".repeat(1_600);
+                        tagged(&result, "tool_result", &text);
+                        [asked, tool_result(&result, 2 * step, &text)]
+                    })
+                    .collect()
+            };
             store.seed_tags_for_test("ses", &tags, 1).unwrap();
             let mut pass = request(messages);
             pass["serializer_profile"] = json!("claude-code-anthropic");
