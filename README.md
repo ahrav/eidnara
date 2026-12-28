@@ -508,8 +508,9 @@ message to be learned from, until the daemon is started with the new ones. In pl
 When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
-off reaches none of the project's memory. One bound before that serves it until it ends: when its host closes its input
-or, once the daemon is stopped, at its next Find or Read that calls the daemon. The
+off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
+`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read
+that calls the daemon. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -770,9 +771,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
-  it searched none), and the refusal word or the outcome word for a Read. The two times are in microseconds:
-  `duration_us` from the gateway's take-up of the line to the end of the answer's write, `wait_us` from the gateway's
-  read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
+  it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
+  also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
+  `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
   pinned build waits up to 100 ms for a reader of the lines that still wait, and one built from this checkout's source
@@ -1096,7 +1098,8 @@ session file holds the summaries.
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
    switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it
-   keeps the project's memory until it ends, so end it as well. The pinned build of the contract's release 1 does not
+   keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well. The
+   pinned build of the contract's release 1 does not
    read this switch: for its gateways set `"memory": { "enabled": false }`. A host that is to have memory while the
    plugins are off needs a daemon of its own, started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each
    an absolute path. It holds none of the memory that the plugins stored.

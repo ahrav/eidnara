@@ -879,7 +879,8 @@ fn sentence_of_an_outdated_record() -> &'static str {
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `changed` the row with
 /// the client rule's bound in the place of the rule's name; of `denied` and `unavailable` the row less what a host does,
-/// and of `malformed_request` the row less what it says of a `reach`, written by hand here and held to the row's words.
+/// and of `malformed_request` the row less what it says of a `reach` and of an `end`, written by hand here and held to
+/// the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
