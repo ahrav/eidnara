@@ -2091,7 +2091,7 @@ a plan without it, and a plan holds it only while the plan's memories number
 at most 64. Its id is formed as every captured memory's, from its job and its
 place in the plan, so a block the user sends again is stored again, and so
 is the block of a message that reaches the queue again under another
-session, as the messages a forked Pi session copies from its parent do: a
+session, as a message that a forked Pi session copied from its parent can: a
 job is one message of one session, and nothing compares the texts. Its
 `rationale` names the session and the message and carries no `quote`: the
 stored text holds the quotation. Like every memory whose speaker is not the

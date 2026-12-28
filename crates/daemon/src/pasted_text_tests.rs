@@ -995,7 +995,7 @@ async fn the_same_block_sent_twice_is_stored_twice() {
     // A job is one message of one session, so a message that reaches the
     // queue again under another session, under the id it has in the first,
     // is a job of its own and its block is stored again. A session forked
-    // from another sends the messages it copied in this way.
+    // from another can send a message it copied in this way.
     bind_earlier_session(&handler, &project);
     enqueue_on(
         &handler,
