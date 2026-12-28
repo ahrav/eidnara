@@ -120,6 +120,16 @@ describe("detectConflicts", () => {
             ]);
         });
 
+        // Rejects the bound of Eidnara's own tiers in the parser that OpenCode's files share with them.
+        it("reads a layer of OpenCode's nested past the bound of Eidnara's own tiers", () => {
+            const nested = `${"[".repeat(127)}${"]".repeat(127)}`;
+            writeFileSync(
+                join(projectDir, "opencode.json"),
+                `{"plugin":["oh-my-opencode"],"provider":${nested}}`,
+            );
+            expect(projectPluginEntries(projectDir)).toEqual(["oh-my-opencode"]);
+        });
+
         it("exposes no project plugin entries when OPENCODE_DISABLE_PROJECT_CONFIG is set", () => {
             writeProjectConfig(["file:///dev/eidnara"]);
             const prev = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;

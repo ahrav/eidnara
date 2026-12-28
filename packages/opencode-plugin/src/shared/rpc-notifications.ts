@@ -151,19 +151,22 @@ interface WaitingAnswer {
     /** Runs `onUnshown`; `undefined` once that has happened. */
     timer: ReturnType<typeof setTimeout> | undefined;
     onUnshown: (waits: boolean) => void;
+    onShown: (() => void) | undefined;
 }
 
 let waitingAnswers: WaitingAnswer[] = [];
 const MAX_WAITING_ANSWERS = 25;
 
 /** A TUI looks once a second which session it shows; the rest is for its hello and its acknowledgement. */
-const ANSWER_WAIT_MS = 1_500;
+export const ANSWER_WAIT_MS = 1_500;
 let answerWaitMs = ANSWER_WAIT_MS;
 
 /** Takes the answers that match out of the list, so none of their timers fires. */
-function takeWaitingAnswers(matches: (answer: WaitingAnswer) => boolean): void {
-    for (const answer of waitingAnswers) if (matches(answer)) clearTimeout(answer.timer);
-    waitingAnswers = waitingAnswers.filter((answer) => !matches(answer));
+function takeWaitingAnswers(matches: (answer: WaitingAnswer) => boolean): WaitingAnswer[] {
+    const taken = waitingAnswers.filter(matches);
+    for (const answer of taken) clearTimeout(answer.timer);
+    waitingAnswers = waitingAnswers.filter((answer) => !taken.includes(answer));
+    return taken;
 }
 
 /**
@@ -206,8 +209,8 @@ export function notifySession(
  * TUI that names the session is offered it. A legacy TUI cannot acknowledge one by its id, so there the
  * socket that took it counts. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
  * at once where no TUI of protocol 2 is connected, and for an answer that a cap drops while that time
- * runs; its argument says whether the answer still waits. The deletion of the session drops its answers,
- * and the end of the server all, without a word.
+ * runs; its argument says whether the answer still waits. `onShown` runs once it has been shown, which can be behind
+ * `onUnshown`. The deletion of the session drops its answers, and the end of the server all, without a word.
  */
 export function answerSession(answer: {
     command: string;
@@ -216,15 +219,20 @@ export function answerSession(answer: {
     payload: Record<string, unknown>;
     prompt?: string | undefined;
     onUnshown: (waits: boolean) => void;
+    onShown?: () => void;
 }): void {
-    const { command, sessionId, prompt, onUnshown } = answer;
+    const { command, sessionId, prompt, onUnshown, onShown } = answer;
     takeWaitingAnswers(
         (waiting) => waiting.command === command && waiting.notification.sessionId === sessionId,
     );
     const payload = { ...answer.payload, answer: true };
     const notification = { ...liveNotification(answer.type, payload), sessionId };
-    if (sendToSession(notification, isLegacySink)) return;
-    const waiting: WaitingAnswer = { notification, command, prompt, timer: undefined, onUnshown };
+    if (sendToSession(notification, isLegacySink)) {
+        onShown?.();
+        return;
+    }
+    const timer = undefined;
+    const waiting: WaitingAnswer = { notification, command, prompt, timer, onUnshown, onShown };
     waitingAnswers.push(waiting);
     if ([...sinks].some((sink) => !isLegacySink(sink))) {
         waiting.timer = setTimeout(() => {
@@ -314,10 +322,11 @@ export function acknowledgeNotifications(ids: readonly number[], scope?: Notific
     if (!Array.isArray(ids)) return;
     const acknowledged = new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0));
     if (acknowledged.size === 0) return;
-    takeWaitingAnswers(
+    const shown = takeWaitingAnswers(
         ({ notification }) =>
             notification.sessionId === scope?.sessionId && acknowledged.has(notification.id),
     );
+    for (const { onShown } of shown) onShown?.();
     for (const notification of queue) {
         if (isGlobal(notification) && acknowledged.has(notification.id)) {
             acknowledgeGlobal(notification, scope?.sessionId);

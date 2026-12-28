@@ -1074,6 +1074,8 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
+          /** The output has a block of project memory, so the Kernel store was read for this session. */
+          readonly hasProjectMemory?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -2888,11 +2890,15 @@ export function createTransformSessionClient(
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
+                const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
+                    ...(isRecord(memory) && memory.kind === "canonical"
+                        ? { hasProjectMemory: true as const }
+                        : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),

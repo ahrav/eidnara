@@ -2,9 +2,10 @@
  * Deletions of sessions that the daemon has not confirmed. OpenCode reports a deletion once, and a
  * daemon that is off, or whose store is refused, does not take it. So a deletion is noted in a small
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
- * and ahead of a checkpoint that memory capture makes again, of any project, until the daemon has answered that the session is gone. One that the daemon itself
- * refuses is given up behind thirty days. A note holds the session's id and its project's directory,
- * and none of its text.
+ * and ahead of a checkpoint that memory capture makes again, of any project, until the daemon has
+ * answered that the session is gone. One that the daemon itself refuses is given up: at once where the
+ * session is another project's, and else behind thirty days. A note holds the session's id and its
+ * project's directory, and none of its text.
  */
 
 import { createHash } from "node:crypto";
@@ -25,6 +26,8 @@ const MAX_NOTE_BYTES = 64 * 1024;
  * again each time. Any other failure, as of a daemon that is off or that opens its store, can pass.
  */
 const REFUSED = "source_retirement_failed";
+/** What the daemon answers where the session is another project's, which the noted directory never deletes. */
+const ANOTHER_PROJECTS = "session_unresolved";
 /** A deletion that is refused once more behind this age is given up. */
 const NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 /** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier. */
@@ -125,7 +128,8 @@ export async function deleteDaemonSession(
 }
 
 /**
- * The first failure ends it, since a daemon that is off or whose store is refused fails them all.
+ * A failure that keeps its note ends it, since a daemon that is off or whose store is refused fails
+ * them all. Behind a note that is given up it goes on: the daemon has just answered.
  * The deletion that failed goes behind the others, so that one that is refused each time holds none
  * of them up.
  */
@@ -136,13 +140,20 @@ async function sendNoted(client: DeletingClient): Promise<void> {
         try {
             await send(client, file, deletion);
         } catch (error) {
+            if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
+                sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
+                rmSync(file, { force: true });
+                continue;
+            }
             sessionLog.warn(deletion.sessionId, "its deletion waits for the daemon:", error);
             const now = new Date();
             const isRefused = isHostCallError(error) && error.code === REFUSED;
             if (isRefused && now.getTime() - deletion.notedAt > NOTE_MAX_AGE_MS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up behind 30 days");
                 rmSync(file, { force: true });
-            } else if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
+                continue;
+            }
+            if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
             return;
         }
     }
