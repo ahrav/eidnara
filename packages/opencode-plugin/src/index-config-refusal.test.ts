@@ -145,7 +145,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             expect(await server({ directory, client: fakeClient().client })).toEqual({});
             expect(principalSpy).toHaveBeenCalledTimes(2);
             expect(refusalLogLines()).toEqual([
-                `[eidnara] Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes, or the file does not parse. ` +
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
                     "Without the name, your statements would be stored as the project's. " +
                     "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
             ]);

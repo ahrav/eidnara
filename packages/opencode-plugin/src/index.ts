@@ -192,7 +192,8 @@ const server: Plugin = async (ctx) => {
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
-    if (!/-(io|parse)-error$/.test(loadedPluginConfig.sources.userConfig))
+    const read = loadedPluginConfig.sources.userConfig;
+    if (read !== "project-file-io-error" && read !== "project-file-parse-error")
         configurePrincipal(pluginConfig.principal);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(

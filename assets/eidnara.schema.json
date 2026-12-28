@@ -63,7 +63,8 @@
       "description": "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this name and serves them to sessions of the same project that set the same one. It is no password. USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. OpenCode reads this key when its server starts: restart the server after you change it.",
       "type": "string",
       "minLength": 1,
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^[^\\0]*$"
     },
     "history_summarizer": {
       "description": "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",

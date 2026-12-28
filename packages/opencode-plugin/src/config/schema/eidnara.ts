@@ -60,6 +60,7 @@ const PrincipalSchema = z
     .string()
     .min(1)
     .max(256)
+    .regex(/^[^\0]*$/)
     .refine(
         (name) => Buffer.byteLength(name) <= 256 && !/\0|\{(?:env|file):/.test(name),
         "principal must be 1 to 256 bytes with no NUL",
@@ -1023,7 +1024,7 @@ export class RefusedConfigError extends Error {}
 export class UnusablePrincipalError extends RefusedConfigError {
     constructor(configPath: string) {
         super(
-            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or the file does not parse. ` +
+            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );

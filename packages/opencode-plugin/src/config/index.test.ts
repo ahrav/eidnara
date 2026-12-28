@@ -1176,6 +1176,7 @@ describe("loadPluginConfig — user-only settings", () => {
         ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
         ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
     ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
+        delete process.env.EIDNARA_TEST_UNSET;
         expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
         const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
         expect(admission).toMatchObject({

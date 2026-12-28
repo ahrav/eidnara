@@ -672,6 +672,7 @@ describe("loadPiConfig", () => {
         const longest = "é".repeat(128);
         writeUserConfig(home, JSON.stringify({ principal: longest }));
         expect(loadPiConfig({ cwd }).config.principal).toBe(longest);
+        delete process.env.EIDNARA_TEST_UNSET;
         for (const text of [
             '{"principal": ""}',
             JSON.stringify({ principal: `${longest}x` }),
