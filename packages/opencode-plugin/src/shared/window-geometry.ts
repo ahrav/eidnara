@@ -14,9 +14,12 @@ const OPENCODE_OUTPUT_CAP = 32_000;
  * Plausibility bounds for any source that claims a whole context window:
  * SDK catalog rows, the persisted cache, and overlay `window.*` facts. Values
  * below the floor are torn reads or unconfigured runtime defaults; values
- * above the ceiling exceed every shipping model.
+ * above the ceiling exceed every shipping model. The floor is the one the Pi
+ * plugin holds (`pi-context-limit.ts`): a model that states a smaller window
+ * gets no geometry, so its session is counted against 128,000 tokens here and
+ * 200,000 in the daemon and is never folded.
  */
-export const MIN_SANE_LIMIT = 20_000;
+export const MIN_SANE_LIMIT = 16_000;
 export const MAX_SANE_LIMIT = 3_000_000;
 
 export function isSaneLimit(limit: number | undefined): limit is number {
