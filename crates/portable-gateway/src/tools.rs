@@ -119,7 +119,7 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered))?)
+                            Ok(result(worked.insert(answered), call.operation)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -375,9 +375,10 @@ impl<'a> Call<'a> {
     }
 }
 
-/// A call's result: the contract's answer as it is, twice, what its word asks of the caller and, in a last block where
-/// the answer carries a label, a line for each of its labels, in the order of [`label_step`], with what the label asks.
-fn result(answered: &Answered) -> io::Result<Value> {
+/// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
+/// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
+/// [`label_step`], with what the label asks.
+fn result(answered: &Answered, tool: Operation) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
@@ -386,17 +387,21 @@ fn result(answered: &Answered) -> io::Result<Value> {
         memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
     });
     let of_read = &answer["provenance"]["label"];
-    let next = if of_read == "outdated" {
-        OUTDATED_CONTENT
-    } else {
-        next_step(of_memory.unwrap_or(&answered.outcome))
+    let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
+    let next = match &answered.fault {
+        Some(fault) => refused_step(&serde_json::to_value(fault)?, tool),
+        None if of_read == "outdated" => OUTDATED_CONTENT.to_owned(),
+        None => {
+            let word = of_memory.unwrap_or(&answered.outcome);
+            next_step(word, !of_results.is_empty()).to_owned()
+        }
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
         json!({"type": "text", "text": next}),
     ];
-    let of_results = answer["results"].as_array().into_iter().flatten();
     let labels: BTreeSet<_> = of_results
+        .iter()
         .map(|found| &found["label"])
         .chain([of_read])
         .filter_map(Value::as_str)
@@ -446,19 +451,21 @@ fn label_step(label: &str) -> (u8, &'static str) {
     }
 }
 
-/// What the caller does at an answer word: the word's row of "The caller's action for each word" in
-/// `docs/portable-contract.md` as one sentence, for `changed` with the client rule's bound on follows in the place of
-/// the rule's name, for `denied` and `unavailable` less the acts of a host, and for `malformed_request` less what it
-/// says of a `reach` and of an `end`. A word without a row reads as `unavailable`, as the table has it.
-fn next_step(word: &str) -> &'static str {
+/// What the caller does at an answer word: for `complete`, the word of a Find alone, the mode's own sentence, which goes
+/// by whether the answer has results and is one for every cause of an empty one; for every other the word's row of "The
+/// caller's action for each word" in `docs/portable-contract.md` as one sentence, for `changed` with the client rule's
+/// bound on follows in the place of the rule's name, and for `denied` and `unavailable` less the acts of a host. A
+/// word without a row reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`, whose
+/// answer always has its fault.
+fn next_step(word: &str, has_results: bool) -> &'static str {
     match word {
+        "complete" if has_results => {
+            "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results \
+             than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
+        }
         "complete" => {
-            "The source's results are those the coverage rule under what Find promises names; where every requested \
-             source reports `complete`, fewer results in the whole answer than the limit means no other record of the \
-             source matched, and zero results in the whole answer means no match there; each holds of the state the \
-             provider searched, with the expiry rule read at the instant the provider's budget starts: a matching \
-             record that expired between that instant and the answer may be a result, and one that expired at or \
-             before it is no match."
+            "Nothing matched in the bound workspace: no unexpired record that this server can read holds a word of the \
+             query, or the query holds no word that is searched. This server reads the one workspace that its launch named."
         }
         "partial" => {
             "Use the results, knowing that the provider does not vouch that they are a full read's and more may match; \
@@ -473,7 +480,6 @@ fn next_step(word: &str) -> &'static str {
              binding."
         }
         "denied" => "Do not resend; the binding does not allow the request.",
-        "malformed_request" => "Fix the request; the same line is refused again.",
         _ => {
             "Resend a bounded number of times, each once the earlier line has its answer, since a line the client gave \
              up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a \
@@ -482,6 +488,48 @@ fn next_step(word: &str) -> &'static str {
              provider."
         }
     }
+}
+
+/// The arguments that the tool of `operation`, Find's or Read's, takes, each of which it requires.
+fn arguments(operation: Operation) -> [&'static str; 3] {
+    if operation == Operation::Find {
+        ["query", "sources", "limit"]
+    } else {
+        ["source", "key", "revision"]
+    }
+}
+
+/// What the caller of `tool` does at a refused call, by its [`Fault`] as the log has it: the rule that the call broke and
+/// the argument at fault, where that is one of the tool's own. A member that is none of them reads as an unknown one,
+/// whose name the fault does not hold. The fault holds no value of the call, so the sentence holds none.
+fn refused_step(fault: &Value, tool: Operation) -> String {
+    let arguments = arguments(tool);
+    let member = fault["member"].as_str();
+    let rule = match member {
+        Some(member) if !arguments.contains(&member) => "unknown_member",
+        _ => fault["what"].as_str().unwrap_or_default(),
+    };
+    let argument = member.map_or("An argument".to_owned(), |member| {
+        format!("The argument `{member}`")
+    });
+    let broken = match rule {
+        "unknown_member" => {
+            let [first, second, third] = arguments;
+            format!(
+                "The call holds an argument that `memory_{}` does not take; it takes `{first}`, `{second}` and `{third}` \
+                 alone.",
+                tool.word()
+            )
+        }
+        "out_of_range" => format!("{argument} is out of its range."),
+        "missing_member" => format!("{argument} is missing."),
+        "wrong_type" => format!("{argument} is of the wrong type."),
+        "repeated_member" => format!("{argument} is given twice."),
+        "not_json" => "The arguments are no valid JSON.".to_owned(),
+        "unread" => "The call's line is over its length bound.".to_owned(),
+        _ => "The call breaks a rule of the request.".to_owned(),
+    };
+    format!("{broken} Fix the call; the same call is refused again.")
 }
 
 /// The two tools, as `README.md` lists them, each bound rendered from the contract crate's constant.
@@ -511,7 +559,7 @@ fn tools() -> Value {
                          is refused."
                     )},
                 },
-                "required": ["query", "sources", "limit"],
+                "required": arguments(Operation::Find),
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
@@ -532,7 +580,7 @@ fn tools() -> Value {
                         "The `revision` that came with that `key`, copied, 0 to {MAX_REVISION}. Do not guess it."
                     )},
                 },
-                "required": ["source", "key", "revision"],
+                "required": arguments(Operation::Read),
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
@@ -562,7 +610,8 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
     `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`) at the \
-    returned `revision`. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
+    returned `revision`. `source_kind` names the kind of writer that recorded the memory and is no sign of the user's \
+    own word. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
     check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as history and look for \
     the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution. For `changed`, read \

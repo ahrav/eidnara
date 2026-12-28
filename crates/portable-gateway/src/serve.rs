@@ -399,7 +399,7 @@ pub(crate) struct Answered {
     pub(crate) line: Vec<u8>,
     request_id: Option<String>,
     pub(crate) outcome: String,
-    fault: Option<Fault>,
+    pub(crate) fault: Option<Fault>,
     cause: Option<Cause>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
