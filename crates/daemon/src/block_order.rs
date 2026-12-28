@@ -183,11 +183,16 @@ pub(crate) fn record(
             if envelope.object_state(&object_id)?.is_some() {
                 continue;
             }
-            // A mark names its memory, so who reads the one reads the other. For a route that names a principal, only
-            // a memory seen under the workspace's scope has its mark there; one that is gone by now is not seen.
-            let row = envelope.decisions_for_objects(std::slice::from_ref(memory))?;
+            // A mark names its memory, so who reads the one reads the other. On a route that names a principal the
+            // mark stands under the scope that its live memory's row names; one that is gone by now is not seen, and
+            // its mark is the principal's. A route that names nobody reads no row: its marks are the workspace's.
+            let id = std::slice::from_ref(memory);
+            let row = project
+                .principal()
+                .map(|_| envelope.decisions_for_objects(id));
+            let row = row.transpose()?.unwrap_or_default();
             let shared = Some(project.scope_id());
-            let (scope_id, _) = kernel_routes::commit::decision_scope(
+            let (scope_id, mut said) = kernel_routes::commit::decision_scope(
                 envelope,
                 project,
                 project.principal().is_some() && row.iter().all(|row| row.scope_id != shared),
@@ -195,7 +200,11 @@ pub(crate) fn record(
                 &mut domains,
                 &mut refusal,
             )?;
-            envelope.insert_decision(kernel::DecisionSpec {
+            let scope_id = (row.into_iter().find_map(|row| row.scope_id)).unwrap_or(scope_id);
+            // The mark says whom it applies to as its scope does, and names no author: a model judged it.
+            said.author = None;
+            said.applies_to.take_if(|_| scope_id != project.reader_id());
+            let spec = kernel::DecisionSpec {
                 decision_id: format!("{}{suffix}", ID_PREFIXES[1]),
                 object_id: object_id.clone(),
                 domain_id: DOMAIN_ID.into(),
@@ -213,7 +222,8 @@ pub(crate) fn record(
                 source_id: SOURCE_ID.into(),
                 source_revision: 1,
                 sensitivity: kernel::Sensitivity::Normal,
-            })?;
+            };
+            envelope.insert_attributed_decision(spec, said)?;
             kernel_routes::commit::admit(
                 envelope,
                 &object_id,
