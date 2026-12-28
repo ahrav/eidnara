@@ -1300,3 +1300,369 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         }
     }
 }
+
+const THIRD: (&str, &str, &str) = ("mem_third", "PROJECT_RULES", "Third rule.");
+/// The window of [`holding_behind_a_fold`], whose first message the fold covers.
+const FOLDED_WINDOW: [&str; 2] = ["u1", "u2"];
+
+/// A folding session of `profile` with the switch set, whose first pass rendered `first`.
+fn holding(profile: &'static str, first: Option<CanonicalMemoryRead>) -> Session {
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    ctx.folding_epoch_hold = true;
+    ctx.project_memory = first;
+    Session::with_context(profile, ctx)
+}
+
+/// [`holding`] over `FIRST` at commit 5, held over a read at commit 9 that gains `SECOND`.
+fn held(profile: &'static str) -> Session {
+    let mut s = holding(profile, canonical_read(5, &[FIRST]));
+    s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+    assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
+    s
+}
+
+/// [`holding`] over `FIRST` at commit 5 with a rendered summary: a folding pass refreshes m1 only
+/// behind a fold. Its next read gains `SECOND`.
+fn holding_behind_a_fold(profile: &'static str) -> Session {
+    let mut s = holding(profile, canonical_read(5, &[FIRST]));
+    s.store
+        .replace_history_segments("epoch", &[comp(1, 1, 1, "u1", SUMMARIES[0])])
+        .unwrap();
+    s.first = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+    assert_eq!(
+        outcome(&s.first),
+        ("HARD", Some("coverage_fold"), None),
+        "{profile}"
+    );
+    s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+    s
+}
+
+/// Stores a note for the session's next m1 and asks for that m1.
+fn add_ready_note(s: &Session) {
+    let note = memory_store::NoteWriteInput {
+        project_path: "git:proj",
+        route_project_root: None,
+        session_id: Some("writer"),
+        content: NOTE,
+        surface_condition: Some("always"),
+        anchor_block_id: None,
+        anchor_ordinal: None,
+        compiled_provider: None,
+        compiled_config: None,
+        compiled_at: None,
+        compile_status: None,
+        now_ms: 1,
+    };
+    s.store.insert_project_note(note).unwrap();
+    s.store
+        .with_fenced_conn_for_test(|tx| tx.execute("UPDATE notes SET status = 'ready'", []))
+        .unwrap();
+    assert!(s.store.arm_soft_refresh("epoch").unwrap());
+}
+
+/// The next pass answers no epoch, commits nothing and serves the bytes of `expected`.
+fn assert_steady(s: &Session, expected: &TransformResponse) {
+    let steady = s.pass(1_000);
+    let profile = s.profile;
+    assert_eq!(
+        (outcome(&steady), steady.committed),
+        (STEADY, false),
+        "{profile}"
+    );
+    assert_eq!(served(&steady), served(expected), "{profile}");
+}
+
+#[test]
+fn the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdrawn_one() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        let frozen = s.meta();
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let held = s.pass(1_000);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(served(&held), served(&s.first), "{profile}");
+        assert_eq!(held.project_memory, frozen.project_memory, "{profile}");
+        let meta = s.meta();
+        assert_eq!(meta.project_memory, frozen.project_memory, "{profile}");
+        assert_eq!(meta.m1_revision, frozen.m1_revision, "{profile}");
+        // The observed revision is the one that a session records whose first read is this one.
+        let observed = Session::first_read(profile, true, canonical_read(9, &[FIRST, SECOND]));
+        let observed = observed.meta().m1_external_revision;
+        assert_ne!(observed, frozen.m1_external_revision, "{profile}");
+        assert_eq!(meta.m1_external_revision, observed, "{profile}");
+        assert_steady(&s, &s.first);
+
+        // A pending state-sync epoch with no moved revision is held once as well.
+        s.arm_pending_epoch();
+        assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
+        assert!(!s.meta().project_memory_epoch_pending, "{profile}");
+        assert_steady(&s, &s.first);
+
+        s.ctx.project_memory = canonical_read(11, &[SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        let bytes = served(&rebuilt);
+        assert!(bytes.contains(SECOND.2), "{profile}");
+        assert!(!bytes.contains(FIRST.2), "{profile}");
+        assert_steady(&s, &rebuilt);
+        s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
+        let again = s.pass(1_000);
+        assert_eq!(outcome(&again), HELD, "{profile}");
+        assert_eq!(served(&again), bytes, "{profile}");
+    }
+}
+
+#[test]
+fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
+    for profile in NATIVE {
+        // The rows m0 was composed from, and the rows of a held epoch, each at its own revision.
+        let composed = holding(profile, canonical_read(5, &[FIRST]));
+        for (mut s, rows) in [
+            (composed, &[FIRST][..]),
+            (held(profile), &[FIRST, SECOND][..]),
+        ] {
+            let observed = s.meta().m1_external_revision;
+            s.ctx.project_memory = Some(read_showing_nothing(9, rows));
+            assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile} {rows:?}");
+            // The control: no revision moved.
+            assert_eq!(s.meta().m1_external_revision, observed, "{profile}");
+        }
+
+        // An m0 frozen from no canonical read is not checked until an epoch.
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        s.rewrite_meta(|meta| meta.project_memory = None);
+        s.ctx.project_memory = Some(read_showing_nothing(5, &[FIRST]));
+        assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+    }
+}
+
+#[test]
+fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_holds_the_next() {
+    for profile in NATIVE {
+        let keys = |s: &Session| -> Vec<String> {
+            let units = s.store.load("epoch").unwrap().core.frozen_units;
+            units.into_iter().map(|unit| unit.key).collect()
+        };
+        // With the switch as the build sets it, no inventory stands beside m0.
+        let mut s = Session::new(profile, true);
+        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
+
+        s.ctx.folding_epoch_hold = true;
+        assert_steady(&s, &s.first);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_eq!(keys(&s), ["m0", "m1", M0_INVENTORY_KEY], "{profile}");
+        s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        let held = s.pass(1_000);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(served(&held), served(&rebuilt), "{profile}");
+
+        // With the switch off again a stored inventory holds nothing, and the HARD leaves none.
+        s.ctx.folding_epoch_hold = false;
+        s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
+        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
+    }
+}
+
+/// The outcome, the served bytes and the stored state of each pass of a folding subagent whose
+/// reads show `FIRST`, then `SECOND` as well, then `SECOND` alone.
+fn subagent_passes(
+    profile: &str,
+    folding_epoch_hold: bool,
+) -> Vec<(String, String, CoreState, ModuleMeta)> {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    ctx.folding_epoch_hold = folding_epoch_hold;
+    let mut request = subagent_req("child", 1_000, vec![item("u1", 1, "live prompt")]);
+    request.serializer_profile = profile.to_string();
+    let mut passes = Vec::new();
+    for (commit, rows) in [
+        (5, &[FIRST][..]),
+        (9, &[FIRST, SECOND][..]),
+        (11, &[SECOND][..]),
+    ] {
+        // A state sync marks the epoch of a stored session, which a hold would clear.
+        let loaded = store.load("child").unwrap();
+        if loaded.row_version.is_some() {
+            let mut meta = loaded.meta.clone();
+            meta.project_memory_epoch_pending = true;
+            store
+                .commit("child", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+        }
+        ctx.project_memory = canonical_read(commit, rows);
+        let answer = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(answer.project_memory_epoch, None, "{profile} {rows:?}");
+        let stored = store.load("child").unwrap();
+        let outcome = format!("{:?}", outcome(&answer));
+        passes.push((outcome, served(&answer), stored.core, stored.meta));
+    }
+    passes
+}
+
+#[test]
+fn a_folding_subagent_is_never_held_and_another_profile_rebuilds_the_m0_a_native_pass_held() {
+    for profile in NATIVE {
+        // The switch changes no answer and no stored byte of a subagent's pass.
+        let passes = subagent_passes(profile, true);
+        assert_eq!(passes, subagent_passes(profile, false), "{profile}");
+        let bytes: Vec<&str> = passes.iter().map(|pass| pass.1.as_str()).collect();
+        assert!(bytes[0].contains(FIRST.2), "{profile}");
+        assert_eq!(bytes[1], bytes[0], "{profile}");
+        assert!(bytes[2].contains(SECOND.2), "{profile}");
+        assert!(!bytes[2].contains(FIRST.2), "{profile}");
+        for (_, _, core, _) in &passes {
+            assert!(m0_inventory(core).is_some(), "{profile}");
+        }
+
+        // A held session that turns out to be a subagent's gets the block of its own read.
+        let known_late = held(profile).pass_over(&["u1"], 1_000, true);
+        assert_eq!(known_late.project_memory_epoch, None, "{profile}");
+        let bytes = served(&known_late);
+        for memory in [FIRST.2, SECOND.2] {
+            assert!(bytes.contains(memory), "{profile} {memory}");
+        }
+        assert!(!bytes.contains(PROFILE), "{profile}");
+
+        // The read of the hold moves no revision, and the other profile cannot hold.
+        let mut s = held(profile);
+        s.profile = "owned-llmrunner";
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_steady(&s, &rebuilt);
+    }
+}
+
+#[test]
+fn a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0() {
+    for profile in NATIVE {
+        // The HARD composes no memory, a second withheld read rebuilds nothing, and the first
+        // available one brings the block back.
+        let mut s = held(profile);
+        s.ctx.project_memory = withheld();
+        let without = s.pass(1_000);
+        assert_eq!(outcome(&without), HARD_EPOCH, "{profile}");
+        assert!(!served(&without).contains(FIRST.2), "{profile}");
+        assert_steady(&s, &without);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let back = s.pass(1_000);
+        assert_eq!(outcome(&back), HARD_EPOCH, "{profile}");
+        assert!(served(&back).contains(SECOND.2), "{profile}");
+
+        let mut s = held(profile);
+        s.turn_memory_off();
+        let off = s.pass(1_000);
+        assert_eq!(outcome(&off), HARD_EPOCH, "{profile}");
+        assert!(!served(&off).contains(FIRST.2), "{profile}");
+        assert_steady(&s, &off);
+
+        // The read of the hold shows each line, and the pass is of another project.
+        let mut s = held(profile);
+        s.ctx.memory_project = "another-project";
+        let moved = s.pass(1_000);
+        assert_eq!(outcome(&moved), HARD_EPOCH, "{profile}");
+        assert_eq!(s.inventory().unwrap().project, "another-project");
+        assert_steady(&s, &moved);
+    }
+}
+
+#[test]
+fn a_held_folding_epoch_keeps_the_frozen_digest_through_a_soft_and_a_hard_of_another_cause() {
+    for profile in NATIVE {
+        let s = holding_behind_a_fold(profile);
+        // 150,000 tokens is a bust opportunity.
+        let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(outcome(&pass()), HELD, "{profile}");
+        let frozen = s.digest(s.frozen_revision());
+        assert_eq!(s.meta().m1_revision, frozen, "{profile}");
+        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        // The note gives the SOFT a body, and so a digest to store.
+        add_ready_note(&s);
+        let soft = pass();
+        assert_eq!(outcome(&soft).0, "SOFT", "{profile}");
+        assert!(served(&soft).contains("Call Ada"), "{profile}");
+        assert_eq!(m0_bytes(&soft), m0_bytes(&s.first), "{profile}");
+        let refreshed = s.digest(s.frozen_revision());
+        assert_ne!(refreshed, frozen, "{profile}");
+        assert_eq!(s.meta().m1_revision, refreshed, "{profile}");
+        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+
+        // A render change on the pass that moves the block rebuilds m0 and reports no hold.
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        s.cfg = "cfg-2";
+        let rebuilt = s.pass(1_000);
+        let expected = ("HARD", Some("epoch_change"), None);
+        assert_eq!(outcome(&rebuilt), expected, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_steady(&s, &rebuilt);
+    }
+}
+
+/// A SOFT whose m1 is past its share of the history budget stores a new m0, as the HARD arm does.
+#[test]
+fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_rendered() {
+    for profile in NATIVE {
+        let mut s = holding_behind_a_fold(profile);
+        s.ctx.history_budget_tokens = 1.0;
+        add_ready_note(&s);
+        let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        let expected = ("HARD", Some("pressure_refold"), None);
+        assert_eq!(outcome(&refolded), expected, "{profile}");
+        assert!(served(&refolded).contains(SECOND.2), "{profile}");
+        s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        let held = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(served(&held), served(&refolded), "{profile}");
+        s.ctx.project_memory = canonical_read(13, &[FIRST, THIRD]);
+        let withdrawn = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
+    }
+}
+
+#[test]
+fn an_oversized_folding_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        let oversized = MemoryInventory::oversized(s.ctx.memory_project.to_owned());
+        s.set_inventory_payload(&serde_json::to_string(&oversized).unwrap());
+        assert_steady(&s, &s.first);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+        assert!(!s.inventory().unwrap().oversized, "{profile}");
+
+        // The HARD of a block past the core bound stores the oversized form.
+        let s = holding(profile, read_past_the_core_bound());
+        assert!(s.inventory().unwrap().oversized, "{profile}");
+        assert_steady(&s, &s.first);
+    }
+}
+
+#[test]
+fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_pass_once() {
+    for profile in NATIVE {
+        let s = holding_behind_a_fold(profile);
+        let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(outcome(&pass()), HELD, "{profile}");
+        s.rewrite_core(|core| with_m0_of(core, MAX_CORE_WITH_INVENTORY_BYTES));
+        // A pass that changes no unit leaves the inventory as it is.
+        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+        assert!(!s.inventory().unwrap().oversized, "{profile}");
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        assert_eq!(outcome(&pass()).0, "SOFT", "{profile}");
+        assert!(s.inventory().unwrap().oversized, "{profile}");
+        // The same read moves no revision: m0 holds that of commit 5, and the read is of commit 9.
+        let rebuilt = pass();
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_eq!(outcome(&pass()), STEADY, "{profile}");
+    }
+}

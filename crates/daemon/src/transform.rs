@@ -96,6 +96,9 @@ const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
 const M0_INVENTORY_KEY: &str = "m0-inventory";
+/// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
+/// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
 /// [`MemoryInventory::oversized`] form.
@@ -607,6 +610,8 @@ pub struct ProducerContext<'a> {
     pub memory_project: &'a str,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
+    /// [`FOLDING_EPOCH_HOLD`], and a field so that a test can set it.
+    pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
     pub cache_ttl: String,
     /// `cache_ttl_provenance` records whether the model-resolution walk selected a per-model entry or fell through to the default.
@@ -4854,7 +4859,29 @@ fn apply_once(
     } else {
         usage_percentage
     };
-    let mut current_m1_digest = m1_signal.revision;
+    // The folding twin of the additive hold: an own session freezes the inventory, and one of Pi or
+    // OpenCode whose stored inventory lists its lines holds m0 while its read shows each of them.
+    let freezes_inventory = ctx.folding_epoch_hold && !req.is_subagent;
+    let inventory = freezes_inventory
+        .then(|| m0_inventory(&loaded.core))
+        .flatten();
+    let can_hold = serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized);
+    let frozen_memory_revision = (loaded.meta.project_memory.as_ref())
+        .and_then(ProjectMemoryComposition::revision)
+        .filter(|_| ctx.memory_enabled);
+    // A session that can hold hashes the revision m0 was frozen with, so a held epoch latches no
+    // m1 refresh.
+    let m1_digest = |signal: &M1RevisionSignal| {
+        if can_hold {
+            signal.in_session_revision(frozen_memory_revision)
+        } else {
+            signal.revision
+        }
+    };
+    let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
     let memory_gate_digest_transition = !ctx.memory_enabled
@@ -4863,8 +4890,35 @@ fn apply_once(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
+    let epoch_pending = loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let shows_m0 = can_hold
+        && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
+    let epoch_held = shows_m0 && (external_revision_changed || epoch_pending);
+    // A line that a newer block left out still stands in a held m0, and its retirement moves no
+    // revision, so every available read is checked against a canonical m0.
+    let inventory_check_failed = can_hold
+        && !shows_m0
+        && matches!(
+            loaded.meta.project_memory,
+            Some(ProjectMemoryComposition::Canonical { .. })
+        )
+        && matches!(
+            ctx.injected_memory(),
+            Some(CanonicalMemoryRead::Available(_))
+        );
+    // A hold can leave m0 behind the observed revision, and a session that can no longer hold
+    // sees no epoch for it.
+    let unapplied_memory = freezes_inventory
+        && !can_hold
+        && loaded.meta.initialized
+        && frozen_memory_revision.is_some()
+        && ctx
+            .project_memory_revision()
+            .is_some_and(|revision| Some(revision) != frozen_memory_revision);
+    let external_revision_changed = (external_revision_changed || unapplied_memory) && !epoch_held;
     let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
-        || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
+        || (epoch_pending && !epoch_held)
+        || inventory_check_failed;
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -5254,6 +5308,10 @@ fn apply_once(
     let mut meta = loaded.meta.clone();
     todo_owner.note(&mut meta);
     timings.state_clone = elapsed_ms(state_clone_started_at);
+    if epoch_held {
+        meta.m1_external_revision = m1_signal.external_revision;
+        meta.project_memory_epoch_pending = false;
+    }
     let state_evolution_started_at = Instant::now();
     if !identity_observed && coordinator_identity {
         meta.last_provider_id = req.provider_id.clone().unwrap_or_default();
@@ -5707,7 +5765,7 @@ fn apply_once(
                                 Some(&mut m1_revision_read_timings),
                                 ctx,
                             )?;
-                            current_m1_digest = m1_signal.revision;
+                            current_m1_digest = m1_digest(&m1_signal);
                             let recut_coverage_bounds = stored_coverage_bounds(
                                 store,
                                 &req.session_id,
@@ -5823,6 +5881,9 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
+                if freezes_inventory {
+                    rendered.push(m0_inventory_unit(ctx, false));
+                }
                 rendered.extend(survivors);
                 rendered.extend(strip_survivors);
                 rendered.extend(terse_text_compression_survivors);
@@ -6006,6 +6067,9 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
+                    if freezes_inventory {
+                        rendered.push(m0_inventory_unit(ctx, false));
+                    }
                     rendered.extend(survivors);
                     rendered.extend(strip_survivors);
                     rendered.extend(terse_text_compression_survivors);
@@ -6122,7 +6186,7 @@ fn apply_once(
                         ctx,
                     )?;
                     if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = applied_m1_signal.revision;
+                        meta.m1_revision = m1_digest(&applied_m1_signal);
                     }
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     if m1.profile_rendered {
@@ -6572,6 +6636,10 @@ fn apply_once(
         first_fold_due,
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
+    // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
+    if freezes_inventory && core != loaded.core {
+        bound_core_with_inventory(&mut core);
+    }
     let covered_system_delta =
         CoveredSystemMessageDelta::between(&stored_covered_systems, &covered_systems);
     let state_changed = core != loaded.core
@@ -6697,7 +6765,9 @@ fn apply_once(
             committed: commit_required,
             boundary: None,
             project_memory: meta.project_memory.clone(),
-            project_memory_epoch: None,
+            project_memory_epoch: (epoch_held
+                && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
+            .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
@@ -15646,6 +15716,7 @@ pub(crate) mod tests {
             sibling_fence: &fold_authority::NoSiblings,
             memory_project: PROJECT_DIGEST,
             smart_drops: false,
+            folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
             model_key: None,
