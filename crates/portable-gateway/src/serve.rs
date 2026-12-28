@@ -47,7 +47,9 @@ pub const ANOTHER_BUILD: &str =
 /// is the loss of its alias alone, and `serve` goes on.
 ///
 /// Behind the flushed answer to an `end`, `serve` closes each route that it ended ahead of the next line. A close that
-/// finds the connection ended, or ends it because it cannot be sent, ends the serving as a lost Find does.
+/// finds the connection ended, or ends it because it cannot be sent, ends the serving as a lost Find does. That time is in
+/// no `duration_us`: [`serve_arrivals`] shows it in the `wait_us` of a line that waited behind it, and a `daemon_lost`
+/// directly behind an `ended` is the close's.
 ///
 /// For each answer, `serve` logs one JSON line with `event` set to `answered`, `request_id` as a JSON string where
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
