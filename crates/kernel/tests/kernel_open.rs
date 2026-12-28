@@ -836,7 +836,9 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     fs::rename(record_path(&root), root.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(root.join("elsewhere"), record_path(&root)).unwrap();
     let log = fs::read(wal_path(&root)).unwrap();
+    set_mode(&wal_path(&root), 0o640);
     assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert_eq!(mode_of(&wal_path(&root)), 0o640);
     assert!(kernel::store_refused_by_its_record(&root).is_some());
     assert!(fs::read(wal_path(&root)).unwrap() == log);
     // A record whose publication a kill cut stands under another name, which the next open clears.
@@ -1247,6 +1249,11 @@ fn a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped() {
         .unwrap()
     });
     let moved = parent.path().join("moved-away");
+    // With bytes in them: SQLite itself sets the mode of an empty sidecar that it opens.
+    for (suffix, bytes) in [("-wal", 8), ("-shm", 32_768)] {
+        fs::write(family_path(&root, suffix), vec![0; bytes]).unwrap();
+        set_mode(&family_path(&root, suffix), 0o640);
+    }
 
     let error = KernelStore::open_with_hook_for_test(&root, |phase| {
         if phase == OpenPhase::BeforeFirstWrite {
@@ -1256,6 +1263,11 @@ fn a_root_replaced_before_the_first_write_is_refused_before_it_is_stamped() {
     })
     .unwrap_err();
     assert_eq!(error, KernelError::Io);
+    // The refused family had passed its classification, behind which the open sets both sidecars to owner-only.
+    assert_eq!(
+        ["-wal", "-shm"].map(|suffix| mode_of(&family_path(&moved, suffix))),
+        [0o600; 2]
+    );
 
     // The replacement's fence is exactly what it was: nothing was stamped
     // through a connection the held root does not cover.
@@ -1443,11 +1455,13 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     let dir = tempfile::tempdir().unwrap();
     prior_baseline(dir.path());
     let (before_main, before_wal) = write_wal_sentinel_and_snapshot(dir.path(), b"prior wal");
+    set_mode(&wal_path(dir.path()), 0o640);
 
     assert_eq!(
         KernelStore::open(dir.path()).unwrap_err(),
         KernelError::IdentityMismatch
     );
+    assert_eq!(mode_of(&wal_path(dir.path())), 0o640);
     assert_family_bytes_unchanged(dir.path(), &before_main, &before_wal, "prior baseline");
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
@@ -1581,6 +1595,14 @@ fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
 
 fn family_path(root: &Path, suffix: &str) -> PathBuf {
     root.join(format!("kernel.sqlite{suffix}"))
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
 /// The rollback journal SQLite leaves beside a database whose commit a process's end interrupts, by SQLite's file
@@ -2486,4 +2508,130 @@ fn a_first_open_cut_between_its_page_writes_is_made_again() {
     let root = dir.path().join("kernel");
     lay(&root, half_a_schema, no_page);
     assert_ne!(recovered_incarnation(&root), INCARNATION);
+}
+
+/// A store whose file the user may not write is refused, and the daemon's log names that file. Once the user has
+/// made the file writable again, the store opens: the refused open leaves no file of its own making that the next
+/// open fails on. A wrong implementation leaves `kernel.sqlite-shm` with the read-only mode of the store, with which
+/// SQLite makes it, so the open fails again on a file that no line names.
+#[test]
+fn a_store_refused_as_read_only_opens_once_its_file_is_writable_again() {
+    if rustix::process::geteuid().is_root() {
+        return; // The mode below stops no write of root's.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let store = core_path(dir.path());
+    let kept = fs::read(&store).unwrap();
+
+    set_mode(&store, 0o400);
+    assert_eq!(KernelStore::open(dir.path()).unwrap_err(), KernelError::Io);
+    assert_eq!(mode_of(&store), 0o400);
+    assert!(fs::read(&store).unwrap() == kept, "the store's bytes");
+
+    set_mode(&store, 0o600);
+    let family: BTreeMap<OsString, String> = family_entries(dir.path())
+        .into_keys()
+        .map(|name| {
+            let mode = format!("{:o}", mode_of(&dir.path().join(&name)));
+            (name, mode)
+        })
+        .collect();
+    assert!(
+        KernelStore::open(dir.path()).is_ok(),
+        "the store's file is the owner's to write again, and the open is still refused; the family: {family:?}"
+    );
+}
+
+/// A root whose store's file is writable and whose sidecar with bytes in it is not opens. The first is what an earlier
+/// build's refused open left, a closed store beside a wal-index of one zeroed region. The second is a store that its
+/// process left open, whose one commit stands in a log that is read-only.
+#[test]
+fn a_root_left_in_the_dead_end_opens() {
+    if rustix::process::geteuid().is_root() {
+        return; // The modes below stop no write of root's.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (closed, left) = (dir.path().join("closed"), dir.path().join("left"));
+    drop(KernelStore::open(&closed).unwrap());
+    fs::write(family_path(&closed, "-shm"), [0; 32_768]).unwrap();
+    set_mode(&family_path(&closed, "-shm"), 0o400);
+
+    let written = dir.path().join("written");
+    let store = KernelStore::open(&written).unwrap();
+    commit_domain(&store, "in-the-log").unwrap();
+    copy_family(&written, &left);
+    drop(store);
+    assert_ne!(fs::metadata(wal_path(&left)).unwrap().len(), 0);
+    set_mode(&wal_path(&left), 0o400);
+
+    let opened = [&closed, &left].map(|root| KernelStore::open(root).map(drop));
+    assert_eq!(opened, [Ok(()); 2]);
+    assert_eq!(highest_commit(&left), 1);
+}
+
+/// A store that is refused once its log is open, beside a sidecar that was read-only, loses no commit: the close of the
+/// refused writer moves the log into the store's file. The fence at its last epoch, itself in the log, refuses it.
+#[test]
+fn a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit() {
+    if rustix::process::geteuid().is_root() {
+        return; // The modes below stop no write of root's.
+    }
+    let set_fence = |root: &Path, epoch: i64| {
+        let conn = Connection::open(core_path(root)).unwrap();
+        let set = "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0";
+        assert_eq!(conn.execute(set, [epoch]), Ok(1));
+    };
+    for suffix in ["-wal", "-shm"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (written, root) = (dir.path().join("written"), dir.path().join("left"));
+        let store = KernelStore::open(&written).unwrap();
+        for key in ["a", "b"] {
+            commit_domain(&store, key).unwrap();
+        }
+        set_fence(&written, i64::MAX);
+        copy_family(&written, &root);
+        drop(store);
+        fs::write(family_path(&root, "-shm"), [0; 32_768]).unwrap();
+        set_mode(&family_path(&root, suffix), 0o400);
+
+        assert_eq!(
+            KernelStore::open(&root).unwrap_err(),
+            KernelError::IdentityMismatch,
+            "{suffix}"
+        );
+        assert!(!wal_path(&root).exists(), "{suffix}: the log");
+        set_fence(&root, 41);
+        drop(KernelStore::open(&root).unwrap());
+        let commits: Vec<String> = inspect(&root, |conn| {
+            let sql = "SELECT operation_key FROM commit_log ORDER BY commit_seq";
+            let mut rows = conn.prepare(sql).unwrap();
+            let keys = rows.query_map([], |row| row.get(0)).unwrap();
+            keys.map(Result::unwrap).collect()
+        });
+        assert_eq!(commits, ["a", "b"], "{suffix}");
+    }
+}
+
+/// A store beside a sidecar that is a link is refused by the connection that meets the link, and the file behind it,
+/// which is not the store's, keeps its mode and its bytes. The classification fails on a linked log. It passes a store in
+/// rollback mode without a look at the wal-index, so there the link stands when the sidecars' modes are set.
+#[test]
+fn a_store_beside_a_sidecar_that_is_a_link_leaves_the_file_behind_it_alone() {
+    let rows: [(Lay, &str, KernelError); 2] = [
+        (opened, "-wal", KernelError::Inconclusive),
+        (committed, "-shm", KernelError::IdentityMismatch),
+    ];
+    for (store, suffix, refusal) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("kernel"), dir.path().join("outside"));
+        store(&root);
+        fs::write(&outside, b"another's").unwrap();
+        set_mode(&outside, 0o640);
+        std::os::unix::fs::symlink(&outside, family_path(&root, suffix)).unwrap();
+
+        assert_eq!(KernelStore::open(&root).unwrap_err(), refusal, "{suffix}");
+        assert_eq!(mode_of(&outside), 0o640, "{suffix}");
+        assert_eq!(fs::read(&outside).unwrap(), b"another's", "{suffix}");
+    }
 }

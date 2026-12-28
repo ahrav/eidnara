@@ -450,6 +450,15 @@ impl KernelStore {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
                     }
+                    // SQLite makes a sidecar with the store's file's mode, so the classification above, or an open that
+                    // an earlier build refused, can leave one that the writer fails on behind the file's repair. This
+                    // sets no mode in a family that is refused above, and leaves an entry of another kind to the writer.
+                    for suffix in ["-wal", "-shm"] {
+                        let sidecar = suffix_path(&db_path, suffix);
+                        if fs::symlink_metadata(&sidecar).is_ok_and(|found| found.is_file()) {
+                            protect_file(&sidecar).map_err(|_| KernelError::Io)?;
+                        }
+                    }
                     let conn = open_writer(&db_path).map_err(map_unread_identity)?;
                     apply_preclassification_profile(&conn).map_err(map_unread_identity)?;
                     conn
@@ -506,11 +515,10 @@ impl KernelStore {
         // A store written by the parent build retains a digest of pre-redaction
         // candidate input, so it is rewritten before the store is handed out.
         super::envelope::strip_legacy_candidate_verifiers(&mut writer, lease_epoch)?;
-        // Two hardening passes are required because the family grows between
-        // them. WAL activation creates `-wal` and `-shm` under the process umask,
-        // so the first pass restricts them as early as possible; a read-only open
-        // recreates `-shm` when it is missing, so the second pass restricts that
-        // one too.
+        // SQLite makes `-wal` and `-shm` with the main file's mode, whatever the
+        // process umask. The first pass restricts all three files, so a sidecar
+        // made behind it is owner-only too; the second pass repeats it behind the
+        // readers' opens and is expected to find nothing to set.
         harden_family(&db_path)?;
         let readers = open_read_pool(&db_path)?;
         harden_family(&db_path)?;
