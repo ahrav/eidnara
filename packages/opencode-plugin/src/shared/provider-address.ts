@@ -3,11 +3,7 @@ import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { piModelRefToCanonical } from "./harness-provider-map";
-import { processAwsSource, selectAwsSource } from "./host-client/aws-source";
-import {
-    MODEL_EXECUTION_PROVIDERS,
-    providerRowEntries,
-} from "./host-client/credential-fingerprint";
+import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
@@ -39,8 +35,6 @@ const OPENCODE_VARIABLES: Readonly<Partial<Record<ModelExecutionProvider, string
  * with the program's own (`OPENCODE_DISABLE_MODELS_FETCH=1`), and note each `api.npm` that has no `api.url`.
  * Measure then too under which name its Google client reads the key: `run_opencode` in
  * `crates/host-runtime/src/model_execution/opencode.rs` hands the key on by that name, and no test asks a real OpenCode.
- * {@link sendsKeyOf} goes by `key` and `options.apiKey`: `stored-credential-opencode.test.ts` of the end-to-end tests asks
- * the pinned release for both, with a key of the environment and with one that is stored beside it.
  */
 const OPENCODE_CLIENTS: Readonly<Record<ModelExecutionProvider, string>> = {
     anthropic: "@ai-sdk/anthropic",
@@ -195,50 +189,15 @@ function hasKnownForm(entry: unknown): boolean {
     );
 }
 
-/** The headers by which the client libraries show a credential. One that a configuration names goes ahead of the key. */
-const CREDENTIAL_HEADER = /^(?:authorization|x-api-key|x-goog-api-key)$/i;
-
-/** The AWS profile that a route of this process claims, which is selected once (`aws-source.ts`), whatever `env` says since. */
-function claimedProfile(env: Environment): string | undefined {
-    const selected = env === process.env ? processAwsSource() : selectAwsSource(env);
-    return selected.mode === "profile" ? selected.source.profile : undefined;
-}
-
 /**
- * Whether OpenCode shows for the provider of `entry` no other credential than the key in `env` that the session claims. A
- * key or a sign-in that is stored in OpenCode takes that one's place, and a ChatGPT login's calls go to another host.
- * OpenCode 1.19.6 sends `options.apiKey` where it stands and else `key`, and shows neither for the variables of a provider
- * that has several, as Google and Bedrock. A `profile` in Bedrock's options goes ahead of the environment's. For OpenAI an
- * `options.apiKey` says nothing: a configured one stands in the place of the mark that a ChatGPT login leaves there, and
- * the login makes the calls all the same.
+ * The providers in OpenCode's answer to `config.providers()` that it describes in a known form. The answer can come ahead
+ * of a provider that is signed in to later. A key or a sign-in that OpenCode has of its own says nothing here: the user
+ * has set the key of the environment for the daemon's calls, as setup tells one who is signed in inside the harness.
  */
-function sendsKeyOf(env: Environment, provider: ModelExecutionProvider, entry: unknown): boolean {
-    const options = member(entry, "options");
-    const parts = [options, ...Object.values(member(entry, "models") ?? {})];
-    const headers = parts.flatMap((part) => Object.keys(member(part, "headers") ?? {}));
-    const shown = member(options, "apiKey") ?? member(entry, "key");
-    if (headers.some((name) => CREDENTIAL_HEADER.test(name))) return false;
-    if (provider === "amazon-bedrock") {
-        const profile = member(options, "profile") || env.AWS_PROFILE || undefined;
-        return shown === undefined && profile === claimedProfile(env);
-    }
-    if (provider === "openai" && member(options, "apiKey") !== undefined) return false;
-    const isHidden = provider === "google" && shown === undefined;
-    return isHidden || shown === providerRowEntries(provider, env)?.[0]?.[1];
-}
-
-/**
- * The providers in OpenCode's answer to `config.providers()` that it describes in a known form and calls with the key in
- * `env`. The answer can come ahead of a provider that is signed in to later.
- */
-const listedInOpenCode = (
-    providers: readonly unknown[],
-    env: Environment,
-): readonly ModelExecutionProvider[] =>
-    MODEL_EXECUTION_PROVIDERS.filter((provider) => {
-        const entry = providers.find((candidate) => member(candidate, "id") === provider);
-        return hasKnownForm(entry) && sendsKeyOf(env, provider, entry);
-    });
+const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
+    MODEL_EXECUTION_PROVIDERS.filter((provider) =>
+        hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
+    );
 
 /** The provider that the daemon knows by `name` of Pi's. */
 const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
@@ -327,9 +286,8 @@ export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
     /**
-     * The providers that the harness's list has in a form that shows where it calls them, in OpenCode with the credential of
-     * the environment alone. Of any other one it is not known that it is called at its own address under what the session
-     * claims, and a source without this member knows it of none.
+     * The providers that the harness's list has in a form that shows where it calls them. Of any other one it is not known
+     * that it is called at its own address, and a source without this member knows it of none.
      */
     readonly listed?: () => readonly ModelExecutionProvider[];
     /** The models that the daemon can be asked for as the user's file stands. Behind another list a route is opened anew. */
@@ -540,7 +498,7 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
-        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? [], env),
+        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
         known: first.promise,
     };
 }
