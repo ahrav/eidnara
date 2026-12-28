@@ -28,7 +28,10 @@ const CAPITAL_ALICE: &str =
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
 const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
-/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\42alice GPG_PASSPHRASE=lantern!kq7-9' | sha256sum`: a name of 34 bytes.
+/// The principal of a name of 34 bytes in which the secret scan finds a secret. The name is five parts with nothing
+/// between them: `alice`, one space, the variable's name `GPG_PASSPHRASE`, one equals sign, and behind that the
+/// invented word, which is `lantern` followed by `!kq7-9`. With those 34 bytes in the shell variable `NAME`:
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\42%s' "$NAME" | sha256sum`.
 const FLAGGED: &str = "principal:7a504135f9f2900f347bdeb0950c58ab44d211ee8aeabc6cc5eea142d7bf3b79";
 
 /// A route of one session on one project, with the principal it names.
