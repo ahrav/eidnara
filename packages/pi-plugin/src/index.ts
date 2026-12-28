@@ -844,7 +844,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
 
     if (todowriteEnabled) {
-        registerTodoStateLifecycle(pi);
+        registerTodoStateLifecycle(pi, (sessionId, todos) =>
+            capturePiTodowriteArgsIfCompatible({ sessionId, todos, todowriteEnabled }),
+        );
         // Behind the handler of the tools, which has asked for the name by then.
         pi.on("session_start", (_event, ctx) => {
             if (!isTodowriteTaken(pi)) return;

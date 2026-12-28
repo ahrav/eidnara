@@ -1,6 +1,7 @@
 import type {
     ExtensionAPI,
     ExtensionCommandContext,
+    ExtensionContext,
     ExtensionUIContext,
     Theme,
 } from "@earendil-works/pi-coding-agent";
@@ -11,6 +12,7 @@ import {
     TODO_PRIORITIES,
     TODO_STATUSES,
 } from "@eidnara/opencode/hooks/context/todo-view";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
 
 export const TODO_TOOL_NAME = "todowrite";
 const TODOS_COMMAND_NAME = "todos";
@@ -492,13 +494,15 @@ export class TodoOverlay {
 export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
     const overlay = new TodoOverlay();
 
-    pi.on("session_start", async (_event, ctx) => {
+    const draw = async (_event: unknown, ctx: ExtensionContext) => {
         const sessionId = getSessionId(ctx);
         if (!sessionId) return;
         if (!ctx.hasUI) return;
         overlay.setUICtx(sessionId, ctx.ui);
         overlay.update(sessionId);
-    });
+    };
+    pi.on("session_start", draw);
+    pi.on("session_tree", draw);
 
     pi.on("agent_start", async () => {
         overlay.hideCompletedTasksFromPreviousTurn();
@@ -523,7 +527,45 @@ export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
     return overlay;
 }
 
-export function registerTodoStateLifecycle(pi: Pick<ExtensionAPI, "on">): void {
+/** Sets a session's list from the `todos` of one `todowrite` call, or returns false where it does not take them. */
+type TodoCapture = (sessionId: string, todos: unknown) => boolean;
+
+/**
+ * Sets the list to that of the newest `todowrite` call on the session's branch that `capture` takes, and to none where
+ * there is no such call. A branch that cannot be read leaves the list as it was.
+ */
+function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
+    const sessionId = getSessionId(ctx);
+    if (!sessionId) return;
+    try {
+        const isFilled = ctx.sessionManager
+            .getBranch()
+            .flatMap((entry) =>
+                entry.type === "message" && entry.message.role === "assistant"
+                    ? entry.message.content
+                    : [],
+            )
+            .flatMap((block) =>
+                block.type === "toolCall" && block.name === TODO_TOOL_NAME
+                    ? [block.arguments?.todos]
+                    : [],
+            )
+            .reverse()
+            .some((todos) => capture(sessionId, todos));
+        if (!isFilled) clearTodoSnapshot(sessionId);
+    } catch (error) {
+        sessionLog.info(sessionId, "WARN to-do list not read from the session's branch:", error);
+    }
+}
+
+/** Register ahead of the overlay, which draws at the same events what `capture` set here. */
+export function registerTodoStateLifecycle(
+    pi: Pick<ExtensionAPI, "on">,
+    capture: TodoCapture,
+): void {
+    pi.on("session_start", (_event, ctx) => fillFromBranch(ctx, capture));
+    pi.on("session_tree", (_event, ctx) => fillFromBranch(ctx, capture));
+
     pi.on("session_shutdown", async (_event, ctx) => {
         clearTodowriteToolCallTodos();
         const sessionId = getSessionId(ctx);

@@ -1,5 +1,23 @@
-import { beforeEach, describe, expect, it } from "bun:test";
-import type { ExtensionCommandContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
+import {
+    type ExtensionCommandContext,
+    type ExtensionUIContext,
+    SessionManager,
+    type SessionStartEvent,
+} from "@earendil-works/pi-coding-agent";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
+import {
+    createTestAgentSession,
+    openSessionFile,
+    type TestAgentSession,
+} from "../__tests__/agent-session";
+import eidnaraPiExtension, { __test } from "../index";
+import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import {
     __resetTodoSnapshotsForTests,
     getTodoSnapshot,
@@ -532,5 +550,290 @@ describe("TodoOverlay lifecycle", () => {
         const lines = widget.render(120);
         expect(lines).toHaveLength(13); // header + 11 tasks + tail
         expect(lines[lines.length - 1]).toContain("+3 more");
+    });
+});
+describe("the list of the branch the person stands on", () => {
+    const saved = Object.fromEntries(
+        ["XDG_CONFIG_HOME", "XDG_DATA_HOME", EIDNARA_PI_SUBAGENT_ENV].map((key) => [
+            key,
+            process.env[key],
+        ]),
+    );
+    const NONE = "No todos yet.";
+    const SEVEN_OF_TWELVE = [
+        "7/12 completed · 5 pending",
+        "── Pending ──",
+        "  ○ Step 8",
+        "  ○ Step 9",
+        "  ○ Step 10",
+        "  ○ Step 11",
+        "  ○ Step 12",
+        "── Completed ──",
+        "  ✓ Step 1",
+        "  ✓ Step 2",
+        "  ✓ Step 3",
+        "  ✓ Step 4",
+        "  ✓ Step 5",
+        "  ✓ Step 6",
+        "  ✓ Step 7",
+    ].join("\n");
+    const WIDGET_OF_SEVEN = [
+        "○ Todos — 7/12 completed · 5 pending",
+        "├─ ✓ Step 1",
+        "├─ ✓ Step 2",
+        "├─ ✓ Step 3",
+        "├─ ✓ Step 4",
+        "├─ ✓ Step 5",
+        "├─ ✓ Step 6",
+        "├─ ✓ Step 7",
+        "├─ ○ Step 8",
+        "├─ ○ Step 9",
+        "├─ ○ Step 10",
+        "├─ ○ Step 11",
+        "└─ ○ Step 12",
+    ];
+    let root: string;
+    let harness: TestAgentSession | undefined;
+    let daemon: ReturnType<typeof spyOn>;
+    let shown: string[];
+    /** The rows of the widget as Pi last drew it: when it is set, and when a new drawing is asked for. */
+    let widget: string[];
+
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), "eidnara-pi-todos-"));
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        daemon = spyOn(HostModuleTransport.prototype, "call").mockResolvedValue({
+            state: "accepted",
+        });
+    });
+    afterEach(async () => {
+        await quit();
+        daemon.mockRestore();
+        for (const [key, value] of Object.entries(saved)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    const plan = (done: number, total: number) =>
+        Array.from({ length: total }, (_, index) => ({
+            content: `Step ${index + 1}`,
+            status: index < done ? "completed" : "pending",
+        }));
+    const answerWith = (...lists: unknown[]) =>
+        fauxAssistantMessage(
+            lists.map((todos) => fauxToolCall("todowrite", { todos })),
+            { stopReason: "toolUse" },
+        );
+
+    /** A session's file with a prompt and an answer for each turn, which calls `todowrite` with each of its lists. */
+    function sessionOf(...turns: unknown[][]): SessionManager {
+        const manager = SessionManager.create(root, join(root, "sessions"));
+        for (const lists of turns) {
+            manager.appendMessage({ role: "user", content: "Go on.", timestamp: 1 });
+            manager.appendMessage(
+                lists.length > 0 ? answerWith(...lists) : fauxAssistantMessage("Done."),
+            );
+        }
+        return manager;
+    }
+    const promptsOf = (manager: SessionManager) =>
+        manager
+            .getEntries()
+            .filter((entry) => entry.type === "message" && entry.message.role === "user")
+            .map((entry) => entry.id);
+
+    async function quit(): Promise<void> {
+        await harness?.dispose();
+        harness = undefined;
+        __test.clearPiEidnaraActive();
+    }
+
+    /** Opens the file of `stored` with the plugin, as a new process of Pi does, and leaves the session before it. */
+    async function start(
+        stored: SessionManager,
+        options: {
+            reason?: SessionStartEvent["reason"];
+            overlay?: boolean;
+            hasUi?: boolean;
+        } = {},
+    ): Promise<TestAgentSession> {
+        const { reason = "startup", overlay = true, hasUi = true } = options;
+        await quit();
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ compaction: { enabled: false }, todowrite: { overlay } }),
+        );
+        shown = [];
+        widget = [];
+        const ui = {
+            notify: (message: string) => void shown.push(message),
+            setWidget: (...call: unknown[]) => {
+                widget = [];
+                if (!call[1]) return;
+                const draw = () => {
+                    widget = component.render(80);
+                };
+                const component = widgetFactory(call)({ requestRender: draw }, identityTheme);
+                draw();
+            },
+        };
+        harness = await createTestAgentSession({
+            cwd: root,
+            extensionFactories: [eidnaraPiExtension],
+            tools: ["todowrite"],
+            sessionManager: openSessionFile(stored.getSessionFile() as string, root),
+            startReason: reason,
+            ...(hasUi ? { ui } : {}),
+        });
+        return harness;
+    }
+
+    async function todos(): Promise<string | undefined> {
+        await harness?.session.prompt("/todos");
+        return shown.at(-1);
+    }
+
+    it("shows the newest list of a session that is started anew, with the overlay on and off", async () => {
+        const stored = sessionOf([plan(1, 4)], [plan(7, 12)], []);
+        await start(stored);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        expect(widget).toEqual(WIDGET_OF_SEVEN);
+        await start(stored, { overlay: false });
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        expect(widget).toEqual([]);
+    });
+
+    it("shows the newest list of the branch behind a resume and in a fork", async () => {
+        const stored = sessionOf([], [plan(1, 4)], [plan(7, 12)]);
+        await start(stored, { reason: "resume" });
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        const [, first] = promptsOf(stored);
+        stored.createBranchedSession(stored.getLeafId() as string);
+        await start(stored, { reason: "fork" });
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        stored.createBranchedSession(first as string);
+        await start(stored, { reason: "fork" });
+        expect(await todos()).toBe(NONE);
+        expect(widget).toEqual([]);
+    });
+
+    it("follows a step back in the tree", async () => {
+        const { session, sessionManager, respond } = await start(sessionOf([]));
+        const done = fauxAssistantMessage("Done.");
+        respond([answerWith(plan(7, 12)), done, answerWith(plan(8, 12)), done]);
+        await session.prompt("Do the first seven.");
+        await session.prompt("Do the eighth.");
+        expect(await todos()).toStartWith("8/12 completed · 4 pending\n");
+        const [, first, second] = promptsOf(sessionManager);
+        await session.navigateTree(second as string);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        // The start of the second turn has hidden what the first one completed.
+        expect(widget).toEqual([
+            "○ Todos — 7/12 completed · 5 pending",
+            "├─ ○ Step 8",
+            "├─ ○ Step 9",
+            "├─ ○ Step 10",
+            "├─ ○ Step 11",
+            "└─ ○ Step 12",
+        ]);
+        await session.navigateTree(first as string);
+        expect(await todos()).toBe(NONE);
+        expect(widget).toEqual([]);
+    });
+
+    it("shows the call that the live session ended on", async () => {
+        const twice = [
+            { id: "a", content: "Plan", status: "in_progress" },
+            { id: "a", content: "Build", status: "pending" },
+        ];
+        const refused = [
+            "0/2 completed · 1 in progress · 1 pending",
+            "── Pending ──",
+            "  ○ #a Build",
+            "── In Progress ──",
+            "  ◐ #a Plan",
+        ].join("\n");
+        for (const [lists, expected, isRefused] of [
+            [[plan(1, 4), plan(7, 12)], SEVEN_OF_TWELVE, false],
+            [[twice], refused, true],
+        ] as const) {
+            const { session, sessionManager, respond } = await start(sessionOf([]));
+            respond([answerWith(...lists)]);
+            await session.prompt("Plan it.");
+            const results = sessionManager
+                .getBranch()
+                .flatMap((entry) => (entry.type === "message" ? [entry.message] : []))
+                .filter((message) => message.role === "toolResult");
+            expect(results.map(({ isError }) => isError)).toEqual(lists.map(() => isRefused));
+            expect(await todos()).toBe(expected);
+            await start(sessionManager);
+            expect(await todos()).toBe(expected);
+        }
+    });
+
+    it("passes over a call that the capture does not take", async () => {
+        const foreign = [
+            { content: "Another extension's task", status: "pending", priority: "urgent" },
+        ];
+        for (const [turns, expected] of [
+            [[[]], NONE],
+            [[[foreign]], NONE],
+            [[["a list of another shape"]], NONE],
+            [[[plan(7, 12)], [foreign]], SEVEN_OF_TWELVE],
+            [[[plan(7, 12), foreign]], SEVEN_OF_TWELVE],
+        ] as const) {
+            await start(sessionOf(...turns.map((lists) => [...lists])));
+            expect(await todos()).toBe(expected);
+            expect(widget).toEqual(expected === NONE ? [] : WIDGET_OF_SEVEN);
+        }
+    });
+
+    it("fills the view and draws no widget in a session without an interface", async () => {
+        // Pi gives each session without an interface this one, whose methods do nothing.
+        const { session } = await start(sessionOf([]), { hasUi: false });
+        const { hasUI, ui } = session.extensionRunner.createContext();
+        expect(hasUI).toBe(false);
+        const setWidget = spyOn(ui, "setWidget");
+        try {
+            const { sessionManager } = await start(sessionOf([plan(1, 4)]), { hasUi: false });
+            expect(getTodoSnapshot(sessionManager.getSessionId()).todos).toEqual([
+                { content: "Step 1", status: "completed" },
+                { content: "Step 2", status: "pending" },
+                { content: "Step 3", status: "pending" },
+                { content: "Step 4", status: "pending" },
+            ]);
+            expect(setWidget).not.toHaveBeenCalled();
+        } finally {
+            setWidget.mockRestore();
+        }
+    });
+
+    it("logs a branch that cannot be read and keeps the list", async () => {
+        const { session, sessionManager } = await start(sessionOf([plan(7, 12)]));
+        const failed = new Error("unreadable branch");
+        const thrown: unknown[] = [];
+        session.extensionRunner.onError((error) => thrown.push(error));
+        const read = spyOn(sessionManager, "getBranch").mockImplementationOnce(() => {
+            throw failed;
+        });
+        const logged = spyOn(sessionLog, "info");
+        try {
+            await session.extensionRunner.emit({
+                type: "session_tree",
+                newLeafId: null,
+                oldLeafId: null,
+            });
+            expect(logged.mock.calls.filter((call) => call.includes(failed))).toHaveLength(1);
+        } finally {
+            read.mockRestore();
+            logged.mockRestore();
+        }
+        expect(thrown).toEqual([]);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
     });
 });
