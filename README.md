@@ -912,7 +912,7 @@ A seeding statement is one JSON object:
 - In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
   and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
   contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
-  name. A `correct` or a `retire` of an own memory states both members again.
+  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
   `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
@@ -1255,6 +1255,9 @@ command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
+
+A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
+never written, and its text stays.
 
 ## Configuration
 

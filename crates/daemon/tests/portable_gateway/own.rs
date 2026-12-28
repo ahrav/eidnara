@@ -385,12 +385,27 @@ async fn a_correction_that_would_change_a_records_reader_is_refused() {
     let read = hers.read(&first.object_id, 1).await;
     assert_eq!(read["content"]["summary"], text, "{read}");
     let taken = state(&daemon, "alice", &correct("alice"), SeedStanding::Own).await;
-    assert_eq!(taken.expect("her correction is written").revision, 2);
+    let second = taken.expect("her correction is written");
+    assert_eq!(second.revision, 2);
     let changed = json!({"outcome": "changed", "key": first.object_id, "revision": 2});
     assert_eq!(hers.read(&first.object_id, 1).await, changed);
     let read = hers.read(&first.object_id, 2).await;
     assert_eq!(read["provenance"]["scope"], "principal", "{read}");
     assert_eq!(read["provenance"]["applies_to"], "alice", "{read}");
+    // A retirement names the record alone. A route that names nobody does not reach her note, and her own route
+    // retires it with no word of `own`.
+    let retire = SeedStatement::Retire {
+        memory: &second,
+        writer: "alice",
+    };
+    let nobodys = state(&daemon, "alice", &retire, SeedStanding::Unnamed).await;
+    assert_eq!(nobodys, rejected("not_found"));
+    let found = decoded(&hers.find("german", 4).await);
+    assert_eq!(found["results"][0]["key"], first.object_id, "{found}");
+    let retired = state(&daemon, "alice", &retire, SeedStanding::Authored).await;
+    retired.expect("her route retires her own note");
+    let found = decoded(&hers.find("german", 4).await);
+    assert_eq!(found["results"], json!([]), "{found}");
     hers.gateway.close().await;
 }
 
