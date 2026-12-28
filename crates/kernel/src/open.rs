@@ -379,6 +379,7 @@ impl KernelStore {
         artifact_cap: u64,
         mut hook: Option<&mut dyn FnMut(OpenPhase)>,
     ) -> Result<Self, KernelError> {
+        use std::os::unix::fs::MetadataExt as _;
         // The lease, the layout, and every SQLite connection below resolve `root` by
         // pathname. Holding the directory open from the moment its mode was set lets
         // the end of the open prove that all of them resolved the same directory.
@@ -450,13 +451,20 @@ impl KernelStore {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
                     }
-                    // SQLite makes a sidecar with the store's file's mode, so the classification above, or an open that
-                    // an earlier build refused, can leave one that the writer fails on behind the file's repair. This
-                    // sets no mode in a family that is refused above, and leaves an entry of another kind to the writer.
+                    // A root replacement during the classification would redirect the pathname-based mode changes below
+                    // to the replacement directory.
+                    assert_root_unchanged(&root_directory, &root)?;
+                    // SQLite sidecars inherit the store file's mode. Opening a read-only store can leave a read-only
+                    // sidecar that blocks writes even after the store file becomes writable again. This sets no mode in
+                    // a family refused above. An entry of another kind is left to the writer, and so is a file with
+                    // more than one name, since all names share the inode's permission bits.
                     for suffix in ["-wal", "-shm"] {
                         let sidecar = suffix_path(&db_path, suffix);
-                        if fs::symlink_metadata(&sidecar).is_ok_and(|found| found.is_file()) {
-                            protect_file(&sidecar).map_err(|_| KernelError::Io)?;
+                        if fs::symlink_metadata(&sidecar)
+                            .is_ok_and(|found| found.is_file() && found.nlink() == 1)
+                        {
+                            // Where the mode cannot be set, as on another user's file, the writer decides.
+                            let _ = protect_file(&sidecar);
                         }
                     }
                     let conn = open_writer(&db_path).map_err(map_unread_identity)?;
@@ -515,10 +523,9 @@ impl KernelStore {
         // A store written by the parent build retains a digest of pre-redaction
         // candidate input, so it is rewritten before the store is handed out.
         super::envelope::strip_legacy_candidate_verifiers(&mut writer, lease_epoch)?;
-        // SQLite makes `-wal` and `-shm` with the main file's mode, whatever the
-        // process umask. The first pass restricts all three files, so a sidecar
-        // made behind it is owner-only too; the second pass repeats it behind the
-        // readers' opens and is expected to find nothing to set.
+        // SQLite sidecars inherit the main file's mode, so those created after the
+        // first pass are owner-only. The second pass reapplies mode 0600 after the
+        // readers open the store.
         harden_family(&db_path)?;
         let readers = open_read_pool(&db_path)?;
         harden_family(&db_path)?;
