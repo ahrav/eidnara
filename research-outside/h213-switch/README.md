@@ -81,3 +81,8 @@ seat's host.
   `sh research-outside/h213-switch/run-slow-cells.sh tip|proto <runs dir> <scratch>`. One run a cell. The driver
   sends each turn right behind the one before, so a summarizer of 20 seconds has no time between two turns that a
   person's pause would give it.
+- `notes`: the two plans there and back with ten notes of the agent (`--notes 10`, `eidnara_note` in the turns 3
+  to 12), both harnesses, on the tip's bundles (`tip-*`) and the prototype's (`proto-*`):
+  `sh research-outside/h213-switch/run-notes-cells.sh tip|proto <runs dir> <scratch>`. One run a cell.
+- `proto-static`: the twelve sessions of one model on the prototype's bundles, a control: the turns done, the
+  requests refused and the first refused turn are the tip's in each.

@@ -1,0 +1,11 @@
+[pi-static-m12] 2026-12-28T23:17:11.650Z scripted models at http://127.0.0.1:38891; plan 0:A/m12; 120 turns of about 1000 tokens; 300 rules
+[pi-static-m12] 2026-12-28T23:17:11.817Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798499831650-fwfgx1/host (60 bytes)
+[pi-static-m12] 2026-12-28T23:17:12.580Z Pi's first model: {"id":"m12","name":"m12","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:38891","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-static-m12] 2026-12-28T23:17:14.522Z seeded 300 rules in 2704 ms
+[pi-static-m12] 2026-12-28T23:17:15.288Z Pi's first model: {"id":"m12","name":"m12","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:38891","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[pi-static-m12] 2026-12-28T23:17:15.288Z session 01a2bef1-9cd7-75a6-8b19-10cdc846267c
+[pi-static-m12] 2026-12-28T23:17:23.359Z turn 20 done
+[pi-static-m12] 2026-12-28T23:17:31.173Z turn 40 done
+[pi-static-m12] 2026-12-28T23:17:35.095Z turn 50: not answered (1 refused of 1) 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 12063 tokens > 12000 maximum"}}
+[pi-static-m12] 2026-12-28T23:17:40.207Z turn 60 done
+[pi-static-m12] 2026-12-28T23:17:43.302Z done 61 of 120 turns; first refused 50; first unanswered 50; 23 refused of 87

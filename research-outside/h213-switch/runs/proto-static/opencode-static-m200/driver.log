@@ -1,0 +1,11 @@
+[opencode-static-m200] 2026-12-28T23:17:11.643Z scripted models at http://127.0.0.1:45965; plan 0:A/m200; 120 turns of about 1000 tokens; 300 rules
+[opencode-static-m200] 2026-12-28T23:17:11.809Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7wd3kruwmm/data (58 bytes)
+[opencode-static-m200] 2026-12-28T23:17:19.516Z seeded 300 rules in 4877 ms
+[opencode-static-m200] 2026-12-28T23:17:19.531Z session ses_d410e51d6ffevEHHXimmLuGm6F
+[opencode-static-m200] 2026-12-28T23:17:20.752Z turn 20 done
+[opencode-static-m200] 2026-12-28T23:17:22.193Z turn 40 done
+[opencode-static-m200] 2026-12-28T23:17:23.813Z turn 60 done
+[opencode-static-m200] 2026-12-28T23:17:25.643Z turn 80 done
+[opencode-static-m200] 2026-12-28T23:17:27.708Z turn 100 done
+[opencode-static-m200] 2026-12-28T23:17:29.593Z turn 120 done
+[opencode-static-m200] 2026-12-28T23:17:32.211Z done 120 of 120 turns; first refused none; first unanswered none; 0 refused of 124

@@ -43,6 +43,11 @@ const refuseUntil = Number(arg("refuse-until", "0")) || Number.POSITIVE_INFINITY
 // A summarizer that takes time: each call of the daemon's own model is held for so many seconds before the fixture
 // answers it (0: the fixture answers at once, in about 25 ms).
 const summarySeconds = Number(arg("summary-seconds", "0"));
+// Notes of the agent (`eidnara_note`), one a turn from turn 3 on, as seat h201's driver wrote them.
+const noteCount = Number(arg("notes", "0"));
+const toolPlan = new Map<number, { name: string; input: Json }>();
+for (let n = 1; n <= noteCount; n += 1)
+    toolPlan.set(2 + n, { name: "eidnara_note", input: { action: "write", content: `Note ${n}: the handler of batch ${n} holds the lock while the queue drains, so the order of the two calls may not change before the migration of that batch has run.` } });
 // The fixture's control door takes one call at a time.
 let controlQueue: Promise<unknown> = Promise.resolve();
 const ctl = <T>(call: () => Promise<T>): Promise<T> => {
@@ -291,6 +296,11 @@ const server = Bun.serve({
             control.seedCall = undefined;
             control.seedCallId = `toolu_h213_seed_${index}`;
             return sse(undefined, { id: control.seedCallId, name: "eidnara_memory", input }, { ...usage, output_tokens: 30 }, name);
+        }
+        const planned = control.phase === "session" && kind === "main" ? toolPlan.get(control.turn) : undefined;
+        if (planned && m.toolNames.includes(planned.name)) {
+            toolPlan.delete(control.turn);
+            return sse(undefined, { id: `toolu_h213_plan_${index}`, name: planned.name, input: planned.input }, { ...usage, output_tokens: 60 }, name);
         }
         if (control.seedCallId && control.seedResult === undefined) {
             for (const message of (body.messages as Json[]) ?? [])

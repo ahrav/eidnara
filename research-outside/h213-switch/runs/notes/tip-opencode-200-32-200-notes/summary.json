@@ -1,0 +1,14 @@
+{
+  "cell": "tip-opencode-200-32-200-notes",
+  "harness": "opencode",
+  "plan": "0:A/m200,40:A/m32,80:A/m200",
+  "rules": 300,
+  "turns": 120,
+  "turnTokens": 1000,
+  "done": 120,
+  "firstRefused": 40,
+  "firstUnanswered": 40,
+  "requests": 134,
+  "refused": 3,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7w5tudkjo5/work"
+}

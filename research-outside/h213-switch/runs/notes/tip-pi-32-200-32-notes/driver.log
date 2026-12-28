@@ -1,0 +1,15 @@
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:32.432Z scripted models at http://127.0.0.1:39771; plan 0:A/m32,40:A/m200,80:A/m32; 120 turns of about 1000 tokens; 300 rules
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:32.605Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798499492432-ggz82o/host (60 bytes)
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:33.395Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:39771","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:35.246Z seeded 300 rules in 2641 ms
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:36.019Z Pi's first model: {"id":"m32","name":"m32","api":"anthropic-messages","provider":"anthropic","baseUrl":"http://127.0.0.1:39771","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite"
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:36.019Z session 01a2beec-6f91-7078-b00d-ba0d73afb216
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:44.427Z turn 20 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:51.992Z turn 40: the model changes to A/m200 (takes 200000, states 200000, factor 1): set_model answered (contextWindow 200000)
+[tip-pi-32-200-32-notes] 2026-12-28T23:11:52.407Z turn 40 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:00.554Z turn 60 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:08.495Z turn 80: the model changes to A/m32 (takes 32000, states 32000, factor 1): set_model answered (contextWindow 32000)
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:09.094Z turn 80 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:17.078Z turn 100 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:25.040Z turn 120 done
+[tip-pi-32-200-32-notes] 2026-12-28T23:12:27.640Z done 120 of 120 turns; first refused 80; first unanswered none; 1 refused of 133
