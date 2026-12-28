@@ -214,6 +214,8 @@ test.each([
     ["the unit of the test's probe alone", open(`${CASE_1}#1.1`, "Probe 1.5 is open.", "U1"), UNITS],
     ["the unit of the gap's probe alone", open(`${CASE_1}#1.1`, "Probe 1.5 is open.", "U2"), UNITS],
     ["a unit and no probe", open(CASE_1, "The answer of 1.1 is open.", "U1"), "a unit closes it with no probe named"],
+    ["a ticket and no probe", open(CASE_1, "The answer of 1.1 is open.", "T1"), "a unit closes it with no probe named"],
+    ["a closer of another letter", open(CASE_1, "The answer of 1.1 is open.", "X1"), PAIR],
     ["a range of probes", open(CASE_1, "Probes 1.1 to 1.5 are open.", "U1,U2"), "its gap names a range of probes"],
     ["a settled probe", open(CASE_1, "Probes 1.1, 1.6.", "U1"), "its gap names a probe with no finding: 1.6"],
     ["a probe its case file lacks", row("replay", `${CASE_1}#harbor`), "its case file has no probe harbor"],
