@@ -2201,6 +2201,13 @@ the count of the unattended calls (above), and each id of `rejected_repeats` tha
 the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
 to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
 
+The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
+terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its
+answer takes `given_up` and `rejected_repeats` along, though nobody may see them any more, and no later call is answered
+with them. So the host gives each of them to one call with a user at most, and does not know whether the user was shown
+it. A client that still reads such an answer writes the number to its log, and drops the ids of an answer that comes
+behind the close without a line.
+
 The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
 print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
 log alone, and its list of memories still names a rule stated again.

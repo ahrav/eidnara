@@ -2390,8 +2390,9 @@ exception and no precedent.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
 - Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
-  tells each loss once, to the harness that asks next. Where that is a run that a timer started, no screen shows it. No
-  notice comes ahead of the 30 days.
+  gives the number of losses out to a terminal and, by a count of its own, to the output or the log of a run that nobody
+  watches, each once in 24 hours at most. Both counts are in its memory as well: where it is started anew before a
+  terminal asks, that output or log alone has the number. No notice comes ahead of the 30 days.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
@@ -2431,9 +2432,9 @@ exception and no precedent.
   place of one that stands, and so do OpenCode's own errors and the notices of another process, which nobody tells
   Eidnara of. A warning about the configuration that the terminal's own plugin shows at its start, and the warnings that
   go into a session where no terminal takes them, know nothing of the queue. The fifth of five notices comes after 80
-  seconds. The daemon says once as well that a rule was stated again that the user had taken out of memory. That notice
-  waits, and where its instance ends meanwhile, the log alone has it. Pi writes each warning below the one before it, so
-  it has no queue.
+  seconds. The daemon says once as well, to a call with a user and to one without, that a rule was stated again that the
+  user had taken out of memory. That notice waits, and where its instance ends meanwhile, the log alone has it. Pi
+  writes each warning below the one before it, so it has no queue.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
