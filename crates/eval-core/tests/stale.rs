@@ -392,7 +392,18 @@ fn the_grader_applies_the_knowledge_update_rule_without_a_model() {
         locate("a slot47 slot4.", "slot4"),
         Some(ServedSpan { start: 9, end: 14 })
     );
-    assert!(!carries("anything", ""));
+    // The case counts, and of the characters that are no letter or digit the underscore alone is
+    // part of a word.
+    for (text, token, expected) in [
+        ("id-48213", "48213", true),
+        ("port_48213", "48213", false),
+        ("Amber-Fox-12", "amber-fox-12", false),
+        ("anything", "", false),
+        ("port 48213.", "48213", true),
+        ("amber-fox-123", "amber-fox-12", false),
+    ] {
+        assert_eq!(carries(text, token), expected, "{token} in {text}");
+    }
 }
 
 type Outcomes = BTreeMap<String, Option<bool>>;

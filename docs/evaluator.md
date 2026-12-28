@@ -4680,11 +4680,11 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 
 ### The record of a run
 
-`compare.rs` holds the form of what a run leaves in its directory and four scores
-of cost. It reads text and names no file. Every type is closed: a reader refuses
-a member that the form does not name. No driver writes a run's directory yet and
-no shell reads one; the invented run under
-`crates/eval-core/testdata/compare/run-invented/` holds the form until they do
+`crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
+directory, and the eight scores read from it. It reads text and names no file.
+Every type that is read is closed: a reader refuses a member that the form does not
+name. No driver writes a run's directory yet; the invented run under
+`crates/eval-core/testdata/compare/run-invented/` holds the form until one does
 (#2027).
 
 `manifest.json` states what the run was asked to do:
@@ -4697,7 +4697,7 @@ no shell reads one; the invented run under
 | `host_revision` | Optional: the revision of the host. |
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
-| `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled. |
+| `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled, which is not empty and has no white space at an end. |
 | `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
 
 `fixed` states what is held equal. `time` (the dates, the pace, and the
@@ -4760,3 +4760,111 @@ The four scores of cost are functions of a record's rows:
   time, or the last row's log bytes, because the sizes are of that moment and the
   time is a running total; and the sum of the rows' `product_calls`. The harness
   alone reads `none`, which is not a zero.
+
+### The scoring of a run
+
+```
+eval_runner compare-score --run <dir> --labels <file> [--thresholds <file>] --out <file>
+```
+
+The step reads `manifest.json` and each `*.jsonl` file of the run's directory, the
+labels of one workflow, and thresholds where a file is given. It opens no store and
+reads no key. It writes one file of scores and prints one JSON line with that path
+(`scores`) and the file's `sha256`. It makes the output's directory where there is
+none, and refuses an `--out` that stands or beside which a stopped step left its
+`.staged` file. It ends at status 0 whatever the verdicts are, and at 2 where it
+refuses. A run with several workflows is scored once with each one's labels.
+
+A labels file (`parse_comparison_labels`) says what was right in each task:
+
+| Member | Holds |
+| --- | --- |
+| `invented` | `true`, first in the file, in a fixture. Any other file leaves it out. |
+| `schema` | `eval-compare-labels/v1`. |
+| `workflow` | The id of the workflow that the labels are of. |
+| `tasks` | For each task id its label, below; at least one. |
+
+A label holds the `stratum` (`<kind>/<scope>`), which no reader checks and no score
+is split by; `entry`, the stage at which the task's evidence enters (`capture` or
+`model_input`); `required`, the current value, or null where nothing was settled; and
+`replaced`, with the values that a correction replaced in the `fresh` and in the
+`aged` project. A value is not empty and has no white space at an end. A replaced value
+does not carry the required one as a whole word, since an answer of `48213.7` would
+grade as `48213`; nor, where `required` is null, the workflow's `abstain` word.
+
+A thresholds file (`parse_comparison_thresholds`) holds `invented` as above and two
+sections, `quality` and `cost`. Each is an object with at least one key, and each key
+names a bound. The output repeats the keys, so a key states no value:
+
+| Member | Holds |
+| --- | --- |
+| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, or `index_upkeep`. |
+| `means`, `age` | The means and the project age that the bound is on. |
+| `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
+| `direction` | `at_least` or `at_most`. |
+| `value` | A `Ratio` in lowest terms: `numerator` and `denominator`. |
+
+Both files are read under the rules of a manifest: the bound on its size, the
+write-back, and a refusal that names the member, where there is one to name, and
+repeats no value. A task or a key that stands twice is refused.
+
+One rule grades an answer, the crate's `carries` and `grade`: the current value is
+tested first, so an answer that names it beside a replaced one is current. A value is
+carried as a whole word and in the same case, where an ASCII letter, a digit, or `_`
+is part of a word. Where `required` is null the workflow's `abstain` word stands in
+its place. A censored task has no answer, whatever its row holds. The four scores of
+quality (`quality_scores`) are functions of a record's rows and the labels:
+
+- **Correctness:** the tasks whose answer is current, over all tasks.
+- **Missed evidence:** the tasks whose `model_input` text does not carry the required
+  value, over the tasks that have one. An `unseen` input carries nothing.
+- **Stale answers:** the tasks whose answer names a value replaced in the record's
+  project and not the current one, over the tasks with such a value.
+- **Duplicate actions:** within each task, the tool calls past the first of each `key`;
+  a count, summed over the tasks.
+
+A share is written as it was counted (`numerator` and `denominator`), not reduced.
+
+A miss is a task that has a required value and is not correct. Each is folded twice
+through the [stage ledger](#stage-ledger):
+
+- `lost` counts the misses by the first stage, from the label's `entry` on, whose text
+  does not carry the required value. A miss is `indeterminate` where an `unseen` stage
+  could be the one that lost it, or where no seen stage lacks the value and the task
+  has no answer that carries it. The counts add up to the misses.
+- `replaced_entered` counts them by the stage at which a replaced value that reached
+  the final action entered. A miss is `indeterminate` where an `unseen` stage, the
+  final action among them, leaves open whether or where one entered. A miss that no
+  replaced value reached stands in no count. A replaced value that the required one
+  carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
+
+The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
+entry a record of that workflow: its `harness`, `age`, and `means`, the eight scores by
+the names above, `lost`, and `replaced_entered`. `calls` holds `model_calls` and
+`tool_calls`, and `index_upkeep` has the form of a row's `upkeep`. A means that was
+asked for and left no record has no entry. With a thresholds file the output holds `verdicts`, with a word
+under each section and key; without one it holds figures alone. It repeats no value of
+the labels or of the thresholds.
+
+A bound is on one figure of its score, compared exactly: a share; the count of
+duplicate actions; the median of `latency` in milliseconds; the model calls and tool
+calls of `calls` together; the tokens in and out together; for `index_upkeep` the bytes
+of the store's three files or of the log. A count is the record's total and not a
+figure a task. No bound is on the product's own model calls or its processor time;
+both stand in the output. A bound covers every cell of the scored workflow and of its
+age that the manifest asked for its means:
+
+- `not_met`: the figure of one such cell is past the bound.
+- `not_measured`: none is, and there is no such cell, or one lacks a record or a
+  figure, of `means` or of `against`. A share over no task has no figure, nor has a
+  median that is a lower bound alone, the upkeep of the harness alone, or a count past
+  2^53 - 1.
+- `met`: the figure of each such cell keeps the bound.
+
+For a reader that gates, `met` alone is a pass. `not_measured` is no pass and is
+reported as what it is.
+
+The step refuses labels of a `workflow` that the manifest lacks, or whose `tasks` are
+not those of a record; two records of one scored cell that disagree (`cell_agreement`),
+by the input's name; and a record of any workflow that the manifest did not ask for, or
+a second one of the same means in a scored cell.

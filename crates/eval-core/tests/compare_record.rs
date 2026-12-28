@@ -5,16 +5,18 @@
 use std::collections::BTreeSet;
 
 use eval_core::{
-    CallOwner, CallsCost, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
-    ComparedToolCall, ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow,
-    ComparisonStage, LatencySummary, Ledger, MemoryMeans, Observation, PercentileBound,
-    Reachability, Required, Stage, StageKind, StageText, StageVerdict, StoreBytes, TokensCost,
-    Upkeep, calls_cost, cell_agreement, latency_cost, parse_comparison_manifest,
-    parse_comparison_record, tokens_cost, upkeep_cost,
+    COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
+    ComparedModelCall, ComparedStages, ComparedToolCall, ComparisonFault, ComparisonRecord,
+    ComparisonRefused, ComparisonRow, ComparisonStage, LatencySummary, Ledger, MemoryMeans,
+    Observation, PercentileBound, Reachability, Required, Stage, StageKind, StageText,
+    StageVerdict, StoreBytes, TokensCost, Upkeep, calls_cost, cell_agreement, latency_cost,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
+    upkeep_cost,
 };
 
 const MANIFEST: &str = include_str!("../testdata/compare/run-invented/manifest.json");
 const RECORD: &str = include_str!("../testdata/compare/run-invented/records.jsonl");
+const LABELS: &str = include_str!("../testdata/compare/labels.json");
 
 /// A row that used nothing; each test sets the members it scores.
 fn row() -> ComparisonRow {
@@ -543,10 +545,10 @@ fn the_five_stages_place_a_value_lost_at_selection() {
     );
 }
 
-/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that the
-/// readers accept, and each of the two stands there.
+/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that a reader
+/// accepts or the scoring writes, and each of them stands there.
 #[test]
-fn the_evaluator_document_names_the_two_schema_literals() {
+fn the_evaluator_document_names_the_schema_literals() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/evaluator.md");
     let doc = std::fs::read_to_string(&path).expect("read docs/evaluator.md");
     let stated: BTreeSet<String> = doc
@@ -556,6 +558,8 @@ fn the_evaluator_document_names_the_two_schema_literals() {
     let accepted = [
         serde_json::to_value(parse_comparison_manifest(MANIFEST).unwrap().schema).unwrap(),
         serde_json::to_value(parse_comparison_record(RECORD).unwrap().head.schema).unwrap(),
+        serde_json::to_value(parse_comparison_labels(LABELS).unwrap().schema).unwrap(),
+        COMPARISON_SCORES_SCHEMA.into(),
     ];
     assert_eq!(
         stated,
