@@ -1678,7 +1678,6 @@ async fn h188_two_projects_one_session_id_under_the_plugins_own_profiles() {
     for harness in PLUGINS {
         let id = format!("s-n-{harness}");
         let acme = Session::open(&site.client, &a_app, harness, &id, None).await;
-        let globex = Session::open(&site.client, &g_app, harness, &id, None).await;
         let (a_mid, g_mid) = if harness == "pi" {
             ("1a2b3c4d", "9f8e7d6c")
         } else {
@@ -1688,6 +1687,8 @@ async fn h188_two_projects_one_session_id_under_the_plugins_own_profiles() {
             .native_pass(a_mid, &format!("Remember that {BUDGET}."))
             .await;
         let before = settled_rows(site.data_root(), &id).await;
+        // The second project's route opens once the first's session stands, as a second harness would start later.
+        let globex = Session::open(&site.client, &g_app, harness, &id, None).await;
         let ahead = globex.status().await;
         let theirs = globex
             .native_pass(g_mid, "Please tidy the README headings.")

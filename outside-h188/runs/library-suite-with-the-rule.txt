@@ -1,2 +1,2 @@
 FAIL daemon tests::opencode_rejected_transform_does_not_authorize_a_second_project_root
-Summary [  95.235s] 4550 tests run: 4549 passed (1 slow), 1 failed, 20 skipped
+Summary [  99.740s] 4550 tests run: 4549 passed (1 slow), 1 failed, 20 skipped

@@ -21,7 +21,7 @@ import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
 const SESSION = "pi-first-root";
 const OUT = process.env.H188_E2E_OUT;
-const MODE = process.env.EIDNARA_H188_PASS_RULE ?? "rule";
+const MODE = process.env.EIDNARA_H188_SESSION_NAMES ? "names" : (process.env.EIDNARA_H188_PASS_RULE ?? "rule");
 
 function say(line: string) {
     console.log(`H188-E2E [${MODE}] ${line}`);

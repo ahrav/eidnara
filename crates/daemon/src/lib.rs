@@ -3228,6 +3228,9 @@ pub struct HandlerCore {
     note_evaluator_registration_seq: AtomicU64,
     /// A validated transform route maps to a session and route root; a cache row for that session cannot authenticate a facade opened on another root.
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
+    /// A prototype of the outside seat h188: the routes whose session the store holds under a name of the route's own
+    /// root, each with the session id its requests carry and that name; see [`Self::named_for_its_root`].
+    session_names: Mutex<HashMap<RouteHandle, (String, String)>>,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
     /// table is the authority that outlives teardown and restart, and `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions. A `session.delete` that outlives its
@@ -4448,6 +4451,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
+            session_names: Mutex::new(HashMap::new()),
             transform_session_roots: Mutex::new(HashMap::new()),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
@@ -5105,6 +5109,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
+            session_names: Mutex::new(HashMap::new()),
             transform_session_roots: Mutex::new(HashMap::new()),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
@@ -5506,6 +5511,10 @@ impl HandlerCore {
             .lock()
             .expect("transform route channels mutex")
             .remove(&channel);
+        self.session_names
+            .lock()
+            .expect("session names mutex")
+            .remove(&channel);
         let (removed, last_session_route) = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
             let removed = bindings.remove(&channel);
@@ -5874,6 +5883,58 @@ impl HandlerCore {
             Ok(Ok(_)) => Ok(()),
             _ => Err(store_unavailable_error()),
         }
+    }
+
+    /// A prototype of the outside seat h188, the step behind the rule at the pass: a session's name in the store holds
+    /// the route's root where the harness's session id is already another root's. With `root` in
+    /// `EIDNARA_H188_SESSION_NAMES` of the daemon's environment, a route that opens under a session id whose lineage
+    /// the store holds on another root alone is bound under that id and a digest of its own project's scope, and its
+    /// requests are read under that name. So the second project has a session of its own: nothing of the first's is
+    /// read, changed or refused to it. A session that was moved to a new root starts there without its fold, which
+    /// stays with the root it was made on. A store that is not open at the bind, and two roots that open under one id
+    /// ahead of either's first pass, keep the harness's id, and the rule at the pass answers for them.
+    async fn named_for_its_root(
+        &self,
+        route: RouteHandle,
+        mut identity: RouteIdentity,
+        project: &kernel_routes::ProjectBinding,
+    ) -> RouteIdentity {
+        if std::env::var_os("EIDNARA_H188_SESSION_NAMES").is_none_or(|names| names != "root") {
+            return identity;
+        }
+        let Some(store) = self.store() else {
+            return identity;
+        };
+        let (session, root) = (identity.session.clone(), project.root().to_path_buf());
+        let elsewhere = kernel_routes::blocking(move || -> Result<bool, MemoryStoreError> {
+            if !store.has_cache_state(&session)? {
+                return Ok(false);
+            }
+            let here = |root: &str| store.knows_transform_session_root(&session, root);
+            if root.to_str().map_or(Ok(false), here)? {
+                return Ok(false);
+            }
+            store.knows_transform_session_root_other_than(&session, &root)
+        });
+        if !matches!(elsewhere.await, Ok(Ok(true))) {
+            return identity;
+        }
+        let scope = format!("{:x}", Sha256::digest(project.scope_id().as_bytes()));
+        let name = format!("{}~{}", identity.session, &scope[..16]);
+        self.session_names
+            .lock()
+            .expect("session names mutex")
+            .insert(route, (identity.session.clone(), name.clone()));
+        identity.session = name;
+        identity
+    }
+
+    /// The store's name of the session that a request of `route` carries as `carried`, where the route was bound under
+    /// a name of its own root; see [`Self::named_for_its_root`].
+    fn session_name(&self, route: RouteHandle, carried: &str) -> Option<String> {
+        let names = self.session_names.lock().expect("session names mutex");
+        let (held, name) = names.get(&route)?;
+        (held == carried).then(|| name.clone())
     }
 
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
@@ -15173,6 +15234,7 @@ impl CompositeComponent for Handler {
         };
         let found = compare();
         let credentials = found.as_ref().map(|found| &found.credentials);
+        let identity = self.named_for_its_root(route, identity, &loaded.1).await;
         self.bind_session(route, identity, credentials, loaded);
         BindOutcome::Accept
     }
@@ -16207,7 +16269,11 @@ impl HandlerCore {
         {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
-                Ok(Some(parsed)) => {
+                Ok(Some(mut parsed)) => {
+                    // The prototype's name of the session, as in the tree lane.
+                    if let Some(name) = self.session_name(entry.route, &parsed.session_id) {
+                        parsed.session_id = name;
+                    }
                     let outcome = self
                         .handle_transform_direct(entry, parsed, decode_started_at)
                         .await;
@@ -16237,6 +16303,13 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        // A prototype of the outside seat h188: a request of a route whose session the store holds under a name of the
+        // route's own root carries the harness's session id, and is read under that name from here on.
+        let mut request = request;
+        let carried = request.get("session_id").and_then(Value::as_str);
+        if let Some(name) = carried.and_then(|carried| self.session_name(channel, carried)) {
+            request["session_id"] = Value::String(name);
+        }
         let method = request
             .get("method")
             .and_then(Value::as_str)

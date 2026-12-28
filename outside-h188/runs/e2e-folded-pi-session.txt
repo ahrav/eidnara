@@ -61,3 +61,21 @@
 [strict] [own ids] the second Pi session's provider request (12143 characters, 1 request(s)) holds 0 of the first root's 20 history segments' contents (0 characters) and 50 of its own lines
 [strict] [own ids] the second Pi session was shown 0 notice(s): []
 [strict] [own ids] the first root's status then serves 20 history segment(s)
+[names] the first root's own status, behind a turn of its Pi session: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[names] the second root's session.status, ahead of any pass: history_segment_count=0, 0 segment(s) served with 0 characters of content, row_version=null
+[names] the second root's todo_state.set, ahead of any pass: {"ok":true}
+[names] the second root's session.flush, ahead of any pass: {"armed":true,"ok":true}
+[names] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[names] the second root's pass of another conversation (one Pi row of its own): status=ok committed=true action=HARD
+[names] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[names] the second root's session.status then: history_segment_count=0, 0 segment(s) served with 0 characters of content, row_version=4
+[names] the second root's session.delete: {"deleted_rows":5,"ok":true}
+[names] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[names] [same ids] the first Pi session's provider request holds 17 of its 20 history segments' contents; one begins "decay segment cache decay segment segment budget budget budget fold de"
+[names] [same ids] the second Pi session's provider request (12621 characters, 1 request(s)) holds 0 of the first root's 20 history segments' contents (0 characters) and 50 of its own lines
+[names] [same ids] the second Pi session was shown 0 notice(s): []
+[names] [same ids] the first root's status then serves 20 history segment(s)
+[names] [own ids] the first Pi session's provider request holds 17 of its 20 history segments' contents; one begins "decay segment cache decay segment segment budget budget budget fold de"
+[names] [own ids] the second Pi session's provider request (12621 characters, 1 request(s)) holds 0 of the first root's 20 history segments' contents (0 characters) and 50 of its own lines
+[names] [own ids] the second Pi session was shown 0 notice(s): []
+[names] [own ids] the first root's status then serves 20 history segment(s)
