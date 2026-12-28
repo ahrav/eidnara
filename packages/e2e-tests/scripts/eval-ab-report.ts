@@ -208,6 +208,18 @@ function main(): void {
     }
     lines.push("");
 
+    // A scripted call is answered by the gateway and costs nothing at the provider, so the table above leaves it
+    // out; what the harness sent in it is the arm's own input all the same, and the product changes its size.
+    lines.push("## Scripted turns (answered by the gateway, in no cost above)", "");
+    lines.push("| arm | calls | estimated input tokens |", "| --- | --- | --- |");
+    for (const arm of arms) {
+        const scripted = (callsByArm.get(arm) ?? []).filter((c) => c.caller === "main_scripted");
+        lines.push(
+            `| ${arm} | ${scripted.length} | ${scripted.reduce((s, c) => s + c.estimatedInputTokens, 0)} |`,
+        );
+    }
+    lines.push("");
+
     lines.push("## Context the model saw at probe time (tokens on the first probe request)", "");
     for (const arm of arms) {
         const calls = callsByArm.get(arm) ?? [];
