@@ -127,7 +127,7 @@ describe("Pi start notice delivery order", () => {
             hasUI: true,
             ui: { setStatus: mock(() => undefined), notify },
         };
-        // No daemon serves the session, so the turn ends ahead of its capture.
+        // The turn does not wait for the capture, whose end shows what the start refused.
         for (const handler of agentEnds) await handler({}, ctx);
         while (notify.mock.calls.length === 0) await Bun.sleep(1);
         await __test.settleMemoryCapture();

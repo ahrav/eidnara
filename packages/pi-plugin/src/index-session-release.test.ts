@@ -313,7 +313,7 @@ function branchReader(branch: unknown[]) {
 describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
 
-    // The daemon that these tests put in the transport's place serves each session, so a run's end waits for it.
+    // These tests read what a run's end has sent once its handler returns, which waits where the session has a route.
     let serves: ReturnType<typeof spyOn>;
     beforeEach(() => {
         serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);

@@ -126,7 +126,9 @@ async function openPi() {
 function heldCheckpoints(isServing: boolean) {
     const held: { ids: string[]; texts: string[]; end: PromiseWithResolvers<unknown> }[] = [];
     const transport = moduleTransport.HostModuleTransport.prototype;
-    const route = spyOn(transport, "hasSessionRoute").mockReturnValue(isServing);
+    const route = spyOn(transport, "hasSessionRoute").mockImplementation(
+        (sessionId) => isServing && sessionId === SESSION,
+    );
     const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
         if (method !== "memory.capture") return { state: "ready" };
         const { messages } = body as { messages: { id: string; text: string }[] };
@@ -144,6 +146,21 @@ function heldCheckpoints(isServing: boolean) {
         route.mockRestore();
     });
     return held;
+}
+
+/** `ctx` as a turn ends with it. Behind `replace` it throws, as Pi's own does once Pi has replaced it. */
+function replaceable(ctx: object) {
+    let isReplaced = false;
+    const ended = Object.defineProperty({ ...ctx }, "hasUI", {
+        get: () => {
+            if (isReplaced) throw new Error("Pi replaced this context");
+            return true;
+        },
+    });
+    const replace = () => {
+        isReplaced = true;
+    };
+    return { ended, replace };
 }
 
 it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async () => {
@@ -193,18 +210,12 @@ it.each([
     "replaced",
 ])("a_refusal_raised_behind_the_turn_is_still_shown_once: %s context", async (context) => {
     const pi = await openPi();
-    let isReplaced = false;
-    const ended = Object.defineProperty({ ...pi.ctx }, "hasUI", {
-        get: () => {
-            if (isReplaced) throw new Error("Pi replaced this context");
-            return true;
-        },
-    });
+    const { ended, replace } = replaceable(pi.ctx);
     await pi.emit("agent_end", {}, ended);
     expect(pi.notify).not.toHaveBeenCalled();
-    isReplaced = context === "replaced";
+    if (context === "replaced") replace();
     pi.refuseStart();
-    if (isReplaced) {
+    if (context === "replaced") {
         // Behind the refusal the checkpoint has ended, and its turn's context can show nothing.
         await Bun.sleep(20);
         expect(pi.notify).not.toHaveBeenCalled();
@@ -347,6 +358,20 @@ it("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint",
     expect(requests[1]?.leftMs).toBeGreaterThan(5_000);
     requests[1]?.end.resolve({ state: "accepted" });
     await closed;
+});
+
+it("a_checkpoint_that_throws_behind_its_turn_costs_the_next_turn_nothing", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    const { ended, replace } = replaceable(pi.ctx);
+    await pi.emit("agent_end", {}, ended);
+    await eventually(() => checkpoints.length === 1);
+    replace();
+    // The notice of this refusal reads the context. A rejection that nobody handles fails the test.
+    checkpoints[0]?.end.reject(Object.assign(new Error("refused"), { code: "project_mismatch" }));
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    checkpoints[1]?.end.resolve({ state: "accepted" });
 });
 
 it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
