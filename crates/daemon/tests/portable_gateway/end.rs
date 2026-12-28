@@ -478,6 +478,7 @@ async fn the_process_exits_0_behind_an_end_and_1_where_its_daemon_is_lost() {
             process.wait_for_exit("the process waited for input behind the loss");
             let (status, left, stderr) = process.finish();
             assert_eq!(status, 1, "{stderr}");
+            assert!(left.len() <= 1, "one Find has one answer: {left:?}");
             let unavailable = found(&[], vec![word("memory", "unavailable")]);
             for line in left {
                 let line = serde_json::from_str(&line).unwrap();
