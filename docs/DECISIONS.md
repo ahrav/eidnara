@@ -2384,9 +2384,10 @@ exception and no precedent.
 - Choice: a notice that comes once goes through `inTurn` (`packages/opencode-plugin/src/shared/notice-turn.ts`). It
   waits until the notice before it has had its time, and counts as told only when it was shown. Each has to say how it
   knows whether it still holds, and is asked at its turn: a user who reads that nothing is kept, while capture is on
-  again, takes their words for safe. One that says where text goes, or that nothing is kept, goes ahead of the others
-  that wait. Each directory that OpenCode serves has a queue of its own, which ends with the plugin's instance there and
-  leaves what waits untold.
+  again, takes their words for safe. Where the model lacks more of a session's history than an earlier notice says that
+  still waits, the later one alone is told. One that says where text goes, or that nothing is kept, goes ahead of the
+  others that wait. Each directory that OpenCode serves has a queue of its own, which ends with the plugin's instance
+  there and leaves what waits untold.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start. Each is about what the user does at that
   moment, or replaces an earlier word of its kind. Nor does the count of messages that capture gave up on: the daemon

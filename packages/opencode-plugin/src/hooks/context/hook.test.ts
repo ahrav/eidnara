@@ -4675,6 +4675,63 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("tells where the model's history begins now, and not where it began when an earlier notice came to wait", async () => {
+        useTempDataHome("hook-no-history-moved-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const sessionID = "ses-moved";
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
+            const parts = [{ type: "text", text: "<REDACTED:secret>", synthetic: true }];
+            const ahead = { info: { role: "user", sessionID }, parts };
+            return recipeResponse(body, [ahead, window.at(-1)], { boundary });
+        });
+        const client = createClientMock();
+        const told: unknown[] = [];
+        const disconnect = registerNotificationSink({
+            sessionId: sessionID,
+            protocol: 2,
+            send: ({ payload }) => told.push(payload.message),
+        });
+        try {
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const row = (id: string, text: string) => ({
+                info: { id, role: "user", sessionID, model },
+                parts: [{ type: "text", text }],
+            });
+            const messages: unknown[] = [
+                ...installOneRawMessage(sessionID),
+                row("m-2", "abcd ".repeat(60_000)),
+            ];
+            const before = Promise.withResolvers<boolean>();
+            void inTurn(client, LAST, () => before.promise);
+            for (const [id, prompt] of [
+                ["m-3", "the earlier prompt"],
+                ["m-4", "the later prompt"],
+            ] as const) {
+                messages.push(row(id, prompt));
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                expect(output.messages).toHaveLength(2);
+            }
+            expect(told).toEqual([]);
+            before.resolve(true);
+            // Behind the first one stands what a notice that was dropped would still bring.
+            for (const _turn of [1, 2]) await inTurn(client, LAST, () => true);
+            expect(told).toEqual([expect.stringContaining("your prompt “the later prompt” on")]);
+            expect(JSON.stringify(client.tui.showToast.mock.calls)).not.toContain(
+                "could not check",
+            );
+        } finally {
+            disconnect();
+            limit.mockRestore();
+        }
+    });
+
     it("takes the word of the placeholder in a prompt for a prompt", async () => {
         useTempDataHome("hook-no-history-word-");
         const sessionID = "ses-word";

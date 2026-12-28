@@ -199,6 +199,19 @@ function storedId(message: unknown): unknown {
     return (message as { info?: { id?: unknown } } | null)?.info?.id;
 }
 
+/** The notice of one kind that each session was told or waits for. */
+type Noticed = BoundedSessionMap<object>;
+
+/**
+ * Notes a notice for the session. The answer says whether it is still the one that is noted there: while it waits it can
+ * be taken back, and another one noted in its place.
+ */
+function note(noticed: Noticed, sessionId: string): () => boolean {
+    const own = {};
+    noticed.set(sessionId, own);
+    return () => noticed.peek(sessionId) === own;
+}
+
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
         deps.liveSessionState?.contextUsageBySession ??
@@ -404,8 +417,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
     /** Sessions in whose terminal the user was told that their memory belongs to another folder: the refusal lasts, so it
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
-    const foreignWarned = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const foreignWarnedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const warnForeignSession = (sessionId: string): void => {
         if (foreignWarned.has(sessionId)) return;
         const here = foreignSessionNotice("start a new session");
@@ -1037,15 +1050,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     /** The sessions whose latest request went out as it was. */
     const declined = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
-    const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */
     const noHistoryEnds = new BoundedSessionMap<string | undefined>(MAX_LIVE_USAGE_SESSIONS);
     const noticeOnce = (
-        noticed: BoundedSessionMap<true>,
+        noticed: Noticed,
         sessionId: string,
         message: string,
         isAhead: boolean,
@@ -1053,7 +1066,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         holds: () => boolean,
     ): void => {
         if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
-        noticed.set(sessionId, true);
+        const isNoted = note(noticed, sessionId);
         const toast: TuiToast = {
             title: "Eidnara memory",
             message,
@@ -1061,23 +1074,23 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // It comes once, no status shows it again, and it has some fifty words.
             duration: 20_000,
         };
-        const turn: Turn = { isAhead, holds: () => noticed.has(sessionId) && holds() };
+        const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
         const shown = showHostToast(deps.client, toast, turn);
         // A notice that OpenCode did not take is tried again at the next such request.
         void shown.then((taken) => {
-            if (!taken) noticed.delete(sessionId);
+            if (!taken && isNoted()) noticed.delete(sessionId);
         });
     };
     /** Tells the terminals that show the session `here`, once, or all others `elsewhere` where none does. */
     const noticeSessionOnce = (
         sessionId: string,
-        noticed: BoundedSessionMap<true>,
+        noticed: Noticed,
         here: string,
-        noticedElsewhere: BoundedSessionMap<true>,
+        noticedElsewhere: Noticed,
         elsewhere: string,
         isAhead: boolean,
     ): void => {
-        noticed.set(sessionId, true);
+        const isNoted = note(noticed, sessionId);
         const toast = {
             title: "Eidnara memory",
             message: here,
@@ -1086,9 +1099,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         };
         const show = () =>
             notifySession("toast", toast, sessionId) && holdScreen(deps.client, toast.duration);
-        const turn: Turn = { isAhead, holds: () => noticed.has(sessionId) };
+        const turn: Turn = { isAhead, holds: isNoted };
         void inTurn(deps.client, turn, show).then((isShown) => {
-            if (isShown || !noticed.has(sessionId)) return;
+            if (isShown || !isNoted()) return;
             noticed.delete(sessionId);
             noticeOnce(noticedElsewhere, sessionId, elsewhere, isAhead, () => true);
         });
@@ -1220,7 +1233,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return;
         }
         declined.set(sessionId, true);
-        const tell = (noticed: BoundedSessionMap<true>, message: string) =>
+        const tell = (noticed: Noticed, message: string) =>
             noticeOnce(noticed, sessionId, message, false, () => declined.has(sessionId));
         if (outcome.overLimit) tell(overLimitNoticed, OVER_LIMIT_NOTICE);
         if (outcome.isBareAgain) tell(bareNoticed, BARE_NOTICE);
