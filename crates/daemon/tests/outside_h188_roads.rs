@@ -59,7 +59,11 @@ fn row(case: &str, probe: &str, road: &str, cell: &str, detail: &str) {
             .create(true)
             .append(true)
             .open(out);
-        writeln!(file.expect("the rows' file opens"), "{line}").expect("a row is written");
+        // One write a row: the tests of a run append to the one file from a process each.
+        let written = file
+            .expect("the rows' file opens")
+            .write_all(format!("{line}\n").as_bytes());
+        written.expect("a row is written");
     }
 }
 
@@ -1438,6 +1442,21 @@ fn session_rows(root: &Path, session: &str) -> SessionRows {
     held
 }
 
+/// [`session_rows`] once two readings 60 ms apart are equal: a pass's trace settles behind its answer, and a
+/// reading taken ahead of that would show a change that no later call made.
+async fn settled_rows(root: &Path, session: &str) -> SessionRows {
+    let mut held = session_rows(root, session);
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        let now = session_rows(root, session);
+        if now == held {
+            break;
+        }
+        held = now;
+    }
+    held
+}
+
 /// What changed between two readings of a session's rows: each table whose rows changed, with its counts.
 fn changes(before: &SessionRows, after: &SessionRows) -> String {
     let tables: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
@@ -1477,7 +1496,7 @@ async fn h188_what_a_second_projects_route_reaches() {
         let typed = acme
             .typed("typed-1", "Keep the falcon budget out of the public notes.")
             .await;
-        let mut held = session_rows(site.data_root(), &id);
+        let mut held = settled_rows(site.data_root(), &id).await;
         let first: Vec<String> = held
             .iter()
             .map(|(table, rows)| format!("{table} {}", rows.0))
@@ -1552,7 +1571,7 @@ async fn h188_what_a_second_projects_route_reaches() {
             } else {
                 globex.send(body).await
             };
-            let now = session_rows(site.data_root(), &id);
+            let now = settled_rows(site.data_root(), &id).await;
             let word = if answer.get("h188_error").is_some() {
                 let text = answer["h188_error"].as_str().unwrap_or("");
                 let code = text
@@ -1611,6 +1630,116 @@ async fn h188_a_todo_state_set_from_a_second_project() {
             SEPARATED
         };
         let probe = "a second project's route sets a to-do state under the first project's session id, with no pass";
+        row(CASE6, probe, &plugin_road(harness), cell, &detail);
+        acme.close().await;
+        globex.close().await;
+    }
+}
+
+impl Session<'_> {
+    /// A pass of one user message under the plugin's own serializer profile, which carries its window in
+    /// `native_messages`: a row of Pi's session for the harness `pi`, a message of OpenCode's for `opencode`.
+    async fn native_pass(&self, mid: &str, text: &str) -> Value {
+        let created = 1_700_000_000_000u64;
+        let (profile, native) = if self.harness == "pi" {
+            let message = json!({"role": "user", "content": text, "timestamp": created});
+            (
+                "pi",
+                json!([{"type": "message", "id": mid, "parentId": null, "message": message}]),
+            )
+        } else {
+            let info = json!({"id": mid, "sessionID": self.id, "role": "user", "time": {"created": created}});
+            (
+                "opencode-aisdk",
+                json!([{"info": info, "parts": [{"type": "text", "text": text}]}]),
+            )
+        };
+        let request = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "serializer_profile": profile,
+            "session_id": self.id,
+            "render_config": "config-1",
+            "messages": [],
+            "native_messages": native,
+        });
+        self.send(request).await
+    }
+}
+
+/// The row of the worst cell under the serializer profiles that the plugins themselves send (`pi`,
+/// `opencode-aisdk`): two projects of one data root, one session id, and a second project whose route sends a pass
+/// of another conversation, asks the session's status and deletes it.
+#[tokio::test]
+async fn h188_two_projects_one_session_id_under_the_plugins_own_profiles() {
+    let site = Site::start().await;
+    let (a_app, g_app) = (site.project("acme-app"), site.project("globex-app"));
+    for harness in PLUGINS {
+        let id = format!("s-n-{harness}");
+        let acme = Session::open(&site.client, &a_app, harness, &id, None).await;
+        let globex = Session::open(&site.client, &g_app, harness, &id, None).await;
+        let (a_mid, g_mid) = if harness == "pi" {
+            ("1a2b3c4d", "9f8e7d6c")
+        } else {
+            ("msg_a1", "msg_g1")
+        };
+        let first = acme
+            .native_pass(a_mid, &format!("Remember that {BUDGET}."))
+            .await;
+        let before = settled_rows(site.data_root(), &id).await;
+        let ahead = globex.status().await;
+        let theirs = globex
+            .native_pass(g_mid, "Please tidy the README headings.")
+            .await;
+        let joined = settled_rows(site.data_root(), &id).await;
+        let then = globex.status().await;
+        let deleted = globex.delete().await;
+        let after = settled_rows(site.data_root(), &id).await;
+        let held: usize = [&ahead, &theirs, &then]
+            .iter()
+            .map(|answer| strings_holding(answer, BUDGET))
+            .sum();
+        let listed: Vec<String> = before
+            .iter()
+            .map(|(table, rows)| format!("{table} {}", rows.0))
+            .collect();
+        let refused = |answer: &Value| answer.to_string().contains("session_unresolved");
+        let word = |answer: &Value| {
+            if refused(answer) {
+                "refused `session_unresolved`".to_owned()
+            } else {
+                format!("answered {}", brief(answer))
+            }
+        };
+        let detail = format!(
+            "the first's pass answers `{}`, and its session's rows are: {}; the second's `session.status` ahead of a \
+             pass is {}; its pass of another conversation is {} and changes: {}; its `session.status` then is {}; \
+             its `session.delete` is {} and changes: {}; {held} string(s) of its answers hold the first's words",
+            word_status(&first),
+            listed.join(", "),
+            word(&ahead),
+            word(&theirs),
+            changes(&before, &joined),
+            if refused(&then) {
+                "refused `session_unresolved`"
+            } else {
+                "served"
+            },
+            word(&deleted),
+            changes(&joined, &after)
+        );
+        let cell = if held > 0 {
+            READS
+        } else if after != before {
+            CHANGES
+        } else if refused(&ahead) {
+            LEARNS
+        } else {
+            SEPARATED
+        };
+        let probe = "two projects, one session id, the plugin's own serializer profile: the second project's route \
+                     passes another conversation, asks the status and deletes";
         row(CASE6, probe, &plugin_road(harness), cell, &detail);
         acme.close().await;
         globex.close().await;

@@ -17,15 +17,17 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
   project's session a second project's route under the same session id changes.
 - `../crates/daemon/src/lib.rs`, the test `h188_a_pass_of_another_conversation_at_a_second_root`: the same question
   in the daemon's unit harness, where a session holds history segments.
-- The prototype (second commit): `MemoryStore::shows_a_message_of`, `Handler::pass_joins_session` and the guard at
-  the dispatch of four management calls. `EIDNARA_H188_PASS_RULE=off` in the daemon's environment leaves the rule
-  out, so one build gives the row before and the row after.
+- The prototype (second commit and after): `MemoryStore::shows_a_message_of`, `Handler::pass_joins_session` and the
+  guard at the dispatch of four management calls. `EIDNARA_H188_PASS_RULE` in the daemon's environment chooses the
+  row on one build: `off` leaves the rule out (the tip's answers), unset is the rule, and `strict` refuses a pass at
+  a new root also where the store holds no message of the session to tell by.
 - `refuse-proxy.ts`, `env.sh`: the refusing proxy that stood in the environment of every process, and that
   environment (`$S` is the seat's scratch directory).
-- `runs/`: the rows of the tip on the fixture daemon and on a real build's daemon (68 rows each), the rows of the
-  prototype's build with the rule off and on (112 rows each: the 68 cells, 42 rows of the reach probe and 2 of the to-do probe), the unit
-  probe's lines with the rule off and on, the registry set's summary at the tip, the unit tests run with the rule,
-  and the proxy's log.
+- `runs/`: the rows of the tip on the fixture daemon and on a real build's daemon (68 rows each); the rows of the
+  prototype's build with the rule off, on and strict (114 rows each: the 68 cells, 42 rows of the reach probe, 2 of
+  the to-do probe and 2 of the probe under the plugins' own serializer profiles); the unit probe's lines with the
+  rule off and on; the registry set's summary at the tip; the library suites of `daemon` and `memory-store` with the
+  rule and with the strict rule; and the proxy's log.
 
 ## To repeat a run
 

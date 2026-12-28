@@ -5864,8 +5864,13 @@ impl HandlerCore {
             .collect();
         let (asked, session) = (Arc::clone(store), session.to_string());
         let shown = kernel_routes::blocking(move || asked.shows_a_message_of(&session, &mids));
+        // `strict` in `EIDNARA_H188_PASS_RULE` refuses also where the store holds no message to tell by, as for a
+        // session of a native serializer profile that nothing was folded for: the row of the stricter rule.
+        let strict =
+            std::env::var_os("EIDNARA_H188_PASS_RULE").is_some_and(|rule| rule == "strict");
         match shown.await {
             Ok(Ok(Some(false))) => Err(refused),
+            Ok(Ok(None)) if strict => Err(refused),
             Ok(Ok(_)) => Ok(()),
             _ => Err(store_unavailable_error()),
         }

@@ -1,0 +1,5 @@
+FAIL daemon tests::opencode_rejected_transform_does_not_authorize_a_second_project_root
+FAIL daemon tests::pi_native_serving_tests::a_session_that_moves_to_a_project_with_the_same_memory_rebuilds_native_pi_m0
+FAIL daemon tests::pi_native_serving_tests::a_session_that_moves_to_another_project_rebuilds_native_pi_m0
+FAIL daemon tests::source_capture_tests::session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages
+Summary [  95.030s] 4550 tests run: 4546 passed (1 slow), 4 failed, 20 skipped
