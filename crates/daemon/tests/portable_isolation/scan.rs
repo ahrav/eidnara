@@ -31,7 +31,7 @@ fn store(root: &Path) -> Connection {
 
 /// The places that `scan` finds, each with the needle's form, by the test that plants them: the one table, for the
 /// scan in TypeScript that ticket T5 of issue #2021 adds.
-const PLACES: [(u8, &str); 15] = [
+const PLACES: [(u8, &str); 16] = [
     (1, "store: inflated cell pending.payload: value"),
     (2, "store: bytes: hex digest"),
     (2, "store: bytes: raw digest"),
@@ -46,6 +46,7 @@ const PLACES: [(u8, &str); 15] = [
         4,
         "5e/52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b: name: hex digest",
     ),
+    (4, "a made up vermilion lantern.sock: name: value"),
     (4, "a made up vermilion lantern.txt: name: value"),
     (4, "a made up vermilion lantern: name: value"),
     (5, r#"store: cell a "b".text: value"#),
@@ -72,8 +73,8 @@ fn scanned(root: &Path) -> Vec<String> {
 
 /// A text deflated as the memory store deflates a payload stands in a cell of a store that no process has open. A search
 /// that inflates nothing finds it nowhere, and one that opens the store in its place leaves a log beside it. The two
-/// searches by their older names find the cell too. A cell that inflates past the bound fails the scan, and one of the
-/// bound's length does not.
+/// searches by their older names find the cell too, and one more of a stream cut short, which gives what stands ahead of
+/// the cut. A cell that inflates past the bound fails the scan, and one of the bound's length does not.
 #[test]
 fn the_scan_finds_a_value_in_a_deflated_cell() {
     let root = private_dir();
@@ -84,13 +85,15 @@ fn the_scan_finds_a_value_in_a_deflated_cell() {
         let put = pending.execute("INSERT INTO pending VALUES (?1)", [payload]);
         put.expect("a row");
     };
-    put(deflated(TEXT));
+    let whole = deflated(TEXT);
+    put(whole[..whole.len() - 4].to_vec());
+    put(whole);
     put(deflated(&"a".repeat(INFLATED_BOUND)));
-    assert_eq!(rows_holding(&pending, VALUE), [("pending".to_owned(), 1)]);
+    assert_eq!(rows_holding(&pending, VALUE), [("pending".to_owned(), 2)]);
     put(deflated(&"a".repeat(INFLATED_BOUND + 1)));
     let past = failure(|| drop(scan(root.path(), VALUE, &[])));
     assert!(past.contains("inflates past 2097152 bytes"), "{past}");
-    let taken = pending.execute("DELETE FROM pending WHERE rowid = 3", []);
+    let taken = pending.execute("DELETE FROM pending WHERE rowid = 4", []);
     assert_eq!(taken, Ok(1));
     pending.close().expect("the store closes");
     assert_eq!(scanned(root.path()), places(1));
@@ -99,7 +102,8 @@ fn the_scan_finds_a_value_in_a_deflated_cell() {
 
 /// Cells hold the digest of the value and those of two longer texts around it, as hex behind another word and as 32 raw
 /// bytes, which inflate to nothing. A scan that hashes the value alone, or one text alone, misses some. The searches by
-/// their older names make no digest of a needle. A store beside a journal, which a write half done leaves, fails the scan.
+/// their older names make no digest of a needle, and count a row once that holds a needle in three cells. A store beside
+/// a journal, which a write half done leaves, fails the scan.
 #[test]
 fn the_scan_finds_the_digest_of_a_carrying_text() {
     let root = private_dir();
@@ -112,6 +116,7 @@ fn the_scan_finds_the_digest_of_a_carrying_text() {
     store.execute_batch(&digests).expect("a row of digests");
     assert_eq!(scanned(root.path()), places(2));
     assert_eq!(rows_holding(&store, VALUE), []);
+    assert_eq!(rows_holding(&store, "sha256:"), [("cited".to_owned(), 1)]);
     let held = holding(root.path(), &[VALUE, TEXT_DIGEST]);
     assert_eq!(held, [vec![], vec!["store"]]);
     std::fs::write(root.path().join("store-journal"), "a journal").expect("a journal");
@@ -158,32 +163,41 @@ fn the_scan_finds_a_value_that_only_a_cell_shows() {
 }
 
 /// A cell of the schema, a table whose name holds a quote and which a temporary one hides, and a number as SQLite writes
-/// it are each found. The store's text is UTF-16, so the file's bytes show none of them.
+/// it, whole or real, are each found. The store's text is UTF-16, so the file's bytes show none of them. A table that
+/// cannot be read, one of a module that no build has, fails the scan of a store that opens.
 #[test]
 fn the_scan_reads_the_schema_and_a_table_of_any_name() {
     let root = private_dir();
     let store = store(root.path());
     let made = format!(
         r#"PRAGMA encoding = "UTF-16le";
-           CREATE TABLE "a ""b"""(text TEXT DEFAULT '{VALUE}', number REAL);
-           INSERT INTO "a ""b"""(number) VALUES (2);
+           CREATE TABLE "a ""b"""(text TEXT DEFAULT '{VALUE}', number REAL, whole INTEGER);
+           INSERT INTO "a ""b"""(number, whole) VALUES (2, 4077);
            CREATE TEMP TABLE "a ""b"""(text TEXT);"#
     );
     store.execute_batch(&made).expect("a table");
     let (table, schema) = ("a \"b\"".to_owned(), "sqlite_master".to_owned());
     assert_eq!(rows_holding(&store, "2.0"), [(table.clone(), 1)]);
+    assert_eq!(rows_holding(&store, "4077"), [(table.clone(), 1)]);
     assert_eq!(rows_holding(&store, VALUE), [(table, 1), (schema, 1)]);
     assert_eq!(scanned(root.path()), places(5));
+    let ghost = "PRAGMA writable_schema = ON; INSERT INTO sqlite_master
+                 VALUES ('table', 'ghost', 'ghost', 0, 'CREATE VIRTUAL TABLE ghost USING absent(text)')";
+    store.execute_batch(ghost).expect("a table in the schema");
+    let unread = failure(|| drop(scan(root.path(), VALUE, &[])));
+    assert!(unread.contains("no such module: absent"), "{unread}");
 }
 
-/// The value stands in the names of a file and of a directory, and the digest of a text in a file's and its
-/// directory's together, as the kernel names an artifact. A file in the named directory is no place of its own, and
-/// neither are two names that spell the value together. A scan of what the files hold finds none of them. A link fails the
-/// scan.
+/// The value stands in the names of a file, of a directory and of a socket, which is neither, and the digest of a text in
+/// a file's and its directory's together, as the kernel names an artifact. A file in the named directory is no place of
+/// its own, and neither are two names that spell the value together. A scan of what the files hold finds none of them. A
+/// link fails the scan.
 #[test]
 fn the_scan_finds_a_value_in_a_file_name() {
     let root = private_dir();
     std::fs::write(root.path().join(format!("{VALUE}.txt")), "").expect("a file");
+    let socket = root.path().join(format!("{VALUE}.sock"));
+    let _socket = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
     std::fs::create_dir(root.path().join(VALUE)).expect("a directory");
     std::fs::write(root.path().join(VALUE).join("other"), "").expect("a file");
     std::fs::create_dir(root.path().join("a made up")).expect("a directory");
@@ -194,7 +208,11 @@ fn the_scan_finds_a_value_in_a_file_name() {
     std::fs::create_dir(root.path().join("zz")).expect("a directory");
     std::fs::write(root.path().join("zz").join(name), "").expect("a file");
     assert_eq!(scanned(root.path()), places(4));
-    let named = [VALUE.to_owned(), format!("{VALUE}.txt")];
+    let named = [
+        VALUE.to_owned(),
+        format!("{VALUE}.sock"),
+        format!("{VALUE}.txt"),
+    ];
     let held = holding(root.path(), &[VALUE, "5e52", &format!("zz{name}")]);
     assert_eq!(held, [&named[..], &[], &[]]);
     std::os::unix::fs::symlink("5e", root.path().join("link")).expect("a link");
