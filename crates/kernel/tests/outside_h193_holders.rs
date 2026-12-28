@@ -141,6 +141,43 @@ fn outside_h193_delete_and_purge_reach_every_holder() {
     }
 }
 
+/// A store that stands with the class the digest-wide fold wrote: the first reference's row carries `secret`, as a
+/// second holder's ingest left it. Prints what a reader of that row and what the next reference to the bytes are
+/// answered.
+#[test]
+fn outside_h193_rows_of_a_store_with_the_merged_class() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let bytes = b"h193 made-up bytes of a store that stands\n";
+    let first = store
+        .ingest_artifact(request("old", bytes, Sensitivity::Normal))
+        .unwrap();
+    let written = rusqlite::Connection::open(root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE evidence_meta SET sensitivity_class='secret' WHERE artifact_digest=?1",
+            [&first.digest],
+        )
+        .unwrap();
+    println!("H193S|rows the fold's update is written onto by hand|{written}");
+    println!(
+        "H193S|the old reference, read as it stands|{}",
+        said(&store.artifact_egress_facts(&first, ArtifactDestination::Local))
+    );
+    let next = store
+        .ingest_artifact(request("new", bytes, Sensitivity::Normal))
+        .unwrap();
+    println!(
+        "H193S|the next reference to the same bytes, declared normal|{}",
+        said(&store.artifact_egress_facts(&next, ArtifactDestination::Local))
+    );
+    println!(
+        "H193S|the old reference after it|{}",
+        said(&store.artifact_egress_facts(&first, ArtifactDestination::Local))
+    );
+}
+
 fn decision(object_id: &str, evidence_id: &str) -> DecisionSpec {
     DecisionSpec {
         decision_id: format!("{object_id}-decision"),
