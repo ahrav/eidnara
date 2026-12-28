@@ -1058,8 +1058,11 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
-        const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
-        if (memory !== undefined) detail.memoryNotice = memory;
+        const memory = [
+            owner?.liveSessionState.standingNotices.get(sessionId),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
+        ].filter((text) => text !== undefined);
+        if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;
         const capture = captureStatusText(inputs.moduleStatus, offers);
         if (capture !== undefined) detail.captureStatus = capture;

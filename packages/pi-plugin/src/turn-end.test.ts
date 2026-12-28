@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -47,6 +47,14 @@ function entry(id: string, role: string, text: string): Entry {
     return { id, type: "message", timestamp: new Date(at).toISOString(), message } as Entry;
 }
 
+/** Rejects once `signal` is aborted. */
+function untilAborted(signal: AbortSignal | undefined, reason: () => unknown): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        if (signal?.aborted) reject(reason());
+        signal?.addEventListener("abort", () => reject(reason()), { once: true });
+    });
+}
+
 let instances = 0;
 /**
  * An instance of the extension of its own, since each announces a refusal once. Its transport is the real one, and the
@@ -64,7 +72,13 @@ async function openPi() {
         JSON.stringify({ history_summarizer: { model: "fixture/deterministic" } }),
     );
     const start = Promise.withResolvers<unknown>();
-    const demandStart = mock(() => start.promise);
+    // As the policy has it, a caller leaves with its signal, and the start hears nothing of that.
+    const demandStart = mock(({ signal }: { signal?: AbortSignal }) =>
+        Promise.race([
+            start.promise,
+            untilAborted(signal, () => new WaiterDetachedError("aborted")),
+        ]),
+    );
     const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
         demandStart,
         obstacle: () => undefined,
@@ -124,7 +138,8 @@ async function openPi() {
             setStatus.mock.calls.filter(([key]) => key === "eidnara-capture").at(-1);
         return { branch, ctx, emit, footer, notify };
     };
-    return { ...(await open(SESSION)), demandStart, open, refuseStart };
+    const { endWait } = module.__test;
+    return { ...(await open(SESSION)), demandStart, endWait, open, refuseStart };
 }
 
 /** Puts a daemon in the transport's place that holds each checkpoint until the test ends it. */
@@ -142,7 +157,7 @@ function heldCheckpoints(isServing: boolean) {
     const route = spyOn(transport, "hasSessionRoute").mockImplementation(
         (sessionId) => checkpoints.isServing && sessionId === SESSION,
     );
-    const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
+    const call = spyOn(transport, "call").mockImplementation(async ({ method, body, signal }) => {
         if (method === "memory.capture.next") return drain();
         if (method !== "memory.capture") return { state: "ready" };
         const { project_root: root, messages } = body as {
@@ -157,7 +172,7 @@ function heldCheckpoints(isServing: boolean) {
             end,
         });
         if (isOver) end.resolve({ state: "accepted" });
-        return end.promise;
+        return Promise.race([end.promise, untilAborted(signal, () => signal?.reason)]);
     });
     closing.push(() => {
         isOver = true;
@@ -395,16 +410,19 @@ it("a_checkpoint_that_fails_behind_a_switch_asks_for_no_work_of_the_session_left
     expect(checkpoints.drain).not.toHaveBeenCalled();
 });
 
-it("the_close_waits_for_one_call_of_the_running_checkpoint", async () => {
+it("the_close_ends_the_running_checkpoint_and_offers_each_of_its_messages_once", async () => {
     const { pi, checkpoints } = await openPiWithTwoBatches();
     const closed = pi.emit("session_shutdown", { reason: "quit" });
-    checkpoints[0]?.end.resolve({ state: "accepted" });
     await eventually(() => checkpoints.length === 2);
-    expect(checkpoints[1]?.ids).toEqual(["message-32"]);
-    checkpoints[1]?.end.reject(new Error("no daemon runs"));
-    await Bun.sleep(20);
-    expect(checkpoints).toHaveLength(2);
+    expect(checkpoints[1]?.ids).toEqual(checkpoints[0]?.ids);
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]?.ids).toEqual(["message-32"]);
+    checkpoints[2]?.end.resolve({ state: "accepted" });
     await closed;
+    await Bun.sleep(20);
+    expect(checkpoints).toHaveLength(3);
+    expect(checkpoints.drain).not.toHaveBeenCalled();
 });
 
 it("a_turn_behind_which_pi_goes_on_is_offered_as_it_ended", async () => {
@@ -500,37 +518,20 @@ it.each([
 it.each([
     "quit",
     "new",
-])("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint: %s", async (reason) => {
+])("the_close_asks_for_a_held_start_itself_and_ends_at_its_deadline: %s", async (reason) => {
     const pi = await openPi();
-    // The lanes are the real ones, and a call's time runs while it waits in one. The daemon stands below them.
-    const requests: { leftMs: number; end: PromiseWithResolvers<unknown> }[] = [];
-    let isOver = false;
-    const below = daemonBelowTransport((_body, { sendBy }) => {
-        const end = Promise.withResolvers<unknown>();
-        requests.push({ leftMs: sendBy.remainingMs(), end });
-        if (isOver) end.resolve({ state: "accepted" });
-        return end.promise;
-    });
-    undo.push(() => below.mockRestore());
-    closing.push(() => {
-        isOver = true;
-        for (const { end } of requests) end.resolve({ state: "accepted" });
-    });
     await pi.emit("agent_end");
-    await eventually(() => requests.length === 1);
-
+    await eventually(() => pi.demandStart.mock.calls.length === 1);
+    pi.endWait.forMs = 400;
     if (reason === "new") await pi.emit("session_before_switch", { reason });
     const closed = pi.emit("session_shutdown", { reason });
-    await Bun.sleep(20);
-    const now = performance.now.bind(performance);
-    const clock = spyOn(performance, "now").mockImplementation(() => now() + 14_000);
-    undo.push(() => clock.mockRestore());
-    requests[0]?.end.reject(new Error("no daemon runs"));
-    await eventually(() => requests.length === 2);
-    // A call has 15 seconds. One that had waited in the lane would have less than one left.
-    expect(requests[1]?.leftMs).toBeGreaterThan(14_000);
-    requests[1]?.end.resolve({ state: "accepted" });
+    // The turn's call holds the lane that the close's own needs, on the transport's real lanes.
+    await eventually(() => pi.demandStart.mock.calls.length === 2);
+    const aborted = () => pi.demandStart.mock.calls.map(([{ signal }]) => signal?.aborted);
+    expect(aborted()).toEqual([true, false]);
     await closed;
+    expect(aborted()).toEqual([true, true]);
+    expect(pi.demandStart).toHaveBeenCalledTimes(2);
 });
 
 it("a_checkpoint_that_throws_behind_its_turn_costs_the_next_turn_nothing", async () => {
@@ -554,8 +555,10 @@ it("a_checkpoint_that_throws_behind_its_turn_costs_the_next_turn_nothing", async
 it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
     const pi = await openPi();
     await pi.emit("session_start", { reason: "startup" });
+    // The turn's checkpoint waits for the typed offer, which waits for the start.
+    void type(pi, "typed");
+    await eventually(() => pi.demandStart.mock.calls.length > 0);
     await pi.emit("agent_end");
-    await eventually(() => pi.demandStart.mock.calls.length === 1);
     const closed = pi.emit("session_shutdown", { reason: "new" });
     await Bun.sleep(20);
     pi.refuseStart();

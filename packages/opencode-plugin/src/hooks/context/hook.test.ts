@@ -2206,7 +2206,7 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean } & Pick<
+            options: { liveModel?: boolean; processArgv?: string[] } & Pick<
                 Partial<EidnaraDeps["config"]>,
                 "host" | "history_summarizer"
             > = {},
@@ -2222,7 +2222,7 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
-            const { liveModel: _, ...named } = options;
+            const { liveModel: _, processArgv, ...named } = options;
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
@@ -2230,6 +2230,7 @@ describe("eidnara hook", () => {
                         config: { ...createDeps().config, ...named },
                         liveSessionState,
                         rustModeModuleClient: fake.client,
+                        ...(processArgv === undefined ? {} : { processArgv }),
                     }),
                 ),
             );
@@ -3007,6 +3008,52 @@ describe("eidnara hook", () => {
             __resetNotificationStateForTests();
         });
 
+        it("names a rejected rule stated again to an editor, which shows no toast, ahead of the list", async () => {
+            __resetNotificationStateForTests();
+            const connection_file = join(useTempDataHome("capture-repeat-in-editor-"), "host.json");
+            writeFileSync(connection_file, "{}");
+            const host = { connection_file };
+            const memory = `mem_${"d".repeat(32)}`;
+            const answer = nextOf({ state: "ready", rejected_repeats: [memory] });
+            const fake = createFakeModuleClient(({ method }) => answer(method));
+            const original = process.env.OPENCODE_CLIENT;
+            process.env.OPENCODE_CLIENT = "acp";
+            try {
+                const { hook } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { host },
+                );
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot: "/project",
+                    config: { host },
+                });
+                const shared = sharedStateForTest({ host })?.module;
+                if (!shared) throw new Error("the kernel client must resolve a shared transport");
+                const kernel = new FakeKernel();
+                shared.call = async (request) => kernel.reply(request);
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                const next = fake.calls.find(({ method }) => method === "memory.capture.next");
+                expect((next?.body as Record<string, unknown>).unattended).toBe(true);
+
+                const list = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                        { parts: [] } as never,
+                    ),
+                );
+                expect(list).toContain(`that repeat was kept out:\n- ${memory}\n`);
+            } finally {
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+                __resetNotificationStateForTests();
+            }
+        });
+
         it("leaves a loss on the screen for its time, and tells of a rejected rule behind it", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-rejected-repeat-behind-loss-");
@@ -3092,6 +3139,47 @@ describe("eidnara hook", () => {
 
         const nextOf = (next: unknown) => (method: string) =>
             method === "memory.capture.next" ? next : { state: "accepted" };
+        /** As the daemon says it: in the answer to a hand-in that it accepted, and in no other. */
+        const cameOnAt = (came_on_ms: number) => (method: string) =>
+            method === "memory.capture" ? { state: "accepted", came_on_ms } : { state: "ready" };
+        const startedAs = (word: string) => ["bun", "/$bunfs/root/opencode", word];
+        const HOSTS: [string, string[] | undefined, string | undefined, boolean, 0 | 1][] = [
+            ["a terminal's own process", undefined, undefined, false, 1],
+            ["`opencode run`", [...startedAs("run"), "Why?"], undefined, false, 0],
+            ["`opencode run` beside a terminal", [...startedAs("run"), "Why?"], undefined, true, 0],
+            ["`opencode serve`, as under `run --attach`", startedAs("serve"), undefined, false, 0],
+            ["`opencode serve` with a terminal", startedAs("serve"), undefined, true, 1],
+            ["`opencode web`", startedAs("web"), undefined, false, 0],
+            ["an editor", startedAs("acp"), "acp", false, 0],
+            ["an editor's server with a terminal", startedAs("acp"), "acp", true, 1],
+            ["the desktop", undefined, "desktop", false, 0],
+        ];
+        /** Runs `use` in a process that was started so, with a terminal that shows another session where one is connected. */
+        const inHost = async (
+            client: string | undefined,
+            hasTerminal: boolean,
+            use: () => Promise<void>,
+        ) => {
+            __resetNotificationStateForTests();
+            const original = process.env.OPENCODE_CLIENT;
+            if (client === undefined) delete process.env.OPENCODE_CLIENT;
+            else process.env.OPENCODE_CLIENT = client;
+            const disconnect = hasTerminal
+                ? registerNotificationSink({
+                      sessionId: "ses-beside",
+                      protocol: 2,
+                      send: () => undefined,
+                  })
+                : () => undefined;
+            try {
+                await use();
+            } finally {
+                disconnect();
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+                __resetNotificationStateForTests();
+            }
+        };
         it("tells of a loss while another notice has the screen, since the instance can end ahead of its turn", async () => {
             useTempDataHome("capture-loss-at-once-");
             const answer = nextOf({ state: "ready", given_up: 1 });
@@ -3112,12 +3200,97 @@ describe("eidnara hook", () => {
             expect(JSON.stringify(showToast.mock.calls)).toContain("Eidnara gave up on 1 message");
         });
 
+        it.each(
+            HOSTS,
+        )("tells the daemon that the user knows of capture that came on again where somebody can see it: %s", async (_, processArgv, client, hasTerminal, times) => {
+            useTempDataHome("capture-came-on-seen-");
+            const answer = cameOnAt(7);
+            const fake = createFakeModuleClient(({ method, body }) =>
+                "told_ms" in (body as object) ? { state: "accepted", jobs: [] } : answer(method),
+            );
+            const made = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                processArgv === undefined ? {} : { processArgv },
+            );
+            await inHost(client, hasTerminal, async () => {
+                await made.hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await made.hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+                const { showToast } = made.client.tui as unknown as {
+                    showToast: ReturnType<typeof mock>;
+                };
+                expect(showToast).toHaveBeenCalledTimes(times);
+                const told = fake.calls.filter(({ body }) => "told_ms" in (body as object));
+                expect(told).toHaveLength(times);
+                const next = fake.calls.filter(({ method }) => method === "memory.capture.next");
+                expect(
+                    next.map(({ body }) => (body as Record<string, unknown>).unattended),
+                ).toStrictEqual([times === 0 ? true : undefined]);
+            });
+        });
+
+        // Rejects a toast beside the log, which a terminal of the server would show and then be told again by the daemon.
+        it("tells the log alone what the daemon answers a call that nobody sees, and the next terminal of the same server", async () => {
+            useTempDataHome("capture-unattended-answer-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            const loss = { state: "ready", given_up: 1 };
+            const repeat = { state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] };
+            const waits = { state: "pending", oldest_unread_at_ms: 1 };
+            const nexts: unknown[] = [loss, repeat, waits, waits, waits];
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next" ? nexts.shift() : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                { processArgv: startedAs("serve") },
+            );
+            const logged = spyOn(logger.log, "warn").mockImplementation(() => undefined);
+            const held = screenHeld(client);
+            const idle = async (times: number) => {
+                for (let pass = 0; pass < times; pass++) {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                }
+                await Bun.sleep(0);
+            };
+            try {
+                await inHost(undefined, false, async () => {
+                    await idle(4);
+                    await held.leave();
+                    // As long as a terminal of the session has to answer, ahead of the short form to all.
+                    await held.move(ANSWER_WAIT_MS);
+                    expect(held.said()).toEqual([]);
+                    // The daemon says it in each answer, and the log has it once.
+                    const lines = logged.mock.calls.filter(([line]) =>
+                        String(line).includes("has waited"),
+                    );
+                    expect(lines).toHaveLength(1);
+                });
+                await inHost(undefined, true, async () => {
+                    await idle(1);
+                    await held.leave();
+                    expect(held.said()).toEqual([expect.stringContaining("has waited")]);
+                });
+            } finally {
+                logged.mockRestore();
+                delete shown[UNREAD_NOTICE_SHOWN];
+            }
+        });
+
         const otherFolder = (method: string) => ({
             state: method === "memory.capture.next" ? "ready" : "project_mismatch",
         });
         it.each([
             ["a file that cannot be read", () => ({ state: "disabled", unread: true })],
-            ["capture that came on again", () => ({ state: "accepted", came_on_ms: 1 })],
+            ["capture that came on again", cameOnAt(1)],
             ["an incomplete capture", () => ({ state: "store_failed" })],
             ["text that no model reads", nextOf({ state: "pending", oldest_unread_at_ms: 1 })],
             ["a session of another folder", otherFolder],
@@ -3192,10 +3365,6 @@ describe("eidnara hook", () => {
         });
 
         const unread = () => ({ state: "disabled", unread: true });
-        const cameOn = (method: string) => ({
-            ...(nextOf({ state: "ready" })(method) as object),
-            came_on_ms: 1,
-        });
         const read = nextOf({ state: "ready" });
         const fails = (method: string) =>
             method === "memory.capture.next"
@@ -3206,7 +3375,7 @@ describe("eidnara hook", () => {
             ["a file that is broken twice within the wait, once", [unread, read, unread], 1],
             [
                 "capture that came on again, which is off once more",
-                [cameOn, () => ({ state: "disabled" })],
+                [cameOnAt(1), () => ({ state: "disabled" })],
                 0,
             ],
             ["an incomplete capture that ended", [() => ({ state: "store_failed" }), read], 0],
@@ -3237,10 +3406,16 @@ describe("eidnara hook", () => {
             delete shown[UNREAD_NOTICE_SHOWN];
             let answer: (method: string) => unknown = read;
             const fake = createFakeModuleClient(({ method }) => answer(method));
-            const { hook, client } = createCaptureHook(fake, [
-                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
-            ]);
+            const transcript: unknown[] = [];
+            const { hook, client } = createCaptureHook(fake, transcript);
             const turn = async () => {
+                // Capture hands in what is new alone, and the answer to that is what says that it came on.
+                const text = "A decision.";
+                transcript.push(
+                    assistantMessage(`native-answer-${transcript.length}`, [
+                        { type: "text", text },
+                    ]),
+                );
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
@@ -4661,9 +4836,16 @@ describe("eidnara hook", () => {
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
         const client = createClientMock();
         const liveSessionState = createLiveSessionState();
-        let fails = false;
-        const fake = createFakeModuleClient(({ body }) => {
-            if (fails) throw new HostCallError("terminal", "refused", "transform_failed");
+        let failure: Error | undefined;
+        let stops: string | undefined;
+        const fake = createFakeModuleClient(async ({ body }) => {
+            if (failure) throw failure;
+            if (stops) {
+                const properties = { sessionID: stops };
+                // What the hook does behind a turn waits for this pass.
+                void hook.event({ event: { type: "session.idle", properties } });
+                stops = undefined;
+            }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
             return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
@@ -4698,6 +4880,12 @@ describe("eidnara hook", () => {
                 });
             }
             await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
+            // What stands is held for as many sessions as a notice on the state of one, which comes once in all of them.
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.set(`ses-other-${index}`, "stands");
+            expect(liveSessionState.standingNotices.get("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
+                liveSessionState.standingNotices.delete(`ses-other-${index}`);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: {
                     title: "Eidnara memory",
@@ -4706,29 +4894,73 @@ describe("eidnara hook", () => {
                     duration: 20_000,
                 },
             });
+            // A status says it until a request goes out with the block, and not of a session that is gone.
+            const stands = (sessionId: string) => liveSessionState.standingNotices.get(sessionId);
+            expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            const deleted = `ses-over-limit-${MAX_LIVE_USAGE_SESSIONS - 1}`;
+            expect(stands(deleted)).toBeUndefined();
+            const status = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-over-limit", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                    {},
+                ),
+            );
+            expect(status).toContain(`**Memory:** ${OVER_LIMIT_NOTICE}`);
+            const served = async (): Promise<void> => {
+                limit.mockReturnValue(1_000_000);
+                const output = { messages: installOneRawMessage("ses-over-limit") };
+                Object.assign(output.messages[0]!.info!, { model });
+                await hook["experimental.chat.messages.transform"]({}, output);
+                expect(output.messages[0]?.info?.id).toBe("m0");
+                expect(stands("ses-over-limit")).toBeUndefined();
+            };
+            await served();
+            // The daemon's last answer goes out again while the daemon is away, and where it knows the session no more.
+            const told = client.tui.showToast.mock.calls.length;
+            for (const away of [
+                new Error("the daemon is away"),
+                new HostCallError("terminal", "refused", "session_state_unsupported"),
+            ]) {
+                limit.mockReturnValue(1_000);
+                await declines("ses-over-limit", told);
+                expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+                failure = away;
+                await served();
+                failure = undefined;
+            }
+            await inTurn(client, LAST, () => true);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(told);
+            limit.mockReturnValue(1_000);
             const first = screenHeld(client);
             await declines("ses-over-limit-held", 0);
             expect(await first.leave()).toEqual([0, 1]);
             // A request that goes out with all of it, ahead of the notice's turn, leaves nothing to say. So does one that is
-            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing.
+            // declined for another reason, which says no word of the window. One that no pass was begun for ends nothing, and
+            // neither does one that the user stopped.
             for (const [then, times] of [
                 ["whole", 0],
                 ["lost", 0],
                 ["not begun", 1],
+                ["stopped", 1],
             ] as const) {
                 const held = screenHeld(client);
                 const sessionId = `ses-over-limit-${then}`;
                 limit.mockReturnValue(1_000);
-                fails = false;
+                failure = undefined;
                 await declines(sessionId, 0);
-                fails = then === "lost";
+                if (then === "lost")
+                    failure = new HostCallError("terminal", "refused", "transform_failed");
                 limit.mockReturnValue(200_000);
                 const admit = spyOn(defaultTransformCaptureAdmission, "admit");
                 if (then === "not begun") admit.mockReturnValue({ declined: "pass_count" });
+                if (then === "stopped") stops = sessionId;
                 const messages = installOneRawMessage(sessionId);
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 admit.mockRestore();
                 expect([then, await held.leave()]).toEqual([then, [0, times]]);
+                // The status says it on, since no request has gone out with the block.
+                expect(stands(sessionId)).toBe(then === "whole" ? undefined : OVER_LIMIT_NOTICE);
             }
         } finally {
             limit.mockRestore();
@@ -4784,6 +5016,7 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
     it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {
@@ -5005,7 +5238,7 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, output as never);
                 expect(output.messages).toHaveLength(2);
             }
-            expect(told).toEqual([]);
+            expect(told).toStrictEqual([]);
             before.resolve(true);
             // Behind the first one stands what a notice that was dropped would still bring.
             for (const _turn of [1, 2]) await inTurn(client, LAST, () => true);
@@ -7111,6 +7344,8 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        const said = liveSessionState.standingNotices.get("ses-a");
+        expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {
