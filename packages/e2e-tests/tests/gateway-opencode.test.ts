@@ -234,9 +234,10 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
         });
     }, 600_000);
 
-    // The run that was cut waits, and the daemon asks for it again at a pass of the session. Bedrock is off OpenCode's list
-    // there and has an entry of its own in the settings, so the plugin states nothing of it, and the host refuses the call,
-    // though the claim is its own. Behind that a key that OpenCode stores for Bedrock refuses none.
+    // The run that was cut waits, and the daemon asks for it again at a pass of the session. Bedrock is switched
+    // off in OpenCode there, and the provider of the conversation has an address of its own, at which Bedrock's models could
+    // be served. So the plugin states nothing of Bedrock, and the host refuses the call, though the claim is its own. Behind
+    // that a key that OpenCode stores for Bedrock refuses none.
     it("behind a start of the daemon under a summary, no model is asked until a session states where it calls the provider", async () => {
         await withSession({ isMoved: false }, async (session) => {
             const { peers, host } = session;
@@ -254,12 +255,7 @@ describe.skipIf(!active)("a gateway for the summarizer's provider: OpenCode", ()
             });
             const before = asked();
             await host.restartHost();
-            await session.reopen({
-                settings: {
-                    disabled_providers: ["amazon-bedrock"],
-                    provider: { "amazon-bedrock": {} },
-                },
-            });
+            await session.reopen({ settings: { disabled_providers: ["amazon-bedrock"] } });
             await session.prompt("The daemon is back.");
             await Bun.sleep(PAST_BACKOFF_MS);
             await session.talk("the reason in the status", async () =>

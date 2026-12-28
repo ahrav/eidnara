@@ -30,7 +30,8 @@ pub fn locate(text: &str, phrase: &str) -> Option<ServedSpan> {
         return None;
     }
     let in_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    text.match_indices(phrase)
+    text.char_indices()
+        .filter(|(at, _)| text[*at..].starts_with(phrase))
         .find(|(at, _)| {
             let before = text[..*at].chars().next_back();
             let after = text[at + phrase.len()..].chars().next();

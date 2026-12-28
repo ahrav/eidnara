@@ -457,9 +457,8 @@ describe("credential notices", () => {
         const absent = answer({ anthropic: "absent_on_route" });
         expect(tell(both, absent)).toBe(
             "This session is not compacted where setup turned OpenCode's own compaction off: " +
-                `${unstated}, ${lost}. ${COMPACT} See that OpenCode lists anthropic: ` +
-                "`disabled_providers` and `enabled_providers` in its settings. " +
-                "Or name only models of other providers, which get the text.",
+                `${unstated}, ${lost}. ${COMPACT} Name only models of other providers, which get the text. ` +
+                "Or have OpenCode list anthropic (`disabled_providers`, `enabled_providers`): then anthropic gets it.",
         );
         const first =
             "his session calls anthropic at another address than the first session that Eidnara's daemon had of " +
