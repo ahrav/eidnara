@@ -1,0 +1,323 @@
+//! The capture queue at the joint of the changes that landed as one set on 26 December 2026: the ninth recorded
+//! failure that abandons a source (#1680), a provider's status that counts as no failure (#1664), the retry's wait
+//! held to 128 s against the clock (#1679, #1667) and the route opened with memory off (#1696). The set's fifth
+//! change, the correction that outlives a late extraction (#1678), left the default branch again the same evening;
+//! no test here rests on it.
+//!
+//! The tests of the outside seat `outside-attack-faults` (h145) of the portable memory interface campaign. Each puts
+//! one daemon and the fixture host through a pair of faults that no one of those changes owned, prints what the queue
+//! and the store hold behind it, and fails where a statement the user typed is lost, or is asked of the model with no
+//! bound. The tests stand in the harness's place: they take the work of `memory.capture.next` and answer it with the
+//! word a plugin gives the fault (`provider_unavailable` for a provider's status that names no window, as
+//! `packages/pi-plugin/src/memory-capture-native.ts` reads one), or with the answer a model gives.
+//!
+//! Each test runs its daemon in a child process of its own: the summarizer chain is a setting of the user's tier, and
+//! the tests step the wall clock through `kernel::test_clock`, which leaves the host's clock as it is.
+
+#![cfg(unix)]
+
+mod support;
+
+use host_runtime::RouteHandle;
+use serde_json::{Value, json};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+
+const CHILD: &str = "EIDNARA_TEST_CAPTURE_JOINT_FAULTS_CHILD";
+const MODEL: &str = "test/model";
+const USER_TIER: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+/// Longer than the longest dispatch backoff, 128 s.
+const PAST_THE_BACKOFF_MS: i64 = 129_000;
+const HOUR_MS: i64 = 60 * 60 * 1000;
+/// Longer than the pause behind a source's third and sixth failure, six hours.
+const PAST_THE_PAUSE_MS: i64 = 6 * HOUR_MS + 1_000;
+/// The route [`start`] binds, a Pi session's.
+const PI: RouteHandle = RouteHandle {
+    channel: 7,
+    epoch: 1,
+};
+
+/// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
+/// the summarizer chain, prints what the child printed, and fails where the child fails.
+fn ran_in_a_child(name: &str) -> bool {
+    ran_in_a_child_under(name, USER_TIER)
+}
+
+/// [`ran_in_a_child`] with `tier` as the user's configuration file.
+fn ran_in_a_child_under(name: &str, tier: &str) -> bool {
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    let output = support::user_tier_child::run_with_user_tier(name, CHILD, tier);
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    true
+}
+
+async fn start(data: Option<tempfile::TempDir>) -> KernelDaemon {
+    KernelDaemon::start_with(StartOptions {
+        data,
+        user_tier: true,
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await
+}
+
+/// Queues one message the user typed in the session of `route`.
+async fn offer_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    id: &str,
+    text: &str,
+) -> Value {
+    daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture", "session_id": session, "messages": [
+                {"id": id, "role": "user", "text": text},
+            ]}),
+        )
+        .await
+}
+
+async fn offer(daemon: &KernelDaemon, id: &str, text: &str) {
+    let offered = offer_on(daemon, (PI, SESSION), id, text).await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(1),
+        "{offered}"
+    );
+}
+
+async fn next(daemon: &KernelDaemon) -> Value {
+    daemon
+        .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
+        .await
+}
+
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message, with the members
+/// `links` gives for the message's text and the offered memories.
+fn answer_with(work: &Value, links: impl Fn(&str, &Value) -> Value) -> String {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let mut memory = json!({
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            });
+            let links = links(
+                message["text"].as_str().unwrap(),
+                &prompt["existing_memories"],
+            );
+            for (name, value) in links.as_object().unwrap() {
+                memory[name] = value.clone();
+            }
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions}).to_string()
+}
+
+fn whole_answer(work: &Value) -> String {
+    answer_with(work, |_, _| json!({}))
+}
+
+/// Ends `work` with one of the contract's words for a failed call.
+async fn report(daemon: &KernelDaemon, work: &Value, word: &str) -> Value {
+    daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "error": word}),
+        )
+        .await
+}
+
+/// Ends `work` with the model's answer `output`.
+async fn answer(daemon: &KernelDaemon, work: &Value, output: String) -> Value {
+    daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "model": work["model"], "output": output}),
+        )
+        .await
+}
+
+/// One row of the capture queue: the message, then its dispatches, its recorded failures, whether it is completed,
+/// whether it is abandoned, whether its text is kept, and its last error.
+type Row = (String, u32, u32, bool, bool, bool, Option<String>);
+
+/// Every row of the project's queue, first arrived first.
+fn queue(daemon: &KernelDaemon) -> Vec<Row> {
+    let store = daemon.memory_store().unwrap();
+    let project = daemon.project_digest();
+    store
+        .with_conn_for_test(|conn| {
+            conn.prepare(
+                "SELECT message_id,attempts,failures,commit_seq IS NOT NULL,abandoned_at_ms IS NOT NULL,\
+                 length(text)>0,last_error FROM memory_capture_jobs WHERE project=?1 ORDER BY rowid",
+            )?
+            .query_map([&project], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            })?
+            .collect()
+        })
+        .unwrap()
+}
+
+/// The queue's rows as lines of a table.
+fn table(daemon: &KernelDaemon) -> String {
+    queue(daemon)
+        .into_iter()
+        .map(|(message, dispatches, failures, completed, abandoned, text, error)| {
+            let state = match (completed, abandoned) {
+                (true, _) => "completed",
+                (_, true) => "abandoned",
+                _ => "waits",
+            };
+            format!(
+                "    {message}: {state}, {dispatches} dispatches, {failures} recorded failures, text {}, last error {}\n",
+                if text { "kept" } else { "erased" },
+                error.as_deref().unwrap_or("none"),
+            )
+        })
+        .collect()
+}
+
+/// The stored memories of the project, each by its text.
+async fn memories(daemon: &KernelDaemon) -> Vec<String> {
+    let read = daemon.read("explicit_search", None, None).await;
+    read["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory")
+        .map(|row| {
+            let summary = &row["decision"]["payload"]["summary"];
+            summary.as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// The stored memories whose whole text is `statement`, as said by the user.
+async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    let stated = format!("User stated: {statement}");
+    let memories = memories(daemon).await;
+    memories.iter().filter(|memory| **memory == stated).count()
+}
+
+const RULE_A: &str = "Always run the tests with --locked.";
+
+const MINUTE_MS: i64 = 60 * 1000;
+
+/// A statement with five recorded failures waits in its backoff: three cut answers, the pause behind the third
+/// waited out, and two more. The clock is then set `ahead_ms` ahead, where the model's sixth cut answer arrives,
+/// and set right again. The model stays at fault for ten more minutes, in which the harness drains whenever the
+/// longest backoff has passed, and answers whole from then on: the harness drains once more at once and once more
+/// behind the pause of six hours.
+///
+/// Returns how many stored memories hold the statement, the calls of the model, and the queue's trail.
+async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
+    let daemon = start(None).await;
+    offer(&daemon, "typed-a", RULE_A).await;
+    let mut calls = 0;
+    for failure in 1..=5 {
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "failure {failure}: {work}");
+        calls += 1;
+        report(&daemon, &work, "model_failed").await;
+        kernel::test_clock::step(if failure == 3 {
+            PAST_THE_PAUSE_MS
+        } else {
+            PAST_THE_BACKOFF_MS
+        });
+    }
+    let mut trail = format!("  in its backoff:\n{}", table(&daemon));
+
+    kernel::test_clock::step(ahead_ms);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "the sixth call: {work}");
+    calls += 1;
+    report(&daemon, &work, "model_failed").await;
+    kernel::test_clock::step(-ahead_ms);
+    trail.push_str(&format!(
+        "  behind the sixth failure, the clock right again:\n{}",
+        table(&daemon)
+    ));
+
+    let mut at_fault = 0;
+    for _ in 0..(10 * MINUTE_MS / PAST_THE_BACKOFF_MS) {
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            at_fault += 1;
+            report(&daemon, &work, "model_failed").await;
+        }
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    trail.push_str(&format!(
+        "  behind ten more minutes of a model at fault, {at_fault} calls:\n{}",
+        table(&daemon)
+    ));
+    for wait in [0, PAST_THE_PAUSE_MS] {
+        kernel::test_clock::step(wait);
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            answer(&daemon, &work, whole_answer(&work)).await;
+        }
+    }
+    trail.push_str(&format!(
+        "  behind the model's recovery and six hours:\n{}",
+        table(&daemon)
+    ));
+    let stored = stored_of(&daemon, RULE_A).await;
+    daemon.shutdown().await;
+    (stored, calls, trail)
+}
+
+/// Pair 2, a clock set ahead and back while a source waits in its backoff with five recorded failures. The control
+/// is a clock that does not move: the sixth failure pauses the statement for six hours, the ten minutes of a model
+/// at fault cost no call, and the model's answer behind the pause stores the statement, at seven calls. Where the
+/// clock read an hour ahead at the sixth failure and was set right behind it, the pause stands further ahead than a
+/// pause lasts and holds nothing: the ten minutes cost the seventh, eighth and ninth failure, and the ninth
+/// abandons the statement. A pause is void only while the step back is longer than the time since the failure, so
+/// a clock that read two seconds ahead costs nothing: the retry wait stored beside the pause, 32 s, outlasts the
+/// two seconds, and behind them the pause holds again.
+#[tokio::test]
+async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
+    if ran_in_a_child("a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement") {
+        return;
+    }
+    let (stored, calls, trail) = a_sixth_failure_under_a_clock(0).await;
+    println!("a clock that does not move: stored {stored} times behind {calls} calls\n{trail}");
+    assert_eq!((stored, calls), (1, 7), "the control:\n{trail}");
+
+    let mut lost = Vec::new();
+    for ahead_ms in [HOUR_MS, 2_000] {
+        let (stored, calls, trail) = a_sixth_failure_under_a_clock(ahead_ms).await;
+        let run = format!(
+            "a clock {ahead_ms} ms ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
+        );
+        println!("{run}");
+        if stored != 1 {
+            lost.push(run);
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "the statement outlives ten minutes of a model at fault behind its sixth failure:\n{}",
+        lost.join("\n")
+    );
+}
