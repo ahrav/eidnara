@@ -88,6 +88,8 @@ export interface StatusDialogDeps {
     };
     /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
     memoryOff?: string;
+    /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
+    storedMemoryOff?: string;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;

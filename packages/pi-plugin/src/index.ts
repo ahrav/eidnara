@@ -103,6 +103,7 @@ import {
     piTypedRecordData,
     refusesForeignSession,
     rejectedRepeatNotice,
+    storedMemoryOffNotice,
     TYPED_RECORD,
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -982,6 +983,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryOff: memoryOffNotice(cfg),
+                storedMemoryOff: storedMemoryOffNotice(cfg),
                 memoryNotice: memoryExtractionNotice(cfg),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),

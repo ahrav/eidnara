@@ -446,14 +446,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             const cwd = projectDirectory();
             const file = join(cwd, ".eidnara", "eidnara.jsonc");
             writeFileSync(file, '{ "memory": { "enabled": false } }');
-            const said = `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`;
+            const saidOf = (shown: string) =>
+                `Memory is off (memory.enabled = false in the project's file ${shown}), and nothing you say in this session is stored as a memory while it is off.`;
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
             const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false };
             for (const handler of registrations.allHandlers.get("session_start") ?? []) {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, said],
+                [MEMORY_STATUS_KEY, saidOf(file)],
             ]);
             const texts: unknown[] = [];
             Object.assign(registrations.pi, {
@@ -461,7 +462,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             });
             await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
             expect(texts).toHaveLength(1);
-            expect(texts[0]).toContain(`**Memory:** ${said} Automatic capture is off`);
+            // The session stores this answer, so the file has no directory in it.
+            expect(texts[0]).toContain(
+                `**Memory:** ${saidOf("eidnara.jsonc")} Automatic capture is off`,
+            );
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
@@ -509,7 +513,13 @@ describe("Pi daemon transport across runtime teardown", () => {
             { compaction: { enabled: "no" }, history_summarizer: { model: "provider/m" } },
             "the configuration is refused; see `eidnara doctor`",
         ],
-    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, cause) => {
+        [
+            "no summarizer and memory turned off",
+            { memory: { enabled: false } },
+            NO_SUMMARIZER_CAUSE,
+            "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and",
+        ],
+    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, cause, memory = "") => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -531,6 +541,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             log.mockRestore();
             expect(lines).toHaveLength(3);
             expect(JSON.stringify(lines)).not.toContain(directory);
+            expect(appendEntry.mock.calls[0]?.[1].text).toContain(memory);
             expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
                 expect.stringContaining(
                     `**Compaction:** disabled (${cause}). Pi's own compaction, if it is on, owns the context window.`,

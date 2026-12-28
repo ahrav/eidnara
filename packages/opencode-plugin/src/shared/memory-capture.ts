@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
@@ -349,6 +350,15 @@ export function memoryOffNotice(config: KernelClientConfig): string | undefined 
     return config.memory?.enabled === false
         ? `Memory is off (${memoryOffCause(config.memoryOffSources)}), and nothing you say in this session is stored as a memory while it is off.`
         : undefined;
+}
+
+/** `memoryOffNotice` for a text that Pi's session or the log keeps: each file by its name, with no directory. */
+export function storedMemoryOffNotice(config: KernelClientConfig): string | undefined {
+    const memoryOffSources = config.memoryOffSources?.map(({ tier, shownPath }) => ({
+        tier,
+        shownPath: basename(shownPath),
+    }));
+    return memoryOffNotice({ ...config, memoryOffSources });
 }
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
