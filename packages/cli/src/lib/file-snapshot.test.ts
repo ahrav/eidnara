@@ -7,6 +7,8 @@ import {
     mkdtempSync,
     readFileSync,
     readlinkSync,
+    realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -26,7 +28,7 @@ afterEach(() => {
 });
 
 function tempRoot(): string {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-file-snapshot-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-file-snapshot-")));
     roots.push(root);
     return root;
 }
@@ -242,6 +244,112 @@ describe("the files that setup tracks", () => {
             writeFileSync(path, "setup and the repair\n");
             files.undo();
             expect(readFileSync(path, "utf-8")).toBe("original\n");
+        },
+    );
+
+    it.if(process.platform !== "win32")(
+        "has one record of a missing file with two names, and removes that file",
+        () => {
+            const root = tempRoot();
+            mkdirSync(join(root, "dotfiles"));
+            symlinkSync(join(root, "dotfiles"), join(root, "config"));
+            const path = join(root, "config", "new", "a.jsonc");
+            const files = trackFiles([path, join(root, "dotfiles", "new", "a.jsonc")]);
+            writeByRecord(files, [[path, "setup\n"]]);
+            writeByLooks(files, [[path, "setup and the repair\n"]]);
+
+            files.undo();
+            expect(existsSync(path)).toBe(false);
+        },
+    );
+
+    it.if(process.platform !== "win32")(
+        "takes a file that it made out of the directory where it made it, though a link leads elsewhere since",
+        () => {
+            const root = tempRoot();
+            for (const profile of ["mine", "other"]) mkdirSync(join(root, profile));
+            const link = join(root, "config");
+            symlinkSync(join(root, "mine"), link);
+            const files = trackFiles([join(link, "a.jsonc")]);
+            writeByRecord(files, [[join(link, "a.jsonc"), "setup\n"]]);
+            writeFileSync(join(root, "other", "a.jsonc"), "setup\n");
+            rmSync(link);
+            symlinkSync(join(root, "other"), link);
+
+            files.undo();
+            expect(existsSync(join(root, "mine", "a.jsonc"))).toBe(false);
+            expect(readFileSync(join(root, "other", "a.jsonc"), "utf-8")).toBe("setup\n");
+        },
+    );
+
+    it.if(process.platform !== "win32")(
+        "leaves a link that took the place of its file, also where it leads to the same text",
+        () => {
+            const root = tempRoot();
+            const [path, other] = [join(root, "a.jsonc"), join(root, "other.jsonc")];
+            writeFileSync(path, "original\n");
+            const files = trackFiles([path]);
+            writeByRecord(files, [[path, "setup\n"]]);
+            renameSync(path, other);
+            symlinkSync(other, path);
+
+            expect(() => files.undo()).toThrow(
+                new Error(`Changed after setup wrote it, so left as it is: ${path}`),
+            );
+            expect(readFileSync(other, "utf-8")).toBe("setup\n");
+        },
+    );
+
+    it("counts a file that it made and that is gone already as taken back", () => {
+        const root = tempRoot();
+        const [deleted, repaired] = [join(root, "a.jsonc"), join(root, "b.jsonc")];
+        const files = trackFiles([deleted, repaired]);
+        writeByRecord(files, [
+            [deleted, "setup\n"],
+            [repaired, "setup\n"],
+        ]);
+        rmSync(deleted);
+        files.run(() => rmSync(repaired));
+        expect(() => files.undo()).not.toThrow();
+    });
+
+    it.if(process.platform !== "win32")(
+        "refuses in the words of its caller where the path cannot be looked at any more",
+        () => {
+            const root = tempRoot();
+            const [inside, cycle] = [join(root, "sub", "a.jsonc"), join(root, "b.jsonc")];
+            writeFileSync(join(root, "sub"), "a file where the directory was\n");
+            symlinkSync(cycle, cycle);
+            for (const path of [inside, cycle]) {
+                expect(() => writeOverRead(path, null, "setup\n")).toThrow(
+                    new Error(
+                        `${path} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+                    ),
+                );
+            }
+        },
+    );
+
+    it("refuses bytes that the writers could not read", () => {
+        const path = join(tempRoot(), "a.jsonc");
+        writeFileSync(path, Buffer.from([0x7b, 0x7d, 0xff]));
+        expect(() => trackFiles([path])).toThrow(`Cannot read ${path}`);
+    });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "refuses a link to a file that it cannot look at",
+        () => {
+            const root = tempRoot();
+            const closed = join(root, "closed");
+            mkdirSync(closed);
+            writeFileSync(join(closed, "a.jsonc"), "{}\n");
+            symlinkSync(join(closed, "a.jsonc"), join(root, "a.jsonc"));
+            chmodSync(closed, 0o000);
+            try {
+                expect(() => trackFiles([join(root, "a.jsonc")])).toThrow("Cannot read ");
+            } finally {
+                chmodSync(closed, 0o755);
+            }
         },
     );
 });

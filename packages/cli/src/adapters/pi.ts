@@ -1,8 +1,7 @@
 import { realpathSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
-import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
-import { writeOverRead } from "../lib/file-snapshot";
+import { replaceFileAtomic, resolveLinkTarget } from "../lib/atomic-write";
+import { currentText, writeOverRead } from "../lib/file-snapshot";
 import { MissingPackageError } from "../lib/installed-package";
 import {
     getEidnaraLogPath,
@@ -187,7 +186,7 @@ export function ensurePiPackageEntry(
                     );
                 }
                 if (before === null) unlinkSync(file);
-                else writeFileAtomic(file, before);
+                else replaceFileAtomic(file, before);
             },
         };
     } catch (err) {
@@ -205,7 +204,7 @@ function stillHolds(settingsPath: string, file: string, written: string): boolea
     try {
         return (
             realpathSync.native(settingsPath) === realpathSync.native(file) &&
-            readRegularFileSync(file) === written
+            currentText(file) === written
         );
     } catch {
         return false;

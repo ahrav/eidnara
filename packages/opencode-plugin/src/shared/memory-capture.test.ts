@@ -573,14 +573,11 @@ describe("what is told of messages that were given up", () => {
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
-            "1 of 2 waited thirty days for a session of its own project and harness that asked for it. What still waits there is read once you open that project in that harness and send a message. ";
+            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness and send a message. ";
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);
         expect(named).toContain(elsewhere);
-        expect(givenUpNotice(3, 0, 2)).toContain(
-            "2 of 3 waited thirty days for a session of their own project and harness that asked for them. ",
-        );
         expect(named).toContain(setup);
         for (const [unopened, others] of [
             [0, 2],
@@ -605,7 +602,7 @@ describe("what is told of messages that were given up", () => {
             for (const elsewhere of [0, 1, 2]) {
                 const notice = givenUpNotice(2, 0, elsewhere, cause);
                 expect(notice).toEndWith(step);
-                expect(notice).not.toContain("What still waits there is read");
+                expect(notice).not.toContain("What still waits");
             }
         }
     });

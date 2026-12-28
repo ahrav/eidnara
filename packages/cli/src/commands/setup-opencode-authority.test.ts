@@ -25,6 +25,7 @@ import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
 import * as atomicWrite from "../lib/atomic-write";
+import * as paths from "../lib/paths";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
@@ -1428,6 +1429,66 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(text).toContain("rolled back OpenCode changes");
     });
 
+    it.if(process.platform !== "win32")(
+        "takes back the user file that it wrote, where a link led to another one of the same text by then",
+        async () => {
+            writeFileSync(
+                opencodeConfig,
+                JSON.stringify({ compaction: { auto: false, prune: false } }),
+            );
+            // OpenCode folds by this file, so its own settings are written first.
+            const own = JSON.stringify({
+                history_summarizer: { model: MODEL },
+                compaction: { enabled: false },
+            });
+            const [first, second] = ["first.jsonc", "second.jsonc"].map((name) =>
+                join(dirname(eidnaraConfig), name),
+            ) as [string, string];
+            for (const file of [first, second]) writeFileSync(file, own);
+            rmSync(eidnaraConfig, { force: true });
+            symlinkSync(first, eidnaraConfig);
+            const prompts = new ScriptedPrompts([false, false, true], ["keep"]);
+            prompts.keepPasted = true;
+            let written = "";
+            prompts.log.success = (message) => {
+                if (message.startsWith("TUI")) {
+                    written = readFileSync(second, "utf-8");
+                    throw new Error("simulated failure behind the user file");
+                }
+                return prompts.messages.push(`success:${message}`);
+            };
+            const { getSharedUserConfigPath } = paths;
+            let isBetween = false;
+            // Setup asks for the name of the file at the start of the step that writes it.
+            const asked = spyOn(paths, "getSharedUserConfigPath").mockImplementation(() => {
+                if (isBetween) {
+                    isBetween = false;
+                    rmSync(eidnaraConfig);
+                    symlinkSync(second, eidnaraConfig);
+                }
+                return getSharedUserConfigPath();
+            });
+            let code: number;
+            try {
+                code = await runSetup(false, {
+                    io: prompts,
+                    betweenWrites: () => {
+                        isBetween = true;
+                    },
+                });
+            } finally {
+                asked.mockRestore();
+            }
+
+            expect(code).toBe(1);
+            expect(written).not.toBe(own);
+            for (const file of [first, second]) expect(readFileSync(file, "utf-8")).toBe(own);
+            expect(prompts.messages.at(-1)).toBe(
+                "outro:Setup stopped: rolled back OpenCode changes.",
+            );
+        },
+    );
+
     it("takes back no file that somebody has saved since, and says which one setup had written", async () => {
         writeFileSync(
             opencodeConfig,
@@ -1509,9 +1570,9 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         );
         writeFileSync(eidnaraConfig, "{}");
         const newer = `{ "plugin": ["theirs"] } // saved meanwhile\n`;
-        const { writeFileAtomic } = atomicWrite;
-        const write = spyOn(atomicWrite, "writeFileAtomic").mockImplementation((path, text) => {
-            writeFileAtomic(path, text);
+        const { replaceFileAtomic } = atomicWrite;
+        const write = spyOn(atomicWrite, "replaceFileAtomic").mockImplementation((path, text) => {
+            replaceFileAtomic(path, text);
             writeFileSync(path, newer);
         });
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);

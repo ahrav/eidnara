@@ -2613,11 +2613,10 @@ async fn a_search_consumer_registered_behind_a_prune_catches_up() {
         .acknowledge_outbox("search", corpus.tip(), now())
         .unwrap();
     let store_dir = tempfile::tempdir().unwrap();
-    let store = memory_store::MemoryStore::open(&memory_store::MemoryStore::test_descriptor(
+    let store = memory_store::MemoryStore::open_for_test(
         store_dir.path(),
         "eidnara-search-behind-a-prune-test",
-    ))
-    .unwrap();
+    );
     let retained = || corpus.kernel.facts(now()).unwrap().retained_outbox_rows;
     assert!(retained() > 0);
     let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(

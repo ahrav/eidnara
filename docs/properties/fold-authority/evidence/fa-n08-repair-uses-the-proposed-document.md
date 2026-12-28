@@ -48,8 +48,10 @@ source, and package contents are equal across the three #859 slices.
   (`packages/cli/src/lib/file-snapshot.ts#WrittenFiles`): `undo` puts back a
   file that still holds what setup wrote, removes one that setup made, and
   leaves and names one that holds another text. Since ticket #2064 `record`
-  takes each of setup's own writes with the text it replaced, and `run` looks
-  ahead of a conflict-repair step and behind it.
+  takes each of setup's own writes with the text it replaced. `run` looks
+  ahead of a conflict-repair step and behind it and takes each change between
+  the two looks for setup's, so what another program saves within that step is
+  still taken back.
 - Re-detection and read-back: after the writes setup re-detects
   (`:886-896`, `reportRemainingConflicts` `:457-474`) and reports "Written,
   restart required" only when `reportReadBack` (`:950-971`, called at `:897-901`) finds the Eidnara

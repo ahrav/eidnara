@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    renameSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -319,6 +320,66 @@ describe("PiAdapter settings safety", () => {
             expect(result.message).toContain(`${settingsPath} changed while setup was running`);
             expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
             expect(readFileSync(dotfile, "utf-8")).toBe(before);
+        },
+    );
+
+    it("takes back no save that differs from its own write in a broken byte alone", () => {
+        const settingsPath = tempSettings(JSON.stringify({ name: "\u{fffd}", packages: [] }));
+        const { undo } = ensurePiPackageEntry(settingsPath);
+        const [ahead, behind] = readFileSync(settingsPath, "utf-8").split("\u{fffd}") as [
+            string,
+            string,
+        ];
+        const saved = Buffer.concat([Buffer.from(ahead), Buffer.from([0xff]), Buffer.from(behind)]);
+        writeFileSync(settingsPath, saved);
+
+        expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+        expect(readFileSync(settingsPath).equals(saved)).toBe(true);
+    });
+
+    it.if(process.platform !== "win32")(
+        "takes back nothing through a link that took the place of the settings",
+        () => {
+            const settingsPath = tempSettings(`{ "packages": [] }`);
+            const { undo } = ensurePiPackageEntry(settingsPath);
+            const written = readFileSync(settingsPath, "utf-8");
+            const other = join(settingsPath, "..", "other.json");
+            writeFileSync(other, written);
+            rmSync(settingsPath);
+            symlinkSync(other, settingsPath);
+
+            expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+            expect(readFileSync(other, "utf-8")).toBe(written);
+        },
+    );
+
+    it.if(process.platform !== "win32")(
+        "names settings that it made and that were moved with the link to their directory",
+        () => {
+            const settingsPath = tempSettings("");
+            rmSync(settingsPath);
+            const agentDir = join(settingsPath, "..");
+            const [mine, other] = [`${agentDir}-mine`, `${agentDir}-other`];
+            renameSync(agentDir, mine);
+            mkdirSync(other);
+            symlinkSync(mine, agentDir);
+            const { undo } = ensurePiPackageEntry(settingsPath);
+            renameSync(join(mine, "settings.json"), join(other, "settings.json"));
+            rmSync(agentDir);
+            symlinkSync(other, agentDir);
+
+            expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+            expect(existsSync(join(other, "settings.json"))).toBe(true);
+        },
+    );
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "writes over empty settings that it may not open, as its preview says",
+        () => {
+            const settingsPath = tempSettings("");
+            chmodSync(settingsPath, 0o000);
+            expect(previewPiPackageEntry(settingsPath).ok).toBe(true);
+            expect(ensurePiPackageEntry(settingsPath)).toMatchObject({ ok: true, action: "added" });
         },
     );
 

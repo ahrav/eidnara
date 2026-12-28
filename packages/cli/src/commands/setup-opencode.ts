@@ -44,7 +44,6 @@ import {
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
-import { resolveLinkTarget } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { type FileWrite, trackFiles, type WrittenFiles, writeOverRead } from "../lib/file-snapshot";
 import {
@@ -911,12 +910,10 @@ export async function runSetup(
                 }
             };
             const writeEidnara = () => {
-                const { path, text: before } = user;
-                const target = resolveLinkTarget(path);
-                if (writeUserConfig(user, proposal, getSharedUserConfigPath())) {
-                    files.record({ path, target, before, after: proposal });
-                    log.success(`Config written to ${paths.eidnaraConfig}`);
-                } else {
+                const write = writeUserConfig(user, proposal, getSharedUserConfigPath());
+                files.record(write);
+                if (write) log.success(`Config written to ${paths.eidnaraConfig}`);
+                else {
                     log.info(
                         `${paths.eidnaraConfig} holds your answers already and stays as it is.`,
                     );

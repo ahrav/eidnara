@@ -543,8 +543,10 @@ What a fresh install does:
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, and while
   `history_summarizer.disable` is `true`, captured turns wait in the queue, where one that waited over seven days can be
-  dropped, and over 30 days where nobody works in its project and harness. So what you typed lies unread in your own
-  store for up to that long, and longer where the daemon does not run for an hour at a time;
+  dropped, and over 30 days where nobody works in its project and harness. So what you typed can lie unread in your own
+  store for longer than that: these days are the age from which the daemon can drop a message, at most 256 in an hour and
+  only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
+  dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says in its output or in the
@@ -557,8 +559,9 @@ What a fresh install does:
   reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
   OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
   With `memory.auto_capture` set to `false`, no turn is queued
-  and nothing is said unasked. What was queued before stays stored for up to 30 days, or until you turn it on
-  again or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
+  and nothing is said unasked. What was queued before stays stored until you turn it on again, drop
+  it, or the daemon drops it, which it can do once a message has waited 30 days, or seven within a day of
+  the last session that captured there. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
@@ -1327,7 +1330,8 @@ is another one. If the file has a `memory` already, put
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued until its days are over, and is read if capture is on again by
+it in by then; what it had taken in stays queued until you drop it or the daemon does, which it can do once a message
+has waited 30 days, or seven within a day of the last session that captured there, and is read if capture is on again by
 then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk that hangs, costs

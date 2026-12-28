@@ -171,8 +171,10 @@ const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED B
 /// holds every completed row; the partial index holds only the pending ones.
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// The oldest pending sources that hold no frozen plan and were first queued before `?2`, where the JSON array `?1` names
-/// their project and harness, or before `?3`, where it does not.
-const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<iif((project,harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY created_at_ms,rowid LIMIT ?4";
+/// their project and harness, or before `?3`, where it does not. The pending index only lists the rows, and each term is
+/// tested on the row itself. A row that a damaged index lists wrongly is left out: SQLite refuses to change one whose entry
+/// it does not find, and that would fail the prune for all the others.
+const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job.session_id,job.rowid FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL AND job.prepared_json IS NULL AND +job.project=listed.project AND +job.harness=listed.harness AND +job.created_at_ms=listed.created_at_ms AND job.created_at_ms<iif((job.project,job.harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY job.created_at_ms,job.rowid LIMIT ?4";
 /// How many sources that an expiry can drop wait in the queue of one project and harness, and since when, and how many
 /// of them, up to rowid ?4, are of another session than ?3. One statement, so that the parts do not come from two
 /// states of the queue.
@@ -218,14 +220,14 @@ fn expire_unprepared_captures(
 ) -> rusqlite::Result<Vec<ExpiredSource>> {
     let [asked, unasked] = [CAPTURE_UNPREPARED_MAX_AGE_MS, CAPTURE_UNASKED_MAX_AGE_MS]
         .map(|age_ms| now_ms.saturating_sub(age_ms));
-    let asked_an_hour = at_work.iter().filter(|(_, asked_an_hour)| **asked_an_hour);
-    let queues: Vec<_> = asked_an_hour.map(|(queue, _)| queue).collect();
-    let queues = serde_json::json!(queues).to_string();
+    let asked_an_hour = at_work.iter().filter(|(_, is_hour_old)| **is_hour_old);
+    let seven_day_queues: Vec<_> = asked_an_hour.map(|(queue, _)| queue).collect();
+    let seven_day_queues = serde_json::to_string(&seven_day_queues).expect("queues serialize");
     let jobs = {
         let mut statement = tx.prepare_cached(EXPIRED_SOURCES_SQL)?;
         statement
             .query_map(
-                params![queues, asked, unasked, MAX_CAPTURE_EXPIRY_BATCH],
+                params![seven_day_queues, asked, unasked, MAX_CAPTURE_EXPIRY_BATCH],
                 |row| {
                     let queue: (String, String) = (row.get(0)?, row.get(2)?);
                     let source = ExpiredSource {
@@ -843,15 +845,15 @@ impl MemoryStore {
         now_ms: i64,
     ) -> BTreeMap<(String, String), bool> {
         let asks = self.capture_asks(now_ms);
-        let asked_an_hour =
+        let is_hour_old =
             |(first, _): &(i64, i64)| now_ms.saturating_sub(*first) >= CAPTURE_PRUNE_INTERVAL_MS;
         let Some((project, harness)) = own else {
             return (asks.iter())
-                .map(|(queue, ask)| (queue.clone(), asked_an_hour(ask)))
+                .map(|(queue, ask)| (queue.clone(), is_hour_old(ask)))
                 .collect();
         };
         let queue = (project.to_owned(), harness.to_owned());
-        let asked_an_hour = asks.get(&queue).is_some_and(asked_an_hour);
+        let asked_an_hour = asks.get(&queue).is_some_and(is_hour_old);
         BTreeMap::from([(queue, asked_an_hour)])
     }
 
@@ -887,8 +889,10 @@ impl MemoryStore {
         prune.log(&mut std::io::stderr(), expired.len());
     }
 
-    /// Prunes the queue as an enqueue does, for a caller with a clock and no source to queue. Returns how many sources it
-    /// expired and finished rows it deleted: zero where an enqueue or a sweep has pruned within the hour.
+    /// Prunes the queue for a caller with a clock and no source to queue, under the hour's claim that an enqueue takes too.
+    /// An enqueue holds its own queue alone to [`CAPTURE_UNPREPARED_MAX_AGE_MS`]. This holds every queue to it that a
+    /// harness has asked for an hour, and the others to [`CAPTURE_UNASKED_MAX_AGE_MS`]. Returns how many sources it expired,
+    /// at most 256, and finished rows it deleted: zero also where an enqueue or a sweep has pruned within the hour.
     pub fn sweep_memory_captures(&self, now_ms: i64) -> Result<usize, MemoryStoreError> {
         let write = PreparedWrite::new(DurableWriteFamily::MemoryCapture);
         let pruned = write.execute(&self.inner, |tx| {
@@ -1948,10 +1952,67 @@ mod tests {
         }
     }
 
+    /// Changes rows with `sql` while the schema does not hold the pending index, which then lists them as they were.
+    fn change_behind_the_pending_index(dir: &std::path::Path, sql: &str) {
+        // Each connection reads the schema that the one before it left.
+        for sql in [
+            "PRAGMA writable_schema=ON;
+             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
+             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';",
+            sql,
+            "PRAGMA writable_schema=ON;
+             INSERT INTO sqlite_schema SELECT * FROM taken;
+             DROP TABLE taken;",
+        ] {
+            rusqlite::Connection::open(dir.join("memory.sqlite"))
+                .unwrap()
+                .execute_batch(sql)
+                .unwrap();
+        }
+    }
+
+    /// The pending index still lists a finished source, one that was given up, one that is too young and one under the
+    /// project that it had. A sweep that took the index's word for them would fail on the first and give up the next two, and
+    /// one that took the last would fail on it. The finished one is old enough to be deleted behind that.
+    #[test]
+    fn a_sweep_expires_no_row_that_a_damaged_index_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids: Vec<String> = (0..5)
+            .map(|index| {
+                let source = numbered_source(index, "Keep this project fact.");
+                accepted(store.enqueue_memory_capture(source, 1).unwrap())
+            })
+            .collect();
+        let now = 31 * DAY_MS;
+        change_behind_the_pending_index(
+            dir.path(),
+            &format!(
+                "UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET abandoned_at_ms={now},text='',last_error='model_failed' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET created_at_ms={now} WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET project='/other' WHERE job_id='{}';",
+                ids[0], ids[1], ids[2], ids[3]
+            ),
+        );
+        assert_eq!(store.sweep_memory_captures(now).unwrap(), 0);
+        // One that expired and the finished one.
+        assert_eq!(store.sweep_memory_captures(now + HOUR_MS).unwrap(), 2);
+        let expired: Vec<String> = store
+            .with_conn_for_test(|conn| {
+                conn.prepare(
+                    "SELECT job_id FROM memory_capture_jobs WHERE last_error='source_expired' ORDER BY rowid",
+                )?
+                .query_map([], |row| row.get(0))?
+                .collect()
+            })
+            .unwrap();
+        assert_eq!(expired, ids[4..]);
+    }
+
     /// The pending index lists seven rows for the pair, and five of them no longer belong
     /// to it: two hold another project, one another harness, one a finished source and one
-    /// an abandoned one. The file is damaged by changing the rows while the schema does not
-    /// hold the index.
+    /// an abandoned one.
     #[test]
     fn a_window_returns_no_row_that_a_damaged_index_lists_for_the_pair() {
         let dir = tempfile::tempdir().unwrap();
@@ -1970,29 +2031,16 @@ mod tests {
             store.begin_memory_capture_attempt(*row, 0).unwrap();
             store.prepare_memory_capture(*row, "[]").unwrap();
         }
-        // Each connection reads the schema that the one before it left.
-        for sql in [
-            "PRAGMA writable_schema=ON;
-             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
-             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';"
-                .to_owned(),
-            format!(
+        change_behind_the_pending_index(
+            dir.path(),
+            &format!(
                 "UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
                  UPDATE memory_capture_jobs SET harness='opencode' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
                  UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
                 ids[0], ids[2], ids[3], ids[4], ids[6]
             ),
-            "PRAGMA writable_schema=ON;
-             INSERT INTO sqlite_schema SELECT * FROM taken;
-             DROP TABLE taken;"
-                .to_owned(),
-        ] {
-            rusqlite::Connection::open(dir.path().join("memory.sqlite"))
-                .unwrap()
-                .execute_batch(&sql)
-                .unwrap();
-        }
+        );
         assert_eq!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -4432,6 +4480,18 @@ mod tests {
         // The odd rows are of the queue that enqueued, though nobody has asked it, and the even ones of the other harness.
         let told = store.take_given_up_captures(last_prune, false).unwrap();
         assert_eq!((told.sources, told.elsewhere), (512, 256));
+
+        // A sweep holds both queues to one batch, once they were asked for an hour, and takes the hour from an enqueue.
+        for harness in CAPTURE_HARNESSES {
+            store
+                .pending_memory_captures("/project", harness, last_prune)
+                .unwrap();
+        }
+        let swept_at = last_prune + HOUR_MS;
+        assert_eq!(store.sweep_memory_captures(swept_at).unwrap(), 256);
+        assert_eq!(waiting(), (769, 256));
+        accepted(offer("later-5", swept_at + 1));
+        assert_eq!(waiting(), (769, 256));
     }
 
     /// A claim holds what waits unread while it hands a source to a model. The user's drop and the deletion of the
@@ -4519,13 +4579,21 @@ mod tests {
                 .unwrap()
         };
         let sweep = |now_ms: i64| store.sweep_memory_captures(now_ms).unwrap();
+        // A name that JSON has to escape. The daemon's own are hexadecimal.
+        const OTHER: &str = "/other \"caf\u{e9}\" \\";
         let own = offer("/project", "waits", 1);
-        let other = offer("/other", "waits", 1);
+        let other = offer(OTHER, "waits", 1);
+        let frozen = offer(OTHER, "has a plan", 1);
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET prepared_json='[]' WHERE rowid={frozen}"
+            ))
+            .unwrap();
         let start = 8 * DAY_MS;
         assert_eq!(sweep(start), 0, "the clock moved by eight days");
         asks(&store, "/project", start);
-        asks(&store, "/other", start);
-        offer("/project", "an hour on", start + HOUR_MS);
+        asks(&store, OTHER, start);
+        let later = offer("/project", "an hour on", start + HOUR_MS);
         assert_eq!(expired(), [own]);
         assert_eq!(sweep(start + HOUR_MS), 0, "the enqueue took this hour");
         assert_eq!(expired(), [own]);
@@ -4533,11 +4601,12 @@ mod tests {
         assert_eq!(expired(), [own, other]);
 
         // A sweep deletes finished rows too: at the reading before, the first identity was past its 30 days and the second
-        // stood at exactly 30. It expires the message that came an hour on, which nobody asked for in 30 days.
-        let later = start + 2 * HOUR_MS + CAPTURE_REPLAY_RETENTION_MS;
-        assert_eq!(sweep(later), 0, "the clock moved by 30 days");
-        assert_eq!(sweep(later + HOUR_MS), 2);
-        assert_eq!(expired().first(), Some(&other));
+        // stood at exactly 30. It expires the message that came an hour on, which nobody asked for in 30 days, and leaves
+        // the one with a plan.
+        let a_month_on = start + 2 * HOUR_MS + CAPTURE_REPLAY_RETENTION_MS;
+        assert_eq!(sweep(a_month_on), 0, "the clock moved by 30 days");
+        assert_eq!(sweep(a_month_on + HOUR_MS), 2);
+        assert_eq!(expired(), [other, later]);
     }
 
     #[test]
@@ -5256,6 +5325,31 @@ mod tests {
             let message = format!("at-{enqueued_at}");
             offer(&store, enqueued_at, "/project", "kept", &message);
             assert_eq!(given_up(&store, enqueued_at), held, "{enqueued_at}");
+        }
+    }
+
+    /// The count stands across a start of the daemon and falls with no enqueue, at the first sweep whose reading before it
+    /// lies more than 30 days behind the abandonment.
+    #[test]
+    fn a_sweep_takes_a_given_up_source_out_of_the_count() {
+        const T: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let given_up = source("Run the linter before each commit.");
+        let id = accepted(store.enqueue_memory_capture(given_up, T).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        for _ in 0..MAX_CAPTURE_ATTEMPTS {
+            store
+                .fail_memory_capture(row, "model_failed", 0, true, T)
+                .unwrap();
+        }
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for (hours, left) in [(0, 1), (1, 1), (2, 0)] {
+            let now_ms = T + 30 * DAY_MS + hours * HOUR_MS;
+            store.sweep_memory_captures(now_ms).unwrap();
+            let overview = store.memory_capture_overview(now_ms, &HashSet::new());
+            assert_eq!(overview.unwrap().given_up, left, "{hours} hours on");
         }
     }
 

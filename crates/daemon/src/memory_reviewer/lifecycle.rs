@@ -1,4 +1,4 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel abandons only runs past their deadline and deletes only terminal rows past retention.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -258,7 +258,7 @@ pub struct Pass {
     pub block: MemoryReviewerHealthBlock,
     /// Whether cleanup retired or reclaimed anything, so the next pass follows without the idle interval. The rows that the outbox's prune deletes do not count.
     pub advanced: bool,
-    /// Whether every step succeeded; a failed step publishes `unavailable` and the next pass follows at the retry interval.
+    /// Whether every step that the pass answers for succeeded; one that failed publishes `unavailable` and the next pass follows at the retry interval. A failed deletion of old texts and a failed prune of the capture queue are lines of the log alone and leave this true.
     pub healthy: bool,
     /// What this pass's harness-capture expiry sweep did; zero when the sweep did not run or did not finish.
     pub harness_expiry: kernel::CaptureExpiry,
@@ -331,7 +331,7 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, or staging maintenance advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. The outbox's prune comes last, so that one which fails, as on a full disk, keeps no artifact from being reclaimed.
+/// Returns whether capture expiry, use-outcome expiry, or staging maintenance advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -354,18 +354,10 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
-    let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-    else {
-        return Ok(None);
-    };
-    if cancelled() {
-        return Ok(None);
-    }
-    // One call deletes every row that all consumers have read, so what it deleted earns no early pass. With no consumer there is nothing to prune behind.
-    match kernel.prune_outbox() {
-        Ok(_) | Err(kernel::KernelError::NoRequiredConsumers) => Ok(Some(advanced || maintained)),
-        Err(error) => Err(error),
-    }
+    Ok(
+        maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
+            .map(|maintained| advanced || maintained),
+    )
 }
 
 /// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.
@@ -389,7 +381,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where no enqueue has done it within the hour, the Kernel runs one maintenance slice when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step fails. `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -437,7 +429,7 @@ pub fn sweep_and_sample(
     if cancelled() {
         return None;
     }
-    // Nobody waits for this one either. The store keeps the hour's claim of a sweep that failed, so the next try is an hour later.
+    // Nobody waits for this one either. A sweep that fails inside its write keeps the hour's claim, so its next try is an hour later. One that could not begin its write has taken none, and the next pass tries again.
     match store.sweep_memory_captures(now_ms) {
         Ok(ended) => advanced |= ended > 0,
         Err(error) => reportln!("daemon: the capture queue could not be pruned: {error}"),
@@ -463,6 +455,17 @@ pub fn sweep_and_sample(
             Ok(None) => return None,
             Err(error) => {
                 reportln!("daemon: kernel staging maintenance failed: {error:?}");
+                return Some(unavailable(advanced));
+            }
+        }
+        if cancelled() {
+            return None;
+        }
+        // Behind the reclamation of artifacts, so that a prune which fails, as on a full disk, does not keep space from being freed. One call deletes every row that all consumers have read, so what it deleted earns no early pass. With no consumer there is nothing to prune behind.
+        match kernel.prune_outbox() {
+            Ok(_) | Err(kernel::KernelError::NoRequiredConsumers) => {}
+            Err(error) => {
+                reportln!("daemon: the outbox could not be pruned: {error:?}");
                 return Some(unavailable(advanced));
             }
         }
@@ -1232,11 +1235,7 @@ mod tests {
     const DAY_MS: i64 = 24 * HOUR_MS;
 
     fn open_store(dir: &std::path::Path) -> MemoryStore {
-        MemoryStore::open(&MemoryStore::test_descriptor(
-            dir,
-            "eidnara-memory_reviewer-lifecycle-test",
-        ))
-        .unwrap()
+        MemoryStore::open_for_test(dir, "eidnara-memory_reviewer-lifecycle-test")
     }
 
     /// Queues one message of made-up words in the queue of `project` and `harness`, as an enqueue at `at_ms` does.
@@ -1257,26 +1256,25 @@ mod tests {
         store.enqueue_memory_capture(source, at_ms).unwrap();
     }
 
-    /// The messages whose text the capture queue still holds.
-    fn messages_with_text(store: &MemoryStore) -> Vec<String> {
+    /// The messages of the capture queue that hold their text, or with `expired` those that a prune gave up.
+    fn captured_messages(store: &MemoryStore, expired: bool) -> Vec<String> {
+        let held = match expired {
+            true => "last_error='source_expired' AND text=''",
+            false => "text<>''",
+        };
         store
             .with_fenced_conn_for_test(|tx| {
-                tx.prepare(
-                    "SELECT message_id FROM memory_capture_jobs WHERE text<>'' ORDER BY message_id",
-                )?
+                tx.prepare(&format!(
+                    "SELECT message_id FROM memory_capture_jobs WHERE {held} ORDER BY message_id"
+                ))?
                 .query_map([], |row| row.get(0))?
                 .collect()
             })
             .unwrap()
     }
 
-    /// Answers `true` from its fourth call on, as a shutdown that begins behind three steps.
-    fn cancelled_behind_three_steps() -> impl Fn() -> bool {
-        let checks = std::cell::Cell::new(0);
-        move || {
-            checks.set(checks.get() + 1);
-            checks.get() > 3
-        }
+    fn messages_with_text(store: &MemoryStore) -> Vec<String> {
+        captured_messages(store, false)
     }
 
     #[test]
@@ -1298,10 +1296,16 @@ mod tests {
         };
         assert_eq!(pass(now_ms), (false, 1));
         assert_eq!(pass(now_ms + 30_000), (false, 1));
-        let shutdown = cancelled_behind_three_steps();
+        // A shutdown that begins behind three steps.
+        let checks = std::cell::Cell::new(0);
+        let shutdown = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 3
+        };
         assert!(sweep_and_sample(&store, None, now_ms + HOUR_MS, None, &shutdown).is_none());
         assert_eq!(messages_with_text(&store).len(), 1);
         assert_eq!(pass(now_ms + HOUR_MS), (true, 0));
+        assert_eq!(captured_messages(&store, true), ["waits"]);
         assert_eq!(pass(now_ms + HOUR_MS + 5_000), (false, 0));
     }
 
@@ -1329,6 +1333,7 @@ mod tests {
         ask(("/asked", "pi"), eight_days - HOUR_MS);
         ask(("/other", "opencode"), eight_days - HOUR_MS);
         assert_eq!(pass(eight_days - HOUR_MS).1.len(), 4);
+        ask(("/asked", "opencode"), eight_days - HOUR_MS / 2);
         let unasked = ["harness", "project"].map(str::to_owned).to_vec();
         assert_eq!(pass(eight_days), (true, unasked.clone()));
         let told = store.take_given_up_captures(eight_days, false).unwrap();
@@ -1343,6 +1348,7 @@ mod tests {
             .take_given_up_captures(thirty_days + HOUR_MS, false)
             .unwrap();
         assert_eq!((told.sources, told.elsewhere), (2, 1));
+        assert_eq!(captured_messages(&store, true).len(), 4);
     }
 
     /// A store that refuses the deletion of finished rows keeps the texts that the same prune expired, and counts none as
@@ -1352,15 +1358,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = open_store(dir.path());
         let now_ms = crate::now_ms();
-        queue_message(&store, ("/project", "pi"), "waits", now_ms - 400 * DAY_MS);
-        queue_message(&store, ("/project", "pi"), "dropped", now_ms - 400 * DAY_MS);
+        let queued_ms = now_ms - 400 * DAY_MS;
+        queue_message(&store, ("/project", "pi"), "dropped", queued_ms);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, queued_ms + 1);
+        assert_eq!(dropped.unwrap().count, 1);
+        queue_message(&store, ("/project", "pi"), "waits", queued_ms + 1);
+        let kernel_dir = tempfile::tempdir().unwrap();
+        let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+        let kernel_db =
+            rusqlite::Connection::open(kernel_dir.path().join("kernel.sqlite")).unwrap();
         let sql = |statement: &str| store.execute_tag_sql_for_test(statement).unwrap();
-        sql(
-            "UPDATE memory_capture_jobs SET text='',last_error='dropped_by_user',abandoned_at_ms=1
-             WHERE message_id='dropped'",
-        );
         let pass = |at_ms| {
-            let pass = sweep_and_sample(&store, None, at_ms, None, &|| false).unwrap();
+            let pass = sweep_and_sample(&store, Some(&kernel_store), at_ms, None, &|| false);
+            let pass = pass.unwrap();
             (
                 pass.healthy,
                 pass.advanced,
@@ -1368,9 +1378,15 @@ mod tests {
             )
         };
         assert_eq!(pass(now_ms), (true, false, 1));
+        let read = commit_domain(&kernel_store, "read", Some("search"));
+        kernel_store
+            .acknowledge_outbox("search", read, now_ms)
+            .unwrap();
         sql("CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
              BEGIN SELECT RAISE(ABORT, 'kept'); END");
+        assert_eq!(outbox_commits(&kernel_db), [read]);
         assert_eq!(pass(now_ms + HOUR_MS), (true, false, 1));
+        assert!(outbox_commits(&kernel_db).is_empty());
         assert_eq!(store.take_given_up_captures(now_ms + HOUR_MS, false), None);
         sql("DROP TRIGGER kept");
         assert_eq!(pass(now_ms + HOUR_MS + 30_000), (true, false, 1));
@@ -1421,7 +1437,8 @@ mod tests {
             .unwrap()
     }
 
-    /// A prune that the Kernel refuses ends the pass as any other failed step of the Kernel does.
+    /// A prune that the Kernel refuses ends the pass as any other failed step of the Kernel does, and hides nothing of what
+    /// the steps ahead of it did.
     #[test]
     fn a_pass_prunes_the_outbox_behind_its_consumers_checkpoint() {
         let (store_dir, kernel_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1429,13 +1446,15 @@ mod tests {
         let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
         let kernel_db =
             rusqlite::Connection::open(kernel_dir.path().join("kernel.sqlite")).unwrap();
+        seed_expired_use_outcome(&kernel_store);
         let read = commit_domain(&kernel_store, "read", Some("search"));
         let unread = commit_domain(&kernel_store, "unread", None);
         let now_ms = crate::now_ms();
         kernel_store
             .acknowledge_outbox("search", read, now_ms)
             .unwrap();
-        assert_eq!(outbox_commits(&kernel_db), [read, unread]);
+        let planted = outbox_commits(&kernel_db);
+        assert!(planted.contains(&read) && planted.contains(&unread));
         let pass = || {
             let pass = sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &|| false);
             let pass = pass.unwrap();
@@ -1447,21 +1466,27 @@ mod tests {
                  BEGIN SELECT RAISE(ABORT, 'kept'); END",
             )
             .unwrap();
+        assert_eq!(pass(), (false, true), "the use outcome was retired");
+        assert!(use_outcome_retired(&kernel_store));
         assert_eq!(pass(), (false, false));
-        assert_eq!(outbox_commits(&kernel_db), [read, unread]);
+        let ahead = outbox_commits(&kernel_db);
+        assert!(ahead.starts_with(&planted));
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
-        // The fifth check stands between the maintenance and the prune.
+        // The tenth check of a pass with a Kernel stands between the maintenance and the prune.
         let checks = std::cell::Cell::new(0);
         let shutdown = || {
             checks.set(checks.get() + 1);
-            checks.get() > 4
+            checks.get() > 9
         };
-        let harness = std::cell::Cell::new(kernel::CaptureExpiry::default());
-        let slice = kernel_slice(&kernel_store, now_ms, &shutdown, &harness);
-        assert_eq!((slice, checks.get()), (Ok(None), 5));
-        assert_eq!(outbox_commits(&kernel_db), [read, unread]);
+        assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
+        assert_eq!(
+            (checks.get(), outbox_commits(&kernel_db)),
+            (10, ahead.clone())
+        );
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
-        assert_eq!(outbox_commits(&kernel_db), [unread]);
+        let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();
+        assert_eq!(outbox_commits(&kernel_db), behind);
+        assert_eq!(behind[0], unread);
     }
 
     #[test]
@@ -1831,7 +1856,7 @@ mod tests {
         }
     }
 
-    /// A failed step publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts.
+    /// A failed step that the pass answers for publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts.
     #[test]
     fn a_failed_step_reads_as_unavailable_and_keeps_the_last_sample_time() {
         let store_dir = tempfile::tempdir().unwrap();

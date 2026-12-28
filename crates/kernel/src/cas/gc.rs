@@ -702,7 +702,8 @@ fn has_unacknowledged_replay(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
 ) -> Result<bool, KernelError> {
-    // An absent consumer set gives no replay horizon, so descriptor evidence is kept.
+    // An absent consumer set gives no replay horizon, so descriptor evidence is kept. Neither does one with a checkpoint above
+    // the committed tip, which only a damaged row holds.
     tx.query_row(
         &format!(
             "SELECT EXISTS(
@@ -711,7 +712,8 @@ fn has_unacknowledged_replay(
                  WHERE e.artifact_digest=?1
                    AND b.observation_kind='{}'
                    AND b.created_commit_seq>COALESCE(
-                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers),-1)
+                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers
+                        HAVING MAX(checkpoint_commit_seq)<=(SELECT MAX(commit_seq) FROM commit_log)),-1)
              )",
             crate::source_descriptor::SOURCE_DESCRIPTOR_KIND
         ),

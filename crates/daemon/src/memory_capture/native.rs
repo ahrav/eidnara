@@ -1278,8 +1278,7 @@ impl CaptureWork {
         !waits.unwrap_or(true)
     }
 
-    /// Says in `answer` since when the oldest unread source of this queue waits. What waits elsewhere is kept for
-    /// longer.
+    /// Says in `answer` since when the oldest unread source of this queue waits, and nothing of the other queues.
     fn date_what_waits(&self, answer: &mut Value) {
         let queue = (self.store).unprepared_in_queue(&self.project(), &self.binding.harness);
         if let Ok((_, Some(oldest))) = queue {

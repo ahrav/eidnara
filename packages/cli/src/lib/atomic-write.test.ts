@@ -7,13 +7,15 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     statSync,
     symlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeFileAtomic } from "./atomic-write";
+import { replaceFileAtomic, resolveLinkTarget, writeFileAtomic } from "./atomic-write";
 
 const roots: string[] = [];
 
@@ -28,6 +30,32 @@ function stagedSiblings(dir: string): string[] {
 }
 
 describe("writeFileAtomic", () => {
+    it("replaces a link that took the place of a resolved file, and leaves what that link leads to", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-atomic-resolved-"));
+        roots.push(root);
+        const [path, other] = [join(root, "config.jsonc"), join(root, "other.jsonc")];
+        writeFileSync(other, "theirs\n");
+        symlinkSync(other, path);
+
+        replaceFileAtomic(path, "setup\n");
+
+        expect(readFileSync(other, "utf-8")).toBe("theirs\n");
+        expect(lstatSync(path).isFile()).toBe(true);
+        expect(readFileSync(path, "utf-8")).toBe("setup\n");
+    });
+
+    it("names the missing end of a relative link by the directory that the link stands in", () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-atomic-relative-")));
+        roots.push(root);
+        mkdirSync(join(root, "dotfiles", "opencode"), { recursive: true });
+        symlinkSync(join(root, "dotfiles", "opencode"), join(root, "config"));
+        symlinkSync("../shared.jsonc", join(root, "config", "opencode.jsonc"));
+
+        expect(resolveLinkTarget(join(root, "config", "opencode.jsonc"))).toBe(
+            join(root, "dotfiles", "shared.jsonc"),
+        );
+    });
+
     it("preserves file mode on replace", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-atomic-mode-"));
         roots.push(root);

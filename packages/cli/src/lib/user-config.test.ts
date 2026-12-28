@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -26,7 +27,7 @@ describe("the user's configuration as setup takes it", () => {
     let path: string;
 
     beforeEach(() => {
-        root = mkdtempSync(join(tmpdir(), "eidnara-user-config-"));
+        root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-user-config-")));
         path = join(root, "eidnara.jsonc");
     });
 
@@ -63,7 +64,8 @@ describe("the user's configuration as setup takes it", () => {
             const shared = getSharedUserConfigPath() ?? "";
             const taken = takeUserConfig(shared);
             expect(taken.document).toEqual({ memory: { enabled: false } });
-            expect(writeUserConfig(taken, '{ "written": true }\n', shared)).toBe(true);
+            const next = '{ "written": true }\n';
+            expect(writeUserConfig(taken, next, shared)?.target).toBe(file);
             expect(readFileSync(file, "utf8")).toBe('{ "written": true }\n');
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
@@ -123,10 +125,15 @@ describe("the user's configuration as setup takes it", () => {
         writeFileSync(path, text);
         const taken = takeUserConfig(path);
         const { ino } = statSync(path);
-        expect(writeUserConfig(taken, text, path)).toBe(false);
+        expect(writeUserConfig(taken, text, path)).toBeUndefined();
         // A write goes to a sibling that is renamed over the file.
         expect(statSync(path).ino).toBe(ino);
-        expect(writeUserConfig(taken, "{}\n", path)).toBe(true);
+        expect(writeUserConfig(taken, "{}\n", path)).toEqual({
+            path,
+            target: path,
+            before: text,
+            after: "{}\n",
+        });
         expect(readFileSync(path, "utf-8")).toBe("{}\n");
 
         const refused = `${path} changed while setup was running, so setup did not write your answers there`;
@@ -143,7 +150,21 @@ describe("the user's configuration as setup takes it", () => {
         expect(() => writeUserConfig(missing, "{}\n", path)).toThrow(refused);
         expect(readFileSync(path, "utf-8")).toBe(text);
         rmSync(path);
-        expect(writeUserConfig(missing, "{}\n", path)).toBe(true);
+        expect(writeUserConfig(missing, "{}\n", path)?.before).toBeNull();
         expect(existsSync(path)).toBe(true);
+    });
+
+    it("names in its record the file that it wrote, where the link leads to another one of the same text by then", () => {
+        const [first, second] = [join(root, "first"), join(root, "second")];
+        for (const file of [first, second]) writeFileSync(file, "{}\n");
+        symlinkSync(first, path);
+        const taken = takeUserConfig(path);
+        rmSync(path);
+        symlinkSync(second, path);
+
+        const next = '{ "written": true }\n';
+        expect(writeUserConfig(taken, next, path)?.target).toBe(second);
+        expect(readFileSync(first, "utf-8")).toBe("{}\n");
+        expect(readFileSync(second, "utf-8")).toBe(next);
     });
 });

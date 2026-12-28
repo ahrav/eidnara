@@ -1,8 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, unlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { readJsoncBytes } from "@eidnara/opencode/shared/jsonc-parser";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
-import { resolveLinkTarget, writeFileAtomic } from "./atomic-write";
+import { replaceFileAtomic, resolveLinkTarget } from "./atomic-write";
 
 interface TrackedFile {
     /** The path the caller named, which may be a symlink. */
@@ -30,8 +29,8 @@ export function changedMeanwhile(
 
 /**
  * Writes `after` in the place of `before`, the text that the caller read at `path`, `null` where there was no file. Where
- * the file holds another text by now it writes nothing and throws `refusal`. The link is resolved once for the look and
- * the write. An edit that is saved between the two is lost.
+ * the file holds another text by now, or the path cannot be resolved any more, it writes nothing and throws `refusal`. The
+ * link is resolved once for the look and the write. An edit that is saved between the two is lost.
  */
 export function writeOverRead(
     path: string,
@@ -39,24 +38,42 @@ export function writeOverRead(
     after: string,
     refusal: string = changedMeanwhile(path),
 ): FileWrite {
-    const target = resolveLinkTarget(path);
+    let target: string;
+    try {
+        target = resolveLinkTarget(path);
+    } catch (cause) {
+        throw new Error(refusal, { cause });
+    }
     if (currentText(target) !== before) throw new Error(refusal);
-    writeFileAtomic(target, after);
+    replaceFileAtomic(target, after);
     return { path, target, before, after };
 }
 
-/** The text of `target` as the writers read it, `null` where there is no file, and `undefined` where it cannot be read. */
-function currentText(target: string): string | null | undefined {
+/**
+ * The text of `target`, a path that was resolved, as the writers read it, and `null` where there is no file. It throws
+ * where it cannot be read, and where a link has taken its place: that leads to a file that nobody compared. A file without
+ * a byte is not opened, since Pi's reader does not open one either.
+ */
+function textOf(target: string): string | null {
+    const entry = lstatSync(target, { throwIfNoEntry: false });
+    if (entry === undefined) return null;
+    if (entry.isSymbolicLink()) throw new Error(`${target} became a link`);
+    return entry.isFile() && entry.size === 0 ? "" : readJsoncBytes(target);
+}
+
+/** {@link textOf}, and `undefined` where that throws. */
+export function currentText(target: string): string | null | undefined {
     try {
-        return existsSync(target) ? readJsoncBytes(target) : null;
+        return textOf(target);
     } catch {
         return undefined;
     }
 }
 
 /**
- * The files that a run of setup may write, of which it can take back what it wrote and nothing else: another program can
- * save any of them while setup runs.
+ * The files that a run of setup may write, of which it can take back what it wrote: another program can save any of them
+ * while setup runs. What {@link WrittenFiles.record} was handed is setup's alone. {@link WrittenFiles.run} takes each
+ * change within its step for setup's.
  */
 export class WrittenFiles {
     /** By target: the text ahead of setup's write and the one behind it. */
@@ -95,14 +112,16 @@ export class WrittenFiles {
     /**
      * Puts each file that still holds what setup wrote back to the text ahead of that, the last one first, and removes one
      * that setup made. It goes on behind a failure, and then throws with the paths that it could not put back and with
-     * those that somebody has changed since, which stay as they are. The look and the write are two steps: a save between
-     * them is lost.
+     * those that somebody has changed since, which stay as they are. One that stands as it did ahead of setup needs
+     * nothing. The look and the write are two steps: a save between them is lost.
      */
     undo(): void {
         const failed: string[] = [];
         const changed: string[] = [];
         for (const [target, { path, before, after }] of [...this.written].reverse()) {
-            if (currentText(target) !== after) {
+            const now = currentText(target);
+            if (now === before) continue;
+            if (now !== after) {
                 changed.push(path);
                 continue;
             }
@@ -111,7 +130,7 @@ export class WrittenFiles {
                     unlinkSync(target);
                 } else {
                     mkdirSync(dirname(target), { recursive: true });
-                    writeFileAtomic(target, before);
+                    replaceFileAtomic(target, before);
                 }
             } catch {
                 failed.push(path);
@@ -128,8 +147,8 @@ export class WrittenFiles {
 }
 
 /**
- * An existing file that two paths name is tracked once. Throws when a path cannot be looked at, or when an existing target
- * cannot be read, since nothing could put it back: the caller stops before any write instead.
+ * A file that two paths name is tracked once. Throws when a path cannot be looked at, or when an existing target cannot be
+ * read as the writers read it, since nothing could put it back: the caller stops before any write instead.
  */
 export function trackFiles(paths: Iterable<string>): WrittenFiles {
     const files: TrackedFile[] = [];
@@ -140,14 +159,10 @@ export function trackFiles(paths: Iterable<string>): WrittenFiles {
         // same way, so that a file has one record.
         const target = resolveLinkTarget(path);
         if (files.some((file) => file.target === target)) continue;
-        if (existsSync(target)) {
-            try {
-                readRegularFileSync(target);
-            } catch (error) {
-                throw new Error(`Cannot read ${target} to record it for rollback`, {
-                    cause: error,
-                });
-            }
+        try {
+            textOf(target);
+        } catch (error) {
+            throw new Error(`Cannot read ${target} to record it for rollback`, { cause: error });
         }
         files.push({ path, target });
     }

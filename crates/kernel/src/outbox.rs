@@ -721,18 +721,22 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::NoRequiredConsumers`] when no consumer is registered, since an empty consumer set names no safe horizon.
+    /// Returns [`KernelError::NoRequiredConsumers`] when no consumer is registered, since an empty consumer set names no safe horizon. Returns [`KernelError::InvalidCheckpoint`] and deletes nothing when a checkpoint stands above the committed tip, which only a damaged row does.
     pub fn prune_outbox(&self) -> Result<OutboxPruneResult, KernelError> {
         let mut writer = self.lock_writer()?;
         let tx = begin_fenced_write(&mut writer, self.lease_epoch())?;
-        let horizon = tx
+        let (horizon, highest) = tx
             .query_row_cached(
-                "SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers",
+                "SELECT MIN(checkpoint_commit_seq),MAX(checkpoint_commit_seq) FROM outbox_consumers",
                 [],
-                |row| row.get::<_, Option<i64>>(0),
+                |row| Ok(Option::<i64>::zip(row.get(0)?, row.get::<_, Option<i64>>(1)?)),
             )
             .map_err(map_sqlite)?
             .ok_or(KernelError::NoRequiredConsumers)?;
+        // Such a checkpoint names no commit, so it says nothing of what its consumer has read, also where another one's is lower.
+        if highest > crate::commit_read::tip(&tx).map_err(map_sqlite)? {
+            return Err(KernelError::InvalidCheckpoint);
+        }
         tx.execute_cached(
             "DELETE FROM durable_text_redactions
              WHERE owner_kind='outbox' AND owner_id IN (
