@@ -118,7 +118,7 @@ pub enum SendError {
     Tls,
     #[error("handshake")]
     Handshake,
-    /// The connection could not take the request; it has been consumed and nothing was sent.
+    /// The connection could not take the request, or the host answered it with a refusal ahead of a run; it has been consumed and no model was sent anything.
     #[error("not_ready")]
     NotReady,
     #[error("transport")]

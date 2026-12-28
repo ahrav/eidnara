@@ -9609,6 +9609,7 @@ describe("eidnara hook", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => kernel.reply(request),

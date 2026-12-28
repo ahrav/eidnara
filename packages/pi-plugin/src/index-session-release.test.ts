@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    jest,
+    mock,
+    setSystemTime,
+    spyOn,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -41,7 +51,8 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
-import { createCountingPi } from "./__tests__/test-utils";
+import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
+import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import * as kernelClientPi from "./kernel-client-pi";
 import {
@@ -197,6 +208,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Always run clippy.",
             labeled: false,
+            source_id: "memory_capture",
         });
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -309,6 +321,13 @@ function branchReader(branch: unknown[]) {
 
 describe("Pi daemon transport across runtime teardown", () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // These tests read what a run's end has sent once its handler returns, which waits where the session has a route.
+    let serves: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        serves = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
+    });
+    afterEach(() => serves.mockRestore());
 
     function captureContext(args: {
         model?: { provider: string; id: string; api?: string };
@@ -1069,32 +1088,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             call.mockRestore();
         }
     });
-
-    /** Puts `answer` in place of the daemon below the module transport, whose lanes are the real ones. */
-    function daemonBelowTransport(answer: (body: { method: string }) => Promise<unknown>) {
-        const client = {
-            isClosed: false,
-            closeRoute: async () => {},
-            request: (_route: unknown, body: { method: string }) => answer(body),
-        };
-        const transport = HostModuleTransport.prototype as unknown as {
-            ensureRoute(sessionId: string, projectRoot: string): Promise<unknown>;
-        };
-        return spyOn(transport, "ensureRoute").mockImplementation(async function (
-            this: { client: unknown; connectionGeneration: number },
-            sessionId: string,
-            projectRoot: string,
-        ) {
-            this.client = client;
-            return {
-                client,
-                route: { channel: 7, epoch: 1 },
-                routeKey: `${sessionId}\0${projectRoot}`,
-                projectRoot,
-                generation: this.connectionGeneration,
-            };
-        });
-    }
 
     it.each([
         ["an answer of the opening's reading", { state: "work", lease: "a".repeat(32) }],
@@ -4448,6 +4441,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return { state: "accepted" };
             },
         );
+        serves.mockImplementation(() => !daemon.away);
         const { registrations } = await typingExtension(branch);
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         const turn = async (id: string) => {
@@ -4464,6 +4458,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             answer.message.role = "assistant";
             branch.push(answer);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            if (daemon.away) await eventually(() => daemon.attempts === 2);
             await __test.settleMemoryCapture();
         };
         return { daemon, call, registrations, ctx, turn };
@@ -4704,8 +4699,11 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("offers a waiting entry as this process paired it where its record could not be written", async () => {
         const { offered, call } = captureCalls();
         let away = true;
+        let attempts = 0;
+        serves.mockImplementation(() => !away);
         call.mockImplementation(async (input) => {
             if (input.method !== "memory.capture") return { state: "ready" };
+            attempts += 1;
             if (away) throw new Error("no daemon runs");
             offered.push(...offeredIn(input.body));
             return { state: "accepted" };
@@ -4724,6 +4722,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", "The template's body."));
             await context({ type: "context", messages: [] }, ctx);
             await handlerOf(registrations, "agent_end")({}, ctx);
+            await eventually(() => attempts === 2);
             away = false;
             await input({ type: "input", text: "Typed.", source: "interactive" }, ctx);
             branch.push(userEntry("typed", "Typed."));

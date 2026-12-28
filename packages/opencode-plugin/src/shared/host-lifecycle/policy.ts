@@ -18,6 +18,7 @@
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
+import type { CaptureQueue } from "../capture-queue";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import { log } from "../logger";
 import type { NetworkReport } from "../network-report";
@@ -124,6 +125,7 @@ export interface ObservationalHealth extends CompatibilitySnapshot {
     aws_credentials?: AwsCredentialsHealth;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
+    memory_capture?: CaptureQueue;
 }
 
 /** Thrown after ring attachment and authentication when a control probe fails. */
@@ -1378,6 +1380,9 @@ export class HostLifecyclePolicy {
                     ? {}
                     : { summarizer_failures: observed.summarizer_failures }),
                 ...(observed.open_files === undefined ? {} : { open_files: observed.open_files }),
+                ...(observed.memory_capture === undefined
+                    ? {}
+                    : { memory_capture: observed.memory_capture }),
                 checks,
             };
         } catch (error) {

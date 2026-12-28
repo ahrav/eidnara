@@ -975,6 +975,52 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("the capture queue reaches the result, and neither it nor its absence changes a verdict", async () => {
+        const root = tempDir("eidnara-policy-capture-queue-");
+        const { binary } = fakeBinary(root);
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        try {
+            for (const memory_capture of [queue, undefined]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({
+                        ...compatibleObservation(),
+                        ...(memory_capture === undefined ? {} : { memory_capture }),
+                        readiness: {
+                            transport: { state: "ready", reason: "healthy" },
+                            storage: { state: "ready", reason: "healthy" },
+                            local_embeddings: { state: "ready", reason: "healthy" },
+                        },
+                    }),
+                });
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.ok).toBe(true);
+                    expect(result.checks.filter(({ status }) => status === "fail")).toEqual([]);
+                    expect("memory_capture" in result).toBe(memory_capture !== undefined);
+                    expect(parseDaemonResult(JSON.stringify(result)).memory_capture).toEqual(
+                        memory_capture,
+                    );
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("the AWS credential observation is advisory and never changes the readiness verdict", async () => {
         const root = tempDir("eidnara-policy-aws-credentials-");
         const { binary } = fakeBinary(root);

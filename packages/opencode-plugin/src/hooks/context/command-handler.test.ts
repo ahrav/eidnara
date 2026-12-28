@@ -1255,6 +1255,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
                 labeled: false,
+                source_id: "memory_capture",
                 ...rule,
             });
             const scopes: unknown[] = [];
@@ -1443,6 +1444,7 @@ describe("createEidnaraCommandHandler", () => {
                     decision_kind: "PROJECT_RULES",
                     summary: "User stated: Always run clippy.",
                     labeled: false,
+                    source_id: "memory_capture",
                 });
                 const set = setup(undefined, {
                     kernelClient: ({ sessionId, projectRoot }) =>
@@ -1495,6 +1497,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const back = "mark_stale --id=note%20one";
             expect(await answer("explicit_reject --id=note%20one --yes")).toContain(
@@ -1612,6 +1615,7 @@ describe("createEidnaraCommandHandler", () => {
                     decision_kind: "PROJECT_RULES",
                     summary: `User stated: Rule ${n}.`,
                     labeled: false,
+                    source_id: "memory_capture",
                 });
             const page = await answer("list");
             expect(page).toContain("page 1 of 2");
@@ -1728,6 +1732,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const [, id = ""] = (await answer("list tabs")).match(/^- (\S+)$/m) ?? [];
             expect(id).toBe("--id=note%20one%3A%20100%25");
@@ -1929,6 +1934,7 @@ describe("createEidnaraCommandHandler", () => {
                 object_id: RULE,
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
+                source_id: "memory_capture",
             });
             let ending = false;
             const h = watched(kernel, (_replies, end) => {
