@@ -12299,7 +12299,11 @@ fn new_frozen_strip_units(
                             .is_ok_and(|masks| masks.is_empty())
                     };
                     let cleaned = crate::chunk_text::without_whole_reminders(text);
-                    if let Some(cleaned) = cleaned.filter(is_kept_whole) {
+                    if let Some(mut cleaned) = cleaned.filter(is_kept_whole) {
+                        // An empty text of the user can cost its message the turn, and two answers would meet.
+                        if cleaned.is_empty() && message.ck.role == "user" {
+                            cleaned.push_str("[dropped]");
+                        }
                         let unit = strip_unit("system_injected_block", &target, &cleaned);
                         units.insert(unit.key.clone(), unit);
                     }
@@ -15329,6 +15333,126 @@ pub(crate) mod tests {
         let replay = run(&store, &request, &spine());
         assert_eq!(replay.action, "SOFT+");
         assert_eq!(tail_bytes(&replay, "mixed-injection"), unit.frozen_payload);
+    }
+
+    /// A plugin can post a prompt that holds nothing but its own text. The strip leaves nothing of it, and the turn
+    /// stays all the same, so that no two answers meet. The rule is one for each such text, whatever stands beside it and
+    /// whoever serves the model. With and without the tool whose tags stand ahead of each text.
+    #[test]
+    fn a_users_message_of_which_the_strip_leaves_nothing_keeps_its_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LINES: &str = "\n<system-reminder>\nGo on.\n\n- one\n</system-reminder>\n";
+        const DROPPED: &str = "[dropped]";
+        let mixed = format!("Fix it.\n\n{POSTED}");
+        // The name, the texts of the message, whether a picture stands beside them, and the texts that are served.
+        type Case<'a> = (&'a str, &'a [&'a str], bool, &'a [&'a str]);
+        let cases: [Case<'_>; 6] = [
+            ("a reminder", &[POSTED], false, &[DROPPED]),
+            ("one of several lines", &[LINES], false, &[DROPPED]),
+            ("two", &[POSTED, LINES], false, &[DROPPED; 2]),
+            (
+                "words beside",
+                &["Fix it.", POSTED],
+                false,
+                &["Fix it.", DROPPED],
+            ),
+            ("a picture beside", &[POSTED], true, &[DROPPED]),
+            ("words in it", &[mixed.as_str()], false, &["Fix it."]),
+        ];
+        for (name, texts, has_picture, expected) in cases {
+            // The second takes empty content.
+            for provider in [None, Some("anthropic")] {
+                for tool_present in [false, true] {
+                    let case = format!("{name}, {provider:?}, tool {tool_present}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let store = store(dir.path());
+                    let mut posted = wire_item("user", "posted", 3, texts);
+                    if has_picture {
+                        let picture = wire::MediaBlock {
+                            kind: wire::MediaKind::Image,
+                            media_type: "image/png".to_string(),
+                            filename: None,
+                            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+                        };
+                        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+                        posted.ck.content_mut().push(picture);
+                    }
+                    let messages = vec![
+                        wire_item("user", "asked", 1, &["Begin."]),
+                        wire_item("assistant", "first", 2, &["I began."]),
+                        posted,
+                        wire_item("assistant", "second", 4, &["I went on."]),
+                        wire_item("user", "last", 5, &["Thanks."]),
+                    ];
+                    let mut request = cc_req("emptied-turn", "cfg0", messages);
+                    request.provider_id = provider.map(str::to_string);
+                    request.protected_tags = 0;
+                    request.tool_present = tool_present;
+
+                    let bust = run(&store, &request, &spine());
+                    assert_eq!(bust.action, "HARD", "{case}");
+                    let replay = run(&store, &request, &spine());
+                    for served in [&bust, &replay] {
+                        let live: Vec<_> = served
+                            .messages()
+                            .iter()
+                            .filter(|message| !message.meta.synthetic)
+                            .collect();
+                        let roles: Vec<_> = live.iter().map(|m| m.role.as_str()).collect();
+                        assert_eq!(
+                            roles,
+                            ["user", "assistant", "user", "assistant", "user"],
+                            "{case}"
+                        );
+                        let left: Vec<_> = live[2]
+                            .content()
+                            .iter()
+                            .filter_map(|block| match block.kind() {
+                                wire::BlockKind::Text { text } => Some(tag_stripped_text(text)),
+                                _ => None,
+                            })
+                            .collect();
+                        assert_eq!(left, expected, "{case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A provider that takes empty content gets a picture no more once it was answered. So a text beside it that the strip
+    /// emptied cannot count on it for the turn, in the same pass or in a later one.
+    #[test]
+    fn a_plugins_text_beside_a_picture_that_is_cleared_keeps_the_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut posted = wire_item("user", "posted", 1, &[POSTED]);
+        let picture = wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+        posted.ck.content_mut().push(picture);
+        let answer = wire_item("assistant", "answer", 2, &["I saw it."]);
+        let mut request = req("picture-beside", "cfg0", vec![posted, answer]);
+        request.provider_id = Some("anthropic".to_string());
+        request.protected_tags = 0;
+
+        for pass in ["bust", "replay"] {
+            let served = run(&store, &request, &spine());
+            let posted = (served.messages().iter())
+                .find(|message| !message.meta.synthetic && message.role == "user")
+                .unwrap();
+            let texts: Vec<_> = (posted.content().iter())
+                .map(|block| match block.kind() {
+                    wire::BlockKind::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts, [Some("[dropped]"), Some("")], "{pass}");
+        }
     }
 
     /// A cut is made once and stays as it was made, also one of a build that cut words of the user, and also behind a head

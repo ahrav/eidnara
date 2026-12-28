@@ -508,7 +508,8 @@ repository.
   The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
 - Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
-  change the text a user's message is served with. An answer the user typed into the host's question tool is a tool
+  change the text a user's message is served with. A text of which that strip leaves nothing is served as
+  `[dropped]`, so that its message keeps its turn. An answer the user typed into the host's question tool is a tool
   result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
   user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
   text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
