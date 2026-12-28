@@ -15,6 +15,7 @@ import {
     constants as fsConstants,
     fstatSync,
     fsync,
+    linkSync,
     lstatSync,
     mkdirSync,
     openSync,
@@ -703,6 +704,49 @@ function revalidateBootstrapFile(
     }
 }
 
+/**
+ * Gives the staged copy the launcher's name. Where a whole launcher already has it, as one that a neighbour published
+ * a moment ago, that file stays and the copy goes: a rename over it puts another file under the name while the
+ * neighbour checks it, and of processes that start at once each fails the other's check. Anything else at the name is
+ * replaced, and so is the name where the link fails for another reason, as on a file system without links.
+ */
+function publishStaged(
+    directory: number,
+    staged: string,
+    published: string,
+    expectedSha256: string,
+    uid: number,
+): void {
+    let isPublished = true;
+    try {
+        linkSync(staged, published);
+    } catch (error) {
+        isPublished =
+            (error as NodeJS.ErrnoException).code === "EEXIST" &&
+            holdsWholeLauncher(directory, published, expectedSha256, uid);
+    }
+    if (isPublished) unlinkSync(staged);
+    else renameSync(staged, published);
+}
+
+/** Whether the file under the launcher's name passes the whole check, in one of the tries that a stager has. */
+function holdsWholeLauncher(
+    directory: number,
+    published: string,
+    expectedSha256: string,
+    uid: number,
+): boolean {
+    for (let attempt = 1; attempt <= BOOTSTRAP_REVALIDATION_ATTEMPTS; attempt++) {
+        try {
+            closeSync(revalidateBootstrapFile(directory, published, expectedSha256, uid).fd);
+            return true;
+        } catch {
+            // The stager that published it holds a second link until it removes its staged name.
+        }
+    }
+    return false;
+}
+
 const STAGING_TEMP_PREFIX = ".staging-";
 const BOOTSTRAP_REVALIDATION_ATTEMPTS = 3;
 const STAGING_TEMP_NAME = /^\.staging-(\d+)-(\d+)-\d+$/;
@@ -980,9 +1024,10 @@ export function releaseRetainedBootstrap(retained: RetainedBootstrap): void {
  * Stage a package launcher into an owner-only digest-addressed bootstrap:
  * one O_NOFOLLOW source descriptor supplies both the hash and the copied
  * bytes (a hardlinked package-cache source is acceptable as bytes only),
- * output goes through an exclusive owner-only temp plus atomic
- * rename, and the promoted object is completely revalidated before its
- * retained descriptor is returned. No fsync here: this runs on the harness's own
+ * output goes through an exclusive owner-only temp that takes the launcher's
+ * name as a whole file ({@link publishStaged}). The file under that name, this
+ * copy or a neighbour's, is completely revalidated before its retained
+ * descriptor is returned. No fsync here: this runs on the harness's own
  * thread, and {@link syncRetainedBootstrap} has the file synced behind it. The name
  * is not synced at all: every process hashes the launcher before it first runs it,
  * so a copy that a power cut tore or lost is staged again. Each destination
@@ -1077,7 +1122,7 @@ export function stageBootstrap(options: {
         }
         // Something else at the launcher's name keeps it out as well, and `namei` of that name shows the directory too.
         at = path.join(destDir, expectedSha256);
-        renameSync(tmp, path.join(destination, expectedSha256));
+        publishStaged(destFd, tmp, path.join(destination, expectedSha256), expectedSha256, uid);
         at = destDir;
         tempPath = null;
         // Do not report success if the name no longer refers to the directory that was written.

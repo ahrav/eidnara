@@ -58,6 +58,40 @@ function withoutGeteuid<T>(body: () => T): T {
     }
 }
 
+/** Run `body` over an empty store. Each staged descriptor stays open until the end, so no inode number is given out twice. */
+function withStore(
+    body: (at: { store: string; published: string; bytes: Buffer; stage: () => number }) => void,
+): void {
+    const dir = tempDir("eidnara-stage-publish-");
+    const sourcePath = path.join(dir, "launcher");
+    const store = path.join(dir, "store");
+    const bytes = Buffer.from("made-up launcher\n");
+    const expectedSha256 = sha256(bytes);
+    const opened: number[] = [];
+    try {
+        writeFileSync(sourcePath, bytes, { mode: 0o755 });
+        mkdirSync(store, { mode: 0o700 });
+        body({
+            store,
+            published: path.join(store, expectedSha256),
+            bytes,
+            stage: () => {
+                const { fd } = stageBootstrap({
+                    sourcePath,
+                    destDir: store,
+                    expectedSha256,
+                    availableBytesOverride: 1n << 40n,
+                });
+                opened.push(fd);
+                return fd;
+            },
+        });
+    } finally {
+        for (const fd of opened) closeSync(fd);
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 /* */
 function reasonOf(body: () => unknown): string | null {
     try {
@@ -552,6 +586,101 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             scan.mockRestore();
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    // Rejects a rename of each stager's copy over the name, and a publish that leaves the staged name beside it.
+    test("a staged copy never replaces a whole launcher", () => {
+        withStore(({ store, published, stage }) => {
+            const first = stage();
+            const second = stage();
+            expect(fstatSync(second).ino).toBe(fstatSync(first).ino);
+            expect(lstatSync(published).nlink).toBe(1);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+            // The check of the taken name leaves no descriptor open beside the two that were returned.
+            const { dev, ino } = fstatSync(first);
+            const open = readdirSync("/proc/self/fd").filter((fd) => {
+                const stat = fs.statSync(`/proc/self/fd/${fd}`, { throwIfNoEntry: false });
+                return stat?.dev === dev && stat.ino === ino;
+            });
+            expect(open).toHaveLength(2);
+        });
+    });
+
+    // Rejects a publish by link that checks a taken name only once.
+    test("a neighbour that checks in the moment of two links is served", () => {
+        withStore(({ store, published, stage }) => {
+            const first = stage();
+            const linked = path.join(store, ".staging-4194305-1-1");
+            linkSync(published, linked);
+            const originalOpen = fs.openSync;
+            let opens = 0;
+            const open = spyOn(fs, "openSync").mockImplementation((file, ...rest) => {
+                if (path.basename(String(file)) === path.basename(published) && ++opens === 2) {
+                    rmSync(linked);
+                }
+                return originalOpen(file, ...rest);
+            });
+            try {
+                expect(fstatSync(stage()).ino).toBe(fstatSync(first).ino);
+            } finally {
+                open.mockRestore();
+            }
+            // One try meets both links, the next one passes, and the check behind the publish opens the file again.
+            expect(opens).toBe(3);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
+    });
+
+    // Rejects a stager that trusts whatever holds the name, and one that clears the name ahead of its own copy: a
+    // neighbour's check would then find no launcher.
+    test("anything else at the name is replaced, and a damaged launcher is still refused", () => {
+        withStore(({ store, published, bytes, stage }) => {
+            writeFileSync(published, "other bytes\n", { mode: 0o500 });
+            const first = stage();
+            expect(readFileSync(published)).toEqual(bytes);
+            expect(lstatSync(published).ino).toBe(fstatSync(first).ino);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+
+            // A stager that died between its link and its removal: no process can have this pid.
+            const dead = path.join(store, ".staging-4194305-1-1");
+            linkSync(published, dead);
+            const unlink = spyOn(fs, "unlinkSync");
+            let second: number;
+            try {
+                second = stage();
+                const removed = unlink.mock.calls.map(([file]) => path.basename(String(file)));
+                expect(removed).not.toContain(path.basename(published));
+            } finally {
+                unlink.mockRestore();
+            }
+            expect(fstatSync(second).ino).not.toBe(fstatSync(first).ino);
+            expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
+            expect(lstatSync(dead).ino).toBe(fstatSync(first).ino);
+
+            // The dead stager's name has one link now, so the next staging reclaims it.
+            expect(fstatSync(stage()).ino).toBe(fstatSync(second).ino);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
+    });
+
+    // Rejects a start that fails on a file system without links, and one that copies the bytes to the name there.
+    test.each(["EPERM", "EOPNOTSUPP"])("a store without links publishes as today (%s)", (code) => {
+        withStore(({ store, published, bytes, stage }) => {
+            const copies: number[] = [];
+            const link = spyOn(fs, "linkSync").mockImplementation((staged) => {
+                copies.push(lstatSync(staged).ino);
+                throw Object.assign(new Error("no links here"), { code });
+            });
+            try {
+                const staged = stage();
+                expect(copies).toEqual([fstatSync(staged).ino]);
+                expect(lstatSync(published).ino).toBe(fstatSync(staged).ino);
+            } finally {
+                link.mockRestore();
+            }
+            expect(readFileSync(published)).toEqual(bytes);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
     });
 
     test("a regular source stages into a single-link owner-only executable", () => {
