@@ -580,9 +580,9 @@ What a fresh install does:
   OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. When a call for
   memory fails, Pi with a UI says so at the first one and OpenCode at a project's third, each once per process, with
   the kind of cause. Pi's footer reads `Memory capture: unconfirmed` where the daemon did not take the session's last
-  messages, or a call for memory failed and named no cause, until the daemon has taken them and a later call ends;
-  while the daemon is still starting it says so instead. While other text still waits to be read, it can read
-  `Memory capture: pending` in its place.
+  messages, or a call for memory failed and Pi found neither a missing model nor a missing credential, until the
+  daemon has taken them and a later call ends; while the daemon is still starting it says so instead. While text still
+  waits to be read, it can read `Memory capture: pending` in its place.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.
