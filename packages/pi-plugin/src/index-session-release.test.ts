@@ -944,6 +944,62 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("tells of an extraction that failed behind a session's opening, with its cause", async () => {
+        const kept = globalThis as Record<symbol, unknown>;
+        const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+        delete kept[SHOWN];
+        const { call, handler, shutdown } = await openingRuntime(SUMMARIZER, ({ method }) =>
+            method === "memory.capture.next"
+                ? {
+                      state: "work",
+                      lease: "a".repeat(32),
+                      model: "provider/summarizer",
+                      system: "Extract facts.",
+                      prompt: "A fact.",
+                      max_output_tokens: 100,
+                      max_output_bytes: 512,
+                      max_duration_ms: 1_000,
+                  }
+                : { state: "pending" },
+        );
+        const modelRegistry = {
+            find: () => ({ provider: "provider", id: "summarizer", api: "fixture" }),
+            getApiKeyAndHeaders: async () => ({ ok: true }),
+            streamSimple: () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield { type: "error", error: { errorMessage: "529 Overloaded" } };
+                },
+                end: () => undefined,
+            }),
+        };
+        const ctx = { ...captureContext({}), mode: "tui", modelRegistry };
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            const before = ctx.ui.notify.mock.calls.length;
+            // Both drains of the opening fail.
+            await advanceCapture(250);
+            await advanceCapture(2_250);
+            expect(ctx.ui.notify.mock.calls.slice(before) as unknown[]).toEqual([
+                [
+                    "Eidnara could not read your last messages for memory: the model's provider gave no answer. They wait and are tried again. `/eidnara-status` says how many.",
+                    "warning",
+                ],
+            ]);
+            expect(
+                call.mock.calls.filter(([{ method }]) => method === "memory.capture.submit"),
+            ).toHaveLength(2);
+        } finally {
+            jest.useRealTimers();
+            delete kept[SHOWN];
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     it("a status interface that fails ahead of a prompt costs that prompt's drain nothing", async () => {
         const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
         const setStatus = mock(() => undefined).mockImplementationOnce(() => {

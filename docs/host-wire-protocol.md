@@ -2246,11 +2246,11 @@ has carried stands in that log, and no user is told of it any more. The next num
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
-their own. It keeps the first 256 sessions that ask so and sees no session that
-only opens, so the number is no word on what the user opened. `given_up_elsewhere`
-stands beside the two with how many others expired by an enqueue of another
-queue (above), behind their 30 days. It names no project. Each
-of the two is absent where there is none.
+their own. It keeps the first 256 sessions that ask so and sees a session that
+only opens where its harness tries the queue then (below), so the number is no
+word on what the user opened. `given_up_elsewhere` stands beside the two with
+how many others expired by an enqueue of another queue (above), behind their 30
+days. It names no project. Each of the two is absent where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
@@ -2278,12 +2278,14 @@ harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
 reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. OpenCode tries the
-queue once for each session of the user's own, without waiting either: as it creates
-the session, as its terminal names one that is opened again, or at the first
-prompt of `opencode run`. That call names no `model`. A judging run that
-a drained `next` started (above) is the daemon's own and can outlive the harness
-that called.
+normal drains at each prompt and after each run still apply. Where capture is
+on and a summarizer model is configured, OpenCode tries the queue as well, once
+while its plugin runs for each session that it does not know as a subagent's:
+as it creates the session, as a terminal of Eidnara's plugin names one that is
+opened again, or at the first prompt of an `opencode run` that goes on with
+one. Neither the opening nor a prompt waits for that drain, and its calls of
+`memory.capture.next` name no `model`. A judging run that a drained `next`
+started (above) is the daemon's own and can outlive the harness that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -3468,13 +3470,16 @@ cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture, or names the
 model that Pi does not have or reports no credential for. OpenCode warns when a
-checkpoint or a drain fails, but not of a drain that the opening of a session
-began. Of a failed extraction, whose sources the daemon gives out again, each
-tells its user once in a process with the kind of cause: Pi where it has a UI,
-at the first, and OpenCode at the third since a drain of the project last ended
-with no work left. Both tell of sources given up (`given_up`, above), and leave
-the age of what still waits to a later pass where one pass has told of a loss.
-Notification failure never discards the answer.
+checkpoint fails, and when a drain fails otherwise than by a failed extraction,
+unless the opening of a session began that drain. Of a failed extraction, whose
+sources the daemon gives out again, each tells its user once in a process,
+whatever the project and also where the opening of a session began the drain,
+with the kind of cause: Pi, where it has a UI, at the first, and OpenCode at
+the third since a drain of the project last ended with no work left. One that
+was not shown, as where a call would be `unattended` (above), leaves the notice
+to a later failure. Both tell of sources given up (`given_up`, above), and
+leave a failed extraction and the age of what still waits to a later pass where
+one pass has told of a loss. Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
