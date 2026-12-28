@@ -592,11 +592,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = serde_json::to_vec(&super::DecisionPayload {
-                    summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
-                    rationale: String::new(),
-                })
-                .map_err(|_| KernelError::InvalidInput)?;
+                let marker = operator_marker()?;
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -692,12 +688,7 @@ impl Envelope<'_> {
                    AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT ?4"
             )
         });
-        // As the rewrite of a decision's payload stores it.
-        let marker = serde_json::to_vec(&super::DecisionPayload {
-            summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
-            rationale: String::new(),
-        })
-        .map_err(|_| KernelError::InvalidInput)?;
+        let marker = operator_marker()?;
         let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
         statement
             .query_map(
@@ -2399,6 +2390,15 @@ fn insert_domain(
 pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_id,o.source_kind,\
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
+
+/// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
+fn operator_marker() -> Result<Vec<u8>, KernelError> {
+    serde_json::to_vec(&super::DecisionPayload {
+        summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+        rationale: String::new(),
+    })
+    .map_err(|_| KernelError::InvalidInput)
+}
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
 ///
