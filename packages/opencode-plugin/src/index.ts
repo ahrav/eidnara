@@ -59,12 +59,14 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
-    OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
+    STOP_THE_DAEMON,
+    UNCONFIRMED_DAEMON_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
@@ -128,13 +130,10 @@ const LONG_NOTICE_DURATION_MS = 20_000;
 const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
-const CANNOT_MAKE_ROOM =
-    "Eidnara cannot make room meanwhile: type /compact when a session is too long for the model.";
-
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
-    const remedy = notice.includes(OTHER_INSTALL_REMEDY)
-        ? OTHER_INSTALL_REMEDY
+    const remedy = notice.includes(UNCONFIRMED_DAEMON_NOTICE)
+        ? STOP_THE_DAEMON
         : START_NOTICE_REMEDY;
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
@@ -144,7 +143,7 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const leads = !notice.includes("host.connection_file");
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
-        message: [leads && remedy, unfolded && CANNOT_MAKE_ROOM, shown].filter(Boolean).join("\n"),
+        message: [leads && remedy, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n"),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };

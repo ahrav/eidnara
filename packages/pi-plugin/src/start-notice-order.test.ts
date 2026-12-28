@@ -589,6 +589,7 @@ describe("Pi start notice delivery order", () => {
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
         const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const warned = spyOn(loggerModule.log, "warn");
         try {
             const module = (await import("./index.ts?one-address")) as {
                 default: typeof IndexExtension;
@@ -618,6 +619,12 @@ describe("Pi start notice delivery order", () => {
                     "warning",
                 ],
             ]);
+            // The last way finds no room in the notice, and stands in a log that takes warnings alone.
+            const last = "unless you turned that off in its own settings.";
+            expect(notify.mock.calls[0]?.[0]).not.toContain(last);
+            expect(warned.mock.calls.map(([line]) => String(line))).toContainEqual(
+                expect.stringContaining(last),
+            );
 
             // The daemon has one and this Pi none. Its route differs in nothing, so the start alone can tell.
             delete process.env.AWS_ENDPOINT_URL;
@@ -632,6 +639,7 @@ describe("Pi start notice delivery order", () => {
             policySpy.mockRestore();
             configureSpy.mockRestore();
             clientSpy.mockRestore();
+            warned.mockRestore();
         }
     });
 
@@ -648,7 +656,9 @@ describe("Pi start notice delivery order", () => {
             obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const warned = spyOn(loggerModule.log, "warn").mockImplementation(() => {});
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
+        Object.assign(loggerModule.log, { warn: warned });
         try {
             const module = (await import("./index.ts?storage-notice")) as {
                 default: typeof IndexExtension;
@@ -696,13 +706,18 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(1)).toEqual([
                 [
                     expect.stringContaining(
-                        "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; " +
-                            "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
-                            "If this comes back and you use two harnesses, install the same release for both.",
+                        "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
+                            "If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest.",
                     ),
                     "warning",
                 ],
             ]);
+            // What the notice leaves out stands in a log that takes warnings alone.
+            expect(warned.mock.calls.map(([line]) => String(line))).toContainEqual(
+                expect.stringContaining(
+                    "If you updated Eidnara alone, run `eidnara daemon restart`",
+                ),
+            );
 
             outcome = {
                 result: { ok: false, reason: "data_dir_insecure", remediation: null },
@@ -718,7 +733,8 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(3)).toEqual([
                 [expect.stringContaining("What it knew of '/srv/data'."), "warning"],
             ]);
-            const lines = logSpy.mock.calls.map((args) => args.map(String).join(" "));
+            const calls = [...warned.mock.calls, ...logSpy.mock.calls];
+            const lines = calls.map((args) => args.map(String).join(" "));
             expect(lines.filter((line) => line.includes("(data_dir_insecure)"))).toHaveLength(1);
             expect(
                 lines.filter((line) => line.includes("notice not shown: TypeError")),
@@ -726,6 +742,7 @@ describe("Pi start notice delivery order", () => {
             expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
         } finally {
             logSpy.mockRestore();
+            warned.mockRestore();
             configureSpy.mockRestore();
             policySpy.mockRestore();
         }

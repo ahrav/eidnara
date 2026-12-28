@@ -27,7 +27,7 @@ const DAEMON = Uint8Array.of(1, 2);
 const STOP = "Close every harness, run `eidnara daemon stop`, and start again.";
 const COMPACT = "In a long session, type /compact.";
 const UNSAVED = "this session saves no memories by itself";
-const UNREVIEWED = "nothing new of this session is kept for the memory reviewer";
+const UNREVIEWED = "the memory reviewer gets nothing new of this session";
 const KEYS = { AWS_ACCESS_KEY_ID: "AKIA", AWS_SECRET_ACCESS_KEY: "secret", OPENAI_API_KEY: "sk" };
 const anthropic = { history_summarizer: { model: "anthropic/claude-test" } };
 const chain = (model: string, ...fallback_models: string[]) => ({
@@ -199,7 +199,7 @@ describe("credential notices", () => {
             { "amazon-bedrock": gateway },
         );
         expect(atNamed).toContain(
-            "and start the daemon that your host.connection_file names again where it was started, with the same variable. Or ",
+            "and start the daemon that your host.connection_file names again, with the same variable. Or ",
         );
         expect(atNamed).not.toContain("daemon stop");
         _resetHarnessForTesting();
@@ -374,8 +374,8 @@ describe("credential notices", () => {
         expect(pi).not.toContain(COMPACT);
         const named = { ...both, host: { connection_file: "/run/eidnara.json" } };
         expect(text(named)).toContain(
-            "Set ANTHROPIC_API_KEY where Pi starts, and start the daemon that your host.connection_file names again " +
-                "where it was started, with the same variable. Or put",
+            "Set ANTHROPIC_API_KEY where Pi starts, and start the daemon that your host.connection_file names again, " +
+                "with the same variable. Or put",
         );
     });
 
@@ -852,7 +852,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         const reasons = {
             harness_copy_unwritable: [
                 " This session could not write one. ",
-                " Check that Eidnara's data directory has space and is writable. Then start again. Or let ",
+                " Check space and permissions of Eidnara's data directory. Then start again. Or let ",
             ],
             harness_credentials_differ: [
                 " This session brings none, since it does not show the credentials that the daemon was started with. ",
@@ -884,7 +884,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         });
         expect(notice).toContain(`daemon runs ${OPENCODE} alone and has no copy, so it cannot`);
         expect(notice).toEndWith(
-            " Your host.connection_file names that daemon: take that setting out, so that OpenCode starts one of its own. " +
+            " Take `host.connection_file` out of your settings, so that OpenCode starts its own daemon. " +
                 "Then start again. Or let OpenCode compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc " +
                 "and run `eidnara doctor --harness opencode --force`, and start again.",
         );
@@ -992,6 +992,40 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(shown[1]).toContain(` another ANTHROPIC_API_KEY than this session, so ${UNSAVED}. `);
         expect(other.answered(anthropic, keyed("differs"), DAEMON)).toBeUndefined();
         expect(other.deliver(show)).toBe(false);
+    });
+
+    test("of a key does not hold back the one on the same provider's gateway in another directory", () => {
+        const shownByProcess = new Set<string>();
+        const inDirectory = () =>
+            createRouteNotices(
+                () => undefined,
+                () => undefined,
+                shownByProcess,
+            );
+        const answer = { ...absent, credentialDifferences: { anthropic: "differs" } } as const;
+        const direct = inDirectory();
+        expect(direct.answered(anthropic, answer, DAEMON)).toContain(" another ANTHROPIC_API_KEY ");
+        expect(direct.deliver(() => true)).toBe(true);
+        const behindGateway = inDirectory();
+        const gateway = { anthropic: "https://gateway.example" };
+        expect(behindGateway.answered(anthropic, answer, DAEMON, gateway)).toStartWith(
+            "Your configuration sends the calls to anthropic to gateway.example, ",
+        );
+        const shown: string[] = [];
+        behindGateway.deliver((notice) => shown.push(notice) > 0);
+        expect(shown).toEqual([expect.stringContaining(" to gateway.example, ")]);
+    });
+
+    test("goes to the log again where its text has changed while it waits", () => {
+        let leftOut: string | undefined;
+        const { answered } = createRouteNotices(
+            () => undefined,
+            () => leftOut,
+        );
+        expect(answered(anthropic, absent, DAEMON)).toContain("This installation brings none.");
+        leftOut = "harness_copy_unwritable";
+        expect(answered(anthropic, absent, DAEMON)).toContain("This session could not write one.");
+        expect(answered(anthropic, absent, DAEMON)).toBeUndefined();
     });
 
     test("is given once for a daemon, and not where the runner has come before anybody saw it", () => {

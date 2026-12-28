@@ -236,7 +236,7 @@ describe("summarizerNotice", () => {
         const pi = summarizerNotice({}, "Pi", undefined, moved, true)?.text;
         expect(pi).toContain("a sign-in inside Pi does not");
         expect(pi).not.toContain("/compact");
-        expect(pi).toContain("names again where it was started, with the same variable. Or put ");
+        expect(pi).toContain("names again, with the same variable. Or put ");
         expect(summarizerNotice({}, "OpenCode")).toBeUndefined();
     });
 

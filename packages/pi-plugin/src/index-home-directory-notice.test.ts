@@ -98,7 +98,11 @@ describe("Pi's notice of a summarizer that is turned off", () => {
         const cwd = tempDir("eidnara-pi-summarizer-off-");
         const off = (notices: Array<[string, string]>) =>
             notices.filter(([text]) => text.startsWith("To have the summarizer back, "));
+        const warned = spyOn(loggerModule.log, "warn");
         const handlers = await sessionStartHandlers();
+        const logged = warned.mock.calls.map(([line]) => String(line));
+        warned.mockRestore();
+        expect(logged).toEqual([expect.stringContaining(" To have the summarizer back, ")]);
 
         expect(off(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual([]);
         expect(off(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(1);

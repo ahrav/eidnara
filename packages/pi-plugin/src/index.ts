@@ -193,7 +193,7 @@ function showCurrentStartNotices(): void {
 }
 
 startRefusals.listen((notice, logged) => {
-    log(`[eidnara] ${logged}`);
+    log.warn(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
 });
 const managedDemandStart = createLazyManagedDemandStart({
@@ -710,7 +710,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         (answer, daemonId, moved) => {
             unserved = unservedByAnswer(config, answer, moved, named);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
-            if (notice !== undefined) log(`[eidnara] ${notice}`);
+            if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             showCurrentStartNotices();
         },
         addresses,
@@ -1052,7 +1052,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
     });
     const offNotice = summarizerOffNotice(config);
-    if (offNotice !== undefined) warn(offNotice.whole);
+    if (offNotice !== undefined) log.warn(`${PREFIX} ${offNotice.whole}`);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
@@ -1980,7 +1980,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     const cause = emptyChainCause(config.history_summarizer);
                     const given = [count, unopened, elsewhere, cause] as const;
-                    warn(`memory capture: ${givenUpNotice(...given)}`);
+                    log.warn(`${PREFIX} memory capture: ${givenUpNotice(...given)}`);
                     const { hasUI, mode } = latest.ctx;
                     // The next terminal hears of what an unattended call was told. Who runs Pi by scripts alone opens none.
                     if (hasUI && !isUnattended)

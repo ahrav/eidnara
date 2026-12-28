@@ -41,6 +41,19 @@ describe("a notice that is too long", () => {
         expect(fitNotice(fits)).toBe(wholeNotice(fits));
         expect(wordsIn(fitNotice(parts))).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
     });
+
+    test("shows none that stands behind one which found no room", () => {
+        const gateway = { text: Array(8).fill("gateway").join(" "), rank: 1 };
+        const beside = { text: "beside it", rank: 1 };
+        const past = { text: "past it", rank: 2 };
+        expect(fitNotice([LONG, gateway, past, beside])).toBe(`${LONG.text} beside it ${REST}`);
+        expect(fitNotice([LONG, past, beside])).toBe(`${LONG.text} past it beside it`);
+    });
+
+    test("counts one that stands in it twice for two", () => {
+        const twice = { text: Array(40).fill("again").join(" "), rank: 1 };
+        expect(fitNotice([twice, twice])).toBe(`${twice.text} ${REST}`);
+    });
 });
 
 type Case<Axes extends Record<string, readonly unknown[]>> = {
@@ -67,8 +80,8 @@ const ROUTES = casesOf({
     address: [undefined, "https://gateway.example", OTHER_LIBRARY, "region us-west-2"],
     // The daemon's word on what the session stated of its address.
     stated: [undefined, UNSTATED_ADDRESS, OTHER_THAN_FIRST],
-    // What the settings name the first model for.
-    named: ["summaries", "reviews", "nothing"],
+    // Whether neither side has a key where the credentials do not differ.
+    isKeyless: [true, false],
     harnessUnavailable: [undefined, "descriptor_absent"],
     leftOut: [
         undefined,
@@ -76,11 +89,21 @@ const ROUTES = casesOf({
         "harness_credentials_differ",
         "harness_inputs_differ",
     ],
-});
+    // What the settings name the first model for, and what of it is on.
+    summarizes: [true, false],
+    reviews: [true, false],
+    captures: [true, false],
+    compacts: [true, false],
+}).filter(
+    // One that nothing reads makes the same text again.
+    ({ difference, isKeyless, harnessUnavailable, leftOut, isNamed }) =>
+        (isKeyless || difference === undefined) &&
+        (leftOut === undefined || (harnessUnavailable !== undefined && !isNamed)),
+);
 
 /** What a route's notice says for the log, and what it shows, one text behind another. */
 function told(route: (typeof ROUTES)[number]): { whole: string | undefined; shown: string[] } {
-    const { provider, second, difference, address, stated, named, harnessUnavailable } = route;
+    const { provider, second, difference, address, stated, harnessUnavailable } = route;
     const providers = second === undefined ? [provider] : [provider, second];
     const notices = createRouteNotices(
         () => ({ reason: "the installed release is not 1.11.0" }),
@@ -90,15 +113,17 @@ function told(route: (typeof ROUTES)[number]): { whole: string | undefined; show
     const [model, ...fallback_models] = providers.map((name) => `${name}/m`);
     const whole = notices.answered(
         {
-            ...(named === "summaries" ? { history_summarizer: { model, fallback_models } } : {}),
-            ...(named === "reviews" ? { memory_reviewer: { enabled: true, model } } : {}),
+            ...(route.summarizes ? { history_summarizer: { model, fallback_models } } : {}),
+            ...(route.reviews ? { memory_reviewer: { enabled: true, model } } : {}),
+            memory: { auto_capture: route.captures },
+            compaction: { enabled: route.compacts },
             ...(route.isNamed ? { host: { connection_file: "/run/eidnara.json" } } : {}),
         },
         {
             ...(harnessUnavailable === undefined ? {} : { harnessUnavailable }),
             ...(stated === undefined ? {} : { addressDifferences: { [provider]: stated } }),
             ...(difference === undefined
-                ? { credentialDifferences: {}, keyless: stated === undefined ? [provider] : [] }
+                ? { credentialDifferences: {}, keyless: route.isKeyless ? [provider] : [] }
                 : {
                       credentialDifferences: Object.fromEntries(
                           providers.map((name) => [name, difference]),
@@ -117,7 +142,7 @@ const KEY = / also (?:need|goes by) |\. Set the daemon's /;
 
 /** How a sentence begins that says what to do against one of these. */
 const STEP =
-    /`eidnara setup|Install (?:it|what)|Check that|Set the same|run `eidnara daemon stop`|take that setting out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
+    /`eidnara setup|Install (?:it|what)|Check space|Set the same|run `eidnara daemon stop`|Take `host\.connection_file` out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
 
 const TWO_STARTS = /Then start again\. (?!Or ).*start again\.|daemon stop`\. .*daemon stop`/;
 const COMPACT = expect.stringContaining("type /compact");
@@ -233,6 +258,21 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 );
                 expect(texts[name]).toBeDefined();
             }
+        const refusals = starts.createStartRefusalAnnouncer(() => ({}));
+        let refusal = "";
+        refusals.listen((text) => {
+            texts[refusal] = text;
+        });
+        for (const [reason, remediation, state] of [
+            ["native_payload_invalid", "reinstall_eidnara", "running"],
+            ["incompatible_daemon", "align_versions", "stopped"],
+            ["harness_unavailable", "restart_with_supported_harness", "unavailable"],
+            ["unsupported_install_layout", null, "unavailable"],
+        ] as const) {
+            refusal = `start ${reason}`;
+            refusals.refused(reason, remediation, undefined, state);
+            expect(texts[refusal]).toBeDefined();
+        }
         for (const { text } of refusedModelNotices({
             models: [{ named: "openai/gpt", taken: "openai/gpt-mini" }],
             summarizerStopped: true,

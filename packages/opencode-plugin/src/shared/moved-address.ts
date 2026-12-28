@@ -138,7 +138,7 @@ export function movedCause(provider: string, address: string): string {
 /** How a daemon comes to a variable that is new where the harness starts, for the middle of a sentence. */
 export const restartStep = (isNamedDaemon: boolean): string =>
     isNamedDaemon
-        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
+        ? "and start the daemon that your host.connection_file names again, with the same variable"
         : "close every harness, run `eidnara daemon stop`, and start again";
 
 /**

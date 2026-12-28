@@ -190,7 +190,7 @@ describe("Pi /eidnara-status", () => {
         expect((await runOther("eidnara-status")).at(-1)?.text).toContain(
             "Your configuration sends the calls to openai to gateway.example",
         );
-        // A daemon that the user has named is started again where it was started.
+        // A daemon that the user has named is started again with the variable.
         const { pi: third, run: runThird } = harness();
         const bedrock = fakeModuleClient(() => ({
             result: {
@@ -206,7 +206,7 @@ describe("Pi /eidnara-status", () => {
             isNamedDaemon: true,
         });
         const named = (await runThird("eidnara-status")).at(-1)?.text;
-        expect(named).toContain("your host.connection_file names again where it was started");
+        expect(named).toContain("your host.connection_file names again, with the same variable");
         expect(named).not.toContain("daemon stop");
     });
 

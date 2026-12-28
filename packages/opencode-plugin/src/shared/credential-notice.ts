@@ -162,7 +162,7 @@ function loss(
         ...(jobs.length > 0 ? [`${provider} models cannot ${jobs.join(" or ")} for it`] : []),
         ...(kept && captures ? ["this session saves no memories by itself"] : []),
         ...(kept && !captures && reviews
-            ? ["nothing new of this session is kept for the memory reviewer"]
+            ? ["the memory reviewer gets nothing new of this session"]
             : []),
     ];
     return losses.length > 0 ? losses.join(", and ") : undefined;
@@ -350,14 +350,12 @@ export function createRouteNotices(
             const wait = (subject: Subject, notice: Notice): void => {
                 if (shownOf(notice).has(key(subject))) return;
                 const before = waiting.get(subject);
-                if (
-                    before?.cause !== notice.cause ||
-                    (subject === "runner" && before.key !== notice.key)
-                )
+                if (before === undefined || wholeOf([before]) !== wholeOf([notice]))
                     added.push(notice);
                 waiting.set(subject, notice);
             };
-            const told = () => (added.length === 0 ? undefined : wholeNotice(noticeParts(added)));
+            const wholeOf = (notices: Notice[]) => wholeNotice(noticeParts(notices));
+            const told = () => (added.length === 0 ? undefined : wholeOf(added));
             const jobs = daemonJobs(config);
             const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
             const lostWithoutRunner = (provider: ModelExecutionProvider, difference: Difference) =>
@@ -393,15 +391,18 @@ export function createRouteNotices(
                     continue;
                 }
                 const runs = harnessUnavailable === undefined;
+                const word = answer.addressDifferences?.[provider];
+                const address = difference === "address" ? word : addresses[provider];
+                // What was told of a key says nothing of an address, which has a notice of its own.
                 const beside =
-                    !runs && besideTheRunner(provider, lostWithoutRunner(provider, difference));
+                    !runs &&
+                    address === undefined &&
+                    besideTheRunner(provider, lostWithoutRunner(provider, difference));
                 if (beside && (beside === joined || shownByProcess.has(beside))) {
                     waiting.delete(provider);
                     continue;
                 }
-                const word = answer.addressDifferences?.[provider];
                 const lost = loss(config, provider, difference, word, runs);
-                const address = difference === "address" ? word : addresses[provider];
                 // The next call asks the daemon again, and only its answer says whether the user has anything to do.
                 if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);

@@ -2585,15 +2585,23 @@ exception and no precedent.
   that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
   against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
   the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
+- Once a sentence finds no room, none that is less important is shown, however short it is. Else a user behind a gateway
+  could read of the way past it alone, since that one is shorter than the way through it. The first cause and the steps
+  against it always have room, which a test holds over the texts of both plugins.
+- Where the daemon of before an update still runs, the notice names one step, to stop it, which serves each update. The
+  log, the statuses and the daemon's own commands say when a restart does.
 - Two causes stand in one notice where both fit with their steps. Where they do not, the second one waits and has a
   notice of its own behind the first.
 - A daemon without a copy of the harness, whose calls would lack the key as well, is one notice with both steps. A user
   who read of the copy alone would start again and only then read of the key.
 - Reason: OpenCode shows a notice for twenty seconds, which is some 75 words at four words a second. Of 177 texts that
   the two plugins made in a count of their cases, 62 were longer, the longest with 138 words.
-- What it leaves alone: a dialog, which stays until it is answered; the answer to a command; and OpenCode's list of
-  settings that Eidnara passes over, which names up to five.
+- What it leaves alone: a dialog, which stays until it is answered; the answer to a command; OpenCode's list of
+  settings that Eidnara passes over, which names up to five; and the list of the rejected memories that a user has
+  stated again, which has an id for each, since the command that brings one back takes it.
 - Known limits: a path or a model's name counts as one word, whatever its length. A daemon's reason for a failure is
-  not cut.
+  not cut. A key that turns out to be missing behind the notice on the copy is told at the next start. A log that
+  `EIDNARA_LOG_LEVEL` turns off, or keeps for errors alone, does not have what a notice leaves out.
 - Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
-  harnesses, and `packages/pi-plugin/src/index-home-directory-notice.test.ts`.
+  harnesses, `packages/opencode-plugin/src/index-startup-notices.test.ts`, and
+  `packages/pi-plugin/src/index-home-directory-notice.test.ts`.

@@ -1217,8 +1217,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                     .map(([{ body }]) => (body as Record<string, unknown>).unattended === true);
             expect(unattended()).toEqual([true]);
             const ctx = captureContext({ model });
+            const warned = spyOn(loggerModule.log, "warn");
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            const logged = warned.mock.calls.map(([line]) => String(line));
+            warned.mockRestore();
+            expect(logged).toEqual([expect.stringContaining("Eidnara gave up on 2 messages")]);
             expect(unattended()).toEqual([true, false]);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],

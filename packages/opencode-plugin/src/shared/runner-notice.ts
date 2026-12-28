@@ -86,7 +86,7 @@ export interface Withheld {
 const LEFT_OUT: Readonly<Record<string, { gets: string; step: string }>> = {
     harness_copy_unwritable: {
         gets: "This session could not write one.",
-        step: "Check that Eidnara's data directory has space and is writable",
+        step: "Check space and permissions of Eidnara's data directory",
     },
     harness_credentials_differ: {
         gets: "This session brings none, since it does not show the credentials that the daemon was started with.",
@@ -130,9 +130,7 @@ export function runnerNotice(
         ? [`Or let ${name} compact by itself: ${byItself}, and start again.`]
         : [];
     if (origin !== "managed-default") {
-        const remedy =
-            "Your host.connection_file names that daemon: take that setting out, so that " +
-            `${name} starts one of its own.`;
+        const remedy = `Take \`host.connection_file\` out of your settings, so that ${name} starts its own daemon.`;
         return { cause, remedy, key, end: START_AGAIN, others };
     }
     const reason =

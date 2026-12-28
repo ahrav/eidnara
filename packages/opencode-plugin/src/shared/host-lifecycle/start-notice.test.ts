@@ -186,7 +186,7 @@ describe("managed start notice", () => {
     });
 
     it("names how to replace the daemon and no other fix where a daemon that is not confirmed as ours runs", () => {
-        const seen: string[] = [];
+        const seen: [notice: string, logged: string][] = [];
         for (const [state, reason, remediation, said] of [
             ["running", "native_payload_invalid", "reinstall_eidnara", true],
             ["running", "incompatible_daemon", "align_versions", true],
@@ -195,11 +195,17 @@ describe("managed start notice", () => {
             [undefined, "native_payload_invalid", "reinstall_eidnara", false],
         ] as const) {
             const announcer = createStartRefusalAnnouncer(() => ({}));
-            announcer.listen((notice) => seen.push(notice));
+            announcer.listen((notice, logged) => seen.push([notice, logged]));
             announcer.refused(reason, remediation, undefined, state);
-            const notice = seen.pop();
+            const [notice, logged] = seen.pop() ?? [];
             if (said) {
+                // A stop serves each update, so the text that a user reads in passing has that way alone.
                 expect(notice).toBe(
+                    `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's, as after an update. ` +
+                        "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
+                        "If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest.",
+                );
+                expect(logged).toBe(
                     `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
                         "It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` " +
                         "with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
