@@ -40,7 +40,8 @@ const DAEMON_STATUS: RustSessionStatus = {
 const fakePi = { getAllTools: () => [] } as never;
 
 function deps(kernelClient = fakeKernelResolver().kernelClient) {
-    return { kernelClient, projectIdentity: resolveProjectIdentity(process.cwd()) };
+    const projectIdentity = resolveProjectIdentity(process.cwd());
+    return { kernelClient, projectIdentity, beginsWithMemories: true };
 }
 
 function reservedWindowContext(sessionId: string) {
@@ -681,6 +682,10 @@ describe("Pi status dialog", () => {
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
         expect(text()).toContain("· memories 2, 1 by search alone ");
+        reset();
+        const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
+        await showStatusDialog(fakePi, ctx as never, off);
+        expect(text()).toContain("· memories 2 by search alone ");
 
         fake.transport.fileExists = false;
         reset();

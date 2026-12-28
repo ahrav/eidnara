@@ -69,7 +69,7 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { blockMemoryCount, countMemories } from "../shared/memory-list";
+import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -527,7 +527,8 @@ export function buildSidebarSnapshot(
                 : 0;
         const summarizing = summarizerRunning(moduleStatus);
 
-        const memoryCounts = countMemories(memory?.rows ?? [], Date.now());
+        const begins = beginsWithMemories(config);
+        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 

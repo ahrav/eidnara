@@ -59,7 +59,8 @@ function harness(enabled = true, projectRoot = PROJECT) {
 describe("countMemories", () => {
     test("counts apart what no new session begins with, as the list marks it", async () => {
         const { kernel, capture, list } = harness();
-        const counts = () => countMemories(kernel.snapshot("explicit_search").rows, Date.now());
+        const counts = (begins = true) =>
+            countMemories(kernel.snapshot("explicit_search").rows, Date.now(), begins);
         expect(counts()).toEqual({ memoryCount: 0 });
         capture(1, "Use tabs.", false);
         expect(counts()).toEqual({ memoryCount: 1 });
@@ -81,6 +82,8 @@ describe("countMemories", () => {
             });
         }
         expect(counts()).toEqual({ memoryCount: 3, memoryBySearchAlone: 2 });
+        // Nor does a new session begin with the first one where the user's file turns that off.
+        expect(counts(false)).toEqual({ memoryCount: 3, memoryBySearchAlone: 3 });
         expect((await list()).match(/not in block/g)).toHaveLength(2);
     });
 });

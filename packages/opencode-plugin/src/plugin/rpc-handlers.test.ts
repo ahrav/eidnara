@@ -22,7 +22,12 @@ import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
-import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
+import {
+    formatMemoryCount,
+    formatMemoryStatus,
+    type SidebarSnapshot,
+    type StatusDetail,
+} from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
@@ -1390,6 +1395,31 @@ describe("buildSidebarSnapshot — daemon status", () => {
 });
 
 describe("buildSidebarSnapshot — kernel memory", () => {
+    test("counts a memory for the search alone where the user's file begins no session with any", () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: `mem_${"d".repeat(32)}`,
+            decision_kind: "NAMING",
+            summary: "One memory.",
+            labeled: false,
+        });
+        const read = kernel.snapshot("explicit_search");
+        for (const [enabled, shown] of [
+            [true, "1"],
+            [false, "1 by search alone"],
+        ] as const) {
+            const config = { memory: { auto_inject: { enabled } } };
+            const shownOf = buildSidebarSnapshot(
+                "ses-begins",
+                process.cwd(),
+                undefined,
+                read,
+                config,
+            );
+            expect(formatMemoryStatus(shownOf)).toBe(shown);
+        }
+    });
+
     test("reports the kernel's row count, state, and truncation", () => {
         const kernel = new FakeKernel();
         seedMemories(kernel);
@@ -1411,7 +1441,6 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         expect(snapshot.memoryState).toBe("available");
         expect(snapshot.memoryTruncated).toBeUndefined();
         expect(formatMemoryCount(snapshot)).toBe("2");
-
         kernel.readTruncated = true;
         const truncated = buildSidebarSnapshot(
             "ses-truncated",

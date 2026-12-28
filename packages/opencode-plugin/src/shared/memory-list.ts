@@ -84,14 +84,24 @@ export function blockMemoryCount(rows: readonly ReadRow[]): number {
     return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
 }
 
-/** What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them reach no new session. */
+/** Whether a new session begins with memories at all. The user's own file alone can turn that off. */
+export function beginsWithMemories(config: object | undefined): boolean {
+    const { memory } = (config ?? {}) as { memory?: { auto_inject?: { enabled?: boolean } } };
+    return memory?.auto_inject?.enabled !== false;
+}
+
+/**
+ * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them reach no new
+ * session, which is each of them where none begins with memories.
+ */
 export function countMemories(
     rows: readonly ReadRow[],
     nowMs: number,
+    begins: boolean,
 ): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
     // An expired anti-memory stays out, as in the list and the search.
     const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
-    const bySearchAlone = served.filter((row) => !entersBlock(row)).length;
+    const bySearchAlone = served.filter((row) => !begins || !entersBlock(row)).length;
     return {
         memoryCount: served.length,
         ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),

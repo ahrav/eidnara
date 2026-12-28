@@ -107,6 +107,7 @@ import {
     TYPED_RECORD,
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
+import { beginsWithMemories } from "@eidnara/opencode/shared/memory-list";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
@@ -1003,6 +1004,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 storedMemoryOff: storedMemoryOffNotice(cfg),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },

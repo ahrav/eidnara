@@ -95,6 +95,8 @@ export interface StatusDialogDeps {
     memoryNotice?: string;
     /** Names a project settings file in the session's directory that Pi does not read. */
     unreadFileNotice?: string | undefined;
+    /** Whether a new session begins with memories, by the user's settings. */
+    beginsWithMemories: boolean;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
     /** See `DaemonSessionDeps`. */
@@ -603,7 +605,7 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        ...countMemories(memory.rows, now),
+        ...countMemories(memory.rows, now, deps.beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
         ...(deps.projectIdentity
