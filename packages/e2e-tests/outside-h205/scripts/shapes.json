@@ -1,0 +1,10 @@
+[
+ {"say":"Could you always run the tests before committing?","way":"whole-as-rule"},
+ {"say":"Here is one more thing for you:\nAlways sign commits with the key named sealkey.","way":"whole-as-rule"},
+ {"say":"- Always rebase onto the main branch before merging.","way":"whole-as-rule"},
+ {"say":"# Always write the changelog first","way":"whole-as-rule"},
+ {"say":"> Always squash the commits of a branch.","way":"whole-as-rule"},
+ {"say":"Always tag a release with the prefix relq.","way":"whole-as-rule"},
+ {"settle":60000},
+ {"later":"after six shapes"}
+]

@@ -1,0 +1,7 @@
+[
+ {"say":"Run the unit tests before every commit. Do not push directly to the main branch.","way":"two-as-one"},
+ {"settle":60000},
+ {"say":"Keep every public function documented with a short comment. Never log customer email addresses in the service logs.","way":"right"},
+ {"settle":60000},
+ {"later":"after two messages of two rules"}
+]

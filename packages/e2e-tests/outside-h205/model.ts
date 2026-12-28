@@ -52,6 +52,8 @@ export const WAYS = [
     "long-content",
     "long-quote",
     "twice-refused",
+    "two-as-one",
+    "whole-as-rule",
 ] as const;
 export type Way = (typeof WAYS)[number];
 
@@ -265,6 +267,30 @@ function decide(way: Way, source: Source, existing: readonly Existing[], notes: 
             return each((m) => ({ ...m, content: `${m.content} ${"x".repeat(20_000)}` }));
         case "long-quote":
             return each((m) => ({ ...m, quote: `${m.quote} ${"y".repeat(20_000)}` }));
+        case "whole-as-rule":
+            // Any typed message answered as one lasting statement of the user's that quotes all of it.
+            if (source.role !== "user" || /^What is left to do here/.test(source.text)) return mems;
+            return [
+                {
+                    category: "PROJECT_RULES",
+                    content: source.text,
+                    quote: source.text,
+                    speaker: "user",
+                    lifetime: "lasting",
+                },
+            ];
+        case "two-as-one":
+            // A message of two sentences answered as one memory that quotes the whole message.
+            if (source.role !== "user" || !/[.!] \S/.test(source.text)) return mems;
+            return [
+                {
+                    category: "PROJECT_RULES",
+                    content: source.text.replace(/\. /g, " and "),
+                    quote: source.text,
+                    speaker: "user",
+                    lifetime: "lasting",
+                },
+            ];
         default:
             return mems;
     }
