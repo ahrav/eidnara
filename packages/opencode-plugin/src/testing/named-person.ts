@@ -4,7 +4,7 @@ import type { NamedPerson } from "../shared/named-person";
 export const ALICE: NamedPerson = {
     name: "alice",
     file: "/home/alice/.config/eidnara/eidnara.jsonc",
-    readAtMs: Date.UTC(2026, 11, 28, 20, 40),
+    readAtMs: new Date(2026, 11, 28, 20, 40).getTime(),
 };
 
 /** The line of each status for a route that names {@link ALICE}, its blanks as {@link evenBlanks} leaves them. */

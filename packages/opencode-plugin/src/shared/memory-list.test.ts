@@ -104,7 +104,13 @@ describe("projectMemoryReach", () => {
     test("names the reach of a mark on a memory of the project alone, also of one that no list reads", async () => {
         const h = harness();
         h.transport.person = ALICE;
-        for (const n of [1, 2, 3]) h.capture(n, `User stated: Rule ${n}.`, false);
+        // The first is for the search alone, as what the memory tool writes, and the search index lags.
+        for (const n of [1, 2, 3]) h.capture(n, `User stated: Rule ${n}.`, n === 1);
+        h.kernel.gatedSurfaceStates.set("explicit_search", {
+            kind: "stale",
+            lag_positions: 4,
+            oldest_unconsumed_age_ms: 61_000,
+        });
         h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
         h.kernel.scopeIds.set(id(3), null);
         h.kernel.readRowCap = 1;
@@ -117,6 +123,21 @@ describe("projectMemoryReach", () => {
         // As a read of the user's question, it keeps no token for the agent's tool.
         expect(h.client.tokens.size(PROJECT)).toBe(0);
         expect(h.kernel.receipts.size).toBe(0);
+        // The read opened the route anew, behind another instance's load of the user file.
+        const reply = h.kernel.reply.bind(h.kernel);
+        for (const [now, said] of [
+            [{ ...ALICE, name: "bob" }, ALICE_REACH.replace("alice", "bob")],
+            [undefined, undefined],
+        ] as const) {
+            h.transport.person = ALICE;
+            h.kernel.reply = (call) => {
+                h.transport.person = now;
+                return reply(call);
+            };
+            expect(await projectMemoryReach(h.client, id(1))).toBe(said);
+        }
+        h.kernel.reply = reply;
+        h.transport.person = ALICE;
         h.transport.failWith = new Error("the daemon went");
         expect(await projectMemoryReach(h.client, id(1))).toBeUndefined();
 
@@ -345,6 +366,15 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
         );
+        // The counts are of what the line above them counts: each memory, whatever the page, or those that hold a word.
+        for (const [args, mine, project] of [
+            ["list", 2, 2],
+            ["list 2", 2, 2],
+            ["list user", 2, 1],
+        ] as const)
+            expect((await h.list(args, undefined, { pageRows: 4 })).split("\n")[1]).toBe(
+                `This session reads as "alice": ${mine} of them are kept under that name, ${project} for the project.`,
+            );
         // The memory that a mark's question shows has the same word.
         expect(await listedMemory(h.client, id(2))).toBe(
             `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,

@@ -197,23 +197,38 @@ function listedRow(
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
+/**
+ * The row of one memory that the user names, and the read that served it. It keeps no token: a newer one would carry the
+ * agent's tool past a change that landed after the agent's own reading.
+ */
+async function readNamed(
+    client: KernelClient,
+    objectId: string,
+    signal: AbortSignal | undefined,
+): Promise<{ read: ReadPayload; row: ReadRow } | undefined> {
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        objectIds: [objectId],
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    if (!isAvailable(read)) return undefined;
+    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
+    return row && { read, row };
+}
+
 /** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    // Neither read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+    const named = await readNamed(client, objectId, signal);
+    if (named === undefined || !isServedMemoryDecisionRow(named.row, Date.now())) return undefined;
+    const { read, row } = named;
+    // As `readNamed`, the read of a contesting memory keeps no token.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
-    const read = await client.read({
-        surface: "explicit_search",
-        gated: false,
-        objectIds: [objectId],
-        ...quiet,
-    });
-    if (!isAvailable(read)) return undefined;
-    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
-    if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
     const result = memoryResultFromRow(row, 0, "exact");
     const asOf = read.known_as_of;
     await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
@@ -231,18 +246,12 @@ export async function projectMemoryReach(
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
+    if (client.person() === undefined) return undefined;
+    const named = await readNamed(client, objectId, signal);
+    // The read can have opened the route anew, under the name of now.
     const person = client.person();
-    if (person === undefined) return undefined;
-    const read = await client.read({
-        surface: "explicit_search",
-        gated: false,
-        objectIds: [objectId],
-        cacheTokens: false,
-        ...(signal ? { signal } : {}),
-    });
-    if (!isAvailable(read)) return undefined;
-    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
-    if (row === undefined || keptFor(row) !== "project") return undefined;
+    if (named === undefined || person === undefined || keptFor(named.row) !== "project")
+        return undefined;
     return `This memory is kept for the project and not under the name "${shownPersonName(person)}": a mark on it holds for every session of this project, whatever name it has.`;
 }
 
@@ -383,7 +392,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const person = client.person();
     const name = person && shownPersonName(person);
     const kept = (owner: ReturnType<typeof keptFor>) =>
-        stored.filter((row) => keptFor(row) === owner).length;
+        found.filter((row) => keptFor(row) === owner).length;
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;

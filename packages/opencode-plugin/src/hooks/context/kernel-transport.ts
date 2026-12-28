@@ -61,6 +61,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             return file !== null && lstatConnectionPublication(file) !== null;
         },
         connectionIdentity,
+        personOf: (...session) => transport.personOf(...session),
         async call(args: KernelTransportCall): Promise<unknown> {
             if (!isKernelMethod(args.method)) {
                 throw new Error(`kernel transport refuses non-kernel method ${args.method}`);
@@ -192,7 +193,7 @@ function liveTransport(connectionFile: string | undefined): KernelTransport {
     return {
         connectionFileExists: () => liveState(connectionFile).adapter.connectionFileExists(),
         connectionIdentity: () => viewIdentity(liveState(connectionFile)),
-        personOf: (...session) => liveState(connectionFile).module.personOf(...session),
+        personOf: (...session) => liveState(connectionFile).adapter.personOf?.(...session),
         async call(args) {
             // The view's identity wraps the adapter's; the adapter compares against its own, so the wrapper is checked here and stripped before delegation.
             const state = liveState(connectionFile);

@@ -58,6 +58,7 @@ import {
     answersLater,
     buildManagedStartupEnvelope,
     configurePrincipal,
+    createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
     harnessForParentPackage,
@@ -499,9 +500,18 @@ describe("the connection of one process", () => {
     test("names the configured principal in each route's identity, and none where none is configured", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const identities: unknown[] = [];
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-person-")));
+            const link = `${root}-link`;
+            symlinkSync(root, link);
             const { client } = servingClient({
-                routeOpen: async (_target: unknown, identity: unknown) => {
+                routeOpen: async (_target: unknown, identity: { session: string }) => {
                     identities.push(identity);
+                    if (identity.session === "named") {
+                        // The name is taken out of the file, and another instance loads it while the route opens.
+                        await Promise.resolve();
+                        configurePrincipal(undefined);
+                        expect(opened.personOf("named", root)).toBe(ALICE);
+                    }
                     return new RouteHandle(6 + identities.length, 1);
                 },
             });
@@ -510,29 +520,30 @@ describe("the connection of one process", () => {
             const call = (sessionId: string) =>
                 opened.call({
                     sessionId,
-                    projectRoot: "/srv/project",
+                    projectRoot: root,
                     method: "session.status",
                     body: { method: "session.status", session_id: sessionId },
                 });
+            const persons = () => ["plain", "named"].map((id) => opened.personOf(id, link));
             try {
                 await call("plain");
                 configurePrincipal(ALICE);
-                expect(opened.personOf("named", "/srv/project")).toBe(ALICE);
-                await call("named");
-                await call("plain");
-                const persons = () =>
-                    ["plain", "named"].map((id) => opened.personOf(id, "/srv/project"));
                 expect(persons()).toEqual([undefined, ALICE]);
-                // The name is taken out of the file, and another instance loads it.
-                configurePrincipal(undefined);
+                // The client that both harnesses are given says the same.
+                const given = createHostModuleClient(undefined);
+                expect(given.personOf?.("named", root)).toBe(ALICE);
+                await call("named");
+                expect(persons()).toEqual([undefined, ALICE]);
                 await call("named");
                 expect(persons()).toEqual([undefined, ALICE]);
                 opened.closeSession("named");
                 expect(persons()).toEqual([undefined, undefined]);
             } finally {
                 configurePrincipal(undefined);
+                rmSync(link);
+                rmSync(root, { recursive: true });
             }
-            const plain = { project_root: "/srv/project", harness: "opencode", session: "plain" };
+            const plain = { project_root: root, harness: "opencode", session: "plain" };
             expect(identities).toStrictEqual([
                 plain,
                 { ...plain, session: "named", principal: "alice" },

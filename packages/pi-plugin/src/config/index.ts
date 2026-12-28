@@ -79,7 +79,7 @@ export interface LoadPiConfigResult {
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
-    person?: NamedPerson | undefined;
+    person: NamedPerson | undefined;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;

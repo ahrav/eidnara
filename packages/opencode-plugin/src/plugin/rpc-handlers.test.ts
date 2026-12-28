@@ -86,7 +86,7 @@ function register(
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
     memoryOffSources?: readonly MemoryOffSource[],
-    personOf?: () => NamedPerson | undefined,
+    personOf?: (sessionId: string, projectRoot: string) => NamedPerson | undefined,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -246,6 +246,7 @@ describe("registerRpcHandlers", () => {
     });
 
     test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+        const sessionId = "ses-handler-person";
         configurePrincipal({ ...ALICE, name: "mallory" });
         try {
             for (const [person, line] of [
@@ -259,9 +260,11 @@ describe("registerRpcHandlers", () => {
                     ...none,
                     undefined,
                     undefined,
-                    () => person,
+                    (...session) => {
+                        expect(session).toEqual([sessionId, process.cwd()]);
+                        return person;
+                    },
                 );
-                const sessionId = "ses-handler-person";
                 const detail = (await handlers.get("status-detail")?.({
                     sessionId,
                 })) as unknown as StatusDetail;

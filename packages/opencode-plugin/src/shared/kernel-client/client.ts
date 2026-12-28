@@ -59,7 +59,7 @@ export interface KernelTransport {
     connectionFileExists(): boolean;
     /** An opaque token that changes whenever the connection `call` would send on changes, so the daemon behind it may differ. Tokens and `as_of` positions are only valid against the daemon they were read from, so a body built under one identity must not be sent under another. */
     connectionIdentity?(): string;
-    /** The person whose name the session's route to `projectRoot` was opened with. */
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
     personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` no longer matches and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;

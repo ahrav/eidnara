@@ -187,7 +187,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const personAt = lines.length;
+                const name = `\n${personLine(dialogDeps.person?.())}`;
+                lines.push(name);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
@@ -211,10 +212,9 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
-                const shown = [...lines];
-                shown.splice(personAt, 0, "", personLine(dialogDeps.person?.()));
                 const details = { sessionId, daemonStatus };
-                answer(ctx, shown.join("\n"), "info", details, lines.join("\n"));
+                const logged = lines.filter((line) => line !== name).join("\n");
+                answer(ctx, lines.join("\n"), "info", details, logged);
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");
             }

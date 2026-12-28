@@ -38,7 +38,7 @@ which makes the provenance of `source_kind` part of the dispute record.
   (`RedactedIntent`; insert at `crates/kernel/src/envelope.rs:1617-1633`).
 - The commands send, in the current tree, `actor = "user:opencode"`
   (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`) or
-  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`)
+  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`)
   and `sourceKind: "user"`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:399`).
 

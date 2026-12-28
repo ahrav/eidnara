@@ -330,6 +330,10 @@ describe("Pi /eidnara-status", () => {
                 const [entry] = await run("eidnara-status");
                 shown.push(entry?.text ?? "");
                 expect(shown).toHaveLength(4);
+                for (const text of shown.slice(2))
+                    expect(evenBlanks(text)).toContain(
+                        `\n- Reasoning is excluded from both terms.\n\n${line}\n\n### Memory Project\n`,
+                    );
                 for (const text of shown) expect(evenBlanks(text)).toContain(line);
 
                 // One line for the answer over RPC and one for the entry, each the text without the name's line.

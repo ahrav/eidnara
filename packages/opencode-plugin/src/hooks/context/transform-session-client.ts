@@ -91,7 +91,7 @@ export interface RustModeModuleClient {
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
      */
     hasSessionRoute?(sessionId: string): boolean;
-    /** The person whose name the session's route to `projectRoot` was opened with. A client without it names nobody. */
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. A client without it names nobody. */
     personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Lets no later call ask for a managed start of the daemon. */
     endStarts?(): void;

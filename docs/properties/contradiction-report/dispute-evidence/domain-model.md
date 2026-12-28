@@ -114,7 +114,7 @@ Actors:
   `(ModelInference, UserInferred)` from `source_kind: "user"`
   (`commit.rs:378`; command sends `sourceKind: "user"` at
   `memory-mark-command.ts:399`). Actor claim `user:opencode` or `user:pi`
-  (`eidnara-memory-mark.ts:34`).
+  (`eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Harness model, through the `eidnara_memory` tool action `dispute` (new).
   Reporter class `(ModelInference, AssistantInference)` from the client's
   default `sourceKind` `"assistant"` (`client.ts:703`; `commit.rs:372-374`).

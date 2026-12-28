@@ -922,7 +922,7 @@ interface CachedRoute {
     route: RouteHandle;
     generation: number;
     credentialSourceVersion?: string;
-    /** The person that the route names, as configured when it was opened. */
+    /** {@link OpeningRoute.person} */
     person: NamedPerson | undefined;
 }
 
@@ -991,6 +991,8 @@ interface OpeningRoute {
         closed: boolean;
     };
     promise: Promise<EnsuredRoute>;
+    /** The person that the route names, as configured when its opening began. */
+    person: NamedPerson | undefined;
     /** Settles with the close of the route that this one replaces, or once {@link closedSoon} waits no longer. */
     replaced?: Promise<unknown>;
 }
@@ -1612,9 +1614,10 @@ export class HostModuleTransport {
         );
     }
 
-    /** The person that the session's open route names; without one, the person that the next route names. */
+    /** The person that the session's route names, one that is being opened included; without one, the person that the next route names. */
     personOf(sessionId: string, projectRoot: string): NamedPerson | undefined {
-        const route = this.routes.get(`${sessionId}\0${this.canonicalRoot(projectRoot)}`);
+        const key = `${sessionId}\0${this.canonicalRoot(projectRoot)}`;
+        const route = this.routes.get(key) ?? this.routeOpenings.get(key);
         return route ? route.person : configuredPerson;
     }
 
@@ -1745,11 +1748,13 @@ export class HostModuleTransport {
         this.detachExpired(deadline, "before its route was opened");
 
         const state = { closed: false };
+        const person = configuredPerson;
         const routeOpening = {
             client,
             generation,
             credentialSourceVersion,
             state,
+            person,
             replaced,
         } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
@@ -1761,7 +1766,6 @@ export class HostModuleTransport {
                 this.assertGoesOn(generation);
             };
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
-            const person = configuredPerson;
             const identity: BindIdentity = {
                 project_root: projectRoot,
                 harness: getHarness(),
