@@ -21,7 +21,7 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
-import { HostModuleTransport } from "./module-transport";
+import { answersLater, HostModuleTransport } from "./module-transport";
 import { MODULE_PAGE_MAX_BYTES } from "./module-wire";
 import {
     __rustModeTransformTest,
@@ -5042,6 +5042,77 @@ describe("fail-open after an applied pass", () => {
             }
         });
     }
+
+    it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
+        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
+        const MEMORY = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+        const SINCE = "## 3-3 · Another title\nThe tag shipped.";
+        // The daemon gives the messages that it puts ahead no id.
+        const ahead = (text: string) => ({
+            info: { role: "user", sessionID: "ses" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        const whole = `${HISTORY}\n\n${MEMORY}`;
+        for (const [m0, code, later, served] of [
+            [whole, "native_payload_invalid", "failed", [HISTORY, SINCE]],
+            [whole, "starting", "starting", [whole, SINCE]],
+            [whole, "startup_timeout", "absent", [whole, SINCE]],
+            [whole, "connections_full", "full", [whole, SINCE]],
+            // No empty message goes out, and none with rows that a mask has left without their opening tag.
+            [MEMORY, "native_payload_invalid", "failed", [SINCE]],
+            ["[masked]\n</project-memory>", "native_payload_invalid", "failed", undefined],
+        ] as const) {
+            const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
+            const rows = rawRows(6);
+            installRawRows(sessionId, rows);
+            const refusal = Object.assign(new Error(code), { code });
+            expect(answersLater(refusal)).toBe(later);
+            let isRefused = false;
+            const { client } = recordingClient(
+                (request, index) => {
+                    if (isRefused) throw refusal;
+                    if (index === 0) return recipeResponse(request, [ahead(m0), ahead(SINCE)]);
+                    const kept = { op: "keep", source: "previous", start: 0, count: 2 };
+                    return {
+                        ...recipeResponse(request, []),
+                        previous_output_revision: request.previous_output_revision,
+                        operations: [kept],
+                    };
+                },
+                undefined,
+                () => {
+                    if (isRefused) throw refusal;
+                    return { anchors: [] };
+                },
+            );
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const send = async (count: number) => {
+                const own = rowMessages(sessionId, rows.slice(0, count));
+                const output = { messages: [...own] as unknown[] };
+                await transform.run(sessionId, output);
+                return { own, sent: output.messages };
+            };
+            const warn = spyOn(logger.sessionLog, "warn");
+            try {
+                await send(3);
+                isRefused = true;
+                // The first request fails in the pass itself, and the next one as it looks for a boundary.
+                for (const count of [5, 6]) {
+                    const { own, sent } = await send(count);
+                    const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
+                    expect([code, sent]).toEqual([code, expected]);
+                }
+                const lines = sessionLogs(warn, sessionId);
+                expect(lines.some((line) => line.includes("without the project's memory"))).toBe(
+                    later === "failed" && served !== undefined,
+                );
+                isRefused = false;
+                expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
+            } finally {
+                warn.mockRestore();
+            }
+        }
+    });
 
     it("serves the input unchanged after an in-place edit of an acknowledged message", async () => {
         const sessionId = `rust-fail-open-edit-${Date.now()}`;

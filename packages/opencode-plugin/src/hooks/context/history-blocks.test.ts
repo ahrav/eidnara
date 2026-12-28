@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { lacksHistory, summariesSince } from "./history-blocks";
+import { lacksHistory, summariesSince, withoutMemoryBlock } from "./history-blocks";
 
 const PLACEHOLDER = "<REDACTED:secret>";
 const block = (tag: string, ...rows: string[]) => `<${tag}>\n${rows.join("\n\n")}\n</${tag}>`;
@@ -20,6 +20,22 @@ const AHEAD = [
     block("project-docs", `It quotes <session-history>, and\n${m0(LOST)}`),
     block("covered-system-messages", "<session-history>\nand no end"),
 ].join("\n\n");
+
+describe("the block of the project's memory", () => {
+    it("is cut from the end of a text, and leaves nothing where it stands alone", () => {
+        // A document can quote the block.
+        const quoted = `${block("project-docs", `It quotes${MEMORY}`)}\n\n${m0(TOLD)}`;
+        for (const [text, rest] of [
+            [`${m0(TOLD)}${MEMORY}`, m0(TOLD)],
+            [`${quoted}${MEMORY}`, quoted],
+            [quoted, quoted],
+            [MEMORY.trimStart(), ""],
+            // A mask has taken the opening tag along.
+            [`<session-history>\n${TOLD} [masked]\n</project-memory>`, undefined],
+        ])
+            expect([text, withoutMemoryBlock(text as string)]).toEqual([text, rest]);
+    });
+});
 
 describe("the blocks that tell a session's history", () => {
     it("are lost where a placeholder or a mask leaves none of them, or not their end", () => {

@@ -1284,6 +1284,59 @@ describe("window-scoped fail-open", () => {
         });
     }
 
+    it("judges the last applied output at the size that it has without the memory block", async () => {
+        const sessionId = `fail-open-budget-cut-${Date.now()}`;
+        const anchor = { mid: "m-2", sequence: 5 };
+        const gated = (count: number): MessageLike[] =>
+            hostArray(sessionId, count).map((member) => {
+                (member.info as Record<string, unknown>).model = GATED_MODEL;
+                return member;
+            });
+        const ahead = (text: string) => ({
+            info: { role: "user" },
+            parts: [{ type: "text", text }],
+        });
+        const history = "x".repeat(4_000);
+        const whole = ahead(
+            `${history}\n\n<project-memory>\n${"y".repeat(200)}\n</project-memory>`,
+        );
+        const charged = (values: readonly unknown[]): number =>
+            chargeInvocation(values.map(canonicalJsonLength), {
+                headroomPermille: 250,
+                profile: "opencode-heuristic",
+            }).chargedTokens;
+        const grown = gated(8);
+        const served = [ahead(history), ...grown.slice(5)];
+        const limit = charged(served);
+        expect(charged([whole])).toBeLessThanOrEqual(limit);
+        expect(charged([whole, ...grown.slice(5)])).toBeGreaterThan(limit);
+        const { client } = fakeDaemon({
+            pages: () => ({ anchors: [anchor] }),
+            transform: (body, index) => {
+                if (index > 0)
+                    throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+                return {
+                    base_revision: body.base_revision,
+                    output_revision: "whole-out",
+                    boundary: anchor,
+                    operations: [{ op: "insert", values: [whole] }],
+                };
+            },
+        });
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        try {
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const first = { messages: gated(5) as unknown[] };
+            await transform.run(sessionId, first);
+            expect(first.messages).toEqual([whole]);
+            const output = { messages: [...grown] as unknown[] };
+            await transform.run(sessionId, output);
+            expect(output.messages).toEqual(served);
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
     it("publishes a candidate over the limit that is smaller than the window plus the host messages a decline serves before it", async () => {
         const sessionId = `invocation-before-window-${Date.now()}`;
         const anchor = { mid: "m-2", sequence: 5 };
