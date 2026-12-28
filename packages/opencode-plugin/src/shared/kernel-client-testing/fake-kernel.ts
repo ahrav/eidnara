@@ -1047,8 +1047,16 @@ export class FakeKernel {
     /** Seeds the version that corrects `replaced`, as `seedDecision` seeds a row, and retires the one that it corrects. */
     seedCorrection(replaced: string, input: Parameters<FakeKernel["seedDecision"]>[0]): FakeObject {
         const before = this.objects.get(replaced) as FakeObject;
-        const source_revision = before.source_revision + 1;
-        const object = this.seedDecision({ source_revision, ...input });
+        const { domain_id, source_kind, source_id, sensitivity, project_root } = before;
+        const object = this.seedDecision({
+            domain_id,
+            source_kind,
+            source_id,
+            sensitivity,
+            source_revision: before.source_revision + 1,
+            ...(project_root === null ? {} : { projectRoot: project_root }),
+            ...input,
+        });
         before.invalidated_commit_seq = object.created_commit_seq;
         before.superseded_by = object.object_id;
         this.lastChange.set(replaced, object.created_commit_seq);

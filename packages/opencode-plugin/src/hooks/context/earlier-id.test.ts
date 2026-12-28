@@ -128,6 +128,33 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         );
     });
 
+    const THIRD = {
+        object_id: `mem_${"4".repeat(32)}`,
+        decision_kind: "PROJECT_RULES",
+        summary: "Run clippy last.",
+    };
+
+    test.each([
+        "",
+        " --yes",
+    ])("OpenCode: a mark that was applied before the correction, given again: ID%s", async (flag) => {
+        const transport = revisedOnce();
+        const { calls, kernel } = transport;
+        const doors = doorsOf(transport);
+        await doors.command(`mark_stale ${NEWEST} --yes`);
+        kernel.seedCorrection(NEWEST, THIRD);
+        const [receipts, sent] = [kernel.receipts.size, calls.length];
+        const answer = await doors.command(`mark_stale ${NEWEST}${flag}`);
+        expect(answer).toContain(`${NEWEST} is an earlier version of ${THIRD.object_id};`);
+        expect(answer).toContain(`\n/eidnara-memory-mark mark_stale ${THIRD.object_id}`);
+        const commits = calls.slice(sent).filter(({ method }) => method === "kernel.commit");
+        const operations = [{ op: "disposition", object_id: NEWEST, event: "mark_stale" }];
+        const replaysReceipt = { preview: true, operations };
+        const judgesAgain = { preview: true, operations };
+        expect(commits.map(({ body }) => body)).toMatchObject([replaysReceipt, judgesAgain]);
+        expect(kernel.receipts.size).toBe(receipts);
+    });
+
     test("a mark whose first send was lost says so, and does not say that nothing was written", async () => {
         const transport = revisedOnce();
         const { kernel } = transport;
@@ -140,13 +167,7 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         };
         await doors.command(`mark_stale ${NEWEST} --yes`);
         kernel.reply = reply;
-        const summary = "Run clippy last.";
-        const third = {
-            object_id: `mem_${"4".repeat(32)}`,
-            decision_kind: "PROJECT_RULES",
-            summary,
-        };
-        kernel.seedCorrection(NEWEST, { ...third, projectRoot: PROJECT });
+        kernel.seedCorrection(NEWEST, THIRD);
         const answer = await doors.command(`mark_stale ${NEWEST} --yes`);
         expect(answer).toStartWith("Eidnara Memory: Outcome Unknown\n\n");
         expect(answer).toContain(`\n/eidnara-memory-mark list ${NEWEST}\n`);
