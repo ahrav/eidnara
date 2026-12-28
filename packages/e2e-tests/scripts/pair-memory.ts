@@ -602,8 +602,8 @@ async function main(): Promise<void> {
     if (pair !== "oc-oc" && !pi.ok) throw new Error(pi.skipReason);
     // The harness makes its directories under `os.tmpdir()`, and its reaper of stale daemons scans that
     // directory. One of the process's own keeps both away from every other run. A failed run leaves it,
-    // with the log of Pi's plugin.
-    const own = mkdtempSync(join(resolve(process.env.TMPDIR), "pm-"));
+    // with the log of Pi's plugin. Its real path, for a client refuses a connection file below a link.
+    const own = realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-")));
     isolate(own);
     const summary = JSON.stringify(await measure(pair, out), null, 2);
     rmSync(own, { recursive: true, force: true });

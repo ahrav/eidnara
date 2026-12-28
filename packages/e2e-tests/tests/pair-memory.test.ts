@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -20,7 +21,7 @@ const pi = detectPiPrereqs();
 
 describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () => {
     it("tells the other session each rule at its next typed turn, in one place, and none behind its withdrawal", async () => {
-        const dir = mkdtempSync(join(resolve(tmpdir()), "pair-"));
+        const dir = realpathSync(mkdtempSync(join(tmpdir(), "pair-")));
         const out = join(dir, "out");
         // The script makes its reports anew and leaves what a link in `--out` names as it is.
         const kept = join(dir, "kept.txt");
