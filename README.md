@@ -137,9 +137,10 @@ sessions, and a long session keeps working inside its context window.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
   an edit takes away the summaries of what stood behind it.
-  Where Eidnara's daemon does not answer, a request goes out as the harness has it, without memory and summaries,
-  or, in OpenCode, in the form that Eidnara sent last, which holds the project's rules as they were then. One whose text
-  is well over what the model takes waits for the daemon first, in the same way; both waits together take 90
+  Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
+  folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
+  last, which holds the project's rules as they were then. A request whose text is well over what the model takes waits
+  for the daemon first, in the same way; both waits together take 90
   seconds at most. Where the daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
   provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
@@ -203,11 +204,14 @@ sessions, and a long session keeps working inside its context window.
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
-  the tool that made it reports no error, since a store's file and its log are then of two moments; the daemon refuses
-  such a copy or, at worst, serves a part of it. Keep `$XDG_DATA_HOME/eidnara` out of a backup that runs by itself, or
-  close every harness and stop the daemon for it. `eidnara/run` holds the running daemon's connection key and belongs in
-  no copy. A copy put back under a running daemon leaves a process that `eidnara daemon stop` cannot stop, and sessions
-  get no memory until that process ends. An earlier version kept a
+  the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
+  or serves what is in it, which can lack what was stored or hold what was deleted. Keep `eidnara` in the data home,
+  which is `~/.local/share` where `XDG_DATA_HOME` is not set, and `search-families` and `search-lifecycle` beside it
+  where they stand, out of a backup that runs by itself. Or have it run only once every harness is closed,
+  `eidnara daemon stop` has ended the daemon and `eidnara daemon status` says `stopped (not_running)`, and have it keep
+  owners and modes. `eidnara/run` holds the running daemon's connection key and belongs in no copy. A copy put back
+  under a running daemon leaves a process that `eidnara daemon stop` cannot stop, and sessions get no memory until that
+  process ends. An earlier version kept a
   second, redacted copy of what was said beside each summary. This one keeps none, and deletes the old copies by itself
   in the background.
   The store belongs to one account and tells people apart only by a name that each sets
@@ -296,10 +300,11 @@ One daemon can serve your OpenCode and Pi sessions. The session that starts it g
 until `eidnara daemon stop`. Check this condition before you join it from another session:
 
 - **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
-  `native_payload_invalid` or `incompatible_daemon`. Eidnara is off in that session. An open OpenCode session whose
-  own start is refused can go on sending the rules it was last given until you close it. Install the same Eidnara
-  release for both harnesses, run `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is
-  not an Eidnara payload change.
+  `native_payload_invalid` or `incompatible_daemon`. Eidnara is off in that session. An open OpenCode session whose own
+  start is refused can go on sending the rules it was last given until the OpenCode that serves it is closed; with
+  `opencode attach` that is the server. Close every OpenCode and Pi, install the same Eidnara release for both
+  harnesses, run `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara
+  payload change.
 
 A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you work
 on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch that
@@ -413,8 +418,8 @@ say `stopped (not_running)` ahead of the install, and then keep a copy of `$XDG_
 under `~/.local/share` where that variable is not set, as [the pinned build's section](#the-contract-releases-pinned-build)
 says. Without the copy, the steps of the way back below bring back the earlier packages and not the earlier store; where
 the baselines differ, the earlier build refuses the store that the later one left. The second copies of what was said
-that the later build deletes in the background are read by no session, and where the baselines are equal the earlier
-build opens the store again without them.
+that the later build deletes in the background are read by no session, and that they are gone keeps no earlier build of
+an equal baseline from opening the store.
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
@@ -511,8 +516,8 @@ runner, or takes a copy from before. Without them, and where the runner cannot b
 the session runs without that harness's daemon-side model calls. A notice says why.
 A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid`, or with
 `incompatible_daemon` where the session's build finds that the running daemon was built from another wire document than
-its own, before checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara
-release for both harnesses and run `eidnara daemon stop`.
+its own, before checking whether a runner can be added, and the session runs with Eidnara off. [What to look at before
+the first session](#what-to-look-at-before-the-first-session) says what helps.
 Behind an upgrade of Pi alone the daemon goes on with the release that it holds, until it is stopped and a Pi
 session starts it.
 
@@ -552,9 +557,11 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
 alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
-cases that gives the two sides a data root each gets the answer that isolation requires. Within one data root the
-contract keeps workspaces apart and knows no organization: a project is the path of its root, and a workspace id, a
-session id and an object id are names of the whole store, so the names that two organizations choose must differ there.
+cases that gives the two sides a data root each gets the answer that isolation requires or that a sentence of the
+contract settles; a project that both work on is then two memories, one under each root. Within one data root the
+contract knows no organization: two hosts that bind one workspace id and map no project, or that map one project, which
+is the path of its root, reach one memory, and a harness's session id and an object id are names of the whole store. So
+the names that two organizations choose must differ there.
 
 What a fresh install does:
 
@@ -1087,7 +1094,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 
 - **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway.
 - **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository. Map a directory only where the gateway and the daemon see one file system and where users you trust alone can change what its path leads to, as [Bind's request](docs/portable-contract.md#binds-request) gives it.
-- **Taking a person out.** No line of a host reaches a running server, and neither tool ends its binding: the person who registered the server is its host. Remove the registration on that person's machine, or, for a workspace that maps no project, write its memory anew under another workspace id, since no command moves it; until its harness ends it or the daemon is stopped, a server that runs reads the store as it is.
+- **Taking a person out.** No line of a host reaches a running server, and neither tool ends its binding: the person who registered the server is its host. Remove the registration on that person's machine; until its harness ends it or the daemon is stopped, a server that runs reads the store as it is. Whoever can still run a process as the daemon's user can bind the workspace again, so take that access away as well.
 - **No boundary.** The two tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
@@ -1210,14 +1217,16 @@ oh-my-opencode's own config files, which that command does not read.
    `auto` is `false` OpenCode compacts no session by itself. The list above names what else Eidnara can have changed.
 4. If you mean to delete what Eidnara stored as well, do the next section first: its two commands lie in this directory.
    Delete the directory that you installed into. What Eidnara stored stays until you delete it, as the next section
-   says. A later install finds what Eidnara stored and uses it again, if its build can open that store.
+   says. A later install finds what Eidnara stored and uses it again, if its build can open that store and your user
+   file does not have Eidnara off.
 
-If that directory is gone already, do steps 2 and 3 all the same, and restart the machine, or close every OpenCode
-and Pi and stop the daemon with its own copy: run `payload/bin/eidnara-host stop` with the `HOME` and `XDG_DATA_HOME`
-that the harness had. It lies in the data home, which is `~/.local/share` where `XDG_DATA_HOME` is not set, in the
-directory under `eidnara/lifecycle/generations/` that `eidnara/lifecycle/current-profile.json` names. For the next
-section `eidnara-host status` there takes the place of `eidnara daemon status`: go on when it says `not_running`. The
-daemon that a harness started runs on from its own copy until the restart or the stop, and nothing starts it again.
+If that directory is gone already, do steps 2 and 3 all the same, and close every OpenCode and Pi. Then restart the
+machine, or stop the daemon with its own copy, by `payload/bin/eidnara-host stop`. Behind either,
+`payload/bin/eidnara-host status` says `not_running`. These two take the place of the next section's two commands. Run
+them with the `HOME` and `XDG_DATA_HOME` that the harness had. They lie in the data home, which is `~/.local/share`
+where `XDG_DATA_HOME` is not set, in the directory under `eidnara/lifecycle/generations/` that
+`eidnara/lifecycle/current-profile.json` names. The daemon that a harness started runs on from its own copy until the
+restart or the stop, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
@@ -1226,9 +1235,10 @@ Turning Eidnara off deletes nothing. One memory is erased while the daemon runs,
 `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the
 daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
 `stopped (not_running)`: a daemon that still runs writes on. With that answer the command exits with 1 and prints
-`Remediation: run_daemon_start`, which does not apply here. A daemon that `host.connection_file` names is stopped
-where it was started, and what it stored is there. Then delete what follows. There is no way back. For one project
-alone, its memories are erased while the daemon runs, as
+`Remediation: run_daemon_start`, which does not apply here. Where the install directory is gone, take the two commands
+that stand behind step 4 of [Taking Eidnara out](#taking-eidnara-out). A daemon that `host.connection_file` names is
+stopped where it was started, and what it stored is there. Then delete what follows. There is no way back. For one
+project alone, its memories are erased while the daemon runs, as
 [Deleting one project's memory](#deleting-one-projects-memory) says; a delete leaves its sessions' history and its
 notes.
 
@@ -1239,15 +1249,15 @@ notes.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
-- The npm cache, `~/.npm/_cacache`, keeps the five tarballs of the install, about 550 MB, until you clear it. It
-  holds what npm fetched for your other projects too.
 
 Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
 and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
 Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
-Eidnara's files are removed. While the plugin is on, the next session begins to store again.
+Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
+`~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
+It holds nothing that Eidnara stored, and it holds what npm fetched for your other projects.
 
 ### Erasing one memory
 
@@ -1446,13 +1456,15 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
-memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone. Eidnara's other tools, its context
-management and what the session stored stay as they are. One command deletes the memories of one project, as
-[Deleting one project's memory](#deleting-one-projects-memory) says, and nothing takes its sessions' history and its
-notes out with them.
+memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
+project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
+context management and what the session stored stay as they are. One command deletes the memories of one project and
+leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
+Given a directory below a checkout's root it takes the root's project, and not what OpenCode captured in a session that
+started in that directory.
 
-To turn `memory.auto_capture` off for every project, write the same line into your own file, and into
-[the daemon's](#configuration) where that is another one. If the file has a `memory` already, put
+To turn `memory.auto_capture` off for every project, write the same line into your own file, and into [the
+daemon's](#configuration) where that is another one. If the file has a `memory` already, put
 `"auto_capture": false` inside of it, since of two only the last one counts. This stops the reading of messages in open
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
@@ -1468,9 +1480,9 @@ session that is open. A harness that you start with `"enabled": false` is anothe
 sessions, and once it is back it can read what was said there in the last 48 hours. So to keep an evening out of memory,
 turn capture off in your own file. Turning Eidnara off, or capture in a project's file alone, does not do it.
 
-With capture off a long session is still summarized by the summarizer model, and what you type is still stored with the
-session's history. Two parts that you turn on by themselves go on while capture is off, for they have their own
-switches.
+Turning capture off turns no summary off: where a summarizer model is set and Eidnara manages the context window, a long
+session is still summarized by that model, and what you type is still stored with the session's history. Two parts that
+you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
