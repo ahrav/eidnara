@@ -1360,6 +1360,10 @@ pub struct TransformTimings {
     pub pass_state_load: f64,
     #[serde(default)]
     pub side_channel_drain: f64,
+    /// The read of the project's memory that the pass injects from; 0 where it makes none. A
+    /// summarizer firing's own read is in `trigger_ms`.
+    #[serde(default)]
+    pub project_memory_read: f64,
     #[serde(default)]
     pub trace_received: f64,
     // Kept for wire neutrality; always zero until the wire change removes them.
@@ -1635,7 +1639,8 @@ pub fn format_pass_timing_line(
     };
     format!(
         "eidnara-pass-timing session={session} total={:.1} handler_total={:.1} request_observed_to_handler={:.1} \
-         pass_state_load={:.1} side_channel_drain={:.1} trace_received={:.1} projection_cache_lookup={:.1} projection_cache_store={:.1} \
+         pass_state_load={:.1} side_channel_drain={:.1} project_memory_read={:.1} trace_received={:.1} \
+         projection_cache_lookup={:.1} projection_cache_store={:.1} \
          native_attach={:.1} trace_complete={:.1} response_observation={:.1} retained_size={:.1} snapshot_store={:.1} projection={:.1} \
          projection_reused_messages={} projection_projected_messages={} store_cache_state={:.1} store_tags={:.1} store_temporal={:.1} \
          store_user_hints={:.1} store_channel1={:.1} store_overlay_frontier={:.1} \
@@ -1661,6 +1666,7 @@ pub fn format_pass_timing_line(
         timings.request_observed_to_handler,
         timings.pass_state_load,
         timings.side_channel_drain,
+        timings.project_memory_read,
         timings.trace_received,
         timings.projection_cache_lookup,
         timings.projection_cache_store,
@@ -14768,7 +14774,11 @@ pub(crate) mod tests {
 
     #[test]
     fn pass_timing_line_is_parseable_for_an_empty_session() {
-        let line = format_pass_timing_line("", &TransformTimings::default(), 0.0);
+        let timings = TransformTimings {
+            project_memory_read: 12.5,
+            ..TransformTimings::default()
+        };
+        let line = format_pass_timing_line("", &timings, 0.0);
         let fields = line
             .split_whitespace()
             .skip(1)
@@ -14776,6 +14786,7 @@ pub(crate) mod tests {
             .collect::<BTreeMap<_, _>>();
         assert_eq!(line.split_whitespace().next(), Some("eidnara-pass-timing"));
         assert_eq!(fields.get("session"), Some(&"-"));
+        assert_eq!(fields["project_memory_read"], "12.5");
         for key in [
             "total",
             "handler_total",
