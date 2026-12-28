@@ -167,7 +167,9 @@ impl fmt::Display for SeedError {
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
 /// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
 /// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
-/// where that memory has since been corrected or retired. A request the contract's decoder would refuse is refused
+/// where that memory has since been corrected or retired. Behind an erase of the memory, a repeat of a statement that
+/// wrote a revision of it is rejected with `operation_key_reused`, also where it is equal in every field.
+/// A request the contract's decoder would refuse is refused
 /// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
 /// rejected next; neither sends anything.
 ///

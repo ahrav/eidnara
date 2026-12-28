@@ -489,6 +489,97 @@ async fn a_receipt_answers_its_own_reader_alone() {
     daemon.shutdown().await;
 }
 
+/// The scope of an erased write's key. `writer` writes the record `note` under it and `eraser` erases it. `again`, a
+/// route of the same project and principal, is then answered one word for the write and for a preview, and nothing is
+/// written. To each route of `outside` the same key is a fresh one: a preview judges the record `live` of its project,
+/// the same insert is refused for its object id alone, and an insert of a new one is applied. `again` is
+/// answered as before behind those.
+async fn assert_an_erased_writes_key_stays_in_its_scope(
+    [writer, eraser, again]: [&Reader<'_>; 3],
+    outside: &[&Reader<'_>],
+) {
+    let daemon = writer.daemon;
+    let note = vec![insert(row("note", 1, "the note"))];
+    writer.committed("key", note.clone()).await;
+    let erase = json!({"op": "erase_decision", "object_id": "note", "operator_id": "operator-1"});
+    eraser.committed("erase", vec![erase]).await;
+    let preview = async |reader: &Reader<'_>| {
+        let mark = json!({"op": "disposition", "object_id": "live", "event": "mark_stale"});
+        let mut request = commit_request(reader.root, "key", "key", vec![mark]);
+        request["preview"] = json!(true);
+        reader.call("kernel.commit", request).await
+    };
+    let written = || {
+        let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+        let events = "SELECT COUNT(*) FROM change_event";
+        let events: i64 = db.query_row(events, [], |row| row.get(0)).unwrap();
+        (daemon.tip(), events)
+    };
+    let reused = refused("operation_key_reused");
+
+    let behind = written();
+    assert_eq!(again.commit("key", note.clone()).await, reused);
+    assert_eq!(preview(again).await, reused);
+    assert_eq!(written(), behind);
+    for reader in outside {
+        let session = reader.session;
+        let behind = written();
+        let judged = preview(reader).await;
+        assert_eq!(judged["previews"][0]["object_id"], "live", "{judged}");
+        assert_eq!(judged.get("receipt"), None, "{session}: {judged}");
+        let same = reader.commit("key", note.clone()).await;
+        assert_eq!(same, refused("already_exists"), "{session}");
+        assert_eq!(written(), behind, "{session}");
+        let new = insert(row(&format!("new-{session}"), 1, "new"));
+        let applied = reader.commit("key", vec![new]).await;
+        assert_eq!(applied["state"]["kind"], "available", "{applied}");
+        assert_eq!(applied["receipt"]["replayed"], false, "{applied}");
+        assert_eq!(daemon.tip(), behind.0 + 1, "{session}");
+    }
+    assert_eq!(again.commit("key", note).await, reused);
+}
+
+/// Alice's write of a shared record, erased by a route that names no principal, marks the key for her routes alone.
+#[tokio::test]
+async fn an_erased_writes_key_is_refused_to_the_principal_that_wrote_alone() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let again = Reader::open(&daemon, 22, daemon.project(), "a2", Some("alice")).await;
+    let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    none.committed("live", vec![insert(row("live", 1, "live"))])
+        .await;
+    assert_an_erased_writes_key_stays_in_its_scope([&alice, &none, &again], &[&bob, &none]).await;
+    daemon.shutdown().await;
+}
+
+/// The write of a route that names no principal marks the key for the routes that name none, and not for alice's.
+#[tokio::test]
+async fn an_erased_writes_key_of_no_principal_is_free_to_one_that_is_named() {
+    let daemon = KernelDaemon::start().await;
+    let none = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
+    let again = Reader::open(&daemon, 22, daemon.project(), "n2", None).await;
+    let alice = Reader::open(&daemon, 23, daemon.project(), "a", Some("alice")).await;
+    none.committed("live", vec![insert(row("live", 1, "live"))])
+        .await;
+    assert_an_erased_writes_key_stays_in_its_scope([&none, &none, &again], &[&alice]).await;
+    daemon.shutdown().await;
+}
+
+/// A write marks its key in its own project: a route bound to another root finds the same key free.
+#[tokio::test]
+async fn an_erased_writes_key_is_free_in_another_project() {
+    let daemon = KernelDaemon::start().await;
+    let elsewhere = tempfile::tempdir().unwrap();
+    let ours = Reader::open(&daemon, 21, daemon.project(), "o", None).await;
+    let theirs = Reader::open(&daemon, 22, elsewhere.path(), "t", None).await;
+    theirs
+        .committed("live", vec![insert(row("live", 1, "live"))])
+        .await;
+    assert_an_erased_writes_key_stays_in_its_scope([&ours; 3], &[&theirs]).await;
+    daemon.shutdown().await;
+}
+
 /// RM1 and I3. The publisher of the shared search projection leaves a record that one principal alone reads out of
 /// it, by its reason, and publishes the shared one beside it; her corrected record adds nothing either.
 #[tokio::test]

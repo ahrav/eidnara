@@ -69,7 +69,8 @@ pub enum ConflictReason {
 pub enum InvalidReason {
     /// A request named a project or root other than the route binding's.
     ProjectMismatch,
-    /// An `operation_key` was reused with a different `request_digest`.
+    /// An `operation_key` was reused with a different `request_digest`, or is
+    /// that of a `kernel.commit` that wrote a decision whose text was erased.
     OperationKeyReused,
     /// A plugin route asserted a source or sensitivity class above the one
     /// the daemon derives.
