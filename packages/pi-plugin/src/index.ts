@@ -81,6 +81,7 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
+    type CaptureMessage,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -550,8 +551,12 @@ function logPiConfigLoad(args: {
     }
 }
 
+/** How long the end of a session waits for the daemon, all of its steps together. Pi's prompt is gone for that time. */
+const endWait = { forMs: 3_000 };
+
 export const __test = {
     logPiConfigLoad,
+    endWait,
     resetLoggedPiConfigDirs(): void {
         loggedPiConfigDirs.clear();
     },
@@ -1356,7 +1361,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         captureContext.ui.notify(words, "warning");
         return true;
     });
-    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    /** Aborts at the deadline of this runtime's end. No capture waits for the daemon behind it; a start of the daemon
+     * that one waited for is shared and goes on. */
+    const endOverdue = new AbortController();
+    const sendCapture = createMemoryCaptureCheckpoint(captureClient);
+    const captureCheckpoint: typeof sendCapture = (input) =>
+        sendCapture({ ...input, signal: endOverdue.signal });
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
@@ -2031,8 +2041,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const offer = { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
-            const messages = [...piCaptureMessages(entries, { notBefore, typed })];
-            if (isLast && messages.length > 0) moduleClient.endBackoff?.();
+            let messages: Iterable<CaptureMessage> = piCaptureMessages(entries, {
+                notBefore,
+                typed,
+            });
+            if (isLast) {
+                const held = [...messages];
+                if (held.length > 0) moduleClient.endBackoff?.();
+                messages = held;
+            }
             const accepted = await captureCheckpoint({ ...scope, offer, messages });
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
@@ -2383,6 +2400,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         isEnding = true;
         dropOpeningDrains();
         contextInUse = undefined;
+        const overdue = new Promise<void>((resolve) => {
+            endOverdue.signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        const deadline = setTimeout(
+            () => endOverdue.abort(new Error("the session ended ahead of the daemon's answer")),
+            endWait.forMs,
+        );
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.
         const closed = Promise.all([
@@ -2395,8 +2419,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx, true);
         typingBySession.clear();
-        // The disconnect below waits until each lease is handed back, so nothing redials afterwards.
-        await closed;
+        // The disconnect below waits until each lease is handed back. One that is not by the deadline runs out at the
+        // daemon, and a call behind the end of the client begins nothing.
+        await Promise.race([closed, overdue]);
         // Long-lived Pi processes can reinitialize the extension after `session_shutdown`, so the handler clears per-session state.
         try {
             const sessionId = sessionIdFromContext(ctx);
@@ -2414,9 +2439,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // The memory tools have a transport of their own on the same connection, which would hold it open, and a call of
         // theirs that waits for a start check would dial behind the close.
         // The next runtime can need the place that this one has at the daemon, so it begins behind the close,
-        // which has bounds of its own and does not fail.
+        // which has bounds of its own and does not fail. Behind a quit none begins.
         disconnectKernelTransports();
-        await closeProcessHostClients();
+        const disconnected = closeProcessHostClients();
+        await (event.reason === "quit" ? Promise.race([disconnected, overdue]) : disconnected);
+        clearTimeout(deadline);
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();
     });

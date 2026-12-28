@@ -530,7 +530,25 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
         "one of the transform and one of the store's work: {stderr}"
     );
     // The panics that no handler's guard is around.
-    assert_eq!(stderr.matches("(words left out)").count(), 3, "{stderr}");
+    let places: Vec<&str> = (stderr.lines())
+        .filter_map(|line| {
+            line.split_once("daemon: panicked at ")?
+                .1
+                .strip_suffix(" (words left out)")
+        })
+        .collect();
+    assert_eq!(places.len(), 3, "{stderr}");
+    for place in places {
+        let numbers = place
+            .strip_prefix(concat!(file!(), ":"))
+            .unwrap_or_default();
+        let is_number = |text: &str| text.parse::<u32>().is_ok();
+        assert!(
+            (numbers.split_once(':'))
+                .is_some_and(|(line, column)| is_number(line) && is_number(column)),
+            "{place}: {stderr}"
+        );
+    }
     assert_eq!(stderr.matches("joined: it panicked").count(), 2, "{stderr}");
     assert!(
         !stderr.contains(PANIC_CANARY),

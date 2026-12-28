@@ -5370,6 +5370,110 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    /** A daemon whose answer to `method` never comes. As the transport's own, a call ends with its signal. */
+    function silentDaemon(method: string) {
+        const asked: { id: string }[][] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation((input) => {
+            if (input.method === "memory.capture") asked.push(offeredIn(input.body));
+            const state = input.method === "memory.capture" ? "accepted" : "ready";
+            if (input.method !== method) return Promise.resolve({ state });
+            const { signal } = input;
+            return new Promise((_resolve, reject) => {
+                if (signal?.aborted) reject(signal.reason);
+                signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+        });
+        return { asked, call };
+    }
+
+    it.each([
+        "the offer of a typed message",
+        "the last checkpoint",
+        "a lease",
+        "the close of the connection",
+    ])("ends a quit at one deadline where the daemon does not answer: %s", async (silent) => {
+        const claims = silent === "a lease";
+        const { asked, call } = silentDaemon(
+            claims
+                ? "memory.capture.next"
+                : silent === "the close of the connection"
+                  ? "none"
+                  : "memory.capture",
+        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(() =>
+            silent === "the close of the connection"
+                ? new Promise(() => undefined)
+                : Promise.resolve(),
+        );
+        const { forMs } = __test.endWait;
+        try {
+            // More than two batches hold.
+            const branch: unknown[] = Array.from({ length: 80 }, (_, n) =>
+                userEntry(`m${n}`, `Statement ${n}.`),
+            );
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            if (silent === "the offer of a typed message") {
+                await handlerOf(registrations, "input")(
+                    { type: "input", text: "Use tabs.", source: "interactive" },
+                    ctx,
+                );
+                branch.push(userEntry("typed", "Use tabs."));
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            }
+            if (claims) {
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                expect(call.mock.calls.at(-1)?.[0].method).toBe("memory.capture.next");
+            }
+            asked.length = 0;
+            __test.endWait.forMs = 61;
+            const timers = spyOn(globalThis, "setTimeout");
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            const deadlines = timers.mock.calls.filter(([, ms]) => ms === 61);
+            timers.mockRestore();
+            expect(deadlines).toHaveLength(1);
+            expect(end).toHaveBeenCalledTimes(1);
+            expect(sweep).toHaveBeenCalledTimes(1);
+            if (silent === "the last checkpoint") expect(asked).toHaveLength(1);
+        } finally {
+            __test.endWait.forMs = forMs;
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("reads the messages behind a refused batch at the shutdown alone", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "queue_full",
+            accepted: [],
+        }));
+        try {
+            const read = new Set<string>();
+            const branch: unknown[] = Array.from({ length: 80 }, (_, n) => {
+                const entry = userEntry(`m${n}`, `Statement ${n}.`);
+                const { content } = entry.message;
+                Object.defineProperty(entry.message, "content", {
+                    get: () => {
+                        read.add(entry.id);
+                        return content;
+                    },
+                });
+                return entry;
+            });
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            // A batch holds 32, and the first message that is too many for it sends it.
+            expect(read.size).toBe(33);
+            await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+            expect(read.size).toBe(80);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry no model call has read at the shutdown, and writes a failed record again", async () => {
         const { offered, call } = captureCalls();
         try {

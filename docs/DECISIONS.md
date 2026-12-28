@@ -1604,9 +1604,11 @@ repository.
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
   with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
-  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where OpenCode
-  has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not once for
-  each try, and where the time ran out no request waits again until a fold has moved the window. Where the daemon has
+  is slow. As it quits it waits three seconds at most, for all that the daemon still has to answer together, and a start
+  of the daemon goes on by itself. OpenCode's report of the end of a turn names the session alone, so it counts for a
+  prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
+  waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
+  window. Where the daemon has
   named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
   measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
   the messages stand in the request themselves, all of them where no summary is left, and behind a start.

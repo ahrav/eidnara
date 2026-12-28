@@ -310,14 +310,17 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         "a late start goes on when the terminal of its harness is closed",
         async () => {
             const at = (name: string) => path.join(dir, `hangup-${name}`);
+            // No program of this test runs on where the test has failed: each gives up behind the time of the test.
+            const wait = (until: string) =>
+                `n=0; until ${until}; do n=$((n + 1)); [ $n -lt 1800 ] || exit 1; sleep 0.05; done`;
             const start = scriptBinary(
                 dir,
-                `trap '' USR1\ntouch ${at("copies")}\nwhile [ ! -e ${at("closed")} ]; do sleep 0.05; done\nsleep 0.2\ntouch ${at("copied")}`,
+                `trap '' USR1\ntouch ${at("copies")}\n${wait(`[ -e ${at("closed")} ]`)}\nsleep 0.2\ntouch ${at("copied")}`,
             );
             // It stands beside the start in the terminal, and shows that the end of that was heard there.
             const beside = scriptBinary(
                 dir,
-                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\nwhile :; do sleep 0.05; done`,
+                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\n${wait("false")}`,
             );
             const harness = path.join(dir, "hangup-harness.ts");
             writeFileSync(
@@ -329,7 +332,7 @@ describe("native launcher output handling (U3 scenario 17)", () => {
             const options = { command: "start", dataRoot: ${JSON.stringify(dir)}, deadlineMs: 1_000, killAfterMs: 60_000 } as const;
             await runNativeLifecycle({ kind: "test-binary", path: ${JSON.stringify(start)} }, options).catch(() => undefined);
             writeFileSync(${JSON.stringify(at("answered"))}, "");
-            setInterval(() => undefined, 1_000);`,
+            setTimeout(() => undefined, 90_000);`,
             );
             const until = async (...names: string[]) => {
                 const end = performance.now() + 30_000;

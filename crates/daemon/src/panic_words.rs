@@ -37,3 +37,20 @@ pub(crate) fn how_it_ended(error: &JoinError) -> &'static str {
         "it was cancelled"
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_cancelled_task_is_not_said_to_have_panicked() {
+        let cancelled = tokio::spawn(std::future::pending::<()>());
+        cancelled.abort();
+        let panicked: tokio::task::JoinHandle<()> =
+            tokio::spawn(async { std::panic::resume_unwind(Box::new(())) });
+        assert_eq!(
+            [cancelled.await, panicked.await].map(|ended| how_it_ended(&ended.unwrap_err())),
+            ["it was cancelled", "it panicked"]
+        );
+    }
+}
