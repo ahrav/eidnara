@@ -516,6 +516,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for() {
+        for guidance in [
+            GUIDANCE_FULL_PRIMARY,
+            GUIDANCE_FULL_NO_REDUCE,
+            GUIDANCE_LIGHT_PRIMARY_TEXT,
+            GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+        ] {
+            assert!(
+                guidance.lines().any(|line| line
+                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
+                "{guidance}"
+            );
+            assert!(
+                !guidance.contains("every new session starts with them"),
+                "{guidance}"
+            );
+        }
+    }
+
     /// Every guidance asset names the marker shapes the renderer emits, in the grammar its one
     /// formatter writes, with the precedence sentence, and forbids reproducing them. The
     /// placeholder is `name` because `key = value` is text the secret scanner flags.

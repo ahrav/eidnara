@@ -339,6 +339,12 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
+/** What the answer to a create, a revise and a merge says of where the written memory is served. */
+const WRITE_SERVED = {
+    served: "search_only",
+    note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+} as const;
+
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. */
 function renderCommit(
     action: EidnaraMemoryAction,
@@ -354,6 +360,7 @@ function renderCommit(
         knownAsOf: result.known_as_of,
         ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId }),
         objects: result.tokens.map((token) => token.object_id),
+        ...(writtenObjectId === undefined ? {} : WRITE_SERVED),
     });
 }
 
@@ -588,6 +595,7 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
         knownAsOf: row.object.created_commit_seq,
         objectId: row.object.object_id,
         objects: [row.object.object_id],
+        ...WRITE_SERVED,
     });
 }
 

@@ -398,6 +398,41 @@ describe("A1 prompt-surface golden", () => {
     });
 });
 
+describe("createToolRegistry — what serves a memory that the tool wrote", () => {
+    const DESCRIBED =
+        "A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.";
+
+    it("the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for", () => {
+        expect(buildRegistry({}).eidnara_memory.description.split("\n\n").at(-1)).toBe(DESCRIBED);
+        for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
+            const lines = readFileSync(
+                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
+                "utf8",
+            ).split("\n");
+            expect(lines, asset).toContain(
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+            );
+            expect(lines.join("\n"), asset).not.toContain("every new session starts with them");
+        }
+    });
+
+    it("the light preset and a configured description keep their own text", () => {
+        const described = (prompt_surface: object) =>
+            buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory
+                .description;
+        expect(described({ default: "full" })).toContain(DESCRIBED);
+        expect(described({ default: "light" })).toBe(LIGHT_TOOL_DESCRIPTIONS.eidnara_memory);
+        for (const preset of ["full", "light"]) {
+            expect(
+                described({
+                    default: preset,
+                    tool_descriptions: { eidnara_memory: "Our own memory tool" },
+                }),
+            ).toBe("Our own memory tool");
+        }
+    });
+});
+
 describe("createToolRegistry — prompt-surface registration", () => {
     it("links canonical prompt-surface IDs to light descriptions and registration", () => {
         const registeredCtxToolIds = Object.keys(buildRegistry({})).filter((id) =>

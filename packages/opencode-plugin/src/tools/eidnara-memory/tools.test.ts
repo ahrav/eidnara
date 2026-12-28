@@ -2108,3 +2108,81 @@ describe("eidnara_memory candidates", () => {
         expect(h.calls).toHaveLength(1);
     });
 });
+
+describe("eidnara_memory on what serves a write", () => {
+    test("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
+        const tool = harness();
+        const said = async (args: Record<string, unknown>, callID: string) => {
+            const { served, note, ...rest } = parseJson<
+                CommitJson & { served?: string; note?: string }
+            >(await tool.execute(args, callID));
+            return { served, note, rest };
+        };
+        const forSearch = {
+            served: "search_only",
+            note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+        };
+        const written = async (args: Record<string, unknown>, callID: string) => {
+            let objectId = "";
+            for (const outcome of ["applied", "already applied"]) {
+                const { rest, ...answer } = await said(args, callID);
+                expect(answer).toEqual(forSearch);
+                expect(rest.outcome).toBe(outcome);
+                expect(Object.keys(rest)).toEqual([
+                    "action",
+                    "outcome",
+                    "commitSeq",
+                    "knownAsOf",
+                    "objectId",
+                    "objects",
+                ]);
+                objectId = rest.objectId as string;
+            }
+            return objectId;
+        };
+        try {
+            setSystemTime(new Date("2026-01-01T12:00:00Z"));
+            const first = await written(createArgs("Use tabs."), "call-1");
+            const second = await written(createArgs("Use two spaces in YAML."), "call-2");
+            const revised = await written(
+                { action: "revise", objectId: first, content: "Use tabs in Go." },
+                "call-3",
+            );
+            const merged = await written(
+                { action: "merge", objectIds: [revised, second], content: "Tabs in Go, not YAML." },
+                "call-4",
+            );
+            const rejected = {
+                action: "create",
+                category: "REJECTED_APPROACH",
+                antiMemory: {
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                },
+            };
+            expect(await said(rejected, "call-5")).toMatchObject(forSearch);
+            // Past the day its expiry was made on, the replay is answered from the stored row and not from a receipt.
+            setSystemTime(new Date("2026-01-03T12:00:00Z"));
+            expect(await said(rejected, "call-5")).toMatchObject({
+                ...forSearch,
+                rest: { outcome: "already applied" },
+            });
+
+            const neither = { served: undefined, note: undefined };
+            expect(await said({ action: "get", objectIds: [merged] }, "call-6")).toMatchObject(
+                neither,
+            );
+            for (const outcome of ["applied", "already applied"]) {
+                expect(await said({ action: "archive", objectId: merged }, "call-7")).toMatchObject(
+                    {
+                        ...neither,
+                        rest: { action: "archive", outcome },
+                    },
+                );
+            }
+        } finally {
+            setSystemTime();
+        }
+    });
+});
