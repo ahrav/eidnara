@@ -809,6 +809,29 @@ async fn one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once() {
     assert_eq!(answer, found(&ranked, turned.map(complete).to_vec()));
 }
 
+/// A tie of more rows than one lookup takes is a cause at the cut alone. Where a later source's scan spent the budget
+/// ahead of it, the gap is `deadline`, and with time left it is `read_interrupted`. No row is looked up either way.
+#[tokio::test]
+async fn a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bound() {
+    for (takes, reports) in [
+        (0, vec![interrupted("a"), complete("b")]),
+        (5_000, vec![late("a"), word("b", "unavailable")]),
+    ] {
+        let double = Workspaces::default();
+        for number in 0..65 {
+            double.write("w-a", 7, &format!("in-a-{number:02}"), "alpha");
+        }
+        double.write("w-b", 6, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        let takes = Duration::from_millis(takes);
+        double.store().takes.insert(unmapped_root("w-b"), takes);
+        let answer = bound.find(&["a", "b"], "alpha", 1).await;
+        assert_eq!(answer, found(&[], reports), "{takes:?}");
+        let calls = double.store().calls.clone();
+        assert!(calls.iter().all(|(_, kind)| *kind == "page"), "{calls:?}");
+    }
+}
+
 /// A tie that lies whole within the cut is not parted by an equal record of the next source behind it: the record of the
 /// first source that the gateway does not name is left out alone, and its equal is a result.
 #[tokio::test]

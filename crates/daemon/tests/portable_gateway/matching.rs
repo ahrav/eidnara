@@ -3,7 +3,8 @@
 //! whole pages, every row that holds a term; and one through a double that drops the ask, so its scan
 //! is served every row of the surface and counts the terms alone.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,6 +14,7 @@ use portable_gateway::{CallFailed, Daemon as Seam, Gateway, Route, Rows, Unreach
 use serde_json::{Value, json};
 
 use super::find::find_request;
+use super::read::supersede;
 use super::sequences::Rng;
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, after_last, bind_request, decoded, find, handle_of,
@@ -167,15 +169,16 @@ impl<'a> Asker<'a> {
         } else {
             Asked::Whole
         };
-        Self::asking(daemon, pages, scan_bound).await
+        Self::asking(daemon, pages, scan_bound, 1).await
     }
 
     /// A gateway whose scan sends its ask as it stands.
     pub(super) async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
-        Self::asking(daemon, Asked::Ranked, scan_bound).await
+        Self::asking(daemon, Asked::Ranked, scan_bound, 1).await
     }
 
-    async fn asking(daemon: &'a Daemon, pages: Asked, scan_bound: usize) -> Self {
+    /// A gateway bound at `version` whose scan sends what `pages` says of its ask.
+    async fn asking(daemon: &'a Daemon, pages: Asked, scan_bound: usize, version: u32) -> Self {
         let read = Arc::<Mutex<Read>>::default();
         let plant = Plant::default();
         let seam = Arm {
@@ -189,7 +192,7 @@ impl<'a> Asker<'a> {
         let mut gateway = Gateway::with_daemon(daemon.config(), seam)
             .with_scan_bound(scan_bound)
             .with_clock(start);
-        let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+        let request = bind_request("b-1", &[version], "ws-alpha", "p-1");
         let handle = handle_of(&gateway.bind(&request).await);
         Self {
             gateway,
@@ -863,6 +866,138 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
     let reached = [full, short, stopped, whole_again, started_again];
     assert!(reached.iter().all(|count| *count > 0), "{reached:?}");
     assert!(served.1 < served.0 / 2, "rows served: {served:?}");
+}
+
+/// A Find of version 2 on the fixture daemon orders the heads of one commit's corrections by their keys. Three memories
+/// are corrected by one plan, and the head of the least key has the greatest object id. A page at limit 1 holds two of
+/// the three heads and not that one, so the scan asks it again whole; at limit 2 a page holds all three. Version 1 takes
+/// the head of the least object id, and asks nothing again.
+#[tokio::test]
+async fn heads_of_one_plan_come_in_the_order_of_their_keys() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let pairs = [
+        ("key-a", "head-z"),
+        ("key-b", "head-y"),
+        ("key-c", "head-x"),
+    ];
+    let first =
+        pairs.map(|(key, _)| insert_decision(key, "planterm", json!({"source_revision": 1})));
+    daemon.commit(alpha, "first", first.to_vec()).await;
+    let corrections = pairs.map(|(key, head)| supersede(key, head, "planterm", 2));
+    daemon
+        .commit(alpha, "corrected", corrections.to_vec())
+        .await;
+    for (version, limit, keys, again) in [
+        (2, 1, &["key-a"][..], 1),
+        (2, 2, &["key-a", "key-b"], 0),
+        (2, 3, &["key-a", "key-b", "key-c"], 0),
+        (1, 1, &["key-c"], 0),
+    ] {
+        let asker = Asker::asking(&daemon, Asked::Ranked, usize::MAX, version).await;
+        let (found, read) = asker.find("planterm", limit).await;
+        let case = format!("version {version} at limit {limit}");
+        assert_eq!(keys_of(&found), keys, "{case}");
+        assert_eq!(found["sources"], json!([complete()]), "{case}");
+        assert_eq!(read.again, (again, 0), "{case}");
+    }
+}
+
+/// The keys of an answer's results.
+fn keys_of(found: &Value) -> Vec<&str> {
+    let results = found["results"].as_array().unwrap();
+    results
+        .iter()
+        .map(|it| it["key"].as_str().unwrap())
+        .collect()
+}
+
+/// A Find of version 2 through ranked pages, and through whole ones, answers what one sort of the generated memories gives
+/// by the count of terms, the commit and the key. Of 400 memories in commits of 80, one plan corrects 200, and the heads'
+/// object ids run against their keys. A tie at the limit that has more rows than one lookup takes, those ahead of it
+/// among them, gives none of its rows, with `read_interrupted`. The counts at the end say that the queries reached what
+/// they are for: cuts that the object ids would have made otherwise, ties past the bound, pages asked again whole and
+/// cut pages that were not.
+#[tokio::test]
+async fn generated_queries_of_version_2_answer_in_the_order_of_the_keys() {
+    let mut rng = Rng(2_067);
+    let daemon = Daemon::start().await;
+    let text = |rng: &mut Rng| {
+        let words: Vec<String> = (0..4).map(|_| format!("t{:02}", rng.below(24))).collect();
+        words.join(" ")
+    };
+    // Each memory's text, its commit's place, its key and the object id of its head.
+    let mut stored: Vec<(String, usize, String, String)> = Vec::new();
+    for commit in 0..5 {
+        let mut operations = Vec::new();
+        for index in commit * 80..(commit + 1) * 80 {
+            let (text, id) = (text(&mut rng), key(index));
+            let revision = json!({"source_revision": 1});
+            operations.push(insert_decision(&id, &text, revision));
+            stored.push((text, commit, id.clone(), id));
+        }
+        let name = format!("generated-{commit}");
+        daemon
+            .commit(Path::new(ALPHA_ROOT), &name, operations)
+            .await;
+    }
+    let mut corrections = Vec::new();
+    for index in (0..400).step_by(2) {
+        let (summary, head) = (text(&mut rng), format!("head-{:05}", 400 - index));
+        corrections.push(supersede(&key(index), &head, &summary, 2));
+        stored[index] = (summary, 5, key(index), head);
+    }
+    daemon
+        .commit(Path::new(ALPHA_ROOT), "corrections", corrections)
+        .await;
+
+    let ranked = Asker::asking(&daemon, Asked::Ranked, usize::MAX, 2).await;
+    let whole = Asker::asking(&daemon, Asked::Whole, usize::MAX, 2).await;
+    let (mut turned, mut past_bound, mut again, mut once) = (0, 0, 0, 0);
+    for number in 0..300 {
+        let words = 1 + rng.below(4);
+        let query: Vec<String> = (0..words)
+            .map(|_| format!("t{:02}", rng.below(24)))
+            .collect();
+        let terms: BTreeSet<&str> = query.iter().map(String::as_str).collect();
+        let mut order: Vec<_> = (stored.iter())
+            .map(|(text, commit, key, id)| {
+                let held = terms.iter().filter(|term| text.contains(**term)).count();
+                ((Reverse(held), Reverse(*commit)), key.as_str(), id.as_str())
+            })
+            .filter(|((held, _), ..)| held.0 > 0)
+            .collect();
+        order.sort_unstable();
+        let limit = [1, 2, 3, 10, 32][rng.below(5)];
+        let mut keys: Vec<&str> = order.iter().take(limit).map(|(_, key, _)| *key).collect();
+        let mut report = complete();
+        if let Some([(last, ..), (next, ..)]) = order.get(limit - 1..=limit)
+            && last == next
+        {
+            if order.iter().filter(|(rank, ..)| rank <= last).count() > 64 {
+                keys.truncate(order.iter().filter(|(rank, ..)| rank < last).count());
+                report["outcome"] = json!("partial");
+                report["gap"] = json!("read_interrupted");
+                past_bound += 1;
+            } else {
+                let mut by_id = order.clone();
+                by_id.sort_unstable_by_key(|(rank, _, id)| (*rank, *id));
+                let by_id: BTreeSet<&str> =
+                    by_id.iter().take(limit).map(|(_, key, _)| *key).collect();
+                turned += usize::from(by_id != keys.iter().copied().collect());
+            }
+        }
+        let (query, case) = (query.join(" "), format!("query {number} at limit {limit}"));
+        for asker in [&ranked, &whole] {
+            let (found, read) = asker.find(&query, limit as u32).await;
+            assert_eq!(keys_of(&found), keys, "{case}: {query:?}");
+            assert_eq!(found["sources"], json!([report]), "{case}: {query:?}");
+            again += read.again.0;
+            once += usize::from(read.again.0 == 0 && read.rows == limit + 1);
+        }
+    }
+    let reached = [turned, past_bound, again, once];
+    assert!(reached.iter().all(|count| *count > 5), "{reached:?}");
 }
 
 /// The stop rule where rows share a commit: the scan vouches for the rows it holds only against a position, or a

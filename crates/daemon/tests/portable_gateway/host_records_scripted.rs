@@ -30,7 +30,7 @@ fn candidate(source: &str, key: &str, text: &str) -> Candidate {
 }
 
 /// A Find of `sources` within one second that carries a candidate for each key and text.
-fn carrying(
+pub(super) fn carrying(
     handle: &str,
     sources: &[&str],
     query: &str,
@@ -46,12 +46,12 @@ fn carrying(
 }
 
 /// The result of the candidate `key`.
-fn hosted(key: &str) -> Value {
+pub(super) fn hosted(key: &str) -> Value {
     json!({"source": "host_records", "key": key, "revision": 7})
 }
 
 /// The report of `host_records` that holds what `report`, one of `memory`, holds.
-fn of_host(mut report: Value) -> Value {
+pub(super) fn of_host(mut report: Value) -> Value {
     report["source"] = json!("host_records");
     report
 }
@@ -60,7 +60,7 @@ fn denied(source: &str) -> Value {
     json!({"source": source, "outcome": "denied"})
 }
 
-fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
+pub(super) fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
     json!({"request_id": "f-1", "results": results, "sources": reports})
 }
 

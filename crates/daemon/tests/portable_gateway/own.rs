@@ -125,13 +125,14 @@ enum Bound {
     Reaching,
 }
 
-/// RM1, SC4: alice has five notes of her own, more than the best rows of a page asked for one, two or four results, each
-/// newer than what the workspace shares. Every other reader's Finds answer as on a store without them, to the byte, and
-/// Reads of their keys as a key never written; so does a binding of hers at version 1. Alice finds and reads all five, on
+/// RM1, SC4: alice has six notes of her own, more than the best rows of a page of any Find here: on version 2 a page is
+/// asked for one row more than the limit of one, two or four. Each is newer than what the workspace shares. Every other reader's Finds answer as on a store without them, to the byte, and
+/// Reads of their keys as a key never written; so does a binding of hers at version 1. Alice finds and reads all six, on
 /// Bind's own source and through an alias.
 #[tokio::test]
 async fn a_principals_own_notes_change_no_answer_of_another_reader() {
     let (with, without) = (Daemon::start().await, Daemon::start().await);
+    let names = ["a", "b", "c", "d", "e", "f"];
     let mut own = Vec::new();
     for (daemon, has_hers) in [(&with, true), (&without, false)] {
         let shared = note("shared", "the harbor opens at six", "alice");
@@ -141,7 +142,7 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
         let old = state(daemon, "seeder", &old, SeedStanding::Unnamed).await;
         old.expect("the unnamed note is written");
         if has_hers {
-            for name in ["a", "b", "c", "d", "e"] {
+            for name in names {
                 let text = format!("alice keeps the harbor ledger {name}");
                 let hers = note(name, &text, "alice");
                 let hers = state(daemon, "alice", &hers, SeedStanding::Own).await;
@@ -187,7 +188,7 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
             assert!(!answers.concat().contains("provenance"), "{answers:?}");
         }
     }
-    // A scan that counted her five for bob would end at a bound of two with `scan_bound`, as hers does.
+    // A scan that counted her six for bob would end at a bound of two with `scan_bound`, as hers does.
     let ended = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     let mut cut = ended.clone();
     cut["outcome"] = json!("partial");
@@ -214,8 +215,8 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
             .map(|result| result["key"].as_str().unwrap())
             .collect();
         let expected: BTreeSet<&str> = own.iter().map(|memory| &*memory.object_id).collect();
-        assert_eq!((keys, results.len()), (expected, 5));
-        for (memory, name) in own.iter().zip(["a", "b", "c", "d", "e"]) {
+        assert_eq!((keys, results.len()), (expected, names.len()));
+        for (memory, name) in own.iter().zip(names) {
             let read = hers.read(&memory.object_id, 1).await;
             let text = format!("alice keeps the harbor ledger {name}");
             assert_eq!(read["content"]["summary"], text);
