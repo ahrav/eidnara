@@ -617,7 +617,9 @@ fn notice_end(text: &str, start: usize) -> usize {
         from += close;
     }
     while let Some(blank) = blank_line_regex().find_at(text, from) {
-        let behind = text[blank.end()..].trim_start();
+        // The plugin passes over the byte order mark as well.
+        let is_blank = |ch: char| ch.is_whitespace() || ch == '\u{FEFF}';
+        let behind = text[blank.end()..].trim_start_matches(is_blank);
         if !is_directive || !opens_list_item(behind) {
             return blank.start();
         }

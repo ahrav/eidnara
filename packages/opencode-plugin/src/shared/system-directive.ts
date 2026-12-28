@@ -161,7 +161,8 @@ function directiveBlockEnd(text: string, start: number): number {
     for (;;) {
         const blank = findBlankLine(text, searchFrom);
         if (blank === null) return text.length;
-        const behind = text.slice(blank.end).trimStart();
+        // U+0085, which `trimStart` keeps, and U+FEFF, which is no white space to Unicode. The daemon passes over both too.
+        const behind = text.slice(blank.end).replace(/^[\p{White_Space}\uFEFF]+/u, "");
         if (!LIST_ITEM.test(behind)) return blank.start;
         // Behind the white space, so that a long run of blank lines is read once.
         searchFrom = text.length - behind.length;
