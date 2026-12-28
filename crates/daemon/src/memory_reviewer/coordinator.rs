@@ -256,7 +256,7 @@ pub enum InvestigationError {
     Capacity,
     #[error("cancelled")]
     Cancelled,
-    /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. A later pass takes that up until the run's deadline, at which the job expires. A pass that still holds the claim settles the job as unknown where a request was sent; any other one runs it again.
+    /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. The worker gives the claim back, so a later pass takes the receipt over at the next generation and runs the job again, until the earlier of the run's execution cutoff and the job's queue deadline.
     #[error("withdrawn")]
     Withdrawn,
     /// No startup approval covers the sender; nothing was sent.
@@ -1333,7 +1333,7 @@ impl Run<'_> {
                             approval: approval.as_ref(),
                             claim_id: &claim_id,
                             now_ms: &move || now_ms(),
-                            admits: admits.as_deref(),
+                            admits: admits.as_ref(),
                         };
                         let disclosed = disclosure.disclose(&prepared, &token, deadline).await;
                         let terminal = match &disclosed {
@@ -1398,6 +1398,10 @@ impl Run<'_> {
             // A refused credential or another model ends the attempt charged, and no other attempt may follow it in this process, whatever the supervisor's verdict and whether or not its terminal was recorded.
             (_, Some(Err(refusal))) if let Some(rejection) = Rejection::of(&refusal) => {
                 Err(InvestigationError::Rejected(rejection))
+            }
+            // A refused request was not sent, so the budget that ran out beside it settles nothing.
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Withdrawn))) => {
+                Err(InvestigationError::Withdrawn)
             }
             (InternalOutcome::Cutoff, _) => Ok(Attempt::Exhausted),
             (InternalOutcome::Shutdown | InternalOutcome::Cancelled, _) => {

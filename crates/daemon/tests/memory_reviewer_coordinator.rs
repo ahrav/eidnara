@@ -495,7 +495,7 @@ impl Fixture {
             now_ms: Arc::new(move || clock.load(Ordering::SeqCst)),
             inspection_limit: self.inspection_limit,
             stage_one: None,
-            admits: None,
+            admits: Some(Arc::new(|_| true)),
         }
     }
 
@@ -512,7 +512,14 @@ impl Fixture {
         approval: Option<DisclosureApproval>,
         cancel: &CancellationToken,
     ) -> Result<Settled, InvestigationError> {
-        let coordinator = self.coordinator(peer, approval);
+        self.run_by(self.coordinator(peer, approval), cancel).await
+    }
+
+    async fn run_by(
+        &self,
+        coordinator: Coordinator,
+        cancel: &CancellationToken,
+    ) -> Result<Settled, InvestigationError> {
         let job = self.job();
         let binding = self.binding();
         let mut project_text = self.project_root.as_ref().map(|root| {
@@ -1077,6 +1084,39 @@ async fn provider_failure_spends_a_round_and_the_cutoff_ends_the_run_without_a_r
         fixture.receipt().run_deadline_ms,
         fixture.receipt.run_deadline_ms
     );
+}
+
+/// A request that the open routes refuse is withdrawn also where the cutoff passes while they are read: nothing was sent, so no budget was spent on it, and the receipt stays in progress.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_refused_across_the_cutoff_is_withdrawn_and_not_exhausted() {
+    let fixture = Fixture::open(CASES[0].sources);
+    let registration = fixture.registration();
+    for step in 1..4 {
+        let at = fixture.now + step * 30_000;
+        let claim = &fixture.claim.claim_id;
+        (fixture.ledger)
+            .renew_memory_reviewer_task(PROJECT, claim, "worker-a", 0, registration, at)
+            .unwrap();
+    }
+    let left = std::time::Duration::from_secs(3);
+    let start = fixture.receipt.execution_cutoff_ms - left.as_millis() as i64;
+    fixture.clock.store(start, Ordering::SeqCst);
+    let mut peer = Peer::start().await;
+    let _server = peer.serve_script(vec![text_response("unused")]);
+    let coordinator = Coordinator {
+        admits: Some(Arc::new(move |_| {
+            std::thread::sleep(left + std::time::Duration::from_millis(100));
+            false
+        })),
+        ..fixture.coordinator(&peer, Some(fixture.approval()))
+    };
+    let ended = fixture.run_by(coordinator, &CancellationToken::new()).await;
+    assert!(
+        matches!(ended, Err(InvestigationError::Withdrawn)),
+        "{ended:?}"
+    );
+    assert_eq!(fixture.receipt().terminal, None);
+    assert!(fixture.attempts().is_empty());
 }
 
 /// A refused credential or another reported model ends the run after its one charged attempt, with the rejection the worker latches; no second request is made.

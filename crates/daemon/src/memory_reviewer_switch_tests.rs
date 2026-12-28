@@ -655,6 +655,7 @@ fn new_worker(
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),

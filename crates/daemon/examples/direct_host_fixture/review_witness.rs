@@ -74,6 +74,10 @@ fn worker(
         store: Arc::clone(store),
         kernel: Arc::new(move || Some(Arc::clone(&kernel))),
         projects: Arc::new(move || vec![route.clone()]),
+        open_routes: Arc::new(|_| {
+            let stated = [("anthropic".to_string(), NOT_MOVED.to_string())];
+            Some(vec![StatedAddresses(stated.into())])
+        }),
         status: Arc::default(),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::at(endpoint.clone(), endpoint, "us-east-1"),
@@ -144,9 +148,6 @@ pub async fn run(core: &daemon::HandlerCore, project_root: &str) -> Result<Value
     let route = ProjectRoute {
         review: None,
         recorded: true,
-        stated: vec![StatedAddresses(
-            [("anthropic".to_string(), NOT_MOVED.to_string())].into(),
-        )],
         project: project.to_string(),
         authority_generation: authority.generation,
         roots: vec![RootScope {

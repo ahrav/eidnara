@@ -7,6 +7,7 @@
 //! The complete API and model profile (canonical model id and `max_tokens`) is bound to the marker through the body digest: the profile is serialized into the body, and the marker records that body's digest and byte length.
 
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Duration;
 
 use kernel::{ArtifactDestination, KernelStore, MemoryReviewerHoldKind};
@@ -105,7 +106,7 @@ impl PreparedBody {
 /// Why a disclosure did not happen or did not yield text; host-authored, never provider text. Aliases and codes inside are the run's own; they are for the host's log, not for a client.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DisclosureRefusal {
-    /// No startup approval covers this provider, model, credential, and live incarnation pair; nothing was sent.
+    /// No startup approval covers this provider, model, credential, and live incarnation pair, or a call on the sender's own connection has no [`Disclosure::admits`]; nothing was sent.
     #[error("unavailable")]
     Unavailable,
     /// The broker judged its disclosures for a local destination; they were never admitted for a remote model.
@@ -193,6 +194,21 @@ pub struct Disclosed {
 /// Whether the text of the named project may go to the sender's provider now.
 pub type Admits = dyn Fn(&str) -> bool + Send + Sync;
 
+/// What `admits` says of `project`, asked on the blocking pool among the jobs that a stop waits for. One that ends without an answer says no.
+pub(crate) async fn admitted(admits: &Arc<Admits>, project: &str) -> bool {
+    let (admits, project) = (Arc::clone(admits), project.to_string());
+    let answer = crate::kernel_routes::STORE_JOBS
+        .spawn_blocking(move || admits(&project))
+        .await;
+    answer.unwrap_or_else(|error| {
+        reportln!(
+            "daemon: memory_reviewer open routes gave no answer: {}",
+            crate::panic_words::how_it_ended(&error)
+        );
+        false
+    })
+}
+
 /// Everything one attempt needs, borrowed for the call: the stores, the broker whose disclosures it sends, the sender, the approval, the live claim, and the ledger clock. The job, its generation, and the Kernel incarnation the ledger binds the attempt to are the broker's execution hold binding, so the marker cannot be charged under a job other than the one whose evidence it sends; the credential the marker names is the sender's own.
 pub struct Disclosure<'a> {
     pub store: &'a KernelStore,
@@ -205,8 +221,8 @@ pub struct Disclosure<'a> {
     /// The live claim under the hold's job and generation.
     pub claim_id: &'a str,
     pub now_ms: &'a (dyn Fn() -> i64 + Sync),
-    /// Asked with [`Self::project`] once the sender's own connection stands, ahead of the request.
-    pub admits: Option<&'a Admits>,
+    /// Asked with [`Self::project`] once the sender's own connection stands, ahead of the request. Without it nothing is sent on such a connection; the host route needs none.
+    pub admits: Option<&'a Arc<Admits>>,
 }
 
 /// Assembles the body from `system` (which must be host-authored, or the body is refused) and the `turn` buffers, in order, recording each buffer's range in the prompt text. Every buffer keeps the tag the broker gave it; the union is the broker's complete disclosed-input union, encoded canonically. Buffers are consumed: a rendered buffer enters one body once, so the assembled evidence bytes are the bytes the broker charged.
@@ -324,21 +340,24 @@ impl Disclosure<'_> {
                 .disclose_through_host(host, prepared, cancel, deadline)
                 .await;
         }
+        let admits = self.admits.ok_or(DisclosureRefusal::Unavailable)?;
         // The handshakes carry no request byte; a commit that fails simply drops the connection.
         let connected = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(DisclosureRefusal::Cancelled),
-            connected = self.sender.connect(deadline) => connected.map_err(|error| DisclosureRefusal::Send {
-                attempt_index: None,
-                error,
-                sent: false,
-            })?,
+            connected = self.sender.connect(deadline) => connected,
         };
+        // Asked also where the connection failed, which spends a round of the run.
+        if !admitted(admits, self.project).await {
+            return Err(DisclosureRefusal::Withdrawn);
+        }
+        let connected = connected.map_err(|error| DisclosureRefusal::Send {
+            attempt_index: None,
+            error,
+            sent: false,
+        })?;
         if cancel.is_cancelled() {
             return Err(DisclosureRefusal::Cancelled);
-        }
-        if (self.admits).is_some_and(|it| !tokio::task::block_in_place(|| it(self.project))) {
-            return Err(DisclosureRefusal::Withdrawn);
         }
         // The handshake took real time; the Kernel is asked again so an input revoked meanwhile is refused before the marker commits.
         let evidence = self.revalidate(prepared)?;

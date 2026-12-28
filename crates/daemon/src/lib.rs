@@ -4075,7 +4075,7 @@ fn config_home() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
     )
 }
 
-/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each listing. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
+/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each pass. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
 fn reviewed_projects(
     store: Arc<MemoryStore>,
     bindings: Arc<Mutex<RouteBindings>>,
@@ -4710,6 +4710,10 @@ impl HandlerCore {
                             let worker = Arc::new(memory_reviewer::worker::Worker {
                                 host,
                                 home,
+                                open_routes: memory_reviewer::worker::open_routes(
+                                    Arc::clone(&store),
+                                    Arc::clone(&bindings),
+                                ),
                                 store,
                                 kernel: Arc::new(move || {
                                     memory_reviewer::worker::ready_kernel(&kernel_source)
@@ -44596,85 +44600,153 @@ mod tests {
         );
     }
 
-    /// The calls under the owner's record go by what each open route of Pi or OpenCode in the project states: each route of a root and not its newest alone, a route that spells the root another way, and one of another root of the project. A route of another harness, a closed one and one of another project say nothing for it. Where the store fails to tell a root's project, no statement stands for that listing.
+    /// The calls under the owner's record go by what each open route of Pi or OpenCode in the project states: each route of a root and not its newest alone, one that is held from the models, one that spells the root another way, and one of another root of the project. A route of another harness, a closed one and one of another project say nothing for it. A root goes by its own row in the store, and by its directory only where it has none.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_project_is_listed_with_what_each_of_its_open_routes_states() {
+    async fn each_open_route_of_a_project_has_a_say_in_its_recorded_review() {
+        const PROJECT: &str = "git:identity";
         let producer = Arc::new(ProducerState::default());
         let harness = MemoryClassifierHarness::start(&producer).await;
         harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let root = harness.route_root.as_str();
+        let path = |name: &str| harness._dir.path().join(name);
+        let spelled = |name: &str| path(name).to_str().unwrap().to_owned();
         let directory = |name: &str| {
-            let root = harness._dir.path().join(name);
-            std::fs::create_dir_all(&root).unwrap();
-            root.to_str().unwrap().to_owned()
+            std::fs::create_dir_all(path(name)).unwrap();
+            spelled(name)
+        };
+        let link = |to: &str, name: &str| {
+            let _ = std::fs::remove_file(path(name));
+            std::os::unix::fs::symlink(to, path(name)).unwrap();
+            spelled(name)
+        };
+        let names = |root: &str, project: &str| {
+            store
+                .bind_authority_route("context", project, root)
+                .unwrap();
         };
         let (worktree, elsewhere) = (directory("worktree"), directory("elsewhere"));
-        harness
-            .store
-            .bind_authority_route("context", "git:identity", &worktree)
-            .unwrap();
-        activate_module_authority(
-            &harness.store,
-            "context",
-            "git:other",
-            &elsewhere,
-            "memories",
-        );
-        let respelled = harness._dir.path().join("another-spelling");
-        std::os::unix::fs::symlink(&harness.route_root, &respelled).unwrap();
+        names(&worktree, PROJECT);
+        activate_module_authority(store, "context", "git:other", &elsewhere, "memories");
+        let stating =
+            |channel: u16| StatedAddresses([("anthropic".to_owned(), channel.to_string())].into());
         let bind = |channel: u16, root: &str, harness_name: &str| {
             let mut route = binding_with_harness(root, harness_name, &format!("ses-{channel}"));
-            route.provider_addresses =
-                StatedAddresses([("anthropic".to_owned(), channel.to_string())].into());
+            route.provider_addresses = stating(channel);
             harness.handler.bind_route(test_route(channel), route);
         };
-        // The channel of each route whose statement stands for the project.
-        let listed = || {
-            let projects = memory_reviewer::worker::module_projects(
-                &harness.store,
-                &harness.handler.bindings,
-                None,
-            );
-            let project = projects.iter().find(|it| it.project == "git:identity");
-            let mut routes: Vec<u16> = (project.expect("the project is listed").stated.iter())
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        // The channel of each route that has a say for `project`.
+        let said = |project: &str| {
+            let bindings = &harness.handler.bindings;
+            let routes =
+                memory_reviewer::worker::open_routes(Arc::clone(store), Arc::clone(bindings));
+            let stated = routes(project)?;
+            let mut routes: Vec<u16> = (stated.iter())
                 .map(|stated| stated.0["anthropic"].parse().unwrap())
                 .collect();
             routes.sort_unstable();
-            routes
+            Some(routes)
         };
 
-        bind(10, &harness.route_root, "claude-code");
-        bind(11, &harness.route_root, OBSERVATIONAL_HARNESS);
+        bind(10, root, "claude-code");
+        bind(11, root, OBSERVATIONAL_HARNESS);
         bind(12, &elsewhere, "pi");
-        assert_eq!(listed(), [0; 0]);
-        bind(13, &harness.route_root, "pi");
-        bind(14, &harness.route_root, "opencode");
-        bind(15, respelled.to_str().unwrap(), "pi");
+        assert_eq!(said(PROJECT), Some(vec![]));
+        assert_eq!(said("git:other"), Some(vec![12]));
+        bind(13, root, "pi");
+        bind(14, root, "opencode");
+        let respelled = link(root, "another-spelling");
+        bind(15, &respelled, "pi");
         bind(16, &worktree, "opencode");
-        bind(17, &worktree, "pi");
-        assert_eq!(listed(), [13, 14, 15, 16, 17]);
-        for closed in [14, 17] {
-            harness.handler.unbind_route(test_route(closed));
-        }
-        assert_eq!(listed(), [13, 15, 16]);
+        // Held from the models at its bind, by an address that is not the kept one.
+        let mut held = kernel_route_fixtures::route_identity(Path::new(&worktree), "pi", "ses-17");
+        held.provider_addresses = stating(17).0;
+        let differs = host_runtime::RouteDifferences {
+            addresses: [("anthropic", host_runtime::AddressDifference::Differs)].into(),
+            ..Default::default()
+        };
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        let loaded = (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(Path::new(&worktree)),
+        );
+        harness
+            .handler
+            .bind_session(test_route(17), held, Some(&differs), loaded);
+        assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        [14, 17].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
+        // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.
+        [10, 11, 13].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
 
-        // A link that is moved while a session is open: the next session spells its root the same and has another one.
-        let moving = harness._dir.path().join("moving");
-        let spelled = moving.to_str().unwrap();
-        for (channel, version) in [(18, "v1"), (19, "v2")] {
-            let _ = std::fs::remove_file(&moving);
-            std::os::unix::fs::symlink(directory(version), &moving).unwrap();
-            harness
-                .store
-                .bind_authority_route("context", "git:identity", spelled)
-                .unwrap();
-            bind(channel, spelled, "pi");
-        }
-        assert_eq!(listed(), [13, 15, 16, 18, 19]);
+        // The store has two spellings of one directory under two projects, so each goes by its own.
+        let shared = link(&worktree, "of-the-other-project");
+        names(&shared, "git:other");
+        bind(18, &shared, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
+        assert_eq!(said("git:other"), Some(vec![12, 18]));
 
-        // The store does not tell whose the newest root is, so nobody knows what the routes of a project state.
-        harness.store.fail_next_authority_route_read_for_test();
-        assert_eq!(listed(), [0; 0]);
-        assert_eq!(listed(), [13, 15, 16, 18, 19]);
+        // A link that is moved under an open session. A route in its older directory is beside that session still.
+        let (first, second) = (directory("v1"), directory("v2"));
+        let moving = link(&first, "moving");
+        names(&moving, PROJECT);
+        bind(19, &moving, "pi");
+        bind(20, &first, "pi");
+        link(&second, "moving");
+        bind(21, &moving, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21]));
+
+        // A spelling with a slash behind it is a root of its own in the store, and the newest route hides no other.
+        let slashed = format!("{}/", directory("slashed"));
+        names(&slashed, PROJECT);
+        bind(22, &slashed, "pi");
+        bind(23, slashed.trim_end_matches('/'), "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23]));
+
+        // The review switch gives a root without an owner's authority one of its own, and it stays of its directory.
+        let switched = link(root, "under-the-switch");
+        memory_reviewer::review_cycle::grant_authority(store, &switched).unwrap();
+        bind(24, &switched, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A store that does not answer once is asked again.
+        store.fail_next_authority_route_read_for_test();
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A route that opens or closes while the store is asked: the reading is done again. The store is held for as long
+        // as the reading needs to come to it.
+        let said_across = |change: &dyn Fn()| {
+            let (held, holds) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    let held = store.with_conn_for_test(|_| {
+                        held.send(()).unwrap();
+                        let _ = released.recv();
+                        Ok(())
+                    });
+                    held.unwrap();
+                });
+                holds.recv().unwrap();
+                let reading = scope.spawn(|| said(PROJECT));
+                std::thread::sleep(Duration::from_millis(200));
+                change();
+                release.send(()).unwrap();
+                reading.join().unwrap().unwrap()
+            })
+        };
+        assert!(said_across(&|| bind(25, root, "pi")).contains(&25));
+        assert!(!said_across(&|| close(25)).contains(&25));
+
+        // One that never answers leaves nobody who can tell.
+        let db = rusqlite::Connection::open(sqlite_store_path(&spelled("data"), DEFAULT_MODULE_ID))
+            .unwrap();
+        db.execute_batch("ALTER TABLE authority_route_bindings RENAME TO out_of_reach")
+            .unwrap();
+        assert_eq!(said(PROJECT), None);
     }
 
     /// Several route roots can bind to one authority project; the scheduler

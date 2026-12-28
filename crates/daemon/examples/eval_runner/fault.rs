@@ -2539,9 +2539,6 @@ impl ReviewerRig {
         let route = ProjectRoute {
             review: None,
             recorded: true,
-            stated: vec![StatedAddresses(
-                [("anthropic".to_string(), NOT_MOVED.to_string())].into(),
-            )],
             project: reviewer::PROJECT.to_string(),
             authority_generation: self.generation,
             roots: vec![RootScope {
@@ -2557,6 +2554,10 @@ impl ReviewerRig {
             store: Arc::clone(&stores.memory),
             kernel: Arc::new(move || Some(Arc::clone(&kernel))),
             projects: Arc::new(move || vec![route.clone()]),
+            open_routes: Arc::new(|_| {
+                let stated = [("anthropic".to_string(), NOT_MOVED.to_string())];
+                Some(vec![StatedAddresses(stated.into())])
+            }),
             status: Arc::clone(&self.status),
             permits: Arc::new(InvestigationPermits::default()),
             providers: Providers::at(endpoint.clone(), endpoint, "us-east-1"),
