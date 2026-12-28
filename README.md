@@ -1368,9 +1368,10 @@ says which name it has. With no name set then, new captures belong to the projec
 
 A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
-mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named person, state it with the name taken out, or have the agent write it
-with `eidnara_memory`, which keeps it for search alone; a correction of another person's rule does not reach that person.
-A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
+mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named
+person, state it with the name taken out, or have the agent write it with `eidnara_memory`, which keeps it for search
+alone; a correction of another person's rule does not reach that person. A receipt number and `knownAsOf` count the
+commits of the whole store, everybody's among them.
 
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Statements

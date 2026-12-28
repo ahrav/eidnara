@@ -23,7 +23,7 @@ specification recommended adding the evidence key
   `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`).
 - The client derives `operation_key = sha256(join(producer, actor,
   operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts#deriveOperationKey`)
-  with `joinKeyFields` (`client.ts:282`); `request_digest` covers the
+  with `joinKeyFields` (`packages/opencode-plugin/src/shared/kernel-client/client.ts#joinKeyFields`); `request_digest` covers the
   operations, so other bytes under one key are `operation_key_reused`.
 - The parser refuses U+001F in the typed word and the evidence id
   (`memory-mark-command.ts:194-200`) and in the path (`:144`).

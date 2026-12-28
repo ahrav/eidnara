@@ -245,6 +245,7 @@ export async function listedMemory(
     const named = await readNamed(client, objectId, signal);
     if (named === undefined || !isServedMemoryDecisionRow(named.row, Date.now())) return undefined;
     const { read, row } = named;
+    const isNamed = client.person() !== undefined;
     // As `readNamed`, the read of a contesting memory keeps no token.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
     const result = memoryResultFromRow(row, 0, "exact");
@@ -255,7 +256,7 @@ export async function listedMemory(
     await resolveContests({ client, results, rows: read.rows, asOf, ...quiet });
     if (client.connectionIdentity() !== connection) return undefined;
     const keptForSearch = keptForSearchByTool(client, [row], stale);
-    return listedRow(row, result, isStale, keptForSearch, client.person() !== undefined);
+    return listedRow(row, result, isStale, keptForSearch, isNamed);
 }
 
 /**
@@ -379,6 +380,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const { client, request } = input;
     // As in `listedMemory`, the read of a contesting memory keeps no token.
     const lifetime = { cacheTokens: false, signal: input.signal } as const;
+    // The person of the route that the rows were read on: a later question can open another.
+    const person = client.person();
+    const name = person && shownPersonName(person);
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
     const project = shownFilePath(input.projectRoot);
@@ -426,8 +430,6 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (input.signal?.aborted) return undefined;
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
-    const person = client.person();
-    const name = person && shownPersonName(person);
     const kept = (owner: ReturnType<typeof keptFor>) =>
         found.filter((row) => keptFor(row) === owner).length;
     const command = `/${MEMORY_MARK_COMMAND}`;
