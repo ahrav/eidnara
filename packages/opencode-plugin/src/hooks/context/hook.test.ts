@@ -7439,11 +7439,9 @@ describe("eidnara hook", () => {
         const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
         const begins =
             "Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was.";
-        const ends =
-            "Later, /compact can take it out. Where neither helps, a new session has both again.";
         expect([refusedNotice(half, "opencode"), refusedNotice(half, "pi")]).toEqual([
-            `${begins} While that message stands in your newest turn, /undo takes it out, and takes back the files that the turn changed. ${ends}`,
-            `${begins} While that message is near, /tree goes back to before it. ${ends}`,
+            `${begins} When a few more turns stand behind that message, /compact can take it out. Where it does not, a new session has both again.`,
+            `${begins} While that message is near, /tree goes back to before it. Later, /compact can take it out. Where neither helps, a new session has both again.`,
         ]);
     });
 
