@@ -579,12 +579,22 @@ describe("OpenCode native memory capture executor", () => {
         }
     });
 
-    it("keeps the directory and recursion guard of a project whose instance cannot be disposed", async () => {
-        const h = harness({
-            dispose: async () => {
+    it.each([
+        [
+            "throws",
+            async () => {
                 throw new Error("dispose refused");
             },
-        });
+            "dispose refused",
+        ],
+        // The SDK gives an error of the server as an answer.
+        [
+            "answers with an error",
+            async () => ({ error: { name: "UnknownError" } }) as never,
+            "dispose: OpenCode refused it",
+        ],
+    ])("keeps the directory and recursion guard of a project whose instance cannot be disposed: OpenCode %s", async (_how, dispose, said) => {
+        const h = harness({ dispose });
         lastClient = h.client;
         const warn = spyOn(logger.log, "warn");
         try {
@@ -599,7 +609,7 @@ describe("OpenCode native memory capture executor", () => {
             // A live instance still points at the directory; the guard must outlive the eviction.
             expect(existsSync(directory as string)).toBe(true);
             expect(isNativeCaptureProject(directory as string)).toBe(true);
-            expect(JSON.stringify(warn.mock.calls)).toContain("dispose refused");
+            expect(JSON.stringify(warn.mock.calls)).toContain(said);
             rmSync(directory as string, { recursive: true, force: true });
         } finally {
             warn.mockRestore();
@@ -902,12 +912,42 @@ describe("OpenCode native memory capture executor", () => {
         gate.resolve();
         await busy;
         await disposeAll;
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         expect(h.disposed).toEqual([directory]);
         expect(existsSync(directory as string)).toBe(false);
         expect(isNativeCaptureProject(directory as string)).toBe(false);
         // A retired project is never reused.
         await executor(work, signal);
         expect(new Set(h.directories).size).toBe(2);
+    });
+
+    // OpenCode ends a directory's instance behind a new sign-in, and a private project goes on with the old one.
+    it("sends no prompt in a project that has ended since it was taken, and takes a fresh one for the next try", async () => {
+        const h = harness({ onCreate: () => void disposeNativeCaptureProjects(h.client as never) });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const signal = new AbortController().signal;
+        await expect(executor(work, signal)).rejects.toMatchObject({ code: "cancelled" });
+        await expect(executor(work, signal)).rejects.toMatchObject({ code: "cancelled" });
+        expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual([]);
+        expect(new Set(h.directories).size).toBe(2);
+    });
+
+    it("gives an answer that is there without waiting for the end of its project", async () => {
+        const [gate, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const h = harness({ answerGate: gate.promise, dispose: () => ended.promise });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const busy = executor(work, new AbortController().signal);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await disposeNativeCaptureProjects(h.client as never);
+        gate.resolve();
+        expect(await busy).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        const [directory] = h.directories;
+        expect([h.disposed, existsSync(directory as string)]).toEqual([[directory], true]);
+        ended.resolve();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(existsSync(directory as string)).toBe(false);
     });
 
     it("reuses one warm private project per model, system prompt and output cap across captures", async () => {

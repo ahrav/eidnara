@@ -340,9 +340,13 @@ async function evictProject(client: EidnaraDeps["client"], project: PrivateProje
             ),
             CLEANUP_MS,
             "capture instance cleanup timed out",
-        ).catch((error) => {
-            failures.push(`dispose: ${describeFailure(error)}`);
-        });
+        )
+            .then((answer) => {
+                if (resolvedSdkError(answer) !== undefined) throw new Error("OpenCode refused it");
+            })
+            .catch((error) => {
+                failures.push(`dispose: ${describeFailure(error)}`);
+            });
     if (failures.length === 0) removeDirectory(project.directory, failures);
     if (failures.length > 0)
         log.warn("[eidnara] native memory capture cleanup incomplete", failures);
@@ -569,7 +573,8 @@ export function openCodeMemoryCaptureExecutor(
             if (typeof created?.id !== "string" || !created.id)
                 throw new NativeCaptureError("provider_unavailable");
             session = created.id;
-            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
+            if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
             const response = await withTimeout(
                 Promise.resolve(
                     client.session.prompt({
@@ -656,7 +661,8 @@ export function openCodeMemoryCaptureExecutor(
             // Cleanup failures never change the capture outcome; the answer is already final.
             if (cleanupFailures.length > 0)
                 log.warn("[eidnara] native memory capture cleanup incomplete", cleanupFailures);
-            if (project.retired && project.inFlight === 0) await evictProject(client, project);
+            // An answer that is there does not wait for it.
+            if (project.retired && project.inFlight === 0) void evictProject(client, project);
         }
         if (failure) throw failure;
         if (!answer) throw new NativeCaptureError("model_failed");

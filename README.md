@@ -187,7 +187,7 @@ sessions, and a long session keeps working inside its context window.
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
-  and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
+  and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
   erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one

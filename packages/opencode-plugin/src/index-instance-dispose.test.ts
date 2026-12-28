@@ -304,10 +304,13 @@ describe("daemon transport teardown on instance disposal", () => {
             await staying.offer();
             const open = await offered();
 
-            await ending.dispose();
+            // Its user can have signed in anew, and a private project keeps the sign-in of its start. So they end ahead of the
+            // wait for its own capture, in which the other directory could take one.
+            const end = ending.dispose();
+            expect(projectsSpy).toHaveBeenCalledTimes(1);
+            await end;
             await Bun.sleep(10);
             expect(closed()).toEqual([false]);
-            // Its user can have signed in anew, and a private project keeps the sign-in of its start.
             expect(projectsSpy).toHaveBeenCalledTimes(1);
 
             await accept(open);
@@ -323,7 +326,7 @@ describe("daemon transport teardown on instance disposal", () => {
                 "memory capture took a command's line that was on its way at a close",
             ]);
             expect(closed()).toEqual([true]);
-            expect(projectsSpy).toHaveBeenCalledTimes(2);
+            expect(projectsSpy).toHaveBeenCalledTimes(3);
         });
 
         test("one that ends closes the routes that it opened, and the connection where nobody else holds it", async () => {
@@ -367,7 +370,7 @@ describe("daemon transport teardown on instance disposal", () => {
             await staying.dispose();
             await Bun.sleep(10);
             expect(closed()).toEqual([true]);
-            expect(projectsSpy).toHaveBeenCalledTimes(2);
+            expect(projectsSpy).toHaveBeenCalledTimes(3);
         });
 
         test("one that ends takes its kernel clients with it, and leaves the other's", async () => {
@@ -436,7 +439,7 @@ describe("daemon transport teardown on instance disposal", () => {
                 });
                 await Bun.sleep(10);
                 expect(closeSpy).toHaveBeenCalledTimes(1);
-                expect(projectsSpy).toHaveBeenCalledTimes(2);
+                expect(projectsSpy).toHaveBeenCalledTimes(3);
                 expect(ended).toBe(false);
                 flushSpy.mockClear();
                 if (fails) held.reject(new Error("the daemon went first"));

@@ -480,6 +480,14 @@ const server: Plugin = async (ctx) => {
                 // best-effort
             }
             log("[eidnara] instance disposed: RPC server stopped; stopping capture");
+            // The private projects serve every directory, and OpenCode keeps the sign-in that one was started with. An
+            // instance can end since its user has signed in anew, so they end with each, ahead of every wait: from here on
+            // no reading takes one of them, whichever directory it is of.
+            const endProjects = () =>
+                disposeNativeCaptureProjects(ctx.client).catch((error) => {
+                    log(`[eidnara] native capture project cleanup failed: ${error}`);
+                });
+            const projectsEnded = endProjects();
             // A capture drain still running would redial that transport on its next daemon call
             // and prepare fresh private projects nobody disposes, and a user checkpoint still
             // resolving its directory would do the same, so capture stops first. The disposal
@@ -502,15 +510,10 @@ const server: Plugin = async (ctx) => {
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
                 disconnectKernelTransports();
                 closed = closeProcessHostClients();
+                // Nobody is left to end what another directory prepared meanwhile.
+                await endProjects();
             }
-            try {
-                // The private projects serve every directory, and OpenCode keeps the sign-in that one was started with.
-                // An instance can end since its user has signed in anew, so they end with each. One in which another
-                // directory's capture runs ends behind it, and the next capture prepares a fresh one.
-                await disposeNativeCaptureProjects(ctx.client);
-            } catch (error) {
-                log(`[eidnara] native capture project cleanup failed: ${error}`);
-            }
+            await projectsEnded;
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
             // which has bounds of its own and does not fail.
             await closed;
