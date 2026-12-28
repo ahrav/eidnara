@@ -102,8 +102,6 @@ const HTTP_COOKIES_TYPE_ID = "~effect/http/Cookies";
 const HTTP_BODY_TYPE_ID = "~effect/http/HttpBody";
 const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
 const ANSWER_CONTENT_TYPE = "text/plain; charset=utf-8";
-/** The usual ids of this many memories show at once in our dialog on a terminal of 24 lines. */
-const DIALOG_PAGE_ROWS = 3;
 
 /** The 204 response prevents OpenCode from forwarding the handled command to the LLM.
  *
@@ -568,7 +566,6 @@ async function executeMemoryList(
         request,
         memoryNotice: deps.memoryNotice,
         autoInject: deps.autoInject,
-        pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);

@@ -593,7 +593,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), and both
-command callers pass it in (in the current tree `command-handler.ts:527`,
+command callers pass it in (in the current tree `command-handler.ts:529`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:195`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:414-425`), so replay serves the client's reissue, the
@@ -657,7 +657,7 @@ Reachability: default-production - command registered in both plugins
 (`packages/pi-plugin/src/index.ts:1066`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:471-1334` covers
+Exercised: partial - `memory-mark-command.test.ts:471-1334` tests
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
 `memory-mark-command.test.ts:313` asserts that both calls (preview and

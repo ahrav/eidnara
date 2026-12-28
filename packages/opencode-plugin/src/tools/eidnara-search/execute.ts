@@ -9,11 +9,11 @@ import { resolveProjectRootDirectory } from "../../features/context/project-iden
 import { getErrorMessage } from "../../shared/error-message";
 import { Deadline } from "../../shared/host-client";
 import {
-    isAvailable,
     type KernelClient,
     leavesCanonicalRows,
     type MemoryState,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
 } from "../../shared/kernel-client";
 import { searchProjectLead } from "../../shared/memory-project";
@@ -49,9 +49,6 @@ import {
 import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } from "./types";
 
 const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(SEARCH_SOURCES);
-
-/** The question for the stale marks only orders rows that are read already, so it holds the answer back for no longer than this. */
-const STALE_MARKS_DEADLINE_MS = 2_000;
 
 /** Refusing keeps `MAX_QUERY_TOKENS` and `MAX_RENDERED_RESULT_TOKENS` enforced when the counter cannot run. */
 function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
@@ -427,20 +424,12 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
     // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
-    const labeled = ids === null ? memoryRows.filter((row) => row.labeled) : [];
-    let stale: ReadonlySet<string> | undefined;
-    if (labeled.length > 0) {
-        const marks = await client.staleMarks({
-            objectIds: labeled.map((row) => row.object.object_id),
-            deadlineMs: STALE_MARKS_DEADLINE_MS,
-            ...(toolContext.abort ? { signal: toolContext.abort } : {}),
-        });
-        if (isAvailable(marks)) stale = new Set(marks.stale);
-        else {
-            notes.push(
-                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
-            );
-        }
+    const scanned = ids === null ? memoryRows : [];
+    const stale = await readStaleMarks(client, scanned, toolContext.abort);
+    if (stale === undefined) {
+        notes.push(
+            "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+        );
     }
     const hits =
         searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, limit, stale }) ?? [];

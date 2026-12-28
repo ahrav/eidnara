@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
+import { createEidnaraCommandHandler } from "@eidnara/opencode/hooks/context/command-handler";
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
     createFakePi,
     fakeContext,
@@ -486,7 +488,9 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(listed.text).toContain("- mem_rule\n  block: User stated: Always run clippy.");
         await h.run("mark_stale mem_rule");
         const after = await h.run("list clippy");
-        expect(after.text).toContain("- mem_rule\n  not in block: User stated: Always run clippy.");
+        expect(after.text).toContain(
+            "- mem_rule\n  stale, not in block: User stated: Always run clippy.",
+        );
         for (const { text } of [listed, after]) expect(text).not.toContain("mem_foreign");
 
         const scope = { sessionId: "ses-1", projectRoot: PROJECT };
@@ -496,6 +500,7 @@ describe("Pi /eidnara-memory-mark", () => {
             { ...scope, method: "kernel.read", body: { object_ids: ["mem_rule"] } },
             { ...scope, method: "kernel.commit" },
             { ...scope, method: "kernel.read" },
+            { ...scope, method: "kernel.chain", body: { ids: ["mem_rule"] } },
         ]);
         expect(h.transport.calls[3]?.body).not.toHaveProperty("preview");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
@@ -811,5 +816,35 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(empty.text).toContain(
             `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
+    });
+
+    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
+        const h = harness();
+        for (let n = 1; n <= 7; n += 1)
+            h.kernel.seedDecision({
+                object_id: `mem_${n}`,
+                decision_kind: "PROJECT_RULES",
+                summary: `User stated: Rule ${n}.`,
+                labeled: false,
+                projectRoot: PROJECT,
+            });
+        const openCode = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({}) },
+            isSubagentSession: () => false,
+            researcherOffText: "",
+            kernelClient: fakeKernelResolver(h.kernel).kernelClient,
+            namedProjectRoot: async () => PROJECT,
+        });
+        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+        for (const [args, ids] of [
+            ["list 2", ["mem_4", "mem_3", "mem_2"]],
+            ["list rule", ["mem_7", "mem_6", "mem_5"]],
+        ] as const) {
+            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            const answer = await answerOf(openCode["command.execute.before"](command, parts, {}));
+            expect(idsOf(answer)).toEqual([...ids]);
+            expect(idsOf((await h.run(args)).text)).toEqual([...ids]);
+        }
     });
 });

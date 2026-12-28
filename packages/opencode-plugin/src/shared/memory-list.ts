@@ -16,6 +16,7 @@ import {
     type KernelClient,
     type ReadPayload,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     stateKey,
 } from "./kernel-client";
@@ -30,7 +31,8 @@ export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 const LIST_WORD = "list";
-const PAGE_ROWS = 5;
+/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
 
@@ -125,9 +127,11 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
-function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
+/** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
+function listedRow(row: ReadRow, result: KernelMemorySearchResult, isStale: boolean): string {
     const state = [entersBlock(row) ? "block" : "not in block"];
-    if (result.source !== "anti_memory") {
+    if (isStale) state.unshift("stale");
+    else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
         if (result.changedBy) {
@@ -161,9 +165,11 @@ export async function listedMemory(
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
     if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
     const result = memoryResultFromRow(row, 0, "exact");
+    const isStale = (await readStaleMarks(client, [row], signal))?.has(objectId) === true;
     const asOf = read.known_as_of;
-    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result);
+    const results = isStale ? [] : [result];
+    await resolveContests({ client, results, rows: read.rows, asOf, ...quiet });
+    return listedRow(row, result, isStale);
 }
 
 interface MemoryListInput {
@@ -174,7 +180,6 @@ interface MemoryListInput {
     memoryNotice?: string;
     /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
     autoInject?: boolean;
-    pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
 }
@@ -207,7 +212,7 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
  * at the canonical tip, so a search index that lags does not hold them back.
  */
 async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
-    const { client, request, pageRows = PAGE_ROWS } = input;
+    const { client, request } = input;
     // As in `listedMemory`, the read of a contesting memory keeps no token.
     const lifetime = { cacheTokens: false, signal: input.signal } as const;
     const now = Date.now();
@@ -235,10 +240,17 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
 
     // The daemon serves the newest row first, and both halves keep that order.
     const ordered = [...found.filter(entersBlock), ...found.filter((row) => !entersBlock(row))];
-    const pages = Math.max(1, Math.ceil(ordered.length / pageRows));
+    const pages = Math.max(1, Math.ceil(ordered.length / MEMORY_LIST_PAGE_ROWS));
     const page = Math.min(Math.max(1, request.page), pages);
-    const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
-    const results = shown.map((row) => memoryResultFromRow(row, 0, "exact"));
+    const end = page * MEMORY_LIST_PAGE_ROWS;
+    const shown = ordered.slice(end - MEMORY_LIST_PAGE_ROWS, end);
+    const stale = await readStaleMarks(client, shown, input.signal);
+    const listed = shown.map((row) => ({
+        row,
+        result: memoryResultFromRow(row, 0, "exact"),
+        isStale: stale?.has(row.object.object_id) === true,
+    }));
+    const results = listed.filter(({ isStale }) => !isStale).map(({ result }) => result);
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
@@ -248,7 +260,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;
     const older = read.truncated ? " Older ones were not read." : "";
     const paged = request.words.length === 0;
-    const first = pages > 1 ? ` The first ${pageRows} are listed; add a word to narrow them.` : "";
+    const first =
+        pages > 1
+            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them.`
+            : "";
     const place = paged
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
@@ -256,13 +271,17 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     return [
         place,
         "",
-        ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
+        ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale)),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(stale?.size
+            ? ['"stale": you marked it so. To have it back, state the rule again.']
+            : []),
+        ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
