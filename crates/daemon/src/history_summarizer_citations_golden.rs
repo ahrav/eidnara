@@ -309,7 +309,7 @@ fn multibyte_spans_must_fall_on_character_boundaries() {
 
 #[test]
 fn citations_outside_the_finally_accepted_segment_are_rejected() {
-    // Four messages; the model emits two segments and the second is provisional, so boundary healing discards it. A fact citing a part in the discarded segment is outside the accepted history.
+    // Four messages; the model emits two segments and the second is provisional, so boundary healing discards it. A fact citing a part in the discarded segment is outside the accepted history: the next run reads that part, and the other facts stay.
     let ck: Vec<Arc<IngressMessage>> = serde_json::from_value(serde_json::json!([
         {"mid":"u1","ordinal":1,"ck":{"role":"user","content":[{"kind":{"type":"text","text":"one"}}]}},
         {"mid":"a2","ordinal":2,"ck":{"role":"assistant","content":[{"kind":{"type":"text","text":"two"}}]}},
@@ -323,23 +323,27 @@ fn citations_outside_the_finally_accepted_segment_are_rejected() {
     let text = r#"<output><history_segments><history_segment start="1" end="2" title="a" episode_type="feature" importance="50"><p1>a</p1><p2>a</p2><p3>a</p3><p4 /></history_segment><history_segment start="3" end="4" title="b" episode_type="feature" importance="50"><p1>b</p1><p2>b</p2><p3>b</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-3] cited inside the kept segment
 * [s4:0-4] cited inside the discarded segment
+* [s1:0-3] [s4:0-4] cited in both
 </PROJECT_RULES></facts><meta><unprocessed_from>5</unprocessed_from></meta></output>"#;
     let validated = validate(text, &built.chunk);
     assert!(validated.discarded_last);
     assert_eq!(validated.history_segments.len(), 1);
     assert_eq!(
         validated.extraction,
-        ExtractionOutcome::Rejected {
-            failure: ExtractionFailure::OutsideAcceptedSegment
-        }
+        ExtractionOutcome::Accepted { count: 1 }
     );
-    assert!(validated.facts.is_empty());
-    // The same fact set with only the kept citation is accepted against the healed boundary.
-    let kept = text.replace("* [s4:0-4] cited inside the discarded segment\n", "");
-    let validated = validate(&kept, &built.chunk);
+    assert_eq!(validated.facts[0].content, "cited inside the kept segment");
+    // A set of which none is left holds no fact, and one that is wrong in itself is refused as a whole.
+    let later = text.replace("* [s1:0-3] cited inside the kept segment\n", "");
+    let validated = validate(&later, &built.chunk);
+    assert_eq!(validated.extraction, ExtractionOutcome::NoFacts);
+    let wrong = text.replace("[s1:0-3] cited inside", "[s9:0-3] cited inside");
+    let validated = validate(&wrong, &built.chunk);
     assert_eq!(
         validated.extraction,
-        ExtractionOutcome::Accepted { count: 1 }
+        ExtractionOutcome::Rejected {
+            failure: ExtractionFailure::UnknownAlias
+        }
     );
 }
 

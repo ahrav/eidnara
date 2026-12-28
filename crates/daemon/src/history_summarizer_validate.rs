@@ -701,8 +701,17 @@ pub fn validate_history_summarizer_output(
     }
 
     let persisted_count = history_segments.len() as u64;
-    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor, so a citation into a discarded provisional segment is a recorded rejection rather than a silent drop; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
-    let proposed = parsed.facts;
+    // A fact that cites a message behind the last history_segment that stays is the next run's, which reads that message: the
+    // answer did not tell of it, or told of it in the provisional one that is left out here.
+    let mut proposed = parsed.facts;
+    proposed.retain(|fact| {
+        let mut cited = fact
+            .citations
+            .iter()
+            .filter_map(|citation| chunk.aliases.resolve(&citation.alias));
+        cited.all(|frozen| frozen.ordinal <= last_new_end)
+    });
+    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
     let citable = history_segments
         .first()
         .zip(history_segments.last())
@@ -2426,14 +2435,10 @@ full narrative
         .expect("discard-last should still make forward progress");
 
         assert!(result.discarded_last);
-        // Facts are not anchor-filtered: the citation into the discarded segment (`s3`, ordinal 3) is a recorded rejection of the whole set.
-        assert_eq!(
-            result.extraction,
-            ExtractionOutcome::Rejected {
-                failure: ExtractionFailure::OutsideAcceptedSegment
-            }
-        );
-        assert!(result.facts.is_empty());
+        // Facts are not anchor-filtered: the one that cites the discarded segment (`s3`, ordinal 3) is left to the next run, and
+        // takes no other along.
+        assert_eq!(result.extraction, ExtractionOutcome::Accepted { count: 1 });
+        assert_eq!(result.facts[0].content, "Keep the earlier rule.");
         assert!(result.events.is_empty());
         assert!(result.user_observations.is_empty());
         assert!(result.primer_candidates.is_empty());

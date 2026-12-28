@@ -2477,3 +2477,19 @@ exception and no precedent.
   not those of a start.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
+
+### D117. A fact of the summary that the next run reads again is left to that run
+
+- State: in force with the pull request that adds this entry.
+- Choice: of the facts beside a summary, one that cites a message behind the last history_segment that stays is left out
+  alone, and the others are judged as before. A run outside of an emergency leaves the last history_segment to the next
+  one where it ends close to the end of the chunk, and that run reads its messages again.
+- Reason: such a fact took all others of the answer along, and those cite messages that no run reads once more. Of 268
+  known answers the reader takes 233, and 55 of these have facts and such a last history_segment. 19 lost all their
+  facts by it, 144 facts, of which 112 cite nothing of it. That is counted by a port of the rules, with the number of a
+  citation taken for the one of its message.
+- A citation that names no message, or a place that its message has not, refuses the set as before.
+- Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
+  its memories. An ordinary installation sees nothing of this.
+- Evidence: `citations_outside_the_finally_accepted_segment_are_rejected` in
+  `crates/daemon/src/history_summarizer_citations_golden.rs`.
