@@ -24,7 +24,7 @@ Clauses and their disposition at HEAD:
 
 - "Any detected conflict disables server participation": replaced. Boot
   clears `pluginConfig.enabled` only on `disable` and logs and continues on
-  `warn` (`packages/opencode-plugin/src/index.ts:294-299` in the current
+  `warn` (`packages/opencode-plugin/src/index.ts:308-313` in the current
   tree). The old test
   was `hasConflict` (`index.ts:111-113` at `265df096`); `hasConflict` no
   longer exists.
