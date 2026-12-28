@@ -308,7 +308,7 @@ fn multibyte_spans_must_fall_on_character_boundaries() {
 }
 
 #[test]
-fn citations_outside_the_finally_accepted_segment_are_rejected() {
+fn a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself() {
     // Four messages; the model emits two segments and the second is provisional, so boundary healing discards it. A fact citing a part in the discarded segment is outside the accepted history: the next run reads that part, and the other facts stay.
     let ck: Vec<Arc<IngressMessage>> = serde_json::from_value(serde_json::json!([
         {"mid":"u1","ordinal":1,"ck":{"role":"user","content":[{"kind":{"type":"text","text":"one"}}]}},
@@ -327,6 +327,18 @@ fn citations_outside_the_finally_accepted_segment_are_rejected() {
 </PROJECT_RULES></facts><meta><unprocessed_from>5</unprocessed_from></meta></output>"#;
     let validated = validate(text, &built.chunk);
     assert!(validated.discarded_last);
+    assert_eq!(validated.history_segments.len(), 1);
+    assert_eq!(
+        validated.extraction,
+        ExtractionOutcome::Accepted { count: 1 }
+    );
+    assert_eq!(validated.facts[0].content, "cited inside the kept segment");
+    // It is the same where every segment stays: one alone, with a rest behind it that it does not tell of.
+    let (first, rest) = text.split_once(r#"<history_segment start="3""#).unwrap();
+    let (_, rest) = rest.split_once("</history_segment>").unwrap();
+    let alone = format!("{first}{}", rest.replace("from>5<", "from>3<"));
+    let validated = validate(&alone, &built.chunk);
+    assert!(!validated.discarded_last);
     assert_eq!(validated.history_segments.len(), 1);
     assert_eq!(
         validated.extraction,

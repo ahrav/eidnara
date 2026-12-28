@@ -263,7 +263,7 @@ pub struct ChunkEstimate {
     /// Token count used by trigger decisions.
     /// The token count saturates at `budget_stop` when scanning stops early so `has_more` does not under-report the threshold.
     pub tokens: f64,
-    /// True when the scan stopped before the eligible tail ended.
+    /// True when the budget ended the scan before the range ended. A message without text that ends the range was read.
     pub has_more: bool,
     /// Formatted block strings produced by the chunk-formatting step and then tokenized.
     pub formatted_blocks: Vec<String>,
@@ -694,8 +694,8 @@ pub fn resolve_wrapup_boundary(
 /// Formats messages in ordinal order and estimates tokens up to `budget_stop`.
 ///
 /// The half-open eligible range starts at `start_ordinal` and ends before
-/// `eligible_end_ordinal` when supplied. A partial scan sets `has_more` and reports at least
-/// `budget_stop` tokens when any block was measured.
+/// `eligible_end_ordinal` when supplied. A scan that the budget ends sets `has_more` and reports at least
+/// `budget_stop` tokens.
 pub fn chunked_message_estimate(
     messages: &[BoundaryMsg],
     start_ordinal: u64,
@@ -721,11 +721,6 @@ fn chunked_message_estimate_with_estimator(
 ) -> ChunkEstimate {
     let mut ordered = messages.iter().collect::<Vec<_>>();
     ordered.sort_by_key(|message| message.message_ordinal);
-    let total_message_count = ordered
-        .iter()
-        .map(|message| message.message_ordinal)
-        .max()
-        .unwrap_or(ordered.len() as u64);
     let mut builder = ChunkBuilder::new(budget_stop, token_estimator);
     let pairs = tool_pairs(&ordered);
     let eligible = ordered
@@ -738,7 +733,7 @@ fn chunked_message_estimate_with_estimator(
         |(), message| (message.message_ordinal, chunk_message_part(message, &pairs)),
         |(ordinal, part)| builder.push_message(ordinal, part),
     );
-    builder.finish(total_message_count, eligible_end_ordinal)
+    builder.finish()
 }
 
 /// Resolves the protected tail and decides whether its eligible head should be compacted.
@@ -1596,13 +1591,13 @@ struct ChunkBuilder<'a> {
     total_tokens: f64,
     measured_tokens: f64,
     messages_processed: usize,
-    last_ordinal: u64,
     current_block: Option<ChunkBlock>,
     pending_noise_meta: Vec<u64>,
     formatted_blocks: Vec<String>,
     block_tokens: Vec<f64>,
     commit_cluster_count: usize,
     last_flushed_role: String,
+    /// The budget has no room for the block that comes next, and what stands behind it is not read.
     stopped_early: bool,
 }
 
@@ -1614,7 +1609,6 @@ impl<'a> ChunkBuilder<'a> {
             total_tokens: 0.0,
             measured_tokens: 0.0,
             messages_processed: 0,
-            last_ordinal: 0,
             current_block: None,
             pending_noise_meta: Vec::new(),
             formatted_blocks: Vec::new(),
@@ -1698,11 +1692,6 @@ impl<'a> ChunkBuilder<'a> {
             self.commit_cluster_count += 1;
         }
         self.last_flushed_role.clone_from(&current_block.role);
-        self.last_ordinal = current_block
-            .meta
-            .last()
-            .copied()
-            .unwrap_or(current_block.end_ordinal);
         self.messages_processed += current_block.meta.len();
         self.formatted_blocks.push(block_text);
         self.block_tokens.push(block_tokens);
@@ -1711,25 +1700,16 @@ impl<'a> ChunkBuilder<'a> {
         true
     }
 
-    fn finish(
-        mut self,
-        total_message_count: u64,
-        eligible_end_ordinal: Option<u64>,
-    ) -> ChunkEstimate {
+    fn finish(mut self) -> ChunkEstimate {
         let _ = self.flush_current_block();
-        let terminal = eligible_end_ordinal
-            .map(|end| end.saturating_sub(1).min(total_message_count))
-            .unwrap_or(total_message_count);
-        let has_more = self.last_ordinal < terminal;
-        let tokens = if has_more && self.total_tokens < self.budget_stop && self.total_tokens > 0.0
-        {
-            self.budget_stop
+        let tokens = if self.stopped_early {
+            self.total_tokens.max(self.budget_stop)
         } else {
             self.total_tokens
         };
         ChunkEstimate {
             tokens,
-            has_more,
+            has_more: self.stopped_early,
             formatted_blocks: self.formatted_blocks,
             block_tokens: self.block_tokens,
             message_count: self.messages_processed,
@@ -3016,7 +2996,6 @@ mod tests {
     fn sequential_chunk_estimate(messages: &[BoundaryMsg], budget_stop: f64) -> ChunkEstimate {
         let mut ordered = messages.iter().collect::<Vec<_>>();
         ordered.sort_by_key(|message| message.message_ordinal);
-        let total = ordered.last().map_or(0, |message| message.message_ordinal);
         let mut token_estimator = estimate_tokens;
         let mut builder = ChunkBuilder::new(budget_stop, &mut token_estimator);
         let pairs = tool_pairs(&ordered);
@@ -3025,7 +3004,40 @@ mod tests {
                 break;
             }
         }
-        builder.finish(total, None)
+        builder.finish()
+    }
+
+    /// A range that ends on a message without text has been read to its end, so it reports what it holds and no run
+    /// starts ahead of its time. The budget alone leaves something unread.
+    #[test]
+    fn a_range_that_ends_on_a_message_without_text_is_read_whole() {
+        for last in [
+            "",
+            "[SYSTEM DIRECTIVE: EIDNARA - CONTINUE]",
+            "<system-reminder>The user opened a file.</system-reminder>",
+        ] {
+            let messages = [
+                text_msg(1, Role::User, "Why is the parser slow?"),
+                text_msg(2, Role::Assistant, "It reads each line twice."),
+                text_msg(3, Role::User, last),
+                text_msg(9, Role::User, "Then mend it."),
+            ];
+            // The range can also end behind messages that nobody has.
+            for end in [4, 9] {
+                let read = |budget| chunked_message_estimate(&messages, 1, Some(end), budget);
+                let whole = read(10_000.0);
+                assert_eq!(whole.formatted_blocks.len(), 2, "{last:?} up to {end}");
+                assert!(!whole.has_more, "{last:?} up to {end}");
+                assert_eq!(
+                    whole.tokens,
+                    whole.block_tokens.iter().sum::<f64>(),
+                    "{last:?} up to {end}"
+                );
+                let cut = read(whole.block_tokens[0]);
+                assert!(cut.has_more, "{last:?} up to {end}");
+                assert_eq!(cut.formatted_blocks.len(), 1, "{last:?} up to {end}");
+            }
+        }
     }
 
     #[test]

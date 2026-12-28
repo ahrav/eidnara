@@ -176,7 +176,7 @@ const MIN_CALL_SUMMARY_BYTES: usize = MAX_DIGEST_BYTES - OUTCOME_CAPACITY;
 /// A whole outcome is its output text, at most [`WHOLE_OUTPUT_MAX_BYTES`], after a status, a size, and a label that fit in [`OUTCOME_CAPACITY`].
 const MAX_WHOLE_DIGEST_BYTES: usize = MAX_DIGEST_BYTES + WHOLE_OUTPUT_MAX_BYTES;
 
-/// The outcome digest starts with `; <status>; bytes=N`. `N` counts bytes in all `text` pieces plus one separator byte between adjacent pieces. [`push_whole`] formats text of at most [`WHOLE_OUTPUT_MAX_BYTES`] bytes. Larger text appends `; head="…"` and, when the last nonblank line differs from the first, `; tail="…"`: the first and last nonblank lines with trailing whitespace trimmed, each written by [`push_excerpt`].
+/// The outcome digest starts with `; <status>; bytes=N`. `N` counts bytes in all `text` pieces plus one separator byte between adjacent pieces. [`push_whole`] formats text of at most [`WHOLE_OUTPUT_MAX_BYTES`] bytes. Larger text appends `; head="…"` and, when the last nonblank line differs from the first, `; tail="…"`: the first and last lines that are not blank by [`is_blank`], without the blanks at their end, each written by [`push_excerpt`]. A control character inside of a line stands in the digest as it is, and the chunk shows a space for it.
 pub(crate) fn outcome_digest(status: ToolStatus, text: &OutputText<'_>) -> String {
     let bytes = joined_len(text);
     let mut digest = digest_prefix(status, bytes);

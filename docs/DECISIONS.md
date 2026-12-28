@@ -2494,7 +2494,7 @@ exception and no precedent.
   is left out.
 - Who gains: the facts go to the memory reviewer, and only where the owner of a project has recorded an authority for
   its memories. An ordinary installation sees nothing of this.
-- Evidence: `citations_outside_the_finally_accepted_segment_are_rejected` in
+- Evidence: `a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself` in
   `crates/daemon/src/history_summarizer_citations_golden.rs`.
 
 ### D123. A model reads a space where a tool has printed a control character
