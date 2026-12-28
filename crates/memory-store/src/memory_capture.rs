@@ -5003,8 +5003,9 @@ mod tests {
         let both = store.memory_capture_overview(20_000, &with_plan).unwrap();
         assert_eq!((both.leased, both.prepared), (2, 0));
         // A lease goes ahead of a pause as well, so the pause of a leased source is not the next one to end. The age is
-        // of the oldest pending source in whatever state: under a lease here, and holding a plan further down.
-        let resting_and_oldest = HashSet::from([resting.rowid, oldest.rowid]);
+        // of the oldest pending source in whatever state: under a lease here, and holding a plan further down. A row
+        // of the caller's set that is pending no longer, as the one given up, counts nowhere.
+        let resting_and_oldest = HashSet::from([resting.rowid, oldest.rowid, failing.rowid]);
         let held = store.memory_capture_overview(20_000, &resting_and_oldest);
         let held = held.unwrap();
         assert_eq!((held.waiting, held.leased, held.paused), (0, 2, 1));

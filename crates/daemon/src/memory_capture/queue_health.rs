@@ -339,11 +339,16 @@ mod tests {
     /// the database. The table of the queue is away here, and SQLite names it in the error that the store hands back,
     /// which is this test's control. A sampler that logged nothing, or the error as the store words it, fails here. The
     /// daemon's log is the standard error of its process, so the line is read from a child of this test binary.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_refused_read_is_logged_in_one_line_without_a_word_of_the_database() {
         const CHILD: &str = "EIDNARA_TEST_CAPTURE_QUEUE_LOG_CHILD";
-        const END: &str = "the capture queue log test ends";
+        const END: &str = "end of the child's reports";
         if std::env::var_os(CHILD).is_some() {
+            // The bound of the child: its parent reads until the last report below or the end of the child.
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(60));
+                std::process::exit(1);
+            });
             let queue = Fixture::new();
             queue.sql("ALTER TABLE memory_capture_jobs RENAME TO away");
             let refused = queue.store.memory_capture_overview(0, &Default::default());
@@ -383,7 +388,7 @@ mod tests {
         );
         let of_the_queue: Vec<&str> = logged
             .lines()
-            .filter(|line| line.contains("capture queue") && !line.ends_with(END))
+            .filter(|line| line.contains("capture queue"))
             .collect();
         let line =
             "daemon: a read of the memory capture queue left no sample: the store refused it";

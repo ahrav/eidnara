@@ -76,17 +76,19 @@ describe("captureQueueLines", () => {
         }
     });
 
-    // 59,999 ms; 60,000 ms; 3,599,999 ms; 3,600,000 ms; 172,799,999 ms, a millisecond under two days; 172,800,000 ms.
+    // 59,999 ms; 60,000 ms; 3,599,999 ms; 3,600,000 ms; 172,799,999 ms, a millisecond under two days; 172,800,000 ms;
+    // 259,199,999 ms, a millisecond under three days.
     it("shows a span in whole seconds, minutes, hours and days, rounded down", () => {
         const oldest = (ms: number) =>
             captureQueueLines({ ...QUEUE, oldest_pending_age_ms: ms }, NOW)[0]?.split("; ")[1];
-        const spans = [59_999, 60_000, 3_599_999, 3_600_000, 172_799_999, 172_800_000];
+        const spans = [59_999, 60_000, 3_599_999, 3_600_000, 172_799_999, 172_800_000, 259_199_999];
         expect(spans.map(oldest)).toEqual([
             "oldest 59 s",
             "oldest 1 min",
             "oldest 59 min",
             "oldest 1 h",
             "oldest 47 h",
+            "oldest 2 d",
             "oldest 2 d",
         ]);
     });
