@@ -181,3 +181,99 @@ async function secondPiSession(ids: "same" | "own") {
 it("a second Pi session at a second root, the first's session id and message ids, words of its own", () => secondPiSession("same"), 900_000);
 
 it("a second Pi session at a second root, the first's session id, message ids and words of its own", () => secondPiSession("own"), 900_000);
+
+/**
+ * The same with OpenCode's plugin: its transform adapter (`createRustModeTransform`), as the tree's own folding test
+ * drives it, at a first root and then at a second root under the first's session id, with words of its own and
+ * either the first's message ids or ids of its own. No `opencode` process runs.
+ */
+async function secondOpenCodeSession(ids: "same" | "own") {
+    const { BASE_MS, MESSAGES, openCodeTranscript, pluginModules, textOf } = await import("../src/pi-runner/rust-fixture");
+    const session = "oc-first-root";
+    const binaries = await buildBinaries();
+    const fixture = await startFixture(binaries, [session]);
+    const rootA = join(fixture.root, "a", "proj");
+    const rootB = join(fixture.root, "b", "proj");
+    mkdirSync(rootA, { recursive: true });
+    mkdirSync(rootB, { recursive: true });
+    const modules = await pluginModules();
+    const open = (project: string) => {
+        const client = modules.transport.createHostModuleClient(fixture.stack.connectionFile);
+        const contextUsageMap = new modules.maps.BoundedSessionMap(8);
+        contextUsageMap.set(session, {
+            usage: { percentage: 0, inputTokens: 0 },
+            updatedAt: BASE_MS + MESSAGES * 1_000,
+            lastResponseTime: BASE_MS + MESSAGES * 1_000,
+        });
+        const transform = modules.adapter.createRustModeTransform(
+            {
+                client: {
+                    app: { agents: async () => ({ data: [] }) },
+                    session: { get: async () => ({ data: { directory: project } }) },
+                },
+                contextUsageMap,
+                clearReasoningAge: 50,
+                cacheTtl: "5m",
+                directory: project,
+                sessionDirectoryBySession: new Map(),
+                isSubagentSession: () => false,
+                systemPromptHashFor: () => "",
+            },
+            { moduleClient: client, projectRoot: project },
+        );
+        return { transform, client };
+    };
+    const own = { project_root: rootA, harness: "opencode", session };
+    const status = { method: "session.status", session_id: session, include_history_segments_after_seq: -1 };
+    const read = async () => {
+        try {
+            const answer = await fixture.stack.contextRequest(own, status);
+            return ((answer.history_segments as { content: string }[] | undefined) ?? []).map((segment) => segment.content);
+        } catch (error) {
+            say(`[opencode, ${ids} ids] the first root's status is refused: ${(error as { message?: string }).message}`);
+            return [];
+        }
+    };
+    const holds = (served: string, contents: string[]) => contents.filter((content) => served.includes(JSON.stringify(content).slice(1, -1)));
+    try {
+        const first = open(rootA);
+        const outA = { messages: openCodeTranscript(session, MESSAGES + 1) };
+        await first.transform.run(session, outA);
+        first.client.disconnect();
+        const contents = await read();
+        const servedA = JSON.stringify(outA.messages.map(textOf));
+        say(`[opencode, ${ids} ids] the first session's served window holds ${holds(servedA, contents).length} of its ${contents.length} history segments' contents`);
+
+        const second = open(rootB);
+        const transcript = openCodeTranscript(session, MESSAGES + 1).map((message: { info: { id: string }; parts: { id: string; text: string }[] }) => {
+            const number = message.info.id.slice(1);
+            if (ids === "own") message.info.id = `x${number}`;
+            for (const part of message.parts) {
+                if (ids === "own") part.id = `q${number}`;
+                part.text = `globex line ${number} holds nothing of acme`;
+            }
+            return message;
+        });
+        const outB = { messages: transcript };
+        let failed = "";
+        try {
+            await second.transform.run(session, outB);
+        } catch (error) {
+            failed = String((error as { message?: string }).message ?? error).slice(0, 200);
+        }
+        second.client.disconnect();
+        const servedB = JSON.stringify(outB.messages.map(textOf));
+        const given = holds(servedB, contents);
+        const characters = given.reduce((sum, content) => sum + content.length, 0);
+        say(`[opencode, ${ids} ids] the second session's served window (${servedB.length} characters, ${outB.messages.length} messages${failed ? `, the run threw: ${failed}` : ""}) holds ${given.length} of the first root's ${contents.length} history segments' contents (${characters} characters) and ${servedB.split("globex line").length - 1} of its own lines`);
+        const after = await read();
+        say(`[opencode, ${ids} ids] the first root's status then serves ${after.length} history segment(s)`);
+    } finally {
+        await fixture.stack.stop();
+        rmSync(fixture.root, { recursive: true, force: true });
+    }
+}
+
+it("a second OpenCode session at a second root, the first's session id and message ids, words of its own", () => secondOpenCodeSession("same"), 900_000);
+
+it("a second OpenCode session at a second root, the first's session id, message ids and words of its own", () => secondOpenCodeSession("own"), 900_000);

@@ -26,13 +26,14 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
   session of its own.
 - `refuse-proxy.ts`, `env.sh`: the refusing proxy that stood in the environment of every process, and that
   environment (`$S` is the seat's scratch directory).
-- `h188-second-root.test.ts`: the end-to-end driver, three tests on the tree's own stack.
+- `h188-second-root.test.ts`: the end-to-end driver, five tests on the tree's own stack (a route, two Pi sessions,
+  two sessions of OpenCode's transform adapter).
 - `runs/`: the rows of the tip on the fixture daemon and on a real build's daemon (68 rows each); the rows of the
   prototype's build with the rule off, on and strict and with the session names (118 rows each: the 68 cells, 42
   rows of the reach probe, 2 of the to-do probe, 2 under the plugins' own serializer profiles, 4 of whose route is
   handed a typed rule); the unit probe's lines with the rule off and on; the registry set's summary at the tip;
   the library suites of `daemon` and `memory-store` with the rule, the strict rule and the session names; the
-  lines of the end-to-end driver in the four modes (`e2e-folded-pi-session.txt`); three of the tree's own Pi
+  lines of the end-to-end driver in the four modes (`e2e-second-root-lines.txt`); three of the tree's own Pi
   end-to-end files run with the rule and with the session names; and the proxy's log.
 
 ## To repeat a run

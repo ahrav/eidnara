@@ -79,3 +79,27 @@
 [names] [own ids] the second Pi session's provider request (12621 characters, 1 request(s)) holds 0 of the first root's 20 history segments' contents (0 characters) and 50 of its own lines
 [names] [own ids] the second Pi session was shown 0 notice(s): []
 [names] [own ids] the first root's status then serves 20 history segment(s)
+[off] [opencode, same ids] the first session's served window holds 17 of its 20 history segments' contents
+[off] [opencode, same ids] the second session's served window (5715 characters, 13 messages) holds 17 of the first root's 20 history segments' contents (3718 characters) and 11 of its own lines
+[off] [opencode, same ids] the first root's status then serves 20 history segment(s)
+[off] [opencode, own ids] the first session's served window holds 17 of its 20 history segments' contents
+[off] [opencode, own ids] the second session's served window (2320 characters, 53 messages) holds 0 of the first root's 20 history segments' contents (0 characters) and 51 of its own lines
+[off] [opencode, own ids] the first root's status then serves 0 history segment(s)
+[rule] [opencode, same ids] the first session's served window holds 17 of its 20 history segments' contents
+[rule] [opencode, same ids] the second session's served window (5715 characters, 13 messages) holds 17 of the first root's 20 history segments' contents (3718 characters) and 11 of its own lines
+[rule] [opencode, same ids] the first root's status then serves 20 history segment(s)
+[rule] [opencode, own ids] the first session's served window holds 17 of its 20 history segments' contents
+[rule] [opencode, own ids] the second session's served window (1981 characters, 51 messages) holds 0 of the first root's 20 history segments' contents (0 characters) and 51 of its own lines
+[rule] [opencode, own ids] the first root's status then serves 20 history segment(s)
+[strict] [opencode, same ids] the first session's served window holds 17 of its 20 history segments' contents
+[strict] [opencode, same ids] the second session's served window (5715 characters, 13 messages) holds 17 of the first root's 20 history segments' contents (3718 characters) and 11 of its own lines
+[strict] [opencode, same ids] the first root's status then serves 20 history segment(s)
+[strict] [opencode, own ids] the first session's served window holds 17 of its 20 history segments' contents
+[strict] [opencode, own ids] the second session's served window (1981 characters, 51 messages) holds 0 of the first root's 20 history segments' contents (0 characters) and 51 of its own lines
+[strict] [opencode, own ids] the first root's status then serves 20 history segment(s)
+[names] [opencode, same ids] the first session's served window holds 17 of its 20 history segments' contents
+[names] [opencode, same ids] the second session's served window (2329 characters, 53 messages) holds 0 of the first root's 20 history segments' contents (0 characters) and 51 of its own lines
+[names] [opencode, same ids] the first root's status then serves 20 history segment(s)
+[names] [opencode, own ids] the first session's served window holds 17 of its 20 history segments' contents
+[names] [opencode, own ids] the second session's served window (2329 characters, 53 messages) holds 0 of the first root's 20 history segments' contents (0 characters) and 51 of its own lines
+[names] [opencode, own ids] the first root's status then serves 20 history segment(s)
