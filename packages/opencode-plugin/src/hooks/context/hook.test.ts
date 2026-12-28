@@ -153,12 +153,13 @@ function installOneRawMessage(sessionId: string): MessageLike[] {
 // A prompt of a session with no name is let go at once, but where a test says otherwise.
 const NAME_WAIT = { ...__nameWaitForTest };
 // A close lets go at once of what waits, but where a test says otherwise.
-const CLOSE_WAIT = { ...__closeWaitForTest };
+// Each test begins a quit of its own: the files of a run share this state, and closes within five seconds are one quit.
+const CLOSE_WAIT = { ...__closeWaitForTest, began: Number.NEGATIVE_INFINITY };
 /** An offered message without the time that it carries. */
 const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
-    __closeWaitForTest.forMs = 0;
+    Object.assign(__closeWaitForTest, CLOSE_WAIT, { forMs: 0 });
     __linesOnTheirWayForTest.clear();
     // A test of the turns gives them a time of its own.
     __longestTurnForTest.ms = 0;

@@ -42,6 +42,9 @@ describe("daemon transport teardown on instance disposal", () => {
     let restoreEnv: () => void;
 
     beforeEach(() => {
+        // Each test begins a quit of its own: the files of a run share this state, and closes within five seconds are one.
+        __closeWaitForTest.began = Number.NEGATIVE_INFINITY;
+        __linesOnTheirWayForTest.clear();
         directory = mkdtempSync(join(tmpdir(), "eidnara-dispose-project-"));
         otherDirectory = mkdtempSync(join(tmpdir(), "eidnara-dispose-other-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-config-"));
@@ -81,7 +84,7 @@ describe("daemon transport teardown on instance disposal", () => {
 
     test("the dispose hook names the lines on their way at once and the one it loses ahead of its last wait, and cleans up once", async () => {
         const wait = { ...__closeWaitForTest };
-        Object.assign(__closeWaitForTest, { forMs: 20, began: Number.NEGATIVE_INFINITY });
+        __closeWaitForTest.forMs = 20;
         const first = Promise.withResolvers<unknown>();
         let offers = 0;
         const callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -154,9 +157,6 @@ describe("daemon transport teardown on instance disposal", () => {
         let logSpy: ReturnType<typeof spyOn>;
 
         beforeEach(async () => {
-            // Closes within five seconds of an earlier test's would count as the same quit.
-            __closeWaitForTest.began = Number.NEGATIVE_INFINITY;
-            __linesOnTheirWayForTest.clear();
             harness = await ConnectionTurnoverHarness.start();
             mkdirSync(join(configHome, "eidnara"));
             writeFileSync(
