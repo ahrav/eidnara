@@ -249,6 +249,19 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect(await statusText(root)).toContain(`**Memory:** ${SETTINGS_REFUSED_NOTICE}`);
     });
 
+    it("where memory is off by a file and another file is refused, the footer and the status say that it is off", async () => {
+        const { root, configPath } = checkoutWithProjectConfig();
+        writeFileSync(configPath, JSON.stringify({ memory: { enabled: false } }));
+        const { start, statusText } = await runtimeIn(root, true, true);
+        const off = expect.stringContaining(
+            "Memory is off (memory.enabled = false in the project's file",
+        );
+        expect((await start(root)).key).toEqual([[MEMORY_STATUS_KEY, off]]);
+        const status = (await statusText(root)).join("\n");
+        expect(status).toContain("**Memory:** Memory is off (");
+        expect(status).not.toContain(SETTINGS_REFUSED_NOTICE);
+    });
+
     it.each([
         ["beside its memory line", false],
         ["without a memory line", true],
