@@ -48,6 +48,7 @@ pub mod history_summarizer_citations;
 pub mod history_summarizer_producer;
 pub(crate) mod history_summarizer_prompt;
 pub(crate) mod history_summarizer_validate;
+mod host_work;
 mod ingress_scan;
 pub mod tool_outcome;
 pub(crate) mod tool_vocabulary;
@@ -3091,6 +3092,8 @@ pub struct HandlerCore {
     cancel: CancellationToken,
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
+    /// The model work that waits for a host, and the routes that offered to run it.
+    host_work: Arc<host_work::Desk>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
@@ -4319,6 +4322,13 @@ impl Handler {
             }),
             None => Arc::new(MissingProducerFactory),
         };
+        // A run of a project and harness whose route offered to run model work goes to that host.
+        let host_work = Arc::new(host_work::Desk::default());
+        let producer_factory: Arc<dyn HistorySummarizerProducerFactory> =
+            Arc::new(host_work::Factory {
+                inner: producer_factory,
+                desk: Arc::clone(&host_work),
+            });
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let store = Arc::new(Mutex::new(None));
         let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
@@ -4350,6 +4360,7 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory,
+            host_work,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
@@ -4992,6 +5003,7 @@ impl Handler {
                 Arc::clone(&kernel),
             )),
             producer_factory: factory,
+            host_work: Arc::default(),
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
@@ -5153,6 +5165,9 @@ impl HandlerCore {
         config.capture_keeps_to_session = differences
             .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
         let context_capabilities = self.latch_capabilities(&identity.harness);
+        if (identity.consumer_capabilities.iter()).any(|claim| claim == host_work::OFFER) {
+            (self.host_work).offer(route, &identity.project_root, &identity.harness);
+        }
         self.bind_route_by(
             route,
             SessionBinding {
@@ -5494,6 +5509,7 @@ impl HandlerCore {
 
     /// Final binding closure removes the route and evicts process-local session state.
     fn unbind_route(&self, channel: RouteHandle) {
+        self.host_work.withdraw(channel);
         self.remove_note_evaluator_registrations_for_channel(channel);
         // Artifact uploads are keyed by route, not session, so the route's
         // upload goes whether or not a sibling route keeps the session bound.
@@ -16221,6 +16237,9 @@ impl HandlerCore {
                     self.handle_review_classify_submit(channel, &request)
                 }
                 "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
+                host_work::NEXT => self.handle_model_work_next(channel, &request),
+                host_work::SUBMIT => self.handle_model_work_submit(channel, &request),
+                host_work::STATUS => self.handle_model_work_status(channel, &request),
                 "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
                 "memory_classifier.run_task" => {
                     self.handle_memory_classifier_run_task(channel, &request)
