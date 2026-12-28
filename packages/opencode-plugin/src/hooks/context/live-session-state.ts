@@ -58,6 +58,9 @@ export interface LiveSessionState {
     deletedSessions: Set<string>;
     /** The limits of the models as OpenCode names them for this instance's directory. */
     modelLimits: ModelLimits;
+    /** Why the last reading for memory brought nothing, where OpenCode does not list its model. The next one that is
+     * answered, by whichever model, takes it away. */
+    unlistedReader: string | undefined;
     /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
@@ -179,6 +182,7 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
         deletedSessions: new Set<string>(),
         modelLimits: createModelLimits(directory),
+        unlistedReader: undefined,
         standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };
 }

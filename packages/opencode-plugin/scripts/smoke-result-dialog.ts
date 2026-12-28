@@ -292,6 +292,15 @@ const rest = /^Everything else\* .*%\)$/;
 check("the status names the part that nobody measured", shows(usual, rest), printed(usual));
 const summary = /^HistorySummarizer +comparting$/;
 check("the status says that a summary runs", shows(usual, summary), printed(usual));
+const marked = await scrollStatus(WIDTH, {
+    memoryCount: 4,
+    memoryMarkedStale: { count: 2, atLeast: false },
+    // The roots follow the count, and a row between them would be the count's.
+    memoryRoot: undefined,
+    blockRoot: undefined,
+});
+const memories = marked.some((rows) => squeezed(rows.join("")).includes("Memories4(2markedstale)"));
+check("the status counts the memories marked stale apart", memories, printed(marked));
 
 const narrow = await scrollStatus(40);
 for (const [label, row] of [

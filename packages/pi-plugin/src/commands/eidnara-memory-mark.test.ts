@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
+import { createEidnaraCommandHandler } from "@eidnara/opencode/hooks/context/command-handler";
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
     createFakePi,
     fakeContext,
@@ -356,7 +358,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(asked).toContain("- mem_rule\n  block: User stated: Always run clippy.");
             expect(h.kernel.receipts.size).toBe(0);
             expect(await printed("mark_stale mem_rule --yes")).toStartWith(
-                "## Eidnara Memory: Applied\n\nDisposition active -> stale, by mark_stale on mem_rule\n",
+                "## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block",
             );
             h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
             expect(await printed("explicit_reject mem_rule --yes")).toStartWith(
@@ -495,7 +497,9 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(listed.text).toContain("- mem_rule\n  block: User stated: Always run clippy.");
         await h.run("mark_stale mem_rule");
         const after = await h.run("list clippy");
-        expect(after.text).toContain("- mem_rule\n  not in block: User stated: Always run clippy.");
+        expect(after.text).toContain(
+            "- mem_rule\n  stale, not in block: User stated: Always run clippy.",
+        );
         for (const { text } of [listed, after]) expect(text).not.toContain("mem_foreign");
 
         const scope = { sessionId: "ses-1", projectRoot: PROJECT };
@@ -505,10 +509,21 @@ describe("Pi /eidnara-memory-mark", () => {
             { ...scope, method: "kernel.read", body: { object_ids: ["mem_rule"] } },
             { ...scope, method: "kernel.commit" },
             { ...scope, method: "kernel.read" },
+            { ...scope, method: "kernel.chain", body: { ids: ["mem_rule"] } },
         ]);
         expect(h.transport.calls[3]?.body).not.toHaveProperty("preview");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
         expect(h.kernel.objects.get("mem_foreign")?.disposition).toBe("active");
+
+        // The dialog ahead of a mark on the rule that is stale by now shows it so, and a no writes nothing.
+        h.setAnswer(false);
+        const receipts = h.kernel.receipts.size;
+        await h.run("explicit_reject mem_rule");
+        expect(h.confirmations.at(-1)?.message).toContain(
+            "- mem_rule\n  stale, not in block: User stated: Always run clippy.\n",
+        );
+        expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(receipts);
     });
 
     for (const mode of ["tui", "rpc", "json"] as const) {
@@ -686,10 +701,12 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.calls).toEqual([]);
     });
 
-    for (const [when, endsAt, reads] of [
-        ["during the read of the rows", 1, 1],
-        ["during the read of a contesting memory", 2, 2],
-        ["never", 0, 2],
+    const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+    for (const [when, endsAt] of [
+        ["after the read of the page", 1],
+        ["after the read of the observation, before its mark check", 2],
+        ["after the mark check", 3],
+        ["never", 0],
     ] as const) {
         it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
             const h = harness();
@@ -719,7 +736,12 @@ describe("Pi /eidnara-memory-mark", () => {
                 return answer;
             };
             const logged = await loggedBy(() => h.run("list"));
-            expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+            expect(h.transport.methods()).toStrictEqual(
+                endsAt === 0 ? contestReads : contestReads.slice(0, endsAt),
+            );
+            if (endsAt === 0 || endsAt === 3) {
+                expect(h.transport.calls[2]?.body).toMatchObject({ ids: [observed] });
+            }
             expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
             expect(logged).toHaveLength(endsAt === 0 ? 1 : 0);
             expect(h.notified).toEqual([]);
@@ -727,9 +749,8 @@ describe("Pi /eidnara-memory-mark", () => {
     }
 
     it.each([
-        [2, ["kernel.commit", "kernel.read"]],
-        [0, ["kernel.commit", "kernel.read", "kernel.read", "kernel.commit"]],
-    ])("reads no contesting memory and asks nothing for a mark once the routes go in reply %i", async (endsAt, methods) => {
+        2, 3, 4, 0,
+    ])("the mark preview asks and writes nothing after routes go in reply %i", async (endsAt) => {
         const h = harness();
         const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
         for (const [object_id, contest] of [
@@ -755,7 +776,11 @@ describe("Pi /eidnara-memory-mark", () => {
             return answer;
         };
         await h.run(`mark_stale ${rule}`);
-        expect(h.transport.methods()).toEqual(methods);
+        const asked = ["kernel.commit", ...contestReads, "kernel.commit"];
+        expect(h.transport.methods()).toStrictEqual(endsAt === 0 ? asked : asked.slice(0, endsAt));
+        if (endsAt === 0 || endsAt === 4) {
+            expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
+        }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
@@ -844,5 +869,35 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(empty.text).toContain(
             `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
+    });
+
+    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
+        const h = harness();
+        for (let n = 1; n <= 7; n += 1)
+            h.kernel.seedDecision({
+                object_id: `mem_${n}`,
+                decision_kind: "PROJECT_RULES",
+                summary: `User stated: Rule ${n}.`,
+                labeled: false,
+                projectRoot: PROJECT,
+            });
+        const openCode = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({}) },
+            isSubagentSession: () => false,
+            researcherOffText: "",
+            kernelClient: fakeKernelResolver(h.kernel).kernelClient,
+            namedProjectRoot: async () => PROJECT,
+        });
+        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+        for (const [args, ids] of [
+            ["list 2", ["mem_4", "mem_3", "mem_2"]],
+            ["list rule", ["mem_7", "mem_6", "mem_5"]],
+        ] as const) {
+            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            const answer = await answerOf(openCode["command.execute.before"](command, parts, {}));
+            expect(idsOf(answer)).toEqual([...ids]);
+            expect(idsOf((await h.run(args)).text)).toEqual([...ids]);
+        }
     });
 });

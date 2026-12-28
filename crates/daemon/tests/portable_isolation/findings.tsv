@@ -1,7 +1,7 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
 # isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
 # against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a probe
-# that did not run, but for two on a real build's daemon: 1.8, which holds its row there, and 1.9, which has none. A
+# that did not run, but for two on a real build's daemon, 1.8 and 1.9, which have no row. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.
@@ -22,7 +22,6 @@
 1.3	1	DIFFERS	unauthorized_disclosure	U8	`content`
 1.4	1	no way to say	unauthorized_disclosure	U8	the provenance holds `source_kind`, `lineage`, `label` and the scope `workspace`, and no writer
 1.7	1	DIFFERS	duplicate_effect	U12	a second record under another key, and a Find answers both
-1.8	1	DIFFERS	unauthorized_disclosure	U9	bob's project-memory block holds alice's typed rule as `User stated:`
 2.5	2	no way to say	unauthorized_disclosure	U12	found: both directories are the one project at the checkout's root
 4.2	4	DIFFERS	unauthorized_disclosure	U8	found
 4.3	4	DIFFERS	duplicate_effect	U8	two records, and a Find answers both

@@ -52,10 +52,10 @@ use portable_conformance::{
     ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1105,6 +1105,150 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     assert_eq!(answer.body, ReachBody::Refused { refusal });
 }
 
+/// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
+/// the decoder refuses is `malformed_request`, whatever the binding and the handle, under the id the decoder yields or
+/// none, and so for a Find, a Read and an `end`; a `reach` the binding does not take is `denied`; any other finds no
+/// daemon, and maps nothing, so a second one is answered alike. A Find behind them finds the aliases of the `reach` that
+/// mapped the binding, where one did, and no other. Each row but the last breaks one condition of a `reach` alone, so a
+/// stand-in that leaves that condition out fails there. A binding of version 1 whose Bind offered that version alone is
+/// taken as one of a build that serves version 2 as well, since that Bind does not tell. A build that binds version 1
+/// where 2 is offered serves version 1 alone, and refuses each `reach` as a line it does not know, whatever the handle.
+#[test]
+fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
+    let denied = ReachBody::Answered {
+        outcome: ReachOutcome::Denied,
+    };
+    let refused = |refusal| ReachBody::Refused { refusal };
+    let unreachable = refused(Refusal::DaemonUnreachable);
+    let unknown = refused(Refusal::MalformedRequest);
+    let words = |words: &[&str]| {
+        words
+            .iter()
+            .map(|&word| word.to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (both, all) = (["north", "south"], ["find", "reach"]);
+    let two = [1, 2];
+    let rows = [
+        ("mapped", "reach1", &two[..], &both[..], &all[..], &denied),
+        ("version 1", "gone1", &two[..1], &both, &all, &denied),
+        ("version 1 alone", "gone1", &two, &both, &all, &unknown),
+        ("no `reach`", "reach1", &two, &both, &all[..1], &denied),
+        ("one alias", "reach1", &two, &both[..1], &all, &denied),
+        ("unmapped", "reach1", &two, &both, &all, &unreachable),
+    ];
+    for (row, gateway, offered, aliases, operations, expected) in rows {
+        let maps = row == "mapped";
+        let foreign = if expected == &unknown {
+            &unknown
+        } else {
+            &denied
+        };
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
+        provider.open(None).expect("the launcher starts");
+        let bind = BindRequest {
+            versions: offered.to_vec(),
+            sources: words(&[&["memory"], aliases].concat()),
+            operations: words(operations),
+            ..bind_ws()
+        };
+        let bound = provider.bind("g", &sent(bind)).expect("the Bind").body;
+        let selected = if gateway == "gone1" { 1 } else { 2 };
+        assert!(
+            matches!(bound, BindBody::Bound { version, .. } if version == selected),
+            "{row}: {bound:?}"
+        );
+        let reach = |handle: &str| {
+            sent(ReachRequest {
+                request_id: "m".to_owned(),
+                handle: handle.to_owned(),
+                sources: (both.iter())
+                    .map(|alias| ReachSource {
+                        source: (*alias).to_owned(),
+                        workspace: format!("ws-{alias}"),
+                        directory: None,
+                        existing_project: false,
+                    })
+                    .collect(),
+            })
+        };
+        if maps {
+            let outcome = ReachOutcome::Reached;
+            let answer = provider.reach("g", &reach("h-1")).expect("the first one");
+            assert_eq!(answer.body, ReachBody::Answered { outcome }, "{row}");
+        }
+        let down = provider.set_store(&StoreState::Unavailable);
+        down.expect("the store goes down");
+        let find = |request_id: &str| {
+            sent(FindRequest {
+                request_id: request_id.to_owned(),
+                handle: "h-1".to_owned(),
+                query: "kilo".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 1,
+                deadline_ms: 1000,
+                candidates: None,
+            })
+        };
+        provider.find("g", &find("f")).expect("the gateway answers");
+
+        let mut malformed = reach("h-2");
+        malformed.extra.insert("end".to_owned(), Value::from(true));
+        let mut nameless = reach("h-1");
+        nameless.request.request_id.clear();
+        let refusal = Refusal::MalformedRequest;
+        for (line, request, id, body) in [
+            ("malformed", malformed, Some("m"), &unknown),
+            ("an empty id", nameless, None, &unknown),
+            ("another handle", reach("h-2"), Some("m"), foreign),
+            ("well-formed", reach("h-1"), Some("m"), expected),
+            ("a second time", reach("h-1"), Some("m"), expected),
+        ] {
+            let answer = provider.reach("g", &request).expect("a `reach`");
+            assert_eq!(answer.request_id.as_deref(), id, "{row}, {line}");
+            assert_eq!(&answer.body, body, "{row}, {line}");
+        }
+        let mut aliased = find("f");
+        aliased.request.sources = words(&both);
+        let answer = provider.find("g", &aliased).expect("a Find of the aliases");
+        let coverage = if maps {
+            Coverage::Unavailable
+        } else {
+            Coverage::Denied
+        };
+        let report = |source| SourceReport { source, coverage };
+        let found = FindBody::Found {
+            results: Vec::new(),
+            sources: words(&both).into_iter().map(report).collect(),
+        };
+        assert_eq!(answer.body, found, "{row}");
+
+        let answer = provider.find("g", &find("")).expect("a Find");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, FindBody::Refused { refusal }, "{row}");
+        let read = sent(ReadRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "a-key".to_owned(),
+            revision: 1,
+            deadline_ms: 1000,
+        });
+        let answer = provider.read("g", &read).expect("a Read");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, ReadBody::Refused { refusal }, "{row}");
+        let end = sent(EndRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: None,
+        });
+        let answer = provider.end("g", &end).expect("an `end`");
+        assert_eq!(answer.request_id, None, "{row}");
+        assert_eq!(answer.body, EndBody::Refused { refusal }, "{row}");
+    }
+}
+
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
 const UNMET: &str = r#"{"name": "unmet", "capability": {"source": "memory", "operation": "find"}, "steps": [
     {"workspace": {"name": "a"}},
@@ -1322,7 +1466,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
 /// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
-/// with status 1 at once (`ends`), writes a second line with its
+/// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
+/// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -1367,7 +1512,7 @@ case "$1" in
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
-      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
+      bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
@@ -1386,6 +1531,11 @@ case "$1" in
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
+        reach1)
+          echo "$bound" | sed 's/"version":1/"version":2/'
+          read -r line
+          case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
+          found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"

@@ -308,8 +308,8 @@ fn multibyte_spans_must_fall_on_character_boundaries() {
 }
 
 #[test]
-fn citations_outside_the_finally_accepted_segment_are_rejected() {
-    // Four messages; the model emits two segments and the second is provisional, so boundary healing discards it. A fact citing a part in the discarded segment is outside the accepted history.
+fn a_fact_that_cites_behind_the_kept_segment_is_left_out_by_itself() {
+    // Four messages; the model emits two segments and the second is provisional, so boundary healing discards it. A fact citing a part in the discarded segment is outside the accepted history: the next run reads that part, and the other facts stay.
     let ck: Vec<Arc<IngressMessage>> = serde_json::from_value(serde_json::json!([
         {"mid":"u1","ordinal":1,"ck":{"role":"user","content":[{"kind":{"type":"text","text":"one"}}]}},
         {"mid":"a2","ordinal":2,"ck":{"role":"assistant","content":[{"kind":{"type":"text","text":"two"}}]}},
@@ -323,24 +323,59 @@ fn citations_outside_the_finally_accepted_segment_are_rejected() {
     let text = r#"<output><history_segments><history_segment start="1" end="2" title="a" episode_type="feature" importance="50"><p1>a</p1><p2>a</p2><p3>a</p3><p4 /></history_segment><history_segment start="3" end="4" title="b" episode_type="feature" importance="50"><p1>b</p1><p2>b</p2><p3>b</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-3] cited inside the kept segment
 * [s4:0-4] cited inside the discarded segment
+* [s1:0-3] [s4:0-4] cited in both
 </PROJECT_RULES></facts><meta><unprocessed_from>5</unprocessed_from></meta></output>"#;
     let validated = validate(text, &built.chunk);
     assert!(validated.discarded_last);
     assert_eq!(validated.history_segments.len(), 1);
     assert_eq!(
         validated.extraction,
-        ExtractionOutcome::Rejected {
-            failure: ExtractionFailure::OutsideAcceptedSegment
-        }
+        ExtractionOutcome::Accepted { count: 1 }
     );
-    assert!(validated.facts.is_empty());
-    // The same fact set with only the kept citation is accepted against the healed boundary.
-    let kept = text.replace("* [s4:0-4] cited inside the discarded segment\n", "");
-    let validated = validate(&kept, &built.chunk);
+    assert_eq!(validated.facts[0].content, "cited inside the kept segment");
+    // It is the same where every segment stays: one alone, with a rest behind it that it does not tell of.
+    let (first, rest) = text.split_once(r#"<history_segment start="3""#).unwrap();
+    let (_, rest) = rest.split_once("</history_segment>").unwrap();
+    let alone = format!("{first}{}", rest.replace("from>5<", "from>3<"));
+    let validated = validate(&alone, &built.chunk);
+    assert!(!validated.discarded_last);
+    assert_eq!(validated.history_segments.len(), 1);
     assert_eq!(
         validated.extraction,
         ExtractionOutcome::Accepted { count: 1 }
     );
+    assert_eq!(validated.facts[0].content, "cited inside the kept segment");
+    // A set of which none is left holds no fact.
+    let later = text.replace("* [s1:0-3] cited inside the kept segment\n", "");
+    let validated = validate(&later, &built.chunk);
+    assert_eq!(validated.extraction, ExtractionOutcome::NoFacts);
+    // One wrong citation refuses the whole set, also in a fact that the next run finds again.
+    for (right, wrong, failure) in [
+        (
+            "[s1:0-3] cited inside",
+            "[s9:0-3] cited inside",
+            ExtractionFailure::UnknownAlias,
+        ),
+        (
+            "[s4:0-4] cited inside",
+            "[s4:0-9] cited inside",
+            ExtractionFailure::InvalidSpan,
+        ),
+        (
+            "[s4:0-4] cited inside",
+            "[s4:0-4] [s9:0-3] cited inside",
+            ExtractionFailure::UnknownAlias,
+        ),
+    ] {
+        assert_eq!(text.matches(right).count(), 1, "{right}");
+        let validated = validate(&text.replace(right, wrong), &built.chunk);
+        assert!(validated.facts.is_empty(), "{wrong}");
+        assert_eq!(
+            validated.extraction,
+            ExtractionOutcome::Rejected { failure },
+            "{wrong}"
+        );
+    }
 }
 
 #[test]

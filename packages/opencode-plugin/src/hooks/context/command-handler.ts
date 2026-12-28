@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
@@ -104,8 +105,6 @@ const HTTP_COOKIES_TYPE_ID = "~effect/http/Cookies";
 const HTTP_BODY_TYPE_ID = "~effect/http/HttpBody";
 const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
 const ANSWER_CONTENT_TYPE = "text/plain; charset=utf-8";
-/** The usual ids of this many memories show at once in our dialog on a terminal of 24 lines. */
-const DIALOG_PAGE_ROWS = 3;
 
 /** The 204 response prevents OpenCode from forwarding the handled command to the LLM.
  *
@@ -511,6 +510,10 @@ function withRunForm(answer: string): string {
     });
 }
 
+/** Whether the marked memory is among what the session goes on with, nobody looks up. */
+export const BLOCK_STAYS =
+    "Eidnara cannot take in more of this session, so the agent goes on with what it was given before, this memory too if it was among that. A new session is without it.";
+
 /** A failed session lookup pins the launch directory as the root, which can be another project. */
 const NO_PROJECT: MemoryList = {
     title: MEMORY_LIST_UNAVAILABLE_TITLE,
@@ -523,6 +526,7 @@ async function executeMemoryMark(
         memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
         namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+        keepsOldBlock?: (sessionId: string) => boolean;
     },
     sessionId: string,
     rawArguments: string,
@@ -555,11 +559,19 @@ async function executeMemoryMark(
         isCancelled: isSessionDeleted,
         signal,
     });
+    // A mark changes what the status counts, also one whose outcome is not known.
+    clearSessionPollCaches(sessionId);
     const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    // Whoever marks it once more, since the agent still goes by it, reads why.
+    const isMarked = outcome.kind === "applied" || outcome.kind === "unchanged";
+    const text =
+        isMarked && deps.keepsOldBlock?.(sessionId)
+            ? `${answered.text}\n\n${BLOCK_STAYS}`
+            : answered.text;
     // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
-    return "open" in outcome ? answered.text : withRunForm(answered.text);
+    return "open" in outcome ? text : withRunForm(text);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -587,7 +599,6 @@ async function executeMemoryList(
         request,
         memoryNotice: deps.memoryNotice,
         autoInject: deps.autoInject,
-        pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
@@ -619,6 +630,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
     standingNotice?: (sessionId: string) => string | undefined;
+    /** Whether the session's requests are refused and go out with the block of memories that was served last. */
+    keepsOldBlock?: (sessionId: string) => boolean;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
@@ -787,14 +800,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     });
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
-                    if (deps.refusedForLength?.(sessionId))
-                        result += deps.foldsNothing?.(sessionId)
-                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
-                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
                 }
+                if (deps.refusedForLength?.(sessionId))
+                    result += deps.foldsNothing?.(sessionId)
+                        ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                        : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 deps.onFlush?.(sessionId);
             }
 
