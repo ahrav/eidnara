@@ -246,8 +246,8 @@ pub struct TransactionOutcome {
     /// Renewal may have rotated the token and no valid successor was recovered, so
     /// further renewal needs a changed external login observation.
     pub lost_succession: bool,
-    /// The helper group is gone but its crash-ownership record stayed for the next
-    /// startup sweep.
+    /// The helper group is gone and the removal of its crash-ownership record was not
+    /// confirmed when the run returned.
     pub record_retained: bool,
     pub failure: Option<TransactionFailure>,
 }

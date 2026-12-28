@@ -32,12 +32,12 @@ Daemon side:
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:488`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:505`) carries
-  `occurrence_id`, `position`, the contributing `lanes` (`:506`), and a
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:508`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:525`) carries
+  `occurrence_id`, `position`, the contributing `lanes` (`:530`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
-  fused payload carries one `LaneStatus` per lane (`:515`, `:521`).
-- `wire.test.ts:426` parses a lexical status of `incomplete` with reason
+  fused payload carries one `LaneStatus` per lane (`:539`, `:545`).
+- `wire.test.ts:481` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -48,20 +48,20 @@ Host wire and application:
   `readObjectRowsChunked` on the `explicit_search` surface (`:151`). Payload
   text therefore loads after the route answers, through the daemon's read
   surface, never from the lexical lane. `routeFieldsOf`
-  (`tools/eidnara-search/render.ts:30`) renders the collected lanes as
+  (`tools/eidnara-search/render.ts:36`) renders the collected lanes as
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
-  `searchThroughRoute` (`execute.ts:232`). One application path serves both
+  `searchThroughRoute` (`execute.ts:334`). One application path serves both
   hosts.
-- `packages/pi-plugin/src/tools/eidnara-search.test.ts:114` asserts
+- `packages/pi-plugin/src/tools/eidnara-search.test.ts:143` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the
-  lexical lane only as `{ status: "complete" }` (`:94`).
-- `route-search.test.ts:66`, beside `route-search.ts`, scripts a fused reply
-  whose third entry carries the `lexical` lane alone (`:89`) and runs it
+  lexical lane only as `{ status: "complete" }` (`:123`).
+- `route-search.test.ts:71`, beside `route-search.ts`, scripts a fused reply
+  whose third entry carries the `lexical` lane alone (`:94`) and runs it
   through `searchThroughRoute`. It asserts that entry's decision second in
-  the delivered order (`:96`) and its text in the result (`:100`); the one
-  `lanes` header it asserts is `lanes=exact,dense` (`:98`).
+  the delivered order (`:101`) and its text in the result (`:105`); the one
+  `lanes` header it asserts is `lanes=exact,dense` (`:103`).
 
 End-to-end host matrix that exists:
 
@@ -138,8 +138,8 @@ is unset.
 
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
-  `route-search.test.ts:66`, `:89`, `:96`, `:98`, `:100`;
-  `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
+  `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:481`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
@@ -153,7 +153,7 @@ is unset.
   scripts a dense-only entry; the wire test parses lexical status only; the
   daemon handler test returns an empty entry list. OpenCode's route-search
   unit test feeds a lexical-only entry through the application path both
-  hosts share, from a scripted reply (`route-search.test.ts:89`), and
+  hosts share, from a scripted reply (`route-search.test.ts:94`), and
   asserts the entry's place and text, not a header that names its lane.
 - Missing evidence: an assertion across both hosts, on an admitted fused
   search that a daemon answers, of a header that names `lexical` among its

@@ -92,6 +92,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryExtractionStatus,
+    memoryOffNotice,
     NativeCaptureError,
     noticeUnreadText,
     type PiTyped,
@@ -102,6 +103,7 @@ import {
     piTypedRecordData,
     refusesForeignSession,
     rejectedRepeatNotice,
+    storedMemoryOffNotice,
     TYPED_RECORD,
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -126,7 +128,8 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
-import { calledModels } from "./called-models";
+import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
+import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -678,6 +681,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const named = namedForDaemon(config, userFile);
     const addresses: AddressSource = {
         current: () => session && piAddresses(calledModels(session), environment, named()),
+        listed: () => listedForSession(session),
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
@@ -704,7 +708,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     type ResolvedPiProjectDeps = {
         projectDir: string;
         projectIdentity: string;
-        config: EidnaraConfig;
+        config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
@@ -786,6 +790,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
+        memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
     info(
         compactionOff
@@ -980,6 +985,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
+                memoryOff: memoryOffNotice(cfg),
+                storedMemoryOff: storedMemoryOffNotice(cfg),
                 memoryNotice: memoryExtractionNotice(cfg),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
@@ -987,9 +994,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
     });
     info("registered /eidnara-status");
-    registerStatusLine(pi, {
+    const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
         memoryNotice: (ctx) =>
+            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
             memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config) ??
             (unreadProjectFileNotice(ctx.cwd) &&
                 "A settings file in this directory is not read: see /eidnara-status."),
@@ -1070,6 +1078,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return identity ? root : undefined;
         },
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
 
@@ -1260,6 +1269,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         contextInUse = ctx;
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
+        // Last, so that an interface that fails costs the prompt nothing.
+        paintMemoryNotice(ctx);
     });
     pi.on("agent_start", (_event, ctx) => {
         const reader = ctx.sessionManager;

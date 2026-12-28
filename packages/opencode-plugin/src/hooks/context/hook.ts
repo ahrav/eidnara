@@ -6,6 +6,7 @@ import {
     isContextResearcherRunnable,
 } from "../../config/agent-disable";
 import { compactionOffText, emptyChainCause } from "../../config/fold-authority";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -150,6 +151,7 @@ export interface EidnaraDeps {
             auto_promote?: boolean;
             auto_capture?: boolean;
             injection_budget_tokens: number;
+            auto_inject?: { enabled: boolean };
             auto_search?: {
                 enabled: boolean;
                 score_threshold: number;
@@ -163,6 +165,7 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
+        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -1256,10 +1259,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
+        memoryOffSources: deps.config.memoryOffSources,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
+        autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,

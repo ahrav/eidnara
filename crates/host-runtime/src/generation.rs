@@ -158,8 +158,16 @@ pub const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 /// Heap bytes [`GenerationStore::validate`] and [`ValidatedGeneration::open_verified_file`] hold while they hash one file; the buffer is released before they return.
 pub const FILE_HASH_BUFFER_BYTES: usize = crate::store_fs::HASH_BUFFER_BYTES;
 
-/// The names that [`GenerationStore::holds_live_staging`] reads at most. A store holds a handful.
-const LIVE_STAGING_SCAN: usize = 256;
+/// Holds the exclusive lock on a store's directory of generations, by which [`GenerationStore::holds_live_staging`] knows
+/// that somebody writes here. It is given back by the unlock and not by a close: a process that is forked meanwhile has
+/// the descriptor too until its `exec`.
+struct Writing<'a>(&'a OwnedFd);
+
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(self.0, rustix::fs::FlockOperation::Unlock);
+    }
+}
 
 /// Capacity preflight reserves 1 MiB for metadata that coexists until rename.
 const CAPACITY_FIXED_OVERHEAD_BYTES: u64 = 1024 * 1024;
@@ -173,12 +181,12 @@ const CAPACITY_RESERVE_FLOOR_BYTES: u64 = 256 * 1024 * 1024;
 pub enum GenerationError {
     /// `InsufficientStorage` leaves trusted selectors unchanged and removes the owned temp after preflight failure or post-preflight `ENOSPC`.
     ///
-    /// Exception: when the failure is the `fsync` after `replace_profile`'s rename, the selector
+    /// Exception: when the failure is the `fsync` after `replace_profile_at`'s rename, the selector
     /// has been renamed but its durability is unproven. Retrying re-promotes the same digest.
     InsufficientStorage,
     /// `NativePayloadInvalid` leaves `current` unchanged and selects no other generation after validation, staging-identity, exchange-repair, or checked-arithmetic failure.
     ///
-    /// Exception: a post-rename `fsync` failure in `replace_profile` or `promote_temp` reports
+    /// Exception: a post-rename `fsync` failure in `replace_profile_at` or `promote_temp` reports
     /// this variant after the namespace change; the renamed entry's durability is unproven.
     NativePayloadInvalid {
         detail: &'static str,
@@ -1266,10 +1274,29 @@ impl GenerationStore {
         meta: &StageMeta,
         protected: &BTreeSet<String>,
     ) -> Result<String, GenerationError> {
-        let digest = self.stage(sources, meta, protected)?;
-        self.replace_profile(&digest)?;
+        self.stage_and_promote_observed(sources, meta, protected, &mut |_| Ok(()), &mut |_| Ok(()))
+    }
+
+    /// The store reads as written to until the generation is the current one.
+    fn stage_and_promote_observed(
+        &self,
+        sources: &[SourceSpec],
+        meta: &StageMeta,
+        protected: &BTreeSet<String>,
+        observer: &mut StageObserver<'_>,
+        profile_observer: &mut dyn FnMut(ProfileEvent) -> Result<(), GenerationError>,
+    ) -> Result<String, GenerationError> {
+        let _writing = self.writing();
+        let digest = self.stage_marked(sources, meta, protected, observer)?;
+        self.replace_profile_at(CURRENT_PROFILE_NAME, &digest, profile_observer)?;
         self.verify_named_identity()?;
         Ok(digest)
+    }
+
+    /// A writer that cannot take the lock goes on, and a look does not see it.
+    fn writing(&self) -> Option<Writing<'_>> {
+        let locked = flock_exclusive_bounded(&self.generations_fd, &self.root, "flock_staging");
+        locked.is_ok().then(|| Writing(&self.generations_fd))
     }
 
     /// Stages and publishes the generation directory under its digest without touching the current profile. Nothing selects the staged generation, so `prune` reclaims it unless a later `prune` call names the returned digest in its own protected set; `protected` here only keeps an existing corrupt occupant of the target digest from exchange repair, as in [`Self::stage_and_promote`]. A repeated staging of the same bytes finds the valid occupant and publishes nothing twice. The caller holds `transaction.lock`, as for every mutation of the store.
@@ -1286,6 +1313,18 @@ impl GenerationStore {
 
     /// Runs [`Self::stage`] and reports each [`StageEvent`] to `observer` before or after its step. An observer error stops staging at that step with the error class the store gives that errno at a syscall, carrying the detail `staging step failed`: the temp is removed when the cut precedes the rename, and the published digest directory stays for `prune` when it follows.
     pub fn stage_observed(
+        &self,
+        sources: &[SourceSpec],
+        meta: &StageMeta,
+        protected: &BTreeSet<String>,
+        observer: &mut StageObserver<'_>,
+    ) -> Result<String, GenerationError> {
+        let _writing = self.writing();
+        self.stage_marked(sources, meta, protected, observer)
+    }
+
+    /// [`Self::stage_observed`] for a caller that holds [`Self::writing`].
+    fn stage_marked(
         &self,
         sources: &[SourceSpec],
         meta: &StageMeta,
@@ -1323,8 +1362,6 @@ impl GenerationStore {
                 return Err(err);
             }
         };
-        // The writer's lock must not stand on the tree once it has its name: a reader pins it by a shared one.
-        drop(temp_fd);
         let digest = manifest.digest();
         if let Err(err) = self.promote_temp(&temp_name, &digest, protected, observer) {
             let _ = remove_tree(&self.generations_fd, &temp_name);
@@ -1442,11 +1479,7 @@ impl GenerationStore {
                     .ok_or_else(|| invalid("staging temp failed security checks"))
             });
         match opened {
-            Ok(temp_fd) => {
-                // It tells [`Self::holds_live_staging`] that somebody writes here. A copy that cannot take it goes on unseen.
-                let _ = flock_exclusive_bounded(&temp_fd, &self.root, "flock_staging");
-                Ok((temp_name, temp_fd))
-            }
+            Ok(temp_fd) => Ok((temp_name, temp_fd)),
             Err(err) => {
                 let _ = remove_tree(&self.generations_fd, &temp_name);
                 Err(err)
@@ -1581,13 +1614,6 @@ impl GenerationStore {
         Ok(())
     }
 
-    /// A failed write or rename unlinks this attempt's temp; a crash leaves it for
-    /// `sweep_stale_profile_temps`. A failed post-rename `fsync` returns after the selector
-    /// has already been renamed; its durability is unproven.
-    fn replace_profile(&self, digest: &str) -> Result<(), GenerationError> {
-        self.replace_profile_at(CURRENT_PROFILE_NAME, digest, &mut |_| Ok(()))
-    }
-
     /// Points the search selector at a generation. A shared `transaction` is refused before any read, so only the exclusive transaction holder changes a selector.
     pub fn select_search(
         &self,
@@ -1645,22 +1671,14 @@ impl GenerationStore {
         self.verify_named_identity()
     }
 
-    /// Whether a staging is written here at this moment. Its writer holds the exclusive lock on the temp, so one that was cut off does not count, whoever holds the store's other locks.
+    /// Whether a generation is written here at this moment, up to where it is the current one. Its writer holds the exclusive lock on the directory of generations, so a temp that was cut off does not count, whoever holds the store's other locks. `false` also where nobody can tell. Not for the store of the writer itself, whose lock this look would give back.
     pub fn holds_live_staging(&self) -> bool {
-        let Ok(entries) = rustix::fs::Dir::read_from(&self.generations_fd) else {
-            return false;
-        };
-        let is_live = |name: &str| {
-            is_staging_temp_name(name)
-                && open_child_dir(&self.generations_fd, name).is_some_and(|dir| {
-                    let shared = rustix::fs::FlockOperation::NonBlockingLockShared;
-                    rustix::fs::flock(&dir, shared) == Err(rustix::io::Errno::WOULDBLOCK)
-                })
-        };
-        entries
-            .take(LIVE_STAGING_SCAN)
-            .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_str().is_ok_and(is_live))
+        use rustix::fs::{FlockOperation, flock};
+        let shared = flock(&self.generations_fd, FlockOperation::NonBlockingLockShared);
+        if shared.is_ok() {
+            let _ = flock(&self.generations_fd, FlockOperation::Unlock);
+        }
+        shared == Err(rustix::io::Errno::WOULDBLOCK)
     }
 
     /// Every complete generation the store holds, by digest, in name order; temps and foreign names are omitted.
@@ -1708,6 +1726,9 @@ impl GenerationStore {
         Ok(current)
     }
 
+    /// A failed write or rename unlinks this attempt's temp; a crash leaves it for
+    /// `sweep_stale_profile_temps`. A failed post-rename `fsync` returns after the selector
+    /// has already been renamed; its durability is unproven.
     fn replace_profile_at(
         &self,
         name: &str,
@@ -2381,7 +2402,7 @@ mod tests {
         path
     }
 
-    /// The writer's own lock tells it, and it goes with the writer.
+    /// The writer's own lock tells it, up to where the generation is the current one, and it goes with the writer.
     #[test]
     fn a_staging_is_live_only_while_it_is_written() {
         let root = tempfile::tempdir().expect("root");
@@ -2391,47 +2412,55 @@ mod tests {
             let probe = GenerationStore::open_probe(Some(root.path())).expect("probe");
             probe.expect("store").holds_live_staging()
         };
-        // A process that another test starts at this moment holds the writer's descriptor until its `exec`.
-        let until = |reached: &dyn Fn() -> bool| {
-            (0..200).any(|_| {
-                std::thread::sleep(Duration::from_millis(10));
-                reached()
-            })
-        };
         let cut_off = store.root().join("generations/tmp-0123456789abcdef");
         std::fs::create_dir(&cut_off).expect("a copy that was cut off");
         std::fs::set_permissions(&cut_off, std::fs::Permissions::from_mode(0o700)).expect("mode");
         assert!(!is_live());
-        let mut seen = Vec::new();
         for is_cut in [true, false] {
-            let staged = store.stage_observed(
+            let steps = std::cell::Cell::new(0);
+            let is_seen = |at: &dyn std::fmt::Debug| {
+                assert!(is_live(), "{at:?}");
+                steps.set(steps.get() + 1);
+            };
+            let staged = store.stage_and_promote_observed(
                 &sources_in(src.path()),
                 &meta(),
                 &BTreeSet::new(),
                 &mut |event| {
-                    let cut = is_cut && event == StageEvent::BeforeRootSync;
-                    match event {
-                        StageEvent::BeforeCopy(_) | StageEvent::BeforeRootSync => {
-                            seen.push(is_live());
-                        }
+                    is_seen(&event);
+                    if event == StageEvent::BeforeGenerationsSync {
                         // It has its name now, and a reader can pin it.
-                        StageEvent::BeforeGenerationsSync => {
-                            let named = store.digests().expect("digests").remove(0);
-                            seen.push(!until(&|| store.pin(&named).is_ok()));
-                        }
-                        _ => {}
+                        let named = store.digests().expect("digests").remove(0);
+                        assert!(store.pin(&named).is_ok());
                     }
-                    if cut {
+                    if is_cut && event == StageEvent::BeforeRootSync {
                         Err(rustix::io::Errno::IO)
                     } else {
                         Ok(())
                     }
                 },
+                &mut |event| {
+                    is_seen(&event);
+                    Ok(())
+                },
             );
             assert_eq!(staged.is_err(), is_cut);
-            assert!(until(&|| !is_live()));
+            assert!(steps.get() > 0);
+            // The unlock gives it back at once, whoever has the descriptor still.
+            assert!(!is_live());
         }
-        assert_eq!(seen, [true, true, true, true, true, true, false]);
+        store
+            .stage_observed(
+                &sources_in(src.path()),
+                &meta(),
+                &BTreeSet::new(),
+                &mut |event| {
+                    assert!(is_live(), "{event:?}");
+                    Ok(())
+                },
+            )
+            .expect("a staging without a promotion");
+        assert!(!is_live());
     }
 
     fn sources_in(dir: &Path) -> Vec<SourceSpec> {

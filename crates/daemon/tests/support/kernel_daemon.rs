@@ -209,6 +209,7 @@ impl KernelDaemon {
             consumer_capabilities: options.consumer_capabilities,
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         };
         assert!(matches!(
             handler.bind(route, identity).await,

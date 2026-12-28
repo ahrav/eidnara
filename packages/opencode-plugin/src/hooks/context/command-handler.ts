@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -26,6 +27,7 @@ import {
     TYPED_AT,
 } from "../../shared/memory-capture";
 import {
+    listedMemory,
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
     type MemoryListRequest,
@@ -34,7 +36,10 @@ import {
 } from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
+    MEMORY_MARK_CONFIRM_FLAG,
+    MEMORY_MARK_USAGE,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
@@ -44,6 +49,7 @@ import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
+import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
 import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
@@ -468,11 +474,32 @@ async function executeAugmentation(
 /** OpenCode's command path has no dialog, so the confirmation is the reply itself: the user re-issues the command with the confirm flag. */
 export const MEMORY_MARK_ACTOR = "user:opencode";
 
+/** Behind a bare `--`, `opencode run` takes no word for an option of its own. */
+const RUN_FORM = `opencode run --command ${MEMORY_MARK_COMMAND} --`;
+/** Words that a POSIX shell and zsh pass through unquoted. zsh replaces a word that begins with `=`. */
+const SHELL_WORD = /^(?!=)[\w@%+=:,./-]+$/;
+
+/** The `opencode run` command must parse to the same mark as the flagged command. */
+function withRunForm(answer: string): string {
+    return answer.replace(/^\/\S+ (?:.* )?--.*$/gm, (line) => {
+        const [, ...words] = line.split(" ");
+        const quoted = words.map((word) => (SHELL_WORD.test(word) ? word : shellQuote(word)));
+        return `${line}\nOr, from a shell in this project's directory:\n${RUN_FORM} ${quoted.join(" ")}`;
+    });
+}
+
+/** A failed session lookup pins the launch directory as the root, which can be another project. */
+const NO_PROJECT: MemoryList = {
+    title: MEMORY_LIST_UNAVAILABLE_TITLE,
+    text: "OpenCode did not say for certain which project this session belongs to. Nothing was read or written. Start OpenCode again, open this session and run the command again.",
+};
+
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
+        memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
-        resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+        namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     },
     sessionId: string,
     rawArguments: string,
@@ -480,28 +507,36 @@ async function executeMemoryMark(
     signal: AbortSignal,
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
-    if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
-    if (!deps.kernelClient) {
-        return formatMemoryMarkOutcome(
-            { kind: "refused", step: "preview", state: { kind: "disabled" } },
-            parsed.args,
-        );
+    if (!parsed.ok) {
+        const answer = formatMemoryMarkUsage(parsed);
+        // The answer to a named file's id has no usage: no form of a mark takes such an id.
+        if (!parsed.message.includes(MEMORY_MARK_USAGE)) return answer;
+        return `${answer}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    if (!deps.kernelClient) {
+        const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
+        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
+    }
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
+    const client = deps.kernelClient({ sessionId, projectRoot });
     const outcome = await runMemoryMarkCommand({
-        client: deps.kernelClient({ sessionId, projectRoot }),
+        client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
         repeats: true,
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
+        readListed: () => listedMemory(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return formatMemoryMarkOutcome(outcome, parsed.args);
+    const answer = formatMemoryMarkOutcome(outcome, parsed.args);
+    // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
+    return "open" in outcome ? answer : withRunForm(answer);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -510,23 +545,25 @@ function memoryListReply({ title, text }: MemoryList): string {
 
 async function executeMemoryList(
     deps: Parameters<typeof executeMemoryMark>[0] &
-        Pick<CommandHandlerDeps, "memoryNotice" | "rejectedRepeats">,
+        Pick<CommandHandlerDeps, "memoryNotice" | "autoInject" | "rejectedRepeats">,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
-        const text = renderToolStateText({ kind: "disabled" });
+        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return NO_PROJECT;
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
         memoryNotice: deps.memoryNotice,
+        autoInject: deps.autoInject,
         pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
@@ -553,6 +590,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** The `memory.auto_inject.enabled` that this instance loaded. */
+    autoInject?: boolean;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
@@ -577,6 +616,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
+    memoryOffSources?: readonly MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
@@ -679,8 +719,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         );
                     }
                     if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
-                    if (!drops.ok)
-                        return `## Eidnara Memory: Invalid Arguments\n\n${drops.message}`;
+                    if (!drops.ok) return formatMemoryMarkUsage(drops);
                     const method = "memory.capture.drop";
                     const project = await deps.namedProjectRoot?.(sessionId);
                     const dropped = await dropWaitingMessages({

@@ -20,6 +20,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryExtractionStatus,
+    memoryOffNotice,
     memoryStatusText,
     noticeUnreadText,
     openCodeCaptureMessages,
@@ -344,6 +345,26 @@ describe("memory extraction notice", () => {
         }
         expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
         expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
+    });
+});
+
+describe("the sign of memory that is off", () => {
+    it("stands for the switch of memory alone, and names the file that the load named", () => {
+        const file = "/repo/.eidnara/eidnara.jsonc";
+        const memoryOffSources = [{ tier: "project" as const, shownPath: file }];
+        expect(memoryOffNotice({ memory: { enabled: false }, memoryOffSources })).toBe(
+            `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`,
+        );
+        // With capture or promotion off memory is on, and a status has other words for those.
+        for (const memory of [
+            undefined,
+            {},
+            { enabled: true },
+            { auto_capture: false },
+            { auto_promote: false },
+        ]) {
+            expect(memoryOffNotice({ memory })).toBeUndefined();
+        }
     });
 });
 

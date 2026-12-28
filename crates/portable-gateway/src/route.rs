@@ -625,6 +625,7 @@ impl Route {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: Default::default(),
+            provider_addresses: Default::default(),
         };
         match client.open_route(target, route_identity).await {
             Ok(route) => Ok(Self {

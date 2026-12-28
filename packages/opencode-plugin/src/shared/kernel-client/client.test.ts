@@ -619,6 +619,21 @@ describe("KernelClient transport mapping", () => {
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
     });
 
+    test("a read whose row says that it is hidden or secret gives no token of any of its rows", async () => {
+        const hidden = { ...row("mem_b", 5), visibility: "hidden", labeled: false };
+        const { object, ...rest } = row("mem_b", 5);
+        const secret = { ...rest, object: { ...object, sensitivity: "secret" } };
+        for (const contradictory of [undefined, hidden, secret]) {
+            const reply = readReply(5, "mem_a");
+            if (contradictory) reply.rows.push(contradictory);
+            const kernel = client(new FakeTransport().queue(reply));
+            const { state } = await kernel.read({ surface: "explicit_search" });
+            expect(state.kind).toBe(contradictory ? "invalid" : "available");
+            const token = kernel.tokens.get(PROJECT, "mem_a");
+            expect(token?.known_as_of).toBe(contradictory ? undefined : 5);
+        }
+    });
+
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
         const transport = new FakeTransport().queue(
             new HostCallError("outcome_unknown", "dropped", "connection_dropped"),

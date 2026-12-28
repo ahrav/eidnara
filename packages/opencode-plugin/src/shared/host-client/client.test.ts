@@ -35,7 +35,7 @@ import { FrameType } from "./protocol";
 import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
 import { MOVED_CLAIM, sourceClaims } from "./source-claim";
-import { AdmissionClass, type BindIdentity } from "./types";
+import { AdmissionClass, type BindIdentity, type ProviderAddresses } from "./types";
 
 async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<void> {
     const startedAt = Date.now();
@@ -331,6 +331,30 @@ describe("HostClient", () => {
             .credential_fingerprints;
         const own = sourceClaims(KEY, "opencode", credentialSource, selectAwsSource({}));
         expect(claims).toEqual({ anthropic: MOVED_CLAIM, openai: own.openai as string });
+    });
+
+    test("a route states where its harness calls each provider, and nothing outside the form of an entry", async () => {
+        const { client, daemon } = await connected({ credentialSource: {} });
+        const stated = async (addresses?: ProviderAddresses) => {
+            const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, addresses && { addresses });
+            const request = await daemon.nextRequest();
+            channel += 1;
+            daemon.respond(request.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: ROUTE_EPOCH,
+            });
+            await opening;
+            return request.json.identity;
+        };
+        let channel = 10;
+        const bedrock = { "amazon-bedrock": "not_moved" };
+        expect(
+            await stated({ ...bedrock, openai: "https://gw.corp/v1", google: "https://GW.corp" }),
+        ).toHaveProperty("provider_addresses", { ...bedrock, openai: "https://gw.corp/v1" });
+        // The host takes no address for Bedrock, and an empty map would state nothing.
+        for (const nothing of [undefined, {}, { "amazon-bedrock": "https://gw.corp" }])
+            expect(await stated(nothing)).not.toHaveProperty("provider_addresses");
     });
 
     test("reopening after retirement derives credential_fingerprints from the current credential row", async () => {
