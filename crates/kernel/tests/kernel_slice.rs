@@ -1,14 +1,15 @@
 #![cfg(feature = "test-support")]
 
+use std::time::{Duration, Instant};
 use std::{cell::Cell, fs};
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionAttribution,
-    DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
+    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, CommitReceipt,
+    DecisionAttribution, DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
     DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
     ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
-    RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    RemediationTarget, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -189,6 +190,119 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         .unwrap();
     let without_a_row = erase("no-row", "decision-object-1");
     assert_eq!(without_a_row, Err(KernelError::NotFound));
+}
+
+/// Remediates the text of each decision of `object_ids` in one commit under `key`.
+fn remediate(store: &KernelStore, key: &str, object_ids: &[&str]) -> CommitReceipt {
+    let remediated = store.commit(intent(key, 'e'), |envelope| {
+        for object_id in object_ids {
+            let object_id = object_id.to_string();
+            let target = RemediationTarget::DecisionPayload { object_id };
+            envelope.remediate_text(target, "operator-1", 42)?;
+        }
+        Ok(String::new())
+    });
+    remediated.unwrap()
+}
+
+/// A producer of the daemon that sends a commit again gets its receipt, also where the text that the commit wrote was
+/// remediated since: the Kernel's own look-up does not ask.
+#[test]
+fn a_commit_of_a_daemon_producer_replays_behind_a_remediation() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let captured = || CommitIntent {
+        producer: "eidnara-daemon/memory-capture".to_string(),
+        ..intent("capture", 'a')
+    };
+    let first = store.commit(captured(), |envelope| {
+        envelope.insert_decision(decision(1))?;
+        Ok("captured".to_string())
+    });
+    let commit_seq = first.unwrap().commit_seq;
+    remediate(&store, "erase", &["decision-object-1"]);
+
+    let replay = CommitReceipt {
+        commit_seq,
+        result: "captured".to_string(),
+        replayed: true,
+    };
+    let again = store.commit(captured(), |_| panic!("the operation ran again"));
+    assert_eq!(again.as_ref(), Ok(&replay));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let looked_up = store.preview(deadline, |preview| preview.stored_receipt(captured()));
+    assert_eq!(looked_up.unwrap().1, Some(replay));
+}
+
+/// The read answers for a commit that inserted a decision, or folded one into it, whose text a later commit overwrote,
+/// and for no other commit.
+#[test]
+fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let marker = DecisionPayload {
+        summary: "[redacted:operator]".to_string(),
+        rationale: String::new(),
+    };
+    let insert = |key: &str, spec: DecisionSpec| {
+        let inserted = store.commit(intent(key, 'a'), |envelope| {
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        });
+        inserted.unwrap()
+    };
+    let with_its_domain = store.commit(intent("domain", 'a'), |envelope| {
+        envelope.insert_domain(domain())?;
+        envelope.insert_decision(decision(1))?;
+        Ok(String::new())
+    });
+    let with_its_domain = with_its_domain.unwrap();
+    let alone = insert("alone", decision(2));
+    let overwritten = insert("overwritten", decision(3));
+    let held_the_marker = DecisionSpec {
+        payload: marker,
+        ..decision(4)
+    };
+    let held_the_marker = insert("marker", held_the_marker);
+    let folded = insert("folded", decision(5));
+    let survivor = insert("survivor", decision(6));
+    let fold = store.commit(intent("fold", 'a'), |envelope| {
+        envelope.supersede_decision("decision-object-5", decision(6))?;
+        Ok(String::new())
+    });
+    let fold = fold.unwrap();
+    let erased = [
+        "decision-object-3",
+        "decision-object-4",
+        "decision-object-6",
+    ];
+    let remediation = remediate(&store, "erase", &erased);
+    let renamed = store.commit(intent("rename", 'a'), |envelope| {
+        let object_id = "domain-object".to_string();
+        let target = RemediationTarget::CanonicalDomainName { object_id };
+        envelope.remediate_text(target, "operator-1", 42)?;
+        Ok(String::new())
+    });
+    renamed.unwrap();
+
+    let expected = [
+        ("a remediated domain's commit", with_its_domain, false),
+        ("an insert alone", alone, false),
+        ("an insert and a later remediation", overwritten, true),
+        ("a text that was the marker", held_the_marker, false),
+        ("the decision that was folded", folded, false),
+        ("the survivor's insert", survivor, true),
+        ("the fold into it", fold, true),
+        ("the remediation itself", remediation, false),
+    ];
+    for (commit, receipt, wrote) in expected {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.wrote_remediated_decision(&receipt)
+        });
+        assert_eq!(read.unwrap().1, wrote, "{commit}");
+    }
 }
 
 #[test]

@@ -950,6 +950,13 @@ impl Envelope<'_> {
         receipt
     }
 
+    /// Whether the commit that `receipt` names wrote a decision whose text a later commit remediated. The store replays
+    /// such a receipt as any other, so a caller asks this before it answers one to a party that must not confirm a
+    /// guess of the text.
+    pub fn wrote_remediated_decision(&self, receipt: &CommitReceipt) -> Result<bool, KernelError> {
+        wrote_remediated_decision(self.tx, receipt.commit_seq)
+    }
+
     /// Records `intent`'s receipt at this commit, so a later commit or preview under `intent` replays `result` as if `intent` had committed on its own. A caller that applies several keyed operations in one commit records each operation's receipt.
     ///
     /// # Errors
@@ -1832,6 +1839,29 @@ fn stored_receipt(
         result: String::from_utf8(result).map_err(|_| KernelError::Io)?,
         replayed: true,
     }))
+}
+
+/// Whether a later commit remediated a decision that the commit `commit_seq` inserted, or corrected another into. It
+/// reads change events and not `created_commit_seq`: a fold's survivor was created by an earlier commit, and a domain
+/// that this commit created can be remediated while its decisions keep their text.
+pub(crate) fn wrote_remediated_decision(
+    tx: &Transaction<'_>,
+    commit_seq: i64,
+) -> Result<bool, KernelError> {
+    tx.query_row_cached(
+        "SELECT EXISTS(SELECT 1 FROM change_event wrote
+          CROSS JOIN change_event later ON later.object_id=wrote.object_id
+          WHERE wrote.commit_seq=?1 AND wrote.change_kind IN (?2,?3)
+            AND later.commit_seq>?1 AND later.change_kind=?4)",
+        params![
+            commit_seq,
+            super::DECISION_INSERT_KIND,
+            super::DECISION_CORRECT_KIND,
+            super::OPERATOR_REMEDIATION_KIND,
+        ],
+        |row| row.get(0),
+    )
+    .map_err(map_sqlite)
 }
 
 #[allow(clippy::too_many_arguments)]
