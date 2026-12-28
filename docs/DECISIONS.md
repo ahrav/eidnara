@@ -2210,6 +2210,9 @@ repository.
   directories that README lets a user delete once the daemon is stopped.
 - A launcher that hangs keeps the lock for ten minutes in place of one. It ends itself then, also where the harness has
   ended, and the plugin kills one that a signal has stopped.
+- A start has a session of its own. In that of the harness, a closed terminal ended the copy, and Ctrl+Z held the
+  launcher with its lock. So Ctrl+C ends the command that waits and not the start. A `stop` and a `restart` end with
+  their caller as before.
 - Rejected: to keep the files of a copy that was cut off. The model's weights are most of it in one file, so whole files
   would move the bound from 14 to 10 MB each second, and a part of a file has to be read and hashed again before
   anything can be added to it. To start the daemon behind the answer: whoever was told that none started could meet one
@@ -2219,8 +2222,10 @@ repository.
 - Known limits: a `restart` is cut off at its minute as before, since it can have stopped a daemon. After a late copy
   the daemon comes with the next message, or at once where another start waits for the lock. A
   launcher that is still in that write when its ten minutes end leaves the daemon standing, and so does one that is held
-  for longer than a quarter of a second between its last question and its answer.
-- Evidence: `a child that may run late is answered for at the deadline, goes on, and is killed at its own time` in
+  for longer than a quarter of a second between its last question and its answer. A service manager or a container that
+  ends every process of a login ends a start as well.
+- Evidence: `a child that may run late is answered for at the deadline, goes on, and is killed at its own time` and
+  `a late start goes on when the terminal of its harness is closed` in
   `packages/opencode-plugin/src/shared/host-lifecycle/native-launcher.test.ts`, and
   `a_look_reads_starting_while_a_start_copies_the_files` and `a_start_that_hangs_ends_itself` in
   `crates/daemon/tests/lifecycle_cli.rs`, `a_start_that_was_answered_for_leaves_the_files_and_no_daemon` in
