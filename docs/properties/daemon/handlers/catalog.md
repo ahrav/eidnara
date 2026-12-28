@@ -1591,8 +1591,10 @@ holds a retry between its look-up and its staging while the first call applies,
 for a series of one page and of two, and asserts one pass, `in_progress` for the
 held retry, and behind the first call's end the first call's bytes, and a refusal
 on another route. It rejects a look-up and a staging under two guards where its
-hook stands between them or ahead of both, and does not reject two guards that
-keep the hook under either of them. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
+hook stands between them: the retry is then applied as a second pass. With the
+hook ahead of both it fails on the held retry's answer, the first call's bytes,
+since such a hold stands outside the look-up and the staging. It does not reject
+two guards that keep the hook under either of them or behind the staging. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
 sends the final page again behind the first call, and
 `crates/daemon/src/transform_unit/tests.rs#aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finishes`
 while it applies. None found for a committed series whose response is not
