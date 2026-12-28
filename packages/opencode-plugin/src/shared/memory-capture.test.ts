@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyChainCause } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
+import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -637,6 +638,21 @@ describe("what a status says of memory", () => {
         for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
             expect(memoryStatusText(other, "A notice")).toBe("A notice");
         expect(memoryStatusText({}, undefined)).toBeUndefined();
+    });
+
+    it("says what rests behind failed tries ahead of a notice, also where nothing of this session waits, and not while capture is off", () => {
+        const resting = { ...CAPTURE_QUEUE, paused: 2 };
+        const rests = `Of the messages of all your projects, 2 rest after failed tries, and a session of their project tries them again from ${PAUSE_END} on.`;
+        const waits = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 23) } };
+        const today = memoryStatusText(waits, undefined);
+        expect(memoryStatusText(waits, "A notice.", resting)).toBe(`${today} ${rests} A notice.`);
+        expect(memoryStatusText({}, undefined, resting)).toBe(rests);
+        for (const status of [{ capture: "off" }, { ...waits, capture: "off" }])
+            expect(memoryStatusText(status, "A notice.", resting)).toBe(
+                memoryStatusText(status, "A notice.") as string,
+            );
+        const retried = { ...CAPTURE_QUEUE, retrying: 2 };
+        expect(memoryStatusText(waits, undefined, retried)).toBe(today as string);
     });
 
     it("names the way to drop what waits while capture is off, and no missing model", () => {

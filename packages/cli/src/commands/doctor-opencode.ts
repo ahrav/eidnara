@@ -24,6 +24,7 @@ import {
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import { triedMessages } from "@eidnara/opencode/shared/capture-queue";
 import {
     type ConflictResult,
     detectConflicts,
@@ -52,6 +53,7 @@ import {
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
 import { endWithoutFailure } from "../lib/doctor-end";
+import { DISABLED_KEEPS_OUT } from "../lib/eidnara-modes";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -73,7 +75,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBefore } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -705,6 +707,7 @@ export async function runDoctor(
         pass(
             "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
+        log.info(DISABLED_KEEPS_OUT);
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
         if (!disabling) {
@@ -850,6 +853,10 @@ export async function runDoctor(
     const noSummaries = summarizerFailureText(storage, loaded);
     if (noSummaries !== undefined) warn(noSummaries);
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
+    const tried = storage?.captureQueue && triedMessages(storage.captureQueue);
+    if (tried !== undefined) warn(tried.doctor);
+    const store = storeFromBefore(configuredConnectionFile(cwd));
+    if (store !== undefined) log.info(store);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

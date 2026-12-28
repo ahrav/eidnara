@@ -31,6 +31,7 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import {
@@ -84,7 +85,13 @@ function register(
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
     memoryOffSources?: readonly MemoryOffSource[],
-): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
+): {
+    handlers: Map<string, Handler>;
+    calls: string[];
+    roots: string[];
+    looks: unknown[];
+    client: RustModeModuleClient;
+} {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
     const roots: string[] = [];
@@ -119,7 +126,7 @@ function register(
         foldAuthority,
         lifetime,
     });
-    return { handlers, calls, roots, looks };
+    return { handlers, calls, roots, looks, client: rustModeModuleClient };
 }
 
 /** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
@@ -333,6 +340,33 @@ describe("registerRpcHandlers", () => {
         expect(detail.memoryNotice).toStartWith(
             "2 messages wait to be read for memory, the oldest",
         );
+    });
+
+    test("status-detail says how many messages of all projects rest, and a poll of the sidebar asks for no queue", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const noticeWith = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
+            const { handlers, client } = register(chain, { ...DAEMON_STATUS, waiting_messages });
+            Object.assign(client, { captureQueue });
+            const read = async (method: string) =>
+                (await handlers.get(method)?.({
+                    sessionId: "ses-rests",
+                })) as unknown as StatusDetail;
+            await read("sidebar-snapshot");
+            const polled = asked;
+            return { polled, notice: (await read("status-detail")).memoryNotice };
+        };
+        let asked = 0;
+        const today = await noticeWith(undefined);
+        const resting = await noticeWith(async () => {
+            asked += 1;
+            return { ...CAPTURE_QUEUE, paused: 1 };
+        });
+        expect([resting.polled, asked]).toEqual([0, 1]);
+        expect(resting.notice).toBe(
+            `${today.notice} Of the messages of all your projects, 1 rests after failed tries, and a session of its project tries it again from ${PAUSE_END} on.`,
+        );
+        expect((await noticeWith(async () => undefined)).notice).toBe(today.notice);
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {

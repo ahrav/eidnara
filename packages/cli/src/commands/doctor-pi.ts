@@ -18,6 +18,7 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { triedMessages } from "@eidnara/opencode/shared/capture-queue";
 import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
@@ -57,7 +58,7 @@ import {
 } from "../lib/pi-helpers";
 import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBefore } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { missingLevelNotice } from "../lib/standing-researcher";
 import { printableBlock, printableLine } from "../lib/terminal-text";
@@ -632,6 +633,11 @@ async function runHealthChecks(options: {
     if (noSummaries !== undefined) add(results, "warn", noSummaries);
     const openFiles = options.storage?.openFiles;
     if (openFiles !== undefined) add(results, "warn", openFilesText(openFiles));
+    const captureQueue = options.storage?.captureQueue;
+    const tried = captureQueue && triedMessages(captureQueue);
+    if (tried !== undefined) add(results, "warn", tried.doctor);
+    const store = storeFromBefore(configuredConnectionFile(options.cwd));
+    if (store !== undefined) add(results, "info", store);
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);

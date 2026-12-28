@@ -118,6 +118,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
             }
 
+            const queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path. Pi draws no dialog over RPC.
@@ -129,7 +130,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     const { capture } = daemonStatus;
                     const connection = deps.moduleClient.generation?.();
                     let found = capture === "off" ? {} : { capture };
-                    await showStatusDialog(pi, ctx, dialogDeps, {
+                    const opened = { ...dialogDeps, queue };
+                    await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
                             const answer = await readDaemonStatus(false);
@@ -201,7 +203,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
-                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
+                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);

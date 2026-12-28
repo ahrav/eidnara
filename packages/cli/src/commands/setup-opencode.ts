@@ -45,7 +45,12 @@ import {
     removeModuleChain,
 } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
-import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
+import {
+    DISABLED_KEEPS_OUT,
+    type EidnaraModes,
+    projectModeWarning,
+    readEidnaraModes,
+} from "../lib/eidnara-modes";
 import { trackFiles, type WrittenFiles } from "../lib/file-snapshot";
 import {
     assertJsoncConfigsParseable,
@@ -58,7 +63,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBefore } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -97,6 +102,7 @@ function resolveWriterModes(
         log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${sharedConfigPath}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
         );
+        log.info(DISABLED_KEEPS_OUT);
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(directory);
     const warning = projectModeWarning(
@@ -582,6 +588,11 @@ export async function runSetup(
         return 1;
     }
 
+    const { host } = user.document;
+    const connectionFile = isRecord(host) ? host.connection_file : undefined;
+    const store = storeFromBefore(connectionFile);
+    if (store !== undefined) log.info(store);
+
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
@@ -609,14 +620,11 @@ export async function runSetup(
                 ? "OpenCode detected (its version could not be read)"
                 : `OpenCode ${version} detected`,
         );
-        const host = user.document.host;
         const isOtherRelease =
             version !== null &&
             version !== QUALIFIED_OPENCODE_VERSION &&
             compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
-        const copied = isOtherRelease
-            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
-            : undefined;
+        const copied = isOtherRelease ? copiedRelease("opencode", connectionFile) : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null

@@ -17,7 +17,7 @@ import {
     removeModuleChain,
 } from "../lib/agent-config";
 import { pluginRegisteredInLoadedLayers } from "../lib/diagnostics-opencode";
-import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
+import { DISABLED_KEEPS_OUT, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { isSameModel, pickSummarizer, removeSummarizerChain } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
@@ -29,6 +29,7 @@ import {
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
+import { storeFromBefore } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import {
     keepResearcher,
@@ -289,6 +290,10 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         return 1;
     }
 
+    const { host } = user.document;
+    const store = storeFromBefore(isRecord(host) ? host.connection_file : undefined);
+    if (store !== undefined) prompts.log.info(store);
+
     const versionTooOld =
         version !== null && compareVersionStrings(version, PI_MINIMUM_VERSION) < 0;
     // An unreadable version leaves the minimum unverified, so it takes the same confirmation as an old one.
@@ -378,6 +383,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
         );
+        prompts.log.info(DISABLED_KEEPS_OUT);
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(
         resolveProjectRootDirectory(process.cwd()),

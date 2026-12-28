@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
@@ -94,6 +95,8 @@ export interface RustModeModuleClient {
     endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
+    /** What the daemon last sampled of its capture queue. It never rejects, and answers `undefined` behind a failed or late read. */
+    captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
 }

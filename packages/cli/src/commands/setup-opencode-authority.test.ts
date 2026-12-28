@@ -23,6 +23,7 @@ import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
@@ -291,6 +292,20 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain(
             `info:This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${QUALIFIED_OPENCODE_VERSION} from before.`,
         );
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const run = async () => {
+            const prompts = new EnterPrompts();
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            return prompts.messages.flatMap(
+                (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
+            );
+        };
+        await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        const host = { connection_file: "/srv/x/connection.json" };
+        writeFileSync(eidnaraConfig, JSON.stringify({ host }));
+        expect(await run()).toEqual([]);
     });
 
     it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
@@ -1079,9 +1094,11 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
-        expect(prompts.messages).toContain(
+        const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
+        expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
-        );
+            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.",
+        ]);
         expect(prompts.messages).toContain(
             "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",
         );

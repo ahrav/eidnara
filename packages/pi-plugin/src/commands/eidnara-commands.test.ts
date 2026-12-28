@@ -5,6 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { CAPTURE_QUEUE, PAUSE_END } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
@@ -338,6 +339,44 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** 2 messages wait to be read for memory, the oldest",
         );
+    });
+
+    it("says how many messages of all projects rest behind failed tries, in the text and in the dialog", async () => {
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const rests = `Of the messages of all your projects, 1 rests after failed tries, and a session of its project tries it again from ${PAUSE_END} on.`;
+        const told = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
+            const { pi, run } = harness();
+            const { client } = fakeModuleClient(() => ({
+                result: { ...DAEMON_STATUS, waiting_messages },
+            }));
+            registerCtxStatusCommand(pi, statusDeps({ ...client, captureQueue }));
+            const [entry] = await run("eidnara-status");
+            const drawn: string[] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                const draw = () =>
+                    drawn.push(
+                        dialog
+                            .render(100)
+                            .join(" ")
+                            .replace(/[│\s]+/g, " "),
+                    );
+                draw();
+                await dialog.refresh();
+                draw();
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            return { text: entry?.text, drawn };
+        };
+        const today = await told(undefined);
+        const resting = await told(async () => ({ ...CAPTURE_QUEUE, paused: 1 }));
+        expect(resting.text).toBe(`${today.text} ${rests}`);
+        expect(resting.drawn).toHaveLength(2);
+        for (const [n, drawn] of resting.drawn.entries())
+            expect(drawn.replace(` ${rests.replace(/\s+/g, " ")}`, "")).toBe(
+                today.drawn[n] as string,
+            );
+        // The transport answers so behind a read that failed or was late.
+        expect(await told(async () => undefined)).toEqual(today);
     });
 
     it("says in the text that capture is on, ahead of what waits", async () => {

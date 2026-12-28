@@ -19,6 +19,7 @@ import {
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
@@ -93,6 +94,8 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** The daemon's capture queue as the dialog opened. */
+    queue?: CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /** Names a project settings file in the session's directory that Pi does not read. */
@@ -617,7 +620,7 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText =
-        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice)]
+        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice, deps.queue)]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);

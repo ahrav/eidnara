@@ -8,6 +8,10 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { printableLine } from "./terminal-text";
 
+/** Stands as a line of its own behind each line that says that Eidnara is disabled. */
+export const DISABLED_KEEPS_OUT =
+    "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.";
+
 export interface EidnaraModes {
     enabled: boolean;
     compactionEnabled: boolean;

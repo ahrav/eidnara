@@ -50,6 +50,7 @@ import { createReviewClassifierPump } from "../../shared/memory-review-classifie
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
+import { CAPTURE_QUEUE } from "../../testing/capture-queue-block";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -114,6 +115,7 @@ type TransportInternals = {
         assertSessionOpen?: () => void,
     ): Promise<unknown>;
     call: HostModuleTransport["call"];
+    captureQueue: HostModuleTransport["captureQueue"];
     closeSession: HostModuleTransport["closeSession"];
     disconnect: HostModuleTransport["disconnect"];
     end: HostModuleTransport["end"];
@@ -2113,6 +2115,34 @@ describe("the connection of one process", () => {
             // The word is asked of the daemon that authenticated, and the route of the daemon that named the word.
             expect(questions[1]).toMatchObject({ expectedDaemonId: renewedId });
             expect(routeOpen.mock.calls[0]?.[2]).toMatchObject({ expectedDaemonId: renewedId });
+        });
+    });
+
+    test("reads the capture queue over the connection that stands, and says nothing where that fails or is late", async () => {
+        await overOneFile(async ({ transport, bring, dials }) => {
+            const shared = transport(startCheck().demandStart);
+            // No status dials, or starts a daemon, for the queue alone.
+            expect(await shared.captureQueue()).toBeUndefined();
+            expect(dials()).toEqual([]);
+            const { client } = servingClient();
+            bring(asClient(client));
+            await status(shared);
+            const answers = (memory_capture: unknown) => async (options?: unknown) => {
+                // Two seconds, and the daemon that the session's status came from.
+                expect(options).toEqual({ timeoutMs: 2_000, expectedDaemonId: daemonId });
+                const context = { status: "ok", metrics: { memory_capture } };
+                return { ...(await ownBuildStatus()), metrics: { components: { context } } };
+            };
+            client.hostStatus = answers(CAPTURE_QUEUE);
+            expect(await shared.captureQueue()).toEqual(CAPTURE_QUEUE);
+            for (const block of [undefined, { ...CAPTURE_QUEUE, paused: -1 }]) {
+                client.hostStatus = answers(block);
+                expect(await shared.captureQueue()).toBeUndefined();
+            }
+            client.hostStatus = async () => {
+                throw new HostCallError("not_sent", "no answer in time", "deadline_expired");
+            };
+            expect(await shared.captureQueue()).toBeUndefined();
         });
     });
 

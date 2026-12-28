@@ -27,10 +27,12 @@ import {
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
@@ -1070,6 +1072,70 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("the_doctor_warns_where_messages_wait_behind_failed_tries", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const history_summarizer = { model: "openai/gpt-6" };
+        writeJsonc(userConfig, { history_summarizer });
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const id = "readiness.storage";
+        const checks = [{ id, status: "pass", reason: "healthy", remediation: null }];
+        const run = async (more: object) => {
+            const { restore } = captureDoctorLog();
+            const warnings: string[] = [];
+            const last: string[] = [];
+            const spies = [
+                spyOn(log, "warn").mockImplementation((line) => void warnings.push(line)),
+                spyOn(prompts, "outro").mockImplementation((line) => void last.push(line)),
+            ];
+            try {
+                const daemon = { state: "running", checks, ...more } as never;
+                await runDoctor({ cwd, daemonStorage: observeDaemonStorage(async () => daemon) });
+                return [...warnings, ...last];
+            } finally {
+                for (const spy of spies) spy.mockRestore();
+                restore();
+            }
+        };
+        const failing = { memory_capture: { ...CAPTURE_QUEUE, retrying: 2, paused: 1 } };
+        expect(await run(failing)).toEqual([
+            expect.stringMatching(/^WARN 3 messages wait to be read for memory: calls for them failed/),
+            "Nothing failed, but 1 warning stands above. Look for WARN.",
+        ]);
+        const praise = ["Everything looks good! ✨"];
+        expect(await run({})).toEqual(praise);
+        expect(await run({ memory_capture: { ...CAPTURE_QUEUE, waiting: 4 } })).toEqual(praise);
+        writeJsonc(userConfig, {
+            history_summarizer,
+            host: { connection_file: "/srv/x/connection.json" },
+        });
+        expect(await run(failing)).toEqual(praise);
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const run = async () => {
+            const infos: string[] = [];
+            const infoSpy = spyOn(log, "info").mockImplementation((line) => void infos.push(line));
+            const { restore } = captureDoctorLog();
+            try {
+                await runDoctor({});
+                return infos.filter((line) => line.startsWith("A store from before"));
+            } finally {
+                infoSpy.mockRestore();
+                restore();
+            }
+        };
+        await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeJsonc(userConfig, { host: { connection_file: "/srv/x/connection.json" } });
+        expect(await run()).toEqual([]);
+    });
+
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -1543,6 +1609,7 @@ describe("doctor OpenCode read-only checks", () => {
         mkdirSync(eidnaraDir, { recursive: true });
         writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { enabled: false });
         const { errors, successes, restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((line) => void successes.push(line));
 
         try {
             const code = await runDoctor({ force: true });
@@ -1550,16 +1617,23 @@ describe("doctor OpenCode read-only checks", () => {
             expect(code).toBe(0);
             expect(errors.some((message) => message.startsWith("Conflict:"))).toBe(false);
             expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
-            expect(
-                successes.some((message) =>
-                    message.startsWith("Eidnara is disabled (enabled: false)"),
-                ),
-            ).toBe(true);
+            const disabled = successes.findIndex((line) => line.startsWith("Eidnara is disabled"));
+            const kept =
+                "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.";
+            expect(successes.slice(disabled, disabled + 2)).toEqual([
+                "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
+                kept,
+            ]);
             const untouched = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
                 plugin?: unknown[];
             };
             expect(untouched.plugin).toContain("@tarquinen/opencode-dcp");
+            writeJsonc(join(eidnaraDir, "eidnara.jsonc"), { enabled: true });
+            successes.length = 0;
+            await runDoctor({});
+            expect(successes).not.toContain(kept);
         } finally {
+            infoSpy.mockRestore();
             restore();
         }
     });

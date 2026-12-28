@@ -20,6 +20,7 @@ import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
@@ -664,11 +665,50 @@ describe("runSetup", () => {
         const code = await runSetup({ prompts, env });
 
         expect(code).toBe(0);
-        expect(prompts.messages).toContain(
+        const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
+        expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
-        );
+            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.",
+        ]);
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(configPath), { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const run = async () => {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            return prompts.messages.flatMap(
+                (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
+            );
+        };
+        const dataHome = process.env.XDG_DATA_HOME;
+        process.env.XDG_DATA_HOME = join(root, "data");
+        try {
+            await expectStoreFromBefore(join(root, "data"), run);
+            const host = { connection_file: "/srv/x/connection.json" };
+            writeFileSync(configPath, JSON.stringify({ host }));
+            expect(await run()).toEqual([]);
+        } finally {
+            if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = dataHome;
+        }
     });
 
     it("asks once whether pasted blocks are kept, and writes the answer over no later edit", async () => {

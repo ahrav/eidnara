@@ -41,6 +41,7 @@ import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/toke
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
+import type { CaptureQueue } from "../shared/capture-queue";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -122,6 +123,7 @@ let registrations = 0;
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
+    queue?: CaptureQueue | undefined;
 }
 
 /**
@@ -913,11 +915,12 @@ export function registerRpcHandlers(
                         ),
                 );
             };
-            const [moduleStatus, memory] = await Promise.all([
+            const [moduleStatus, memory, queue] = await Promise.all([
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
                 readMemory(),
+                looks ? rustModeModuleClient?.captureQueue?.() : undefined,
             ]);
-            return { moduleStatus, memory: { ...memory, projectRoot } };
+            return { moduleStatus, memory: { ...memory, projectRoot }, queue };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -1067,7 +1070,7 @@ export function registerRpcHandlers(
         const memory = [
             owner?.memoryOffUnread,
             owner?.liveSessionState.standingNotices.get(sessionId),
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, inputs.queue),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

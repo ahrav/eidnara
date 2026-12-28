@@ -20,6 +20,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { CAPTURE_QUEUE, PAUSE_END } from "../../testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
@@ -720,6 +721,23 @@ describe("createEidnaraCommandHandler", () => {
             const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
 
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
+        it("says how many messages of all projects rest behind failed tries, and until when", async () => {
+            const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+            const answer = () => ({ ...STATUS_RESPONSE, waiting_messages });
+            const textWith = async (client: Partial<RustModeModuleClient>, name: string) => {
+                const { run } = setup(answer, {}, client);
+                return answerOf(run("eidnara-status", `ses-status-rest-${name}`));
+            };
+            const today = await textWith({}, "none");
+            const queue = { ...CAPTURE_QUEUE, paused: 1 };
+            const resting = await textWith({ captureQueue: async () => queue }, "one");
+            expect(resting).toBe(
+                `${today} Of the messages of all your projects, 1 rests after failed tries, and a session of its project tries it again from ${PAUSE_END} on.`,
+            );
+            // The transport answers so behind a read that failed or was late.
+            expect(await textWith({ captureQueue: async () => undefined }, "late")).toBe(today);
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

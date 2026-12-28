@@ -53,6 +53,39 @@ function shownSpan(ms: number): string {
     return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
+/** A moment as a status shows it, by the reader's own clock and locale. */
+export function shownMoment(ms: number): string {
+    return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/**
+ * What a person is told of the messages of every project that were tried and wait again, or `undefined` where none does:
+ * the doctor's text, and a session's status, which tells of those alone that rest. A dispatch that was cut off counts as
+ * tried too, and only a session of a message's project tries it again. The hour is the first end of a pause.
+ */
+export function triedMessages(
+    queue: CaptureQueue,
+): { doctor: string; status: string | undefined } | undefined {
+    const { paused } = queue;
+    const tried = queue.retrying + paused;
+    if (tried === 0) return undefined;
+    const hour = shownMoment(queue.sampled_at_ms + queue.next_pause_end_in_ms);
+    const again = (count: number) =>
+        count === 1
+            ? "a session of its project tries it again"
+            : "a session of their project tries them again";
+    const rest = paused === 1 ? "1 rests" : `${paused} rest`;
+    const pause = paused === 0 ? "" : ` ${rest}${paused === 1 ? "" : ", the first"} until ${hour}.`;
+    const [wait, them] = tried === 1 ? ["message waits", "it"] : ["messages wait", "them"];
+    return {
+        doctor: `${tried} ${wait} to be read for memory: calls for ${them} failed or got no answer, and ${again(tried)}.${pause} The oldest message that waits has waited for ${shownSpan(queue.oldest_pending_age_ms)}. /eidnara-status in the harness says how many wait.`,
+        status:
+            paused === 0
+                ? undefined
+                : `Of the messages of all your projects, ${rest} after failed tries, and ${again(paused)} from ${hour} on.`,
+    };
+}
+
 /** What a status says of the queue at `now`: what waits in each state, and what came of the rest. */
 export function captureQueueLines(queue: CaptureQueue, now: number = Date.now()): string[] {
     const pending = queue.waiting + queue.leased + queue.retrying + queue.paused + queue.prepared;

@@ -43,3 +43,25 @@ export function copiedRelease(
         return undefined;
     }
 }
+
+/**
+ * What setup and doctor say of a Memory Store that stands under the data home, and `undefined` where none does, or behind a
+ * `connectionFile` as {@link copiedRelease} says. This look goes by names and stamps alone. What was written last can still
+ * be in the store's log, so the later stamp of the two files counts.
+ */
+export function storeFromBefore(connectionFile: unknown): string | undefined {
+    if (connectionFile !== undefined) return undefined;
+    try {
+        const store = join(managedSubtreePath(getDataDir()), "context", "store.db");
+        const file = lstatSync(store, { throwIfNoEntry: false });
+        if (file?.isFile() !== true) return undefined;
+        const log = lstatSync(`${store}-wal`, { throwIfNoEntry: false });
+        const day = new Date(Math.max(file.mtimeMs, log?.mtimeMs ?? 0)).toLocaleDateString(
+            undefined,
+            { dateStyle: "medium" },
+        );
+        return `A store from before stands at ${store}, last written on ${day}: this install uses it, and sessions get what it holds. The README's "Removing what Eidnara stored" says how to begin without it.`;
+    } catch {
+        return undefined;
+    }
+}
