@@ -43,6 +43,7 @@ import {
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
+    isMemoryOffUnread,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
@@ -58,6 +59,7 @@ import {
     openCodeQuestionAnswers,
     refusesForeignSession,
     rejectedRepeatNotice,
+    storedMemoryOffNotice,
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
@@ -1449,6 +1451,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
+        memoryOffUnread: isMemoryOffUnread(deps.config)
+            ? storedMemoryOffNotice(deps.config)
+            : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
