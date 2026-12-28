@@ -403,6 +403,12 @@ pub fn baseline_digest() -> String {
     storage::baseline_digest(BASELINE)
 }
 
+/// Whether the closed file behind `conn` is one [`MemoryStore::open`] accepts: [`storage::verify_baseline`] against
+/// this crate's baseline, which reads only. A look ahead of a start asks it on an immutable connection.
+pub fn verify_closed_store(conn: &rusqlite::Connection) -> Result<(), storage::StoreError> {
+    storage::verify_baseline(conn, BASELINE)
+}
+
 /// Bytes of page cache the store connection holds; `PRAGMA cache_size` is derived from
 /// this and the file's measured page size, so a file with a different page size holds the
 /// same bytes. The daemon counts this budget in its retained-resident declaration. The

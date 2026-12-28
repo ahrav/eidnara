@@ -178,3 +178,36 @@ fn the_payload_that_last_started_is_named_and_compared_with_the_asking_program()
     let same = look(dir.path(), Some("launcher-sum"), 0);
     assert_eq!(same["last_payload"]["is_this_program"], true);
 }
+
+/// A look that compared the marker row alone would say that such a store opens; the open compares the whole schema,
+/// and so does the look, for each of the two stores.
+#[test]
+fn a_store_with_this_builds_marker_and_one_more_table_is_refused() {
+    for file in [
+        "eidnara/context/store.db",
+        "eidnara/context/kernel/kernel.sqlite",
+    ] {
+        let dir = closed_root();
+        let conn = Connection::open(dir.path().join(file)).unwrap();
+        conn.execute_batch("CREATE TABLE stray (x)").unwrap();
+        drop(conn);
+        let report = look(dir.path(), None, 0);
+        let (changed, other) = if file.ends_with("store.db") {
+            ("memory", "kernel")
+        } else {
+            ("kernel", "memory")
+        };
+        assert_eq!(
+            store(&report, changed)["baseline"]["opens"],
+            false,
+            "{file}"
+        );
+        assert_eq!(
+            store(&report, changed)["baseline"]["stored"],
+            store(&report, changed)["baseline"]["this_build"],
+            "{file}: the marker is this build's"
+        );
+        assert_eq!(store(&report, other)["baseline"]["opens"], true, "{file}");
+        assert!(!opens_all(&report), "{file}");
+    }
+}

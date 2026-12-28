@@ -33,13 +33,15 @@ fn bytes_of(path: &Path) -> Option<u64> {
     std::fs::metadata(path).ok().map(|file| file.len())
 }
 
-/// The file's size, the size of a log beside it, the baseline digest it stores beside this build's, and `next`'s
-/// account of what a start would do, where the digests are equal.
+/// The file's size, the size of a log beside it, the baseline digest it stores beside this build's, the verdict of
+/// `opens`, which is the judgement of the store's own open, and `next`'s account of what a start would do, where the
+/// store opens. A refusal is given in the store's own words.
 fn store(
     name: &str,
     path: &Path,
     marker_sql: &str,
     this_build: Option<String>,
+    opens: impl FnOnce(&Connection) -> Result<(), String>,
     next: impl FnOnce(&Connection) -> rusqlite::Result<Vec<Value>>,
 ) -> Value {
     let Some(bytes) = bytes_of(path) else {
@@ -49,20 +51,24 @@ fn store(
     log.push("-wal");
     let log_bytes = bytes_of(Path::new(&log)).unwrap_or(0);
     let read = immutable(path).and_then(|conn| {
-        let stored: String = conn.query_row(marker_sql, [], |row| row.get(0))?;
-        let opens = this_build.as_deref() == Some(stored.as_str());
-        let next_start = if opens { next(&conn)? } else { Vec::new() };
-        Ok((stored, opens, next_start))
+        let stored: Option<String> = conn.query_row(marker_sql, [], |row| row.get(0)).ok();
+        let refusal = opens(&conn).err();
+        let next_start = if refusal.is_none() {
+            next(&conn)?
+        } else {
+            Vec::new()
+        };
+        Ok((stored, refusal, next_start))
     });
     match read {
-        Ok((stored, opens, next_start)) => json!({
+        Ok((stored, refusal, next_start)) => json!({
             "store": name,
             "path": path,
             // A log that holds frames says that the last daemon did not close the store; its rows are not counted here.
             "state": if log_bytes > 0 { "log_stands" } else { "closed" },
             "bytes": bytes,
             "log_bytes": log_bytes,
-            "baseline": {"stored": stored, "this_build": this_build, "opens": opens},
+            "baseline": {"stored": stored, "this_build": this_build, "opens": refusal.is_none(), "refusal": refusal},
             "next_start": next_start,
         }),
         Err(error) => json!({
@@ -148,6 +154,7 @@ pub fn look(data_root: &Path, this_program_sha256: Option<&str>, now_ms: i64) ->
                 &memory,
                 "SELECT baseline_sha256 FROM format_marker WHERE id = 0",
                 Some(memory_store::baseline_digest()),
+                |conn| memory_store::verify_closed_store(conn).map_err(|refusal| refusal.to_string()),
                 |conn| memory_next_start(conn, now_ms),
             ),
             store(
@@ -155,6 +162,11 @@ pub fn look(data_root: &Path, this_program_sha256: Option<&str>, now_ms: i64) ->
                 &kernel,
                 "SELECT schema_digest FROM kernel_format_marker WHERE singleton = 1",
                 kernel::kernel_baseline_digest().ok().map(str::to_owned),
+                |_| match kernel::closed_store_is_this_builds(&kernel) {
+                    Ok(true) => Ok(()),
+                    Ok(false) => Err("the schema is not this build's".to_owned()),
+                    Err(error) => Err(format!("{error:?}")),
+                },
                 |_| Ok(Vec::new()),
             ),
         ],

@@ -1461,6 +1461,17 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
     expected_identity().map(|identity| identity.digest.as_str())
 }
 
+/// Whether the closed store at `path` is one this build opens, by the classification that every open runs, on a
+/// connection that takes no lock, reads no `-wal` and changes no byte. A look ahead of a start asks it.
+pub fn closed_store_is_this_builds(path: &Path) -> Result<bool, KernelError> {
+    let mut conn =
+        open_for_classification(storage::immutable_uri(path), OpenFlags::SQLITE_OPEN_URI)?;
+    Ok(matches!(
+        classify_open_kernel(&mut conn, expected_identity()?)?,
+        OpenIdentity::Exact { .. }
+    ))
+}
+
 /// Classification must leave the database and its `-wal` byte-identical.
 ///
 /// The `Foreign` and `Inconclusive` outcomes promise untouched durable content.
