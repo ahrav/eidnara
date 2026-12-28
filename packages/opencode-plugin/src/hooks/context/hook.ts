@@ -16,7 +16,10 @@ import {
     clearHookInitFailure,
     recordHookInitFailure,
 } from "../../features/context/fail-closed-block";
-import { resolveProjectIdentityForSession } from "../../features/context/project-identity";
+import {
+    resolveProjectIdentityForSession,
+    sessionHasProject,
+} from "../../features/context/project-identity";
 import {
     type RustToolBackends,
     RustToolSessionDeletedError,
@@ -281,11 +284,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         new BoundedSessionMap<ContextUsageEntry>(MAX_LIVE_USAGE_SESSIONS);
 
     clearHookInitFailure();
-    const projectPath = resolveProjectIdentityForSession(
-        deps.directory,
-        deps.config.allow_home_project,
-    );
-    if (!projectPath) {
+    if (!sessionHasProject(deps.directory, deps.config.allow_home_project)) {
         log("[eidnara] not binding a project identity for this directory");
         recordHookInitFailure({ type: "no_project" });
         return null;
@@ -1712,7 +1711,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         context_researcher: context_researcherConfig
             ? {
                   config: context_researcherConfig,
-                  projectPath,
+                  // Read when `/eidnara-aug` runs: the name costs a walk of the Git history.
+                  get projectPath() {
+                      return (
+                          resolveProjectIdentityForSession(
+                              deps.directory,
+                              deps.config.allow_home_project,
+                          ) ?? ""
+                      );
+                  },
                   resolveSessionDirectory: sessionDirectoryFor,
                   client: deps.client,
                   language: deps.config.language,

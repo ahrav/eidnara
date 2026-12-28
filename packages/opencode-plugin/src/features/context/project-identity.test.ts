@@ -12,6 +12,7 @@ import {
     resolveProjectIdentity,
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
+    sessionHasProject,
 } from "./project-identity";
 
 function tempDir(): string {
@@ -285,6 +286,50 @@ describe("resolveProjectIdentity directory fallback", () => {
             rmSync(fakeHome, { recursive: true, force: true });
         }
     });
+    test("says whether a session has a project without starting Git, as the presence of the identity says it", () => {
+        const fakeHome = tempDir();
+        const elsewhere = tempDir();
+        const child = join(fakeHome, "nested", "project");
+        const contained = join(fakeHome, "contained");
+        let gitStarts = 0;
+        try {
+            mkdirSync(join(fakeHome, ".git"));
+            mkdirSync(child, { recursive: true });
+            mkdirSync(join(contained, ".git"), { recursive: true });
+            mkdirSync(join(elsewhere, ".git"));
+            __setProjectIdentityTestHooks({
+                execFileSync: (() => {
+                    gitStarts += 1;
+                    return "abc1234\n";
+                }) as typeof execFileSync,
+                homeDirectory: () => fakeHome,
+            });
+            // By the home rule: the home directory and a directory of the repository that starts there have a project with the opt-in alone; a repository of its own, below the home directory or elsewhere, has one.
+            const cases: [directory: string, allowHomeProject: boolean, has: boolean][] = [
+                [fakeHome, false, false],
+                [fakeHome, true, true],
+                [child, false, false],
+                [child, true, true],
+                [contained, false, true],
+                [elsewhere, false, true],
+            ];
+            for (const [directory, allowHomeProject, has] of cases) {
+                expect(sessionHasProject(directory, allowHomeProject)).toBe(has);
+            }
+            expect(gitStarts).toBe(0);
+            for (const [directory, allowHomeProject, has] of cases) {
+                expect(
+                    resolveProjectIdentityForSession(directory, allowHomeProject) !== undefined,
+                ).toBe(has);
+            }
+            // Naming the two repositories of their own is what asks Git.
+            expect(gitStarts).toBe(2);
+        } finally {
+            rmSync(fakeHome, { recursive: true, force: true });
+            rmSync(elsewhere, { recursive: true, force: true });
+        }
+    });
+
     test("flips dir: fallback to git: once a repo gains its first commit (no stale cache)", () => {
         const dir = tempDir();
         try {

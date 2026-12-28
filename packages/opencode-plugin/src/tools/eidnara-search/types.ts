@@ -17,7 +17,7 @@ export interface EidnaraSearchArgs extends ImitatedReducedArgs {
 export interface EidnaraSearchToolDeps {
     kernelClient: KernelClientResolver;
     /**
-     * Resolve the project identity for the session's directory at call time.
+     * Answers at call time whether the session's directory has a project: a path where it has one.
      * OpenCode's top-level `ctx.directory` reflects the launch directory, not the session's working directory.
      */
     resolveProjectPath: (directory: string) => string | undefined;

@@ -10,7 +10,8 @@ const wrapupsBySession = new Map<string, number>();
 const preparedBySession = new Map<string, boolean>();
 
 export interface StatusLineDeps {
-    projectIdentity: string;
+    /** Unread. The start no longer names the project, which costs a walk of the Git history. */
+    projectIdentity?: string;
     /** Returning `undefined` clears `MEMORY_STATUS_KEY`. */
     memoryNotice?: (ctx: ExtensionContext) => string | undefined;
 }

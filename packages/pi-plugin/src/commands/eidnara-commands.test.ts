@@ -131,7 +131,7 @@ describe("Pi /eidnara-status", () => {
         moduleClient,
         compactionOff,
         kernelClient: fakeKernelResolver().kernelClient,
-        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
+        resolveProjectSettings: () => ({ hasProject: true, beginsWithMemories: true }),
     });
     const DAEMON_STATUS = {
         usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -213,10 +213,10 @@ describe("Pi /eidnara-status", () => {
     it("says in the text whose memory the session has, and nothing for a session without a project", async () => {
         const tree = checkoutTree();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
-        const textAt = async (cwd: string, projectIdentity = "proj", more = {}) => {
+        const textAt = async (cwd: string, hasProject = true, more = {}) => {
             const { pi, run } = harness();
             const resolveProjectSettings = () => ({
-                projectIdentity,
+                hasProject,
                 beginsWithMemories: true,
                 ...more,
             });
@@ -235,10 +235,10 @@ describe("Pi /eidnara-status", () => {
             const section = `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${OWN_PROJECT_SENTENCE}`;
             const withProject = await textAt(tree.linked);
             expect(withProject).toEndWith(section);
-            const without = await textAt(tree.linked, "");
+            const without = await textAt(tree.linked, false);
             expect(without).toStartWith("## Eidnara Status\n");
             expect(without).toBe(withProject.slice(0, -section.length));
-            const noticed = await textAt(tree.linked, "proj", { memoryNotice: "A notice." });
+            const noticed = await textAt(tree.linked, true, { memoryNotice: "A notice." });
             expect(noticed).toEndWith(`${section}\n\n**Memory:** A notice.`);
             for (const [cwd, checkout, root] of [
                 [tree.below, tree.below, tree.first],
@@ -310,22 +310,22 @@ describe("Pi /eidnara-status", () => {
             if (next === undefined) throw new Error("the daemon is gone");
             return next;
         });
-        const textOf = async (projectIdentity: string) => {
+        const textOf = async (hasProject: boolean) => {
             const { pi, run } = harness();
             registerCtxStatusCommand(pi, {
                 ...statusDeps(module.client, "no summarizer model is configured"),
                 kernelClient: fake.kernelClient,
-                resolveProjectSettings: () => ({ projectIdentity, beginsWithMemories: true }),
+                resolveProjectSettings: () => ({ hasProject, beginsWithMemories: true }),
             });
             const [entry] = await run("eidnara-status", "", { hasUI: true });
             return entry?.text ?? "";
         };
-        expect(await textOf("proj")).toContain(
+        expect(await textOf(true)).toContain(
             `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 3, 1 by search alone`,
         );
         // Without a project nothing is counted, and without the daemon nobody can.
-        expect(await textOf("")).not.toContain("Memories:");
-        expect(await textOf("proj")).not.toContain("Memories:");
+        expect(await textOf(false)).not.toContain("Memories:");
+        expect(await textOf(true)).not.toContain("Memories:");
         expect(fake.transport.calls).toHaveLength(1);
     });
 
@@ -349,7 +349,7 @@ describe("Pi /eidnara-status", () => {
         registerCtxStatusCommand(pi, {
             ...statusDeps(module.client),
             resolveProjectSettings: () => ({
-                projectIdentity: "proj",
+                hasProject: true,
                 beginsWithMemories: true,
                 offersCapture: true,
             }),
@@ -367,7 +367,7 @@ describe("Pi /eidnara-status", () => {
         registerCtxStatusCommand(pi, {
             ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
             resolveProjectSettings: () => ({
-                projectIdentity: "proj",
+                hasProject: true,
                 beginsWithMemories: true,
                 memoryOff,
             }),
@@ -407,7 +407,7 @@ describe("Pi /eidnara-status", () => {
             registerCtxStatusCommand(pi, {
                 ...statusDeps({ ...module.client, generation: () => generation }),
                 resolveProjectSettings: () => ({
-                    projectIdentity: "proj",
+                    hasProject: true,
                     beginsWithMemories: true,
                     offersCapture: true,
                 }),
@@ -539,7 +539,7 @@ describe("Pi /eidnara-status", () => {
             ...statusDeps(module.client),
             resolveProjectSettings: ({ cwd }) => {
                 resolvedFor.push(cwd);
-                return { projectIdentity: `proj:${cwd}`, beginsWithMemories: true };
+                return { hasProject: true, beginsWithMemories: true };
             },
         });
         await run("eidnara-status", "", { cwd: "/tmp/project-a" });
@@ -648,7 +648,7 @@ describe("Pi /eidnara-status", () => {
         registerCtxStatusCommand(pi, {
             ...statusDeps(module.client),
             resolveProjectSettings: () => ({
-                projectIdentity: "proj",
+                hasProject: true,
                 beginsWithMemories: true,
                 memoryOff,
                 storedMemoryOff,

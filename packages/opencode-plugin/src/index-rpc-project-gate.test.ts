@@ -81,6 +81,27 @@ describe("RPC server project gate in the plugin entry", () => {
         }
     });
 
+    test("a start in a repository starts the RPC server and no Git process", async () => {
+        mkdirSync(join(directory, ".git"));
+        // Naming the project asks Git for the root commit, which walks the repository's whole history.
+        let gitStarts = 0;
+        __setProjectIdentityTestHooks({
+            execFileSync: (() => {
+                gitStarts += 1;
+                return "abc1234\n";
+            }) as never,
+            homeDirectory: () => join(tmpdir(), "not-the-project"),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: fakeClient() });
+        try {
+            expect(rpcStartSpy).toHaveBeenCalledTimes(1);
+            expect(gitStarts).toBe(0);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     describe("the home-directory notice", () => {
         const userConfigPath = () => join(configHome, "eidnara", "eidnara.jsonc");
         let restoreEnv: (() => void) | undefined;

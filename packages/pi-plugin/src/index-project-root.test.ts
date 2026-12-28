@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -67,6 +71,7 @@ afterEach(() => {
     restoreEnv();
     __test.clearPiEidnaraActive();
     __test.resetLoggedPiConfigDirs();
+    __resetProjectIdentityForTests();
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -85,6 +90,24 @@ describe("Pi project config resolves from the checkout root", () => {
         } finally {
             logSpy.mockRestore();
         }
+    });
+
+    it("starts no Git process at its start in a repository", async () => {
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        const { nested } = checkoutWithProjectConfig();
+        process.chdir(nested);
+        // Naming the project asks Git for the root commit, which walks the repository's whole history.
+        let gitStarts = 0;
+        __setProjectIdentityTestHooks({
+            execFileSync: (() => {
+                gitStarts += 1;
+                return "abc1234\n";
+            }) as never,
+        });
+        await eidnaraPiExtension(createCountingPi().pi);
+        expect(gitStarts).toBe(0);
     });
 
     it("searches the summaries of a session by the root project config of each call", async () => {

@@ -78,7 +78,8 @@ const REFRESH_INTERVAL_MS = 1000;
 export interface StatusDialogDeps {
     /** Serves the memory count and state the dialog reports. */
     kernelClient: KernelClientResolver;
-    projectIdentity: string;
+    /** Whether the session's directory has a project. */
+    hasProject: boolean;
     protectedTags?: number;
     executeThresholdPercentage?: number | { default: number; [modelKey: string]: number };
     historyBudgetPercentage?: number;
@@ -632,7 +633,7 @@ export function buildPiStatusDetail(
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
         ...memoryCounts(memory, deps, now),
-        ...(deps.projectIdentity
+        ...(deps.hasProject
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
         pendingOpsCount,

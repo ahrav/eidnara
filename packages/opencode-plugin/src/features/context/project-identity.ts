@@ -596,6 +596,15 @@ export function resolveProjectIdentityForSession(
     return allowHomeProject ? directoryFallback(canonicalUserHomeDirectory()) : undefined;
 }
 
+/**
+ * Whether a session in `directory` has a project. {@link resolveProjectIdentityForSession} answers `undefined` for the
+ * same sessions and for no other, and asks Git for the root commit to name the rest, which walks the whole history;
+ * this asks Git nothing.
+ */
+export function sessionHasProject(directory: string, allowHomeProject = false): boolean {
+    return allowHomeProject || !goesByHome(directory);
+}
+
 export function goesByHome(directory: string): boolean {
     const canonicalHome = canonicalUserHomeDirectory();
     const physicalDirectory = physicalIdentityPath(directory);

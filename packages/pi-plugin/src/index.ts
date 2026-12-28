@@ -41,6 +41,7 @@ import {
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
+    sessionHasProject,
 } from "@eidnara/opencode/features/context/project-identity";
 import {
     closeKernelSession,
@@ -281,10 +282,10 @@ const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
 
 function notifyHomeDirectorySession(
     ctx: ExtensionContext,
-    deps: { projectIdentity: string; config: EidnaraConfig },
+    deps: { hasProject: boolean; config: EidnaraConfig },
     isDeclined: boolean,
 ): void {
-    if (deps.projectIdentity || !deps.config.memory.enabled || isDeclined) return;
+    if (deps.hasProject || !deps.config.memory.enabled || isDeclined) return;
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
@@ -665,9 +666,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
-    const projectIdentity =
-        resolveProjectIdentityForSession(projectDir, config.allow_home_project) ?? "";
-    info(`loaded | harness=pi | project=${projectIdentity} | dir=${projectDir}`);
+    const hasProject = sessionHasProject(projectDir, config.allow_home_project);
+    info(`loaded | harness=pi | project=${hasProject ? "yes" : "no"} | dir=${projectDir}`);
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
@@ -723,7 +723,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     type ResolvedPiProjectDeps = {
         projectDir: string;
-        projectIdentity: string;
+        /** `false` for a home-directory session without the opt-in, which has no project. */
+        hasProject: boolean;
+        /** The project's name once a note has asked for it: Git is asked once in a process, as it was at the start. */
+        named?: { as: string | undefined };
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
@@ -746,12 +749,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     function buildProjectDeps(
         dir: string,
-        identity: string,
+        hasProject: boolean,
         { config: cfg, admission }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
-            projectIdentity: identity,
+            hasProject,
             config: cfg,
             admission,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
@@ -772,9 +775,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         });
         logConfiguration(switchedLoad, switchedLoad.warnings.length);
         const switchedConfig = switchedLoad.config;
-        const switchedIdentity =
-            resolveProjectIdentityForSession(dir, switchedConfig.allow_home_project) ?? "";
-        const built = buildProjectDeps(dir, switchedIdentity, switchedLoad);
+        const built = buildProjectDeps(
+            dir,
+            sessionHasProject(dir, switchedConfig.allow_home_project),
+            switchedLoad,
+        );
         projectDepsByDir.set(dir, built);
         return built;
     }
@@ -802,7 +807,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return typeof deps !== "string" && isCompactionEnabled(deps.config);
     }
 
-    const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
+    const bootProjectDeps = buildProjectDeps(projectDir, hasProject, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
     const todowriteOverlayEnabled =
@@ -814,7 +819,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         rustToolBackends,
         // Pi registers tools once per process even though /cd can change projects.
         memoryToolEnabled: true,
-        resolveProjectIdentity: (ctx) => resolveCurrentProjectDeps(ctx).projectIdentity,
+        resolveProjectIdentity: (ctx) => {
+            const deps = resolveCurrentProjectDeps(ctx);
+            return deps.hasProject ? deps.projectDir : undefined;
+        },
+        resolveNoteProject: (ctx) => {
+            const deps = resolveCurrentProjectDeps(ctx);
+            deps.named ??= {
+                as: resolveProjectIdentityForSession(
+                    deps.projectDir,
+                    deps.config.allow_home_project,
+                ),
+            };
+            return deps.named.as;
+        },
         sessionScopedToolsDisabled: false,
         isLoading: true,
         todowriteEnabled,
@@ -1016,9 +1034,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         resolveProjectSettings: (ctx) => {
             const deps = resolveProjectDepsOrRefusal(ctx);
             if (typeof deps === "string") return deps;
-            const { projectIdentity: identity, config: cfg, admission } = deps;
+            const { hasProject: has, config: cfg, admission } = deps;
             return {
-                projectIdentity: identity,
+                hasProject: has,
                 protectedTags: cfg.protected_tags,
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
@@ -1029,13 +1047,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 beginsWithMemories: beginsWithMemories(cfg),
-                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
+                offersCapture: has && memoryAutoCaptureEnabled(cfg),
             };
         },
     });
     info("registered /eidnara-status");
     const paintMemoryNotice = registerStatusLine(pi, {
-        projectIdentity,
         memoryNotice: (ctx) => {
             const deps = resolveProjectDepsOrRefusal(ctx);
             if (typeof deps === "string") return deps;
@@ -1120,8 +1137,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         lifetimes: commandLifetimes,
         daemon: daemonSessionDeps,
         projectRoot: (ctx) => {
-            const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
-            return identity ? root : undefined;
+            const { projectDir: root, hasProject: has } = resolveCurrentProjectDeps(ctx);
+            return has ? root : undefined;
         },
         memoryNotice: (ctx) => {
             const { config, admission } = resolveCurrentProjectDeps(ctx);
@@ -1195,7 +1212,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) {
+            if (!eidnaraFolds && !deps.hasProject) {
                 showPass(ctx, sessionId, false);
                 return undefined;
             }
@@ -1271,9 +1288,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         completedAtMs,
                         now: Date.now(),
                         cacheWarmedAtMs: cacheWarmedAt(ctx.sessionManager),
-                        // A session with no project identity records no named file, so its
+                        // A session with no project records no named file, so its
                         // passes carry no working directory.
-                        workingDirectory: deps.projectIdentity
+                        workingDirectory: deps.hasProject
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
                     })),
@@ -1295,7 +1312,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     typeof m.summary === "string" &&
                     m.summary.includes("\n</project-memory>"),
             );
-            const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
+            const hasMemory = deps.hasProject && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
             for (const [isDue, noticed, notice] of [
                 [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
@@ -1414,8 +1431,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
-        // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
-        if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        // Pi skips its turn checkpoint and memory extraction for a home-directory session, which has no project.
+        if (!deps.hasProject || !memoryAutoCaptureEnabled(deps.config)) return undefined;
         const isUnattended = !ctx.hasUI;
         return {
             sessionId,
@@ -2056,7 +2073,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
             if (!sessionId) return;
-            if (!deps.projectIdentity || !classifier || !piHasReviewClassifier(ctx, classifier)) {
+            if (!deps.hasProject || !classifier || !piHasReviewClassifier(ctx, classifier)) {
                 reviewClassifier.pump?.stop(sessionId);
                 return;
             }

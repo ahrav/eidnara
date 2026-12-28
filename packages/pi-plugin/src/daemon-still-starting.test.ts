@@ -543,7 +543,7 @@ it("a status asked over RPC in a start is answered by a notification, where Pi d
             hasSessionRoute: () => false,
         },
         kernelClient: fakeKernelResolver().kernelClient,
-        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
+        resolveProjectSettings: () => ({ hasProject: true, beginsWithMemories: true }),
     });
     const notified: unknown[] = [];
     const ui = { notify: (...said: unknown[]) => void notified.push(said) };

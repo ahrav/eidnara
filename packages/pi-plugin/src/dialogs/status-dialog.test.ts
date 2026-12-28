@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import {
     ANTI_MEMORY_CATEGORY,
@@ -40,8 +39,7 @@ const DAEMON_STATUS: RustSessionStatus = {
 const fakePi = { getAllTools: () => [] } as never;
 
 function deps(kernelClient = fakeKernelResolver().kernelClient) {
-    const projectIdentity = resolveProjectIdentity(process.cwd());
-    return { kernelClient, projectIdentity, beginsWithMemories: true };
+    return { kernelClient, hasProject: true, beginsWithMemories: true };
 }
 
 function reservedWindowContext(sessionId: string) {
@@ -857,7 +855,7 @@ describe("Pi status dialog", () => {
         async function rowsAt(
             cwd: string,
             width: number,
-            projectIdentity = "git:one",
+            hasProject = true,
             reads: string[] = [],
             fake = fakeKernelResolver(),
         ) {
@@ -867,7 +865,7 @@ describe("Pi status dialog", () => {
                 reads.push(scope.projectRoot);
                 return kernelClient(scope);
             });
-            const read = { ...recording, projectIdentity };
+            const read = { ...recording, hasProject };
             await showStatusDialog(fakePi, { ...ctx, cwd } as never, read);
             for (const row of rows()) expect(visibleWidth(row)).toBe(width);
             return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
@@ -945,7 +943,7 @@ describe("Pi status dialog", () => {
                     .map((row) => row.replace(/^│ |\s*│$/g, ""))
                     .filter((row) => row.startsWith("Memory of "));
             const at = { ...ctx, cwd: tree.below } as never;
-            await showStatusDialog(fakePi, at, { ...moving, projectIdentity: "git:one" });
+            await showStatusDialog(fakePi, at, { ...moving, hasProject: true });
             try {
                 expect(named()).toEqual([`Memory of ${tree.first}`]);
                 reset();
@@ -980,7 +978,7 @@ describe("Pi status dialog", () => {
         });
 
         it("a session without a project has no row", async () => {
-            const rows = await rowsAt(tree.linked, 200, "");
+            const rows = await rowsAt(tree.linked, 200, false);
             expect(rows.some((row) => row.startsWith("Counts: "))).toBe(true);
             expect(rows.join("\n")).not.toMatch(/Memory of|a project of its own/);
         });

@@ -238,6 +238,56 @@ describe("registerEidnaraTools", () => {
     });
 });
 
+describe("registerEidnaraTools with the project's name asked apart", () => {
+    it("asks for the name at a note alone, and sends that name with the note", async () => {
+        const registered = new Map<string, { execute: (...args: never[]) => unknown }>();
+        const pi = {
+            registerTool: (tool: { name: string; execute: (...args: never[]) => unknown }) => {
+                registered.set(tool.name, tool);
+            },
+            registerCommand: () => undefined,
+        } as never;
+        const requests: Array<{ memoryProject: string; projectRoot: string }> = [];
+        const named: string[] = [];
+
+        registerEidnaraTools(pi, {
+            kernelClient,
+            rustToolBackends: {
+                note: async (request) => {
+                    requests.push(request);
+                    return "Saved session note #1.";
+                },
+            },
+            // What says whether there is a project answers a path, which is no name of a project.
+            resolveProjectIdentity: (ctx) => ctx.cwd,
+            resolveNoteProject: (ctx) => {
+                named.push(ctx.cwd);
+                return "git:project-b";
+            },
+        });
+        expect(named).toEqual([]);
+
+        await registered.get("eidnara_note")?.execute(
+            "call-1" as never,
+            { action: "write", content: "Project B note" } as never,
+            new AbortController().signal as never,
+            undefined as never,
+            {
+                cwd: "/tmp/project-b",
+                sessionManager: { getSessionId: () => "ses-tool-named" },
+            } as never,
+        );
+
+        expect(named).toEqual(["/tmp/project-b"]);
+        expect(requests).toEqual([
+            expect.objectContaining({
+                memoryProject: "git:project-b",
+                projectRoot: "/tmp/project-b",
+            }),
+        ]);
+    });
+});
+
 describe("todowrite beside another extension's tool of that name", () => {
     let asked = (): boolean[] => [];
     const ours =

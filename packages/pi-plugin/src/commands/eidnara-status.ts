@@ -183,7 +183,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     );
                 }
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
-                if (dialogDeps.projectIdentity) {
+                if (dialogDeps.hasProject) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
                     lines.push("", heading, own);
                     if (daemonStatus) {

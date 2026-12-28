@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { resolveProjectIdentityForSession } from "../features/context/project-identity";
+import { sessionHasProject } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
@@ -38,8 +38,9 @@ export function createToolRegistry(args: {
 
     const compactionOff = !isCompactionEnabled(pluginConfig);
 
+    // `eidnara_search` and `eidnara_memory` ask only whether the directory has a project; its name would cost a walk of the Git history.
     const resolveProjectPath = (directory: string) =>
-        resolveProjectIdentityForSession(directory, pluginConfig.allow_home_project);
+        sessionHasProject(directory, pluginConfig.allow_home_project) ? directory : undefined;
 
     // Registration does not depend on daemon state; each call resolves its own client.
     const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);

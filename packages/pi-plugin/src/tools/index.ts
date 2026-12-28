@@ -27,8 +27,10 @@ export interface RegisterToolsOptions {
     kernelClient: KernelClientResolver;
     /** Serves `eidnara_reduce` and `eidnara_note` through the daemon facades. */
     rustToolBackends: PiRustToolBackends;
-    /** The resolver uses the user-level home-project setting to resolve the current directory's project identity. */
+    /** Answers by the user-level home-project setting whether the current directory has a project: any text where it has one, which `eidnara_note` sends as the project's name where `resolveNoteProject` is absent. */
     resolveProjectIdentity?: (ctx: { cwd: string }) => string | undefined;
+    /** The project's name that `eidnara_note` sends the daemon as `memory_project`. Naming a repository walks its Git history, so it is asked at a note alone. */
+    resolveNoteProject?: (ctx: { cwd: string }) => string | undefined;
     /** `memoryToolEnabled=false` omits `eidnara_memory` from the registered surface.
      * The context_researcher needs read-only `eidnara_search`; the main agent keeps `eidnara_memory`. */
     memoryToolEnabled?: boolean;
@@ -112,7 +114,9 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         pi.registerTool(
             surfaceTool(
                 createEidnaraNoteTool({
-                    resolveProjectPath,
+                    resolveProjectPath: opts.resolveNoteProject
+                        ? (directory: string) => opts.resolveNoteProject?.({ cwd: directory })
+                        : resolveProjectPath,
                     rustToolBackends: opts.rustToolBackends,
                 }),
             ),
