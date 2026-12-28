@@ -53,8 +53,8 @@ fn stored(root: &Path) -> Vec<String> {
 /// A statement under a marked data root prints the pair that a Read then answers, as one line and nothing beside it, and
 /// the statement sent again in parts prints the same pair and writes nothing. With no marker the daemon's store stays as
 /// it was. A standard output that refuses the pair's line ends the seeder with 1 and one line that says the statement was
-/// written. Rejects a seeder that writes without the marker, that prints a second line, that stores more than the one
-/// memory, or that gives a repeat a new pair.
+/// written. Rejects a seeder that writes without the marker, that prints a second line or a line with no end, that stores
+/// more than the one memory, or that gives a repeat a new pair.
 #[tokio::test]
 async fn a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none() {
     let daemon = Daemon::start().await;
@@ -69,6 +69,7 @@ async fn a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none() {
     let (status, printed, said) = seeded(root, &statement);
     assert_eq!((status, &*said), (0, ""));
     assert_eq!(printed.lines().count(), 1, "{printed}");
+    assert!(printed.ends_with('\n'), "the line has no end: {printed:?}");
     let pair: Value = serde_json::from_str(&printed).expect("a JSON line");
     let key = pair["object_id"].as_str().expect("an object id");
     assert_eq!(pair, json!({"object_id": key, "revision": 1}));
@@ -148,4 +149,32 @@ fn a_refused_statement_root_or_argument_ends_with_one_line_and_1() {
         "the statement does not decode: write.put.memory.rationale is required and missing";
     let ended = seeded(root.path(), &malformed.to_string());
     assert_eq!(ended, failed(reason));
+}
+
+/// I5: cargo builds the seeder only with the feature `test-support`, by the crate's manifest as cargo reads it. The
+/// control is `tool_caller`, an example under no feature, which the same reading shows as one. Rejects a manifest that
+/// declares the seeder under no feature or under another.
+#[test]
+fn cargo_builds_the_seeder_with_test_support_alone() {
+    let read = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--locked", "--no-deps"])
+        .current_dir(super::workspace_root())
+        .output()
+        .expect("cargo metadata runs");
+    assert!(read.status.success(), "{read:?}");
+    let metadata: Value = serde_json::from_slice(&read.stdout).expect("metadata JSON");
+    let packages = metadata["packages"].as_array().expect("packages");
+    let targets = (packages.iter())
+        .filter(|package| package["name"] == "daemon")
+        .flat_map(|package| package["targets"].as_array().expect("targets"));
+    let mut needed: Vec<(&str, &Value)> = targets
+        .filter_map(|target| Some((target["name"].as_str()?, &target["required-features"])))
+        .filter(|(name, _)| ["test_seeder", "tool_caller"].contains(name))
+        .collect();
+    needed.sort_unstable_by_key(|(name, _)| *name);
+    let gated = json!(["test-support"]);
+    assert_eq!(
+        needed,
+        [("test_seeder", &gated), ("tool_caller", &Value::Null)]
+    );
 }
