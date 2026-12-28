@@ -3,6 +3,7 @@ import {
     SESSION_OUTDATED,
     unconfirmedDaemonOf,
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
+import type { LiveSessionState } from "./live-session-state";
 import { answersLater, isNotUp, type Later, wasSent } from "./module-transport";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -30,11 +31,15 @@ export function isCaptureNotUp(
 }
 
 /**
- * Whether a checkpoint or a drain failed with a start that was refused for a reason that stays. The start notice tells
- * that once and says what helps, and a toast on the capture would take its place on the screen.
+ * Whether a checkpoint or a drain failed with a start that was refused for a reason that stays, and a terminal has its
+ * notice. The notice says what helps, and a toast on the capture would take its place on the screen. It comes once a
+ * reason, so behind a good start, or where no terminal took it, the toast is what tells the user.
  */
-export function isCaptureRefusedByStart(error: unknown): boolean {
-    return readingOf(error) === "failed";
+export function isToldByNotice(
+    state: Pick<LiveSessionState, "isRefusalShown"> | undefined,
+    error: unknown,
+): boolean {
+    return state?.isRefusalShown?.() === true && readingOf(error) === "failed";
 }
 
 /** Whether a call failed in a process that an update of Eidnara left behind. */

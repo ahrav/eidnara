@@ -24,7 +24,7 @@ Clauses and their disposition at HEAD:
 
 - "Any detected conflict disables server participation": replaced. Boot
   clears `pluginConfig.enabled` only on `disable` and logs and continues on
-  `warn` (`packages/opencode-plugin/src/index.ts:200-207`). The old test
+  `warn` (`packages/opencode-plugin/src/index.ts:283-288`). The old test
   was `hasConflict` (`index.ts:111-113` at `265df096`); `hasConflict` no
   longer exists.
 - "Stops TUI initialization": replaced. The TUI shows the dialog for any

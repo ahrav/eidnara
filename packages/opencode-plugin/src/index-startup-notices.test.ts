@@ -400,6 +400,65 @@ describe("automatic startup notices", () => {
         ]);
     });
 
+    test.each([
+        ["a terminal takes the refusal's notice", "at once", false],
+        ["a terminal comes and takes it", "later", false],
+        ["no terminal is there", "never", true],
+    ] as const)("a capture behind a refused start, where %s, and behind a good start", async (_name, comes, isTold) => {
+        realRpcServer = true;
+        const { client } = titledSessionClient();
+        const shown: string[] = [];
+        const info = { id: "typed", role: "user", sessionID: SESSION_ID, time: { created: 1 } };
+        const typed = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
+        const time = { created: 1, updated: 1 };
+        const named = { id: SESSION_ID, projectID: "project", directory, version: "1.19.6", time };
+        const host = {
+            ...client,
+            command: { list: async () => ({ data: [] }) },
+            session: {
+                ...client.session,
+                get: async () => ({ data: { ...named, title: SESSION_TITLE } }),
+                messages: async () => ({ data: [typed] }),
+            },
+            tui: {
+                showToast: async ({ body }: { body: { message: string } }) => {
+                    shown.push(body.message);
+                    return { data: true };
+                },
+            },
+        };
+        const hooks = await (await freshPluginServer())({ directory, client: host });
+        const event = hooks.event as (input: unknown) => Promise<void>;
+        const demandStart = configuredDemandStart();
+        const refuse = () => {
+            managedStartOk = false;
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+        };
+        const warnings = async () => {
+            shown.length = 0;
+            await event({ event: { type: "session.idle", properties: { sessionID: SESSION_ID } } });
+            await Bun.sleep(50);
+            return shown.filter((message) => message.startsWith("Capture incomplete."));
+        };
+        try {
+            const early = comes === "at once" ? await tui(directory, SESSION_ID) : undefined;
+            refuse();
+            const terminal = comes === "later" ? await tui(directory, SESSION_ID) : early;
+            if (terminal) await receivedEverySentFrame(terminal);
+            expect(toasts(terminal?.notifications ?? [])).toHaveLength(isTold ? 0 : 1);
+            expect(await warnings()).toHaveLength(isTold ? 1 : 0);
+            if (!terminal) return;
+            // A reason is told once, so a second outage brings no notice of its own.
+            managedStartOk = true;
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+            refuse();
+            expect(await warnings()).toHaveLength(1);
+            expect(toasts(terminal.notifications)).toHaveLength(1);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("the toast names the directory that keeps the daemon from starting, and the log does not", async () => {
         const sent: RpcNotification[] = [];
         registerNotificationSink({

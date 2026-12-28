@@ -108,7 +108,7 @@ Every record is labelled individually. The shared evidence for
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:1066` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
-which `packages/opencode-plugin/src/index.ts:450-463` installs.
+which `packages/opencode-plugin/src/index.ts:570-577` installs.
 Records on Kernel internals name the production writer that reaches them.
 
 ## Index

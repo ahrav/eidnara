@@ -67,6 +67,8 @@ export interface LiveSessionState {
      * process got no daemon behind it.
      */
     foldsNothing?: () => boolean;
+    /** Whether a terminal has taken the notice that this process gets no daemon, and no good start has come since. */
+    isRefusalShown?: () => boolean;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */

@@ -80,6 +80,8 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
 let isWithoutDaemon = false;
 /** A successful managed start makes any held refusal stale. */
 let managedStartsOk = 0;
+/** What `managedStartsOk` was as a terminal took the newest notice that this process gets no daemon, or `undefined` while none has. */
+let refusalShownAt: number | undefined;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -210,14 +212,17 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
+    type Held = { toast: TuiToast; managedStartsOk: number | undefined; saysNoDaemon: boolean };
+    let heldRefusal: Held | undefined;
     startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
         const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
-        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk: refusedAt };
+        const isShown = showTuiToast(toast);
+        heldRefusal = isShown ? undefined : { toast, managedStartsOk: refusedAt, saysNoDaemon };
+        if (saysNoDaemon) refusalShownAt = isShown ? managedStartsOk : undefined;
     });
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
@@ -289,6 +294,7 @@ const server: Plugin = async (ctx) => {
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
     let isUnfoldedByRoute = false;
+    liveSessionState.isRefusalShown = () => refusalShownAt === managedStartsOk;
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
     const named = namedForDaemon(pluginConfig, userFile);
@@ -373,12 +379,11 @@ const server: Plugin = async (ctx) => {
             );
             const held = heldRefusal;
             if (held === undefined) return;
-            if (
-                (held.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk) ||
-                send(liveNotification("toast", { ...held.toast }))
-            ) {
-                heldRefusal = undefined;
-            }
+            const at = held.managedStartsOk;
+            const isStale = at !== undefined && at !== managedStartsOk;
+            const isShown = !isStale && send(liveNotification("toast", { ...held.toast }));
+            if (isShown && held.saysNoDaemon) refusalShownAt = managedStartsOk;
+            if (isStale || isShown) heldRefusal = undefined;
         });
 
         // Startup warms this instance's model context limits from OpenCode's SDK once.

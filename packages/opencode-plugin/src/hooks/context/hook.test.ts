@@ -974,7 +974,7 @@ describe("eidnara hook", () => {
                     });
                     if (isServed !== undefined)
                         fake.client.hasSessionRoute = (id) => (id === SESSION) === isServed;
-                    const own = { rustModeModuleClient: fake.client };
+                    const own = withNotice(fake.client);
                     const { client, submit, idle } = subtaskHook(own);
                     const messages = () =>
                         client.tui.showToast.mock.calls.map(
@@ -7836,6 +7836,11 @@ describe("rust-mode guidance fetch", () => {
     });
 });
 
+function withNotice(client: FakeModuleClient["client"], isShown = true) {
+    const liveSessionState = { ...createLiveSessionState(), isRefusalShown: () => isShown };
+    return { rustModeModuleClient: client, liveSessionState };
+}
+
 describe("a capture that met a start refused for good", () => {
     const SESSION = "ses_refused";
     const refused = Object.assign(new Error("demand"), { code: "native_payload_missing" });
@@ -7845,11 +7850,13 @@ describe("a capture that met a start refused for good", () => {
     it.each([
         [
             "is left to the start notice, also in the pause behind it",
+            true,
             () => Promise.reject(paused),
             0,
         ],
-        ["leaves the warning to a store that fails", () => ({ state: "store_failed" }), 1],
-    ] as const)("%s", async (_name, drained, toasts) => {
+        ["leaves the warning to a store that fails", true, () => ({ state: "store_failed" }), 1],
+        ["is told where no terminal has the notice", false, () => Promise.reject(paused), 1],
+    ] as const)("%s", async (_name, isShown, drained, toasts) => {
         useTempDataHome("capture-start-refused-");
         const fake = createFakeModuleClient(({ method }) =>
             method === "memory.capture" ? Promise.reject(refused) : drained(),
@@ -7863,7 +7870,7 @@ describe("a capture that met a start refused for good", () => {
         };
         const said = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
         client.session.messages = mock(async () => ({ data: [said] })) as never;
-        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
         const hook = requireHook(createEidnaraHook(deps));
         await hook.event({ event: { type: "session.idle", properties: { sessionID: SESSION } } });
         await hook.memoryCaptureDrain.settle();

@@ -24,7 +24,7 @@ export const SESSION_OUTDATED =
 
 let isSessionOutdated = false;
 
-/** The lifecycle policy found another package than the one that this process loaded. A loaded package does not change back, so only a test takes this back. */
+/** Behind a refused start, whether the lifecycle policy found another package than the one that this process loaded. An update that is taken back leaves the process at its own package again. */
 export function markSessionOutdated(isUpdated = true): void {
     isSessionOutdated = isUpdated;
 }

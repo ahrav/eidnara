@@ -901,7 +901,7 @@ export class HostLifecyclePolicy {
         const { payloadDir, payloadManifestDigest: held } = this;
         if (isBuildRefusal(result.reason) && payloadDir !== undefined && held !== undefined) {
             const found = currentManifestDigest(payloadDir);
-            if (found !== undefined && found !== held) markSessionOutdated();
+            if (found !== undefined) markSessionOutdated(found !== held);
         }
         return { result, storage: null, attempt };
     }

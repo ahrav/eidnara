@@ -3506,7 +3506,7 @@ describe("an update behind this process", () => {
         }
     });
 
-    test("only a start that is refused for the build looks at the manifest, and what it found stays", async () => {
+    test("only a start that is refused for the build looks at the manifest, and an update that is taken back counts no more", async () => {
         const found = await saidAfter(async (install) => {
             const policy = install.policy();
             const before = readFileSync(install.manifest);
@@ -3516,10 +3516,14 @@ describe("an update behind this process", () => {
             expect(unconfirmedDaemon("stopped", "incompatible_daemon")).toBeUndefined();
             install.refuse("running", "incompatible_daemon");
             await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
+            rmSync(install.manifest);
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
             writeFileSync(install.manifest, before);
             await policy.demandStart(demand);
         });
-        expect(found).toBe(UPDATED_SENTENCE);
+        expect(found).toBeUndefined();
     });
 
     test("a daemon that starts and is of another build counts as a refused start", async () => {
