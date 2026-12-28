@@ -3381,12 +3381,6 @@ struct ActiveWriteTransaction<'tx> {
     prepared: std::cell::RefCell<PreparedWrite>,
 }
 
-enum WriteWait<'a> {
-    Unbounded,
-    Deadline(Instant),
-    Cancellable(Instant, &'a dyn Fn() -> bool),
-}
-
 impl PreparedWrite {
     fn new(family: DurableWriteFamily) -> Self {
         Self {
@@ -3719,7 +3713,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(store, WriteWait::Unbounded, operation)
+        self.execute_bounded(store, None, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3729,19 +3723,6 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
-        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
-    ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(
-            store,
-            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
-            operation,
-        )
-    }
-
-    fn execute_with_wait<T>(
-        self,
-        store: &SqliteStore,
-        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3762,12 +3743,9 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match wait {
-            WriteWait::Unbounded => store.with_conn_fenced(write),
-            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
-            WriteWait::Cancellable(deadline, stopped) => {
-                store.with_conn_fenced_until(deadline, stopped, write)
-            }
+        let result = match deadline {
+            Some(deadline) => store.with_conn_fenced_within(deadline, write),
+            None => store.with_conn_fenced(write),
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -11569,12 +11547,6 @@ impl MemoryStore {
         f: impl FnOnce(&storage::GuardedConn<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, storage::StoreError> {
         self.inner.with_conn(f)
-    }
-
-    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
-        self.inner.fenced_write_wait_polls_for_test()
     }
 
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
